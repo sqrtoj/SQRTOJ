@@ -7,6 +7,7 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.forms import BaseModelFormSet, CharField, ChoiceField, HiddenInput, ModelForm, NumberInput, Select, \
     formset_factory
 from django.http import Http404, HttpResponse, HttpResponseRedirect
@@ -157,18 +158,24 @@ class ProblemSubmissionDiff(TitleMixin, ProblemMixin, DetailView):
             usernames = self.request.GET.getlist('username')
             subs = Submission.objects.filter(problem=self.object, user__user__username__in=usernames)
         elif 'id' in self.request.GET:
-            ids = self.request.GET.getlist('id')
+            try:
+                ids = [int(sub_id) for sub_id in self.request.GET.getlist('id')]
+            except ValueError:
+                raise Submission.DoesNotExist()
             subs = Submission.objects.filter(problem=self.object, id__in=ids)
 
-        if not subs:
+        if subs is None:
             raise Submission.DoesNotExist()
 
-        subs = subs.order_by('id')
-        context['submissions'] = subs.filter(language__file_only=False)
+        subs = subs.filter(language__file_only=False).order_by('id')
+        if not subs.exists():
+            raise Submission.DoesNotExist()
+
+        context['submissions'] = subs
 
         # If we have associated data we can do better than just guess
         data = ProblemTestCase.objects.filter(dataset=self.object, type='C')
-        if data:
+        if data.exists():
             num_cases = data.count()
         else:
             num_cases = subs.first().test_cases.count()
@@ -193,10 +200,16 @@ class ProblemDataView(TitleMixin, ProblemManagerMixin):
             format_html('<a href="{1}">{0}</a>', self.object.name,
                         reverse('problem_detail', args=[self.object.code]))))
 
+    def get_data_instance(self):
+        try:
+            return ProblemData.objects.get(problem=self.object)
+        except ProblemData.DoesNotExist:
+            return ProblemData(problem=self.object)
+
     def get_data_form(self, post=False):
         return ProblemDataForm(data=self.request.POST if post else None, prefix='problem-data',
                                files=self.request.FILES if post else None,
-                               instance=ProblemData.objects.get_or_create(problem=self.object)[0])
+                               instance=self.get_data_instance())
 
     def get_case_formset(self, files, post=False):
         return ProblemCaseFormSet(data=self.request.POST if post else None, prefix='cases', valid_files=files,
@@ -247,7 +260,7 @@ class ProblemDataView(TitleMixin, ProblemManagerMixin):
                 _('Too many testcases, number of testcases must not exceed %s') % settings.VNOJ_TESTCASE_HARD_LIMIT,
                 code='too_many_testcases',
             )
-            cases_formset._non_form_errors.append(error)
+            cases_formset._non_form_errors.append(error.message)
             return False
         return True
 
@@ -258,13 +271,14 @@ class ProblemDataView(TitleMixin, ProblemManagerMixin):
         data_form.zip_error = zip_error
         cases_formset = self.get_case_formset(valid_files, post=True)
         if self.check_valid(data_form, cases_formset):
-            data = data_form.save()
-            for case in cases_formset.save(commit=False):
-                case.dataset_id = problem.id
-                case.save()
-            for case in cases_formset.deleted_objects:
-                case.delete()
-            ProblemDataCompiler.generate(problem, data, problem.cases.order_by('order'), valid_files)
+            with transaction.atomic():
+                data = data_form.save()
+                for case in cases_formset.save(commit=False):
+                    case.dataset_id = problem.id
+                    case.save()
+                for case in cases_formset.deleted_objects:
+                    case.delete()
+                ProblemDataCompiler.generate(problem, data, problem.cases.order_by('order'), valid_files)
             return HttpResponseRedirect(request.get_full_path())
         return self.render_to_response(self.get_context_data(data_form=data_form, cases_formset=cases_formset,
                                                              valid_files=valid_files))
@@ -284,8 +298,9 @@ def problem_data_file(request, problem, path):
 
     response = HttpResponse()
 
-    if hasattr(settings, 'DMOJ_PROBLEM_DATA_INTERNAL'):
-        url_path = '%s/%s/%s' % (settings.DMOJ_PROBLEM_DATA_INTERNAL, problem, path)
+    internal_prefix = getattr(settings, 'DMOJ_PROBLEM_DATA_INTERNAL', '')
+    if internal_prefix:
+        url_path = '%s/%s/%s' % (internal_prefix, problem, path)
     else:
         url_path = None
 

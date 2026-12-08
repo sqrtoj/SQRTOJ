@@ -140,7 +140,18 @@
             document.body.classList.add('math-loaded');
         }
 
-        if (window.MathJax && typeof MathJax.typesetPromise === 'function') {
+        if (window.MathJax && MathJax.startup && MathJax.startup.promise) {
+            MathJax.startup.promise.then(function () {
+                if (
+                    MathJax.config &&
+                    MathJax.config.startup &&
+                    MathJax.config.startup.typeset === false &&
+                    typeof MathJax.typesetPromise === 'function'
+                ) {
+                    return MathJax.typesetPromise();
+                }
+            }).then(markReady).catch(markReady);
+        } else if (window.MathJax && typeof MathJax.typesetPromise === 'function') {
             MathJax.typesetPromise().then(markReady).catch(markReady);
         } else {
             // Do not block browser print flow if MathJax cannot load.

@@ -29,9 +29,6 @@
             try {
                 if (window.__SQRTOJ_OPEN_PIP) {
                     window.__SQRTOJ_OPEN_PIP();
-                } else {
-                    var popup = window.open(window.location.origin + '/?sqrtoj_submit_window=1', 'sqrtoj-submit-window', 'popup,width=440,height=700,resizable=yes,scrollbars=yes');
-                    if (popup) popup.focus();
                 }
             } catch (e) {}
         });
@@ -80,7 +77,7 @@
             border-radius: var(--radius-sm);
             background: var(--color-surface-alt);
             color: var(--color-text);
-            box-shadow: var(--shadow-xs);
+            box-shadow: var(--shadow-1);
             transform: none;
             line-height: 1.25;
         }
@@ -316,7 +313,7 @@
     <div id="banner">
         <div class="contest-countdown">
         <a href="https://www.timeanddate.com/worldclock/fixedtime.html?msg={{ contest.name|urlquote('') }}&amp;iso=
-                {{- (contest.start_time if contest.start_time >= now else contest.end_time)|utc|date('Y-m-d\TH:i:s') }}" class="date">
+                {{- (contest.start_time if contest.start_time >= now else contest.end_time)|utc|date('Y-m-d\TH:i:s') }}" class="date" rel="noopener noreferrer">
             {%- if is_in_contest and not request.participation.live -%}
                 {% if request.participation.spectate %}
                     {{- _('Spectating, contest ends in %(countdown)s.', countdown=as_countdown(contest.time_before_end)) -}}
@@ -564,7 +561,7 @@
                                 {% if problem.is_public or can_view_all_problems %}
                                     <button type="button" class="contest-quick-submit"
                                             data-submit-url="{{ url('problem_submit', problem.code) }}"
-                                            data-problem-name="{{ (problem.i18n_name or problem.name)|escapejs }}">
+                                            data-problem-name="{{ problem.i18n_name or problem.name }}">
                                         <i class="fa fa-paper-plane"></i> {{ _('Submit') }}
                                     </button>
                                 {% else %}
@@ -693,9 +690,9 @@
             </div>
             <div id="contest-submit-dialog-footer">
                 <button type="button" id="contest-submit-footer-button" disabled>
-                    <i class="fa fa-paper-plane" aria-hidden="true"></i><span>{{ _('Nộp bài') }}</span>
+                    <i class="fa fa-paper-plane" aria-hidden="true"></i><span>{{ _('Submit') }}</span>
                 </button>
-                <a id="contest-submit-full-link" href="#" target="_blank" rel="noopener">{{ _('Open full submit page') }}</a>
+                <a id="contest-submit-full-link" href="#" target="_blank" rel="noopener noreferrer">{{ _('Open full submit page') }}</a>
             </div>
         </div>
     </div>
@@ -712,18 +709,70 @@
             var lastFocus = null;
             var pipWindow = null;
             var dialogPlaceholder = null;
+            var requestSeq = 0;
+
+            var STR_SUBMIT = {{ _('Submit')|htmltojs }};
+            var STR_SUBMITTING = {{ _('Submitting...')|htmltojs }};
+            var STR_OPEN_PIP = {{ _('Open floating window')|htmltojs }};
+            var STR_CLOSE_PIP = {{ _('Close floating window')|htmltojs }};
+            var STR_LOADING = {{ _('Loading submit form...')|htmltojs }};
+            var STR_PASTE_SOURCE = {{ _('Paste your source code here...')|htmltojs }};
+            var STR_SOURCE_CODE = {{ _('Source code')|htmltojs }};
+            var STR_EMPTY_SOURCE = {{ _('Please paste your source code first.')|htmltojs }};
+            var STR_SELECT_FILE = {{ _('Please select a file to submit.')|htmltojs }};
+            var STR_CLICK_DROP_FILE = {{ _('Click to select a file or drag a file into this box')|htmltojs }};
+            var STR_QUICK_SUBMIT = {{ _('Quick submit')|htmltojs }};
+            var STR_LOAD_ERROR = {{ _('Unable to load the submit form. Please use the full submit page.')|htmltojs }};
+
             // The contest content has animated/transformed ancestors; move the overlay
             // to body so position:fixed is measured against the real viewport.
             if (overlay && overlay.parentNode !== document.body) {
                 document.body.appendChild(overlay);
             }
             var activeForm = null;
+            var activeFormSubmittable = false;
+
+            function setBodyStatus(className, message) {
+                body.textContent = '';
+                var el = document.createElement('div');
+                el.className = className;
+                el.textContent = message;
+                body.appendChild(el);
+            }
+
+            function copyStylesToPip(win) {
+                var srcRoot = document.documentElement;
+                if (srcRoot.hasAttribute('data-palette')) {
+                    win.document.documentElement.setAttribute('data-palette', srcRoot.getAttribute('data-palette'));
+                }
+                if (srcRoot.hasAttribute('data-theme')) {
+                    win.document.documentElement.setAttribute('data-theme', srcRoot.getAttribute('data-theme'));
+                }
+                document.querySelectorAll('link[rel="stylesheet"]').forEach(function (node) {
+                    try {
+                        var link = win.document.createElement('link');
+                        link.rel = 'stylesheet';
+                        link.href = new URL(node.getAttribute('href') || node.href, window.location.href).href;
+                        if (node.media) link.media = node.media;
+                        win.document.head.appendChild(link);
+                    } catch (e) {}
+                });
+                document.querySelectorAll('style').forEach(function (node) {
+                    try {
+                        var styleEl = win.document.createElement('style');
+                        styleEl.textContent = node.textContent || '';
+                        win.document.head.appendChild(styleEl);
+                    } catch (e) {}
+                });
+            }
 
             function restoreFromPip() {
                 if (!pipWindow) return;
                 if (dialogPlaceholder && dialogPlaceholder.parentNode) {
                     dialogPlaceholder.parentNode.insertBefore(dialog, dialogPlaceholder);
                     dialogPlaceholder.remove();
+                } else if (overlay && dialog.parentNode !== overlay) {
+                    overlay.appendChild(dialog);
                 }
                 pipWindow = null;
                 dialogPlaceholder = null;
@@ -731,7 +780,7 @@
                 if (overlay.classList.contains('is-open')) {
                     document.body.classList.add('contest-submit-modal-open');
                 }
-                if (pipButton) pipButton.setAttribute('aria-label', '{{ _('Open floating window') }}');
+                if (pipButton) pipButton.setAttribute('aria-label', STR_OPEN_PIP);
             }
 
             async function togglePip() {
@@ -749,8 +798,9 @@
                         width: 440,
                         height: 680,
                     });
+                    copyStylesToPip(pipWindow);
                     var pipStyle = pipWindow.document.createElement('style');
-                    pipStyle.textContent = 'html,body{margin:0;min-height:100%;background:#241a16;color:#f7eee9;font-family:system-ui,sans-serif}.contest-submit-pip-shell{min-height:100vh;box-sizing:border-box;padding:10px;background:#241a16}.contest-submit-pip-shell #contest-submit-dialog{width:100%;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none}.contest-submit-pip-shell #contest-submit-dialog-header{position:sticky;top:0;z-index:4}.contest-submit-pip-shell #contest-submit-dialog-footer{position:sticky;bottom:0;z-index:5}.contest-submit-pip-shell #contest-submit-close{display:none}';
+                    pipStyle.textContent = 'html,body{margin:0;min-height:100%;background:var(--color-surface);color:var(--color-text);font-family:var(--font-ui,system-ui,sans-serif)}.contest-submit-pip-shell{min-height:100vh;box-sizing:border-box;padding:10px;background:var(--color-surface)}.contest-submit-pip-shell #contest-submit-dialog{width:100%;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none}.contest-submit-pip-shell #contest-submit-dialog-header{position:sticky;top:0;z-index:4}.contest-submit-pip-shell #contest-submit-dialog-footer{position:sticky;bottom:0;z-index:5}.contest-submit-pip-shell #contest-submit-close{display:none}';
                     pipWindow.document.head.appendChild(pipStyle);
                     var shell = pipWindow.document.createElement('div');
                     shell.className = 'contest-submit-pip-shell';
@@ -760,7 +810,7 @@
                     shell.appendChild(dialog);
                     overlay.classList.add('contest-submit-pip-hidden');
                     document.body.classList.remove('contest-submit-modal-open');
-                    pipButton.setAttribute('aria-label', '{{ _('Close floating window') }}');
+                    pipButton.setAttribute('aria-label', STR_CLOSE_PIP);
                     pipWindow.addEventListener('pagehide', restoreFromPip, {once: true});
                 } catch (error) {
                     pipWindow = null;
@@ -775,10 +825,11 @@
 
             function resetFooter() {
                 footerButton.disabled = true;
-                footerLabel('{{ _('Nộp bài') }}');
+                footerLabel(STR_SUBMIT);
             }
 
             function closeOverlay() {
+                requestSeq++;
                 if (pipWindow) {
                     pipWindow.close();
                     restoreFromPip();
@@ -787,30 +838,44 @@
                 overlay.setAttribute('aria-hidden', 'true');
                 document.body.classList.remove('contest-submit-modal-open');
                 activeForm = null;
+                activeFormSubmittable = false;
                 resetFooter();
-                body.innerHTML = '<div class="contest-submit-loading">{{ _('Loading submit form...') }}</div>';
-                if (lastFocus) lastFocus.focus();
+                setBodyStatus('contest-submit-loading', STR_LOADING);
+                if (lastFocus && lastFocus.isConnected && typeof lastFocus.focus === 'function') {
+                    lastFocus.focus();
+                }
             }
 
-            function decorateForm() {
+            function isFileOnlyMode(form) {
+                var langSelect = form.querySelector('#id_language');
+                if (!langSelect || langSelect.selectedIndex < 0) return false;
+                var opt = langSelect.options[langSelect.selectedIndex];
+                return Boolean(opt && opt.getAttribute('data-fileonly') === 'True');
+            }
+
+            function decorateForm(url) {
                 var form = body.querySelector('#problem_submit');
                 if (!form) return;
                 activeForm = form;
-                form.setAttribute('action', form.getAttribute('action') + (form.getAttribute('action').indexOf('?') >= 0 ? '&' : '?') + 'overlay=1');
+                var actionBase = url || form.getAttribute('action') || '';
+                form.setAttribute('action', actionBase + (actionBase.indexOf('?') >= 0 ? '&' : '?') + 'overlay=1');
                 var editor = form.querySelector('#editor');
                 var source = form.querySelector('#id_source');
                 var fileSubmit = form.querySelector('#file-submit');
-                if (editor) editor.classList.remove('hidden');
-                if (fileSubmit) fileSubmit.classList.add('hidden');
+                var fileUpload = form.querySelector('#file_upload');
+                var fileDrag = form.querySelector('#file_drag');
+                var langSelect = form.querySelector('#id_language');
+
                 if (source) {
                     source.hidden = false;
                     source.style.display = 'block';
                     source.classList.add('contest-source-editor');
                     source.rows = 18;
-                    source.placeholder = '{{ _('Paste your source code here...') }}';
+                    source.placeholder = STR_PASTE_SOURCE;
                 }
                 var fileSelect = form.querySelector('#file_select');
                 if (fileSelect) {
+                    fileSelect.removeAttribute('onchange');
                     fileSelect.onchange = function () {
                         var file = fileSelect.files && fileSelect.files[0];
                         if (file && source) {
@@ -822,34 +887,87 @@
                         }
                     };
                 }
+                if (fileUpload) {
+                    fileUpload.removeAttribute('onchange');
+                    fileUpload.onchange = function () {
+                        var file = fileUpload.files && fileUpload.files[0];
+                        if (fileDrag) {
+                            fileDrag.textContent = file ? file.name : STR_CLICK_DROP_FILE;
+                        }
+                    };
+                }
                 var sourceLabel = form.querySelector('label[for="file_select"]');
-                if (sourceLabel) sourceLabel.innerHTML = '<i>{{ _('Source code') }}</i>';
+                if (sourceLabel) {
+                    sourceLabel.textContent = '';
+                    var italic = document.createElement('i');
+                    italic.textContent = STR_SOURCE_CODE;
+                    sourceLabel.appendChild(italic);
+                }
                 var language = form.querySelector('#language');
                 if (language) language.classList.add('contest-submit-language');
                 var submitBar = form.querySelector('.submit-bar');
                 if (submitBar) submitBar.classList.add('contest-submit-judge');
+
+                function syncLanguageMode() {
+                    var fileOnly = isFileOnlyMode(form);
+                    if (editor) editor.classList.toggle('hidden', fileOnly);
+                    if (fileSubmit) fileSubmit.classList.toggle('hidden', !fileOnly);
+                    if (fileOnly && fileUpload && langSelect && langSelect.selectedIndex >= 0) {
+                        var opt = langSelect.options[langSelect.selectedIndex];
+                        var ext = opt ? opt.getAttribute('data-ext') : '';
+                        if (ext) {
+                            fileUpload.setAttribute('accept', '.' + ext);
+                        } else {
+                            fileUpload.removeAttribute('accept');
+                        }
+                        if (fileDrag && (!fileUpload.files || !fileUpload.files.length)) {
+                            fileDrag.textContent = STR_CLICK_DROP_FILE;
+                        }
+                    }
+                }
+                if (langSelect) {
+                    langSelect.addEventListener('change', syncLanguageMode);
+                }
+                syncLanguageMode();
+
                 var submitInput = form.querySelector('input[type="submit"]');
+                var canSubmit = Boolean(submitInput && !submitInput.disabled);
+                activeFormSubmittable = canSubmit;
                 if (submitInput) submitInput.style.display = 'none';
-                footerButton.disabled = false;
-                footerLabel('{{ _('Nộp bài') }}');
-                form.addEventListener('submit', function () {
+                footerButton.disabled = !canSubmit;
+                footerLabel(STR_SUBMIT);
+                form.addEventListener('submit', function (event) {
+                    if (!activeFormSubmittable) {
+                        event.preventDefault();
+                        return;
+                    }
                     footerButton.disabled = true;
-                    footerLabel('{{ _('Đang nộp...') }}');
+                    footerLabel(STR_SUBMITTING);
                 });
             }
 
             function submitActiveForm() {
-                if (!activeForm) return;
-                var source = activeForm.querySelector('#id_source');
-                if (source && !source.value.trim()) {
-                    source.focus();
-                    source.setCustomValidity('{{ _('Please paste your source code first.') }}');
-                    source.reportValidity();
-                    source.setCustomValidity('');
-                    return;
+                if (!activeForm || !activeFormSubmittable) return;
+                if (isFileOnlyMode(activeForm)) {
+                    var fileUpload = activeForm.querySelector('#file_upload');
+                    if (fileUpload && (!fileUpload.files || !fileUpload.files.length)) {
+                        var fileDrag = activeForm.querySelector('#file_drag');
+                        if (fileDrag) fileDrag.textContent = STR_SELECT_FILE;
+                        fileUpload.click();
+                        return;
+                    }
+                } else {
+                    var source = activeForm.querySelector('#id_source');
+                    if (source && !source.value.trim()) {
+                        source.focus();
+                        source.setCustomValidity(STR_EMPTY_SOURCE);
+                        source.reportValidity();
+                        source.setCustomValidity('');
+                        return;
+                    }
                 }
                 footerButton.disabled = true;
-                footerLabel('{{ _('Đang nộp...') }}');
+                footerLabel(STR_SUBMITTING);
                 if (activeForm.requestSubmit) activeForm.requestSubmit();
                 else activeForm.submit();
             }
@@ -857,29 +975,34 @@
             function openOverlay(button) {
                 var url = button.getAttribute('data-submit-url');
                 if (!url) return;
+                var seq = ++requestSeq;
                 lastFocus = button;
                 activeForm = null;
+                activeFormSubmittable = false;
                 resetFooter();
-                title.textContent = '{{ _('Quick submit') }} — ' + (button.getAttribute('data-problem-name') || '');
+                title.textContent = STR_QUICK_SUBMIT + ' \u2014 ' + (button.getAttribute('data-problem-name') || '');
                 fullLink.href = url;
                 overlay.classList.add('is-open');
                 overlay.setAttribute('aria-hidden', 'false');
                 document.body.classList.add('contest-submit-modal-open');
                 closeButton.focus();
-                body.innerHTML = '<div class="contest-submit-loading">{{ _('Loading submit form...') }}</div>';
+                setBodyStatus('contest-submit-loading', STR_LOADING);
                 fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'overlay=1', {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}})
                     .then(function (response) { if (!response.ok) throw new Error('HTTP ' + response.status); return response.text(); })
                     .then(function (html) {
+                        if (seq !== requestSeq || !overlay.classList.contains('is-open')) return;
                         var parsed = new DOMParser().parseFromString(html, 'text/html');
                         var form = parsed.querySelector('#problem_submit');
                         if (!form) throw new Error('submit form missing');
-                        body.innerHTML = '';
-                        body.appendChild(document.importNode(form, true));
-                        decorateForm();
+                        body.textContent = '';
+                        var targetDoc = body.ownerDocument || document;
+                        body.appendChild(targetDoc.importNode(form, true));
+                        decorateForm(url);
                     })
                     .catch(function () {
+                        if (seq !== requestSeq) return;
                         resetFooter();
-                        body.innerHTML = '<div class="contest-submit-error">{{ _('Unable to load the submit form. Please use the full submit page.') }}</div>';
+                        setBodyStatus('contest-submit-error', STR_LOAD_ERROR);
                     });
             }
 

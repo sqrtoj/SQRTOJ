@@ -10,6 +10,7 @@ https://docs.djangoproject.com/en/3.2/ref/settings/
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 import datetime
+import hashlib
 import os
 
 from django.utils.translation import gettext_lazy as _
@@ -136,7 +137,7 @@ OJ_PROBLEM_PRESET = [
         'judge': 'Codeforces',
     },
     {
-        'regex': r'^^https://atcoder.jp/contests/(?:\w*)/tasks/(?P<codename>\w+)$',
+        'regex': r'^https://atcoder\.jp/contests/(?:\w*)/tasks/(?P<codename>\w+)$',
         'codename': 'AC_%s',
         'judge': 'Atcoder',
     },
@@ -174,7 +175,9 @@ OJAPI_CACHE_TIMEOUT = 3600  # Cache timeout for OJAPI data
 DISCORD_WEBHOOK = {
     'default': None,  # use this link if the specific link not found
     'on_new_ticket': None,
+    'on_new_ticket_message': None,
     'on_new_comment': None,
+    'on_new_contest': None,
     'on_new_problem': None,
     'on_new_suggested_problem': None,
     'on_new_tag_problem': None,
@@ -278,9 +281,6 @@ DMOJ_THEME_DEFAULT_ACE_THEME = {
     'dark': 'twilight',
 }
 DMOJ_SELECT2_THEME = 'dmoj'
-
-MARKDOWN_STYLES = {}
-MARKDOWN_DEFAULT_STYLE = {}
 
 MATHOID_URL = False
 MATHOID_GZIP = False
@@ -560,17 +560,16 @@ BLEACH_USER_SAFE_TAGS = [
     'u', 'var', 'wbr', 'dfn', 'ruby', 'rb', 'rp', 'rt', 'rtc', 'sub', 'sup', 'time', 'data',
     'p', 'br', 'pre', 'span', 'div', 'blockquote', 'code', 'hr',
     'ul', 'ol', 'li', 'dd', 'dl', 'dt', 'address', 'section', 'details', 'summary',
-    'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col', 'tfoot',
+    'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col',
     'img', 'audio', 'video', 'source',
     'a', 'strike',
-    'style', 'noscript', 'center', 'object', 'iframe',
+    'center',
 ]
 
 BLEACH_USER_SAFE_ATTRS = {
-    '*': ['id', 'class', 'style', 'data', 'height'],
+    '*': ['id', 'class', 'style', 'height'],
     'img': ['src', 'alt', 'title', 'width', 'height', 'data-src', 'align'],
     'a': ['href', 'alt', 'title'],
-    'iframe': ['src', 'height', 'width', 'allow'],
     'abbr': ['title'],
     'dfn': ['title'],
     'time': ['datetime'],
@@ -672,7 +671,8 @@ VNOJ_PROBLEM_ARCHIVE_MAX_COMPRESSION_RATIO = 1000
 
 VNOJ_UPLOAD_SCAN_MODE = 'disabled'
 VNOJ_CLAMAV_SOCKET = '/run/clamav/clamd.ctl'
-VNOJ_CLAMAV_TIMEOUT = 300
+VNOJ_CLAMAV_TIMEOUT = 30
+MAINTENANCE_FILE = '/tmp/maintenance_on'
 
 # Database
 # https://docs.djangoproject.com/en/3.2/ref/settings/#databases
@@ -702,8 +702,8 @@ EVENT_DAEMON_GET = 'ws://localhost:9996/'
 EVENT_DAEMON_POLL = '/channels/'
 EVENT_DAEMON_KEY = None
 EVENT_DAEMON_AMQP_EXCHANGE = 'dmoj-events'
-EVENT_DAEMON_SUBMISSION_KEY = '6Sdmkx^%pk@GsifDfXcwX*Y7LRF%RGT8vmFpSxFBT$fwS7trc8raWfN#CSfQuKApx&$B#Gh2L7p%W!Ww'
-EVENT_DAEMON_CONTEST_KEY = '&w7hB-.9WnY2Jj^Qm+|?o6a<!}_2Wiw+?(_Yccqq{uR;:kWQP+3R<r(ICc|4^dDeEuJE{*D;Gg@K(4K>'
+EVENT_DAEMON_SUBMISSION_KEY = os.environ.get('EVENT_DAEMON_SUBMISSION_KEY', '')
+EVENT_DAEMON_CONTEST_KEY = os.environ.get('EVENT_DAEMON_CONTEST_KEY', '')
 
 # Internationalization
 # https://docs.djangoproject.com/en/3.2/topics/i18n/
@@ -769,7 +769,7 @@ SOCIAL_AUTH_PROTECTED_USER_FIELDS = ['first_name', 'last_name']
 
 IP_BASED_AUTHENTICATION_HEADER = 'REMOTE_ADDR'
 
-MOSS_API_KEY = 712404306
+MOSS_API_KEY = os.environ.get('MOSS_API_KEY')
 
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 
@@ -806,3 +806,13 @@ try:
         exec(f.read(), globals())
 except IOError:
     pass
+
+if not EVENT_DAEMON_SUBMISSION_KEY:
+    EVENT_DAEMON_SUBMISSION_KEY = hashlib.sha256(
+        (SECRET_KEY + ':event-daemon-submission').encode('utf-8'),
+    ).hexdigest()
+
+if not EVENT_DAEMON_CONTEST_KEY:
+    EVENT_DAEMON_CONTEST_KEY = hashlib.sha256(
+        (SECRET_KEY + ':event-daemon-contest').encode('utf-8'),
+    ).hexdigest()

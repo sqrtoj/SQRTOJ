@@ -1,7 +1,4 @@
 @use "vars";
-@forward "vars-default";
-
-$is_light_theme: true !default;
 
 #tagproblem-table, #tag-table {
     td, th {
@@ -498,7 +495,8 @@ ul.problem-list {
     }
 
     .errorlist {
-        background: rgba(255, 0, 0, 0.3);
+        background: var(--color-danger-bg);
+        color: var(--color-danger-fg);
         border: 3px dashed var(--color-danger-fg);
         border-right: none;
         border-left: solid var(--color-danger-fg);
@@ -614,15 +612,35 @@ ul.problem-list {
     margin: 30px 15px 10px;
     height: 10px;
 
+    &.noUi-target {
+        background: var(--color-surface-alt);
+        border: 1px solid var(--color-border);
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
+    }
+
+    .noUi-connect {
+        background: var(--color-accent);
+        box-shadow: none;
+    }
+
     .noUi-handle {
         height: 20px;
         width: 16px;
         left: -8px;
+        background: var(--color-surface-raised);
+        border: 1px solid var(--color-border-strong);
+        box-shadow: var(--shadow-1);
+        cursor: grab;
+
+        &:active {
+            cursor: grabbing;
+        }
     }
 
     .noUi-handle:before, .noUi-handle:after {
         top: 3px;
         height: 12px;
+        background: var(--color-border-strong);
     }
 
     .noUi-handle:before {
@@ -638,5 +656,9 @@ ul.problem-list {
         line-height: 13px;
         padding: 0 3px;
         font-size: 13px;
+        background: var(--color-surface-raised);
+        color: var(--color-text);
+        border: 1px solid var(--color-border);
+        box-shadow: var(--shadow-1);
     }
 }

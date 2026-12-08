@@ -1,6 +1,7 @@
 import logging
 import socket
 import struct
+import threading
 import zlib
 from itertools import chain
 
@@ -14,6 +15,7 @@ size_pack = struct.Struct('!I')
 assert size_pack.size == 4
 
 MAX_ALLOWED_PACKET_SIZE = 8 * 1024 * 1024
+MAX_DECOMPRESSED_PACKET_SIZE = 64 * 1024 * 1024
 
 
 def proxy_list(human_readable):
@@ -59,6 +61,7 @@ class ZlibPacketHandler(metaclass=RequestHandlerMeta):
         self.server_address = server.server_address
         self._initial_tag = None
         self._got_packet = False
+        self._send_lock = threading.Lock()
 
     @property
     def timeout(self):
@@ -84,6 +87,8 @@ class ZlibPacketHandler(metaclass=RequestHandlerMeta):
 
         while remainder:
             data = self.request.recv(remainder)
+            if not data:
+                raise Disconnect()
             remainder -= len(data)
             buffer.append(data)
         self._on_packet(b''.join(buffer))
@@ -125,9 +130,19 @@ class ZlibPacketHandler(metaclass=RequestHandlerMeta):
         return buffer
 
     def _on_packet(self, data):
-        decompressed = zlib.decompress(data).decode('utf-8')
+        decompressor = zlib.decompressobj()
+        decompressed = decompressor.decompress(data, MAX_DECOMPRESSED_PACKET_SIZE)
+        if decompressor.unconsumed_tail:
+            logger.warning('Disconnecting client due to too-large decompressed packet (>%d bytes): %s',
+                           MAX_DECOMPRESSED_PACKET_SIZE, self.client_address)
+            raise Disconnect()
+        decompressed += decompressor.flush()
+        if len(decompressed) > MAX_DECOMPRESSED_PACKET_SIZE:
+            logger.warning('Disconnecting client due to too-large decompressed packet (>%d bytes): %s',
+                           MAX_DECOMPRESSED_PACKET_SIZE, self.client_address)
+            raise Disconnect()
         self._got_packet = True
-        self.on_packet(decompressed)
+        self.on_packet(decompressed.decode('utf-8'))
 
     def on_packet(self, data):
         raise NotImplementedError()
@@ -153,7 +168,7 @@ class ZlibPacketHandler(metaclass=RequestHandlerMeta):
                 self.parse_proxy_protocol(proxy)
 
                 while remainder:
-                    while len(remainder) < size_pack.size:
+                    if len(remainder) < size_pack.size:
                         self.read_sized_packet(self.read_size(remainder))
                         break
 
@@ -195,7 +210,12 @@ class ZlibPacketHandler(metaclass=RequestHandlerMeta):
 
     def send(self, data):
         compressed = zlib.compress(data.encode('utf-8'))
-        self.request.sendall(size_pack.pack(len(compressed)) + compressed)
+        payload = size_pack.pack(len(compressed)) + compressed
+        with self._send_lock:
+            self.request.sendall(payload)
 
     def close(self):
-        self.request.shutdown(socket.SHUT_RDWR)
+        try:
+            self.request.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass

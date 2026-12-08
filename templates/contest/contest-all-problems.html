@@ -18,6 +18,10 @@
     {% endif %}
 {% endblock %}
 
+{% block content_js_media %}
+    {% include "contest/media-js.html" %}
+{% endblock %}
+
 {% block body %}
     {% for problem in contest_problems %}
         <div style="display: flex; flex-direction: column; align-items: center;">

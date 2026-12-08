@@ -40,11 +40,22 @@
     <script src="{{ static('resolver.js') }}"></script>
     <script>
         fetch('{{ resolver_data_url|safe }}')
-            .then(r => r.json())
-            .then(data => {
+            .then(function (r) {
+                if (!r.ok) {
+                    throw new Error('HTTP ' + r.status);
+                }
+                return r.json();
+            })
+            .then(function (data) {
                 document.getElementById('json-data').value = JSON.stringify(data);
                 startContest();
                 document.getElementById('splash-screen').classList.remove("hidden");
+            })
+            .catch(function (err) {
+                var pending = document.getElementById('pending-count');
+                if (pending) {
+                    pending.textContent = {{ _('Failed to load resolver data.')|htmltojs }} + (err && err.message ? ' (' + err.message + ')' : '');
+                }
             });
     </script>
 </body>

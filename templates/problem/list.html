@@ -108,7 +108,7 @@
                 max-width: 1.45rem;
             }
         }
-        @media (max-width: 700px) {
+        @media (max-width: 699px) {
             #problem-table { font-size: 0.78rem; }
             #problem-table th, #problem-table td { padding: 0.35rem 0.2rem; }
             #problem-table .category, #problem-table .types { display: none; }
@@ -138,10 +138,13 @@
                 var $category = $('#category');
 
                 function prep_form() {
-                    // disable point range when searching
-                    $('#point-start').prop('disabled', !!$search.val());
-                    $('#point-end').prop('disabled', !!$search.val());
-                    $search.prop('disabled', !$search.val());
+                    // disable point range when searching or when unset
+                    var hasSearch = !!$search.val();
+                    var $start = $('#point-start');
+                    var $end = $('#point-end');
+                    $start.prop('disabled', hasSearch || !$start.val());
+                    $end.prop('disabled', hasSearch || !$end.val());
+                    $search.prop('disabled', !hasSearch);
                     $category.prop('disabled', !$category.val());
                 }
 

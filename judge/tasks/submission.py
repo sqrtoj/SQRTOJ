@@ -2,6 +2,7 @@ from celery import shared_task
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
@@ -28,7 +29,7 @@ def apply_submission_filter(queryset, id_range, languages, results):
 def rejudge_problem_filter(self, problem_id, id_range=None, languages=None, results=None, user_id=None):
     queryset = Submission.objects.filter(problem_id=problem_id)
     queryset = apply_submission_filter(queryset, id_range, languages, results)
-    user = User.objects.get(id=user_id)
+    user = User.objects.get(id=user_id) if user_id is not None else None
 
     rejudged = 0
     with Progress(self, queryset.count()) as p:
@@ -43,29 +44,38 @@ def rejudge_problem_filter(self, problem_id, id_range=None, languages=None, resu
 @shared_task(bind=True)
 def rescore_problem(self, problem_id, publicy_changed=False):
     problem = Problem.objects.get(id=problem_id)
-    submissions = Submission.objects.filter(problem_id=problem_id)
+    all_submissions = Submission.objects.filter(problem_id=problem_id)
     if publicy_changed and problem.suggester is not None:
         points = settings.VNOJ_CP_PROBLEM
         if problem.is_public is False:
             points = -points
         problem.suggester.update_contribution_points(points)
 
+    all_submissions.filter(
+        Q(status__in=('CE', 'IE')) | Q(result__in=('CE', 'IE')),
+    ).exclude(points=0, case_points=0).update(points=0, case_points=0)
+
+    submissions = all_submissions.filter(status='D').exclude(result__in=('CE', 'IE'))
+
     with Progress(self, submissions.count(), stage=_('Modifying submissions')) as p:
         rescored = 0
         for submission in submissions.iterator():
-            submission.points = round(submission.case_points / submission.case_total
-                                      if submission.case_total else 0, 3) * problem.points
-            if not problem.partial and submission.points < problem.points:
-                submission.points = 0
+            case_points = submission.case_points or 0
+            case_total = submission.case_total or 0
+            sub_points = round(case_points / case_total * problem.points if case_total > 0 else 0, 3)
+            if not problem.partial and case_points < case_total:
+                sub_points = 0
+            submission.points = sub_points
             submission.save(update_fields=['points'])
             submission.update_contest()
             rescored += 1
             if rescored % 10 == 0:
                 p.done = rescored
 
-    with Progress(self, submissions.values('user_id').distinct().count(), stage=_('Recalculating user points')) as p:
+    user_ids = all_submissions.values('user_id').distinct()
+    with Progress(self, user_ids.count(), stage=_('Recalculating user points')) as p:
         users = 0
-        profiles = Profile.objects.filter(id__in=submissions.values_list('user_id', flat=True).distinct())
+        profiles = Profile.objects.filter(id__in=all_submissions.values_list('user_id', flat=True).distinct())
         for profile in profiles.iterator():
             profile._updating_stats_only = True
             profile.calculate_points()

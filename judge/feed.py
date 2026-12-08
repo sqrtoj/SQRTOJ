@@ -4,6 +4,7 @@ from django.contrib.syndication.views import Feed
 from django.core.cache import cache
 from django.utils import timezone
 from django.utils.feedgenerator import Atom1Feed
+from django.utils.text import Truncator
 
 from judge.jinja2.markdown import markdown
 from judge.models import BlogPost, Comment, Problem
@@ -24,7 +25,7 @@ class ProblemFeed(Feed):
         key = 'problem_feed:%d' % problem.id
         desc = cache.get(key)
         if desc is None:
-            desc = str(markdown(problem.description, 'problem'))[:500] + '...'
+            desc = Truncator(str(markdown(problem.description, 'problem'))).chars(500, html=True)
             cache.set(key, desc, 86400)
         return desc
 
@@ -45,7 +46,15 @@ class CommentFeed(Feed):
     description = 'The latest comments on the %s website' % settings.SITE_LONG_NAME
 
     def items(self):
-        return Comment.most_recent(AnonymousUser(), 25)
+        comments = Comment.most_recent(AnonymousUser(), 25)
+        if comments:
+            bodies = dict(
+                Comment.objects.filter(id__in=[c.id for c in comments]).values_list('id', 'body'),
+            )
+            for comment in comments:
+                if comment.id in bodies:
+                    comment.body = bodies[comment.id]
+        return comments
 
     def item_title(self, comment):
         return '%s -> %s' % (comment.author.user.username, comment.page_title)
@@ -75,7 +84,9 @@ class BlogFeed(Feed):
     description = 'The latest blog posts from the %s' % settings.SITE_LONG_NAME
 
     def items(self):
-        return BlogPost.objects.filter(visible=True, publish_on__lte=timezone.now()).order_by('-sticky', '-publish_on')
+        return BlogPost.objects.filter(
+            visible=True, organization__isnull=True, publish_on__lte=timezone.now(),
+        ).order_by('-sticky', '-publish_on')[:25]
 
     def item_title(self, post):
         return post.title

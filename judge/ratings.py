@@ -178,7 +178,7 @@ def rate_contest(contest):
 
     now = timezone.now()
     ratings = [Rating(user_id=i, contest=contest, rating=r, mean=m, performance=perf,
-                      last_rated=now, participation_id=pid, rank=z)
+                      last_rated=now, participation_id=pid, rank=int(z))
                for i, pid, r, m, perf, z in zip(user_ids, participation_ids, rating, mean, performance, ranking)]
     with transaction.atomic():
         Rating.objects.bulk_create(ratings)

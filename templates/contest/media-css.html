@@ -1,32 +1,32 @@
 <style>
     .first-solve {
-        background-color: #b7f993 !important;
+        background-color: var(--color-success-bg) !important;
     }
 
     .full-score, .full-score a {
         font-weight: bold;
-        color: green;
+        color: var(--color-success-fg);
     }
 
     .partial-score, .partial-score a {
-        color: green;
+        color: var(--color-success-fg);
     }
 
     .failed-score, .failed-score a {
-        color: red;
+        color: var(--color-danger-fg);
     }
 
     .pretest-full-score, .pretest-full-score a {
         font-weight: bold;
-        color: #2980b9;
+        color: var(--color-info-fg);
     }
 
     .pretest-partial-score, .pretest-partial-score a {
-        color: #2980b9;
+        color: var(--color-info-fg);
     }
 
     .pretest-failed-score, .pretest-failed-score a {
-        color: red;
+        color: var(--color-danger-fg);
     }
 
     .user-points, .user-points a {
@@ -34,13 +34,13 @@
     }
 
     .pending {
-        background-color: #b0e8f4;
+        background-color: var(--color-info-bg);
+        color: var(--color-info-fg);
     }
 
     .solving-time {
-        color: gray;
+        color: var(--color-text-muted);
         font-weight: normal;
         font-size: 0.75em;
-        padding-bottom: -0.75em;
     }
 </style>

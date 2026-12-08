@@ -15,6 +15,8 @@
 $is_summer: false !default;
 
 :root {
+    color-scheme: if($is_light_theme, light, dark);
+
     // --- Color: surfaces & text ---
     @if $is_summer {
         @if $is_light_theme {
@@ -29,13 +31,13 @@ $is_summer: false !default;
             --color-border-strong: #808080;
             --color-text: #111111;
             --color-text-secondary: #555555;
-            --color-text-muted: #808080;
+            --color-text-muted: #666666;
             --color-text-inverse: #ffffff;
 
-            --color-accent: #1ba94c;
-            --color-accent-hover: #158a3e;
+            --color-accent: #157f39;
+            --color-accent-hover: #10632c;
             --color-accent-contrast: #ffffff;
-            --color-accent-soft: rgba(27, 169, 76, 0.12);
+            --color-accent-soft: rgba(21, 127, 57, 0.12);
             --color-accent-2: #5fc27e;
             --color-navbar: #045c20;
             --color-navbar-gradient-start: #0a7c32;
@@ -69,12 +71,12 @@ $is_summer: false !default;
             --color-border-strong: #808080;
             --color-text: #f8f8f8;
             --color-text-secondary: #aaaaaa;
-            --color-text-muted: #808080;
+            --color-text-muted: #949494;
             --color-text-inverse: #ffffff;
 
             --color-accent: #1ba94c;
             --color-accent-hover: #5fc27e;
-            --color-accent-contrast: #ffffff;
+            --color-accent-contrast: #0b140d;
             --color-accent-soft: rgba(27, 169, 76, 0.22);
             --color-accent-2: #5fc27e;
             --color-navbar: #0f1214;
@@ -111,7 +113,7 @@ $is_summer: false !default;
             --color-border-strong: #d3bfa4;
             --color-text: #2e241c;
             --color-text-secondary: #6e5d4e;
-            --color-text-muted: #8a7360;
+            --color-text-muted: #765f4d;
             --color-text-inverse: #ffffff;
 
             --color-accent: #c1440e;
@@ -124,7 +126,6 @@ $is_summer: false !default;
             --color-navbar-gradient-end: #7a2906;
             --color-footer-gradient-start: #fbf3e8;
             --color-footer-gradient-end: #ead8c2;
-            --bg-texture: url('#{$path_to_root}/autumn/seamless-light.webp');
 
             // Links use the warm sienna family (not teal) to match the autumn
             // brand. #c1440e clears AA on white (5.12:1) and paper (~4.8:1).

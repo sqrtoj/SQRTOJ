@@ -13,8 +13,9 @@ from registration.models import RegistrationProfile
 from registration.signals import user_registered
 
 from judge.caching import finished_submission
-from judge.models import BlogPost, Comment, Contest, ContestAnnouncement, ContestSubmission, EFFECTIVE_MATH_ENGINES, \
-    Judge, Language, License, MiscConfig, Organization, Problem, Profile, Submission, WebAuthnCredential
+from judge.models import BlogPost, Comment, Contest, ContestAnnouncement, ContestParticipation, ContestSubmission, \
+    EFFECTIVE_MATH_ENGINES, Judge, Language, License, MiscConfig, Organization, Problem, ProblemTranslation, Profile, \
+    Submission, WebAuthnCredential
 from judge.tasks import on_new_comment
 from judge.views.register import RegistrationView
 
@@ -34,26 +35,55 @@ def unlink_if_exists(file):
             raise
 
 
+def clear_problem_cache(problem_id, problem_code):
+    cache.delete_many([
+        make_template_fragment_key('submission_problem', (problem_id,)),
+        make_template_fragment_key('problem_feed', (problem_id,)),
+        'problem_tls:%s' % problem_id, 'problem_mls:%s' % problem_id,
+    ])
+    cache.delete_many([make_template_fragment_key('problem_html', (problem_id, engine, lang))
+                       for lang, _ in settings.LANGUAGES for engine in EFFECTIVE_MATH_ENGINES])
+    cache.delete_many([make_template_fragment_key('problem_authors', (problem_id, lang))
+                       for lang, _ in settings.LANGUAGES])
+    cache.delete_many(['generated-meta-problem:%s:%d' % (lang, problem_id) for lang, _ in settings.LANGUAGES])
+
+    for lang, _ in settings.LANGUAGES:
+        cached_pdf_filename = get_pdf_path('%s.%s.pdf' % (problem_code, lang))
+        if cached_pdf_filename is not None:
+            unlink_if_exists(cached_pdf_filename)
+
+
 @receiver(post_save, sender=Problem)
 def problem_update(sender, instance, **kwargs):
     if hasattr(instance, '_updating_stats_only'):
         return
 
-    cache.delete_many([
-        make_template_fragment_key('submission_problem', (instance.id,)),
-        make_template_fragment_key('problem_feed', (instance.id,)),
-        'problem_tls:%s' % instance.id, 'problem_mls:%s' % instance.id,
-    ])
-    cache.delete_many([make_template_fragment_key('problem_html', (instance.id, engine, lang))
-                       for lang, _ in settings.LANGUAGES for engine in EFFECTIVE_MATH_ENGINES])
-    cache.delete_many([make_template_fragment_key('problem_authors', (instance.id, lang))
-                       for lang, _ in settings.LANGUAGES])
-    cache.delete_many(['generated-meta-problem:%s:%d' % (lang, instance.id) for lang, _ in settings.LANGUAGES])
+    clear_problem_cache(instance.id, instance.code)
 
-    for lang, _ in settings.LANGUAGES:
-        cached_pdf_filename = get_pdf_path('%s.%s.pdf' % (instance.code, lang))
-        if cached_pdf_filename is not None:
-            unlink_if_exists(cached_pdf_filename)
+
+def _invalidate_problem_translation_cache(instance):
+    cache.delete_many([
+        make_template_fragment_key('problem_html', (instance.problem_id, engine, instance.language))
+        for engine in EFFECTIVE_MATH_ENGINES
+    ])
+    cache.delete('generated-meta-problem:%s:%d' % (instance.language, instance.problem_id))
+    try:
+        problem_code = instance.problem.code
+    except Problem.DoesNotExist:
+        return
+    cached_pdf_filename = get_pdf_path('%s.%s.pdf' % (problem_code, instance.language))
+    if cached_pdf_filename is not None:
+        unlink_if_exists(cached_pdf_filename)
+
+
+@receiver(post_save, sender=ProblemTranslation)
+def problem_translation_update(sender, instance, **kwargs):
+    _invalidate_problem_translation_cache(instance)
+
+
+@receiver(post_delete, sender=ProblemTranslation)
+def problem_translation_delete(sender, instance, **kwargs):
+    _invalidate_problem_translation_cache(instance)
 
 
 @receiver(post_save, sender=Profile)
@@ -67,7 +97,10 @@ def profile_update(sender, instance, **kwargs):
 
 @receiver(post_delete, sender=WebAuthnCredential)
 def webauthn_delete(sender, instance, **kwargs):
-    profile = instance.user
+    try:
+        profile = instance.user
+    except Profile.DoesNotExist:
+        return
     if profile.webauthn_credentials.count() == 0:
         profile.is_webauthn_enabled = False
         profile.save(update_fields=['is_webauthn_enabled'])
@@ -121,16 +154,30 @@ def post_update(sender, instance, **kwargs):
 @receiver(post_delete, sender=Submission)
 def submission_delete(sender, instance, **kwargs):
     finished_submission(instance)
-    instance.user._updating_stats_only = True
-    instance.user.calculate_points()
-    instance.problem._updating_stats_only = True
-    instance.problem.update_stats()
+    try:
+        profile = instance.user
+    except Profile.DoesNotExist:
+        pass
+    else:
+        profile._updating_stats_only = True
+        profile.calculate_points()
+    try:
+        problem = instance.problem
+    except Problem.DoesNotExist:
+        pass
+    else:
+        problem._updating_stats_only = True
+        problem.update_stats()
 
 
 @receiver(post_delete, sender=ContestSubmission)
 def contest_submission_delete(sender, instance, **kwargs):
-    participation = instance.participation
-    participation.recompute_results()
+    try:
+        participation = instance.participation
+    except ContestParticipation.DoesNotExist:
+        pass
+    else:
+        participation.recompute_results()
     Submission.objects.filter(id=instance.submission_id).update(contest_object=None)
 
 
@@ -169,15 +216,24 @@ def flatpage_update(sender, instance, **kwargs):
 
 
 @receiver(m2m_changed, sender=Profile.organizations.through)
-def profile_organization_update(sender, instance, action, **kwargs):
-    orgs_to_be_updated = []
+def profile_organization_update(sender, instance, action, reverse, **kwargs):
+    if reverse:
+        if action in ('post_add', 'post_remove', 'post_clear'):
+            instance.on_user_changes()
+        return
+
     if action == 'pre_clear':
-        orgs_to_be_updated = instance.organizations.get_queryset()
-    if action == 'post_remove' or action == 'post_add':
+        instance._pre_clear_org_ids = list(instance.organizations.values_list('pk', flat=True))
+    elif action == 'post_clear':
+        org_ids = getattr(instance, '_pre_clear_org_ids', ())
+        if hasattr(instance, '_pre_clear_org_ids'):
+            delattr(instance, '_pre_clear_org_ids')
+        for org in Organization.objects.filter(pk__in=org_ids):
+            org.on_user_changes()
+    elif action in ('post_remove', 'post_add'):
         pks = kwargs.get('pk_set') or set()
-        orgs_to_be_updated = Organization.objects.filter(pk__in=pks)
-    for org in orgs_to_be_updated:
-        org.on_user_changes()
+        for org in Organization.objects.filter(pk__in=pks):
+            org.on_user_changes()
 
 
 @receiver(post_save, sender=ContestAnnouncement)

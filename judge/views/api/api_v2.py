@@ -13,9 +13,11 @@ from judge.models import (
     Contest, ContestParticipation, ContestTag, Judge, Language, Organization, Problem, ProblemType, Profile, Rating,
     Submission,
 )
+from judge.models.problem import ProblemTestcaseResultAccess
 from judge.utils.infinite_paginator import InfinitePaginationMixin
+from judge.utils.problems import user_editable_ids
 from judge.utils.raw_sql import join_sql_subquery, use_straight_join
-from judge.views.submission import group_test_cases
+from judge.views.submission import get_visible_submission_contest_ids, group_test_cases
 
 
 class BaseSimpleFilter:
@@ -95,25 +97,22 @@ class APIMixin:
         return self.get_base_response(data=self.get_api_data(context))
 
     def get_error(self, exception):
-        caught_exceptions = {
-            ValueError: (400, 'invalid filter value type'),
-            ValidationError: (400, 'invalid filter value type'),
-            PermissionDenied: (403, 'permission denied'),
-            APILoginRequiredException: (403, 'login required'),
-            Http404: (404, 'page/object not found'),
-        }
-        exception_type = type(exception)
-        if exception_type in caught_exceptions:
-            status_code, message = caught_exceptions[exception_type]
-            return JsonResponse(
-                self.get_base_response(error={
-                    'code': status_code,
-                    'message': message,
-                }),
-                status=status_code,
-            )
-        else:
-            raise exception
+        caught_exceptions = (
+            ((ValueError, ValidationError), (400, 'invalid filter value type')),
+            (PermissionDenied, (403, 'permission denied')),
+            (APILoginRequiredException, (403, 'login required')),
+            (Http404, (404, 'page/object not found')),
+        )
+        for exc_types, (status_code, message) in caught_exceptions:
+            if isinstance(exception, exc_types):
+                return JsonResponse(
+                    self.get_base_response(error={
+                        'code': status_code,
+                        'message': message,
+                    }),
+                    status=status_code,
+                )
+        raise exception
 
     def render_to_response(self, context, **response_kwargs):
         return JsonResponse(
@@ -250,6 +249,14 @@ class APIContestDetail(APIDetailView):
         in_contest = contest.is_in_contest(self.request.user)
         can_see_rankings = contest.can_see_full_scoreboard(self.request.user)
         can_see_problems = (in_contest or contest.ended or contest.is_editable_by(self.request.user))
+        can_see_unfrozen = (
+            self.request.user.is_authenticated and (
+                contest.is_editable_by(self.request.user) or
+                self.request.user.has_perm('judge.see_private_contest') or
+                contest.view_contest_scoreboard.filter(id=self.request.profile.id).exists()
+            )
+        )
+        is_frozen = contest.is_frozen and not can_see_unfrozen
 
         problems = list(
             contest.contest_problems
@@ -264,6 +271,10 @@ class APIContestDetail(APIDetailView):
             .filter(user=OuterRef('user__pk'), contest__end_time__lt=OuterRef('contest__end_time'))
             .order_by('-contest__end_time')
         )
+        order_fields = (
+            ('-frozen_score', 'frozen_cumtime', 'frozen_tiebreaker')
+            if is_frozen else ('-score', 'cumtime', 'tiebreaker')
+        )
         participations = (
             contest.users
             .filter(virtual=ContestParticipation.LIVE)
@@ -272,7 +283,7 @@ class APIContestDetail(APIDetailView):
                 old_rating=Subquery(old_ratings_subquery.values('rating')[:1]),
                 new_rating=Subquery(new_ratings_subquery.values('rating')[:1]),
             )
-            .order_by('-score', 'cumtime', 'tiebreaker')
+            .order_by(*order_fields)
         )
 
         # Setting contest attribute to reduce db queries in .start and .end_time
@@ -320,13 +331,13 @@ class APIContestDetail(APIDetailView):
                     'user': participation.username,
                     'start_time': participation.start.isoformat(),
                     'end_time': participation.end_time.isoformat(),
-                    'score': participation.score,
-                    'cumulative_time': participation.cumtime,
-                    'tiebreaker': participation.tiebreaker,
+                    'score': participation.frozen_score if is_frozen else participation.score,
+                    'cumulative_time': participation.frozen_cumtime if is_frozen else participation.cumtime,
+                    'tiebreaker': participation.frozen_tiebreaker if is_frozen else participation.tiebreaker,
                     'old_rating': participation.old_rating,
-                    'new_rating': participation.new_rating,
+                    'new_rating': None if is_frozen else participation.new_rating,
                     'is_disqualified': participation.is_disqualified,
-                    'solutions': contest.format.get_problem_breakdown(participation, problems),
+                    'solutions': [] if is_frozen else contest.format.get_problem_breakdown(participation, problems),
                 } for participation in participations
             ] if can_see_rankings else [],
         }
@@ -341,6 +352,21 @@ class APIContestParticipationList(APIListView):
         ('virtual_participation_number', 'virtual'),
     )
 
+    @cached_property
+    def _unfrozen_contest_ids(self):
+        if (self.request.user.has_perm('judge.see_private_contest') or
+                self.request.user.has_perm('judge.edit_all_contest')):
+            return None
+        if not self.request.user.is_authenticated:
+            return set()
+        return set(
+            Contest.objects.filter(
+                Q(authors=self.request.profile) |
+                Q(curators=self.request.profile) |
+                Q(view_contest_scoreboard=self.request.profile),
+            ).values_list('id', flat=True),
+        )
+
     def get_unfiltered_queryset(self):
         visible_contests = Contest.get_visible_contests(self.request.user)
 
@@ -350,7 +376,8 @@ class APIContestParticipationList(APIListView):
         #   1. Contest has ended
         #   2. User is the organizer or curator of the contest
         #   3. User is specified to be able to "view contest scoreboard"
-        if not self.request.user.has_perm('judge.see_private_contest'):
+        if not (self.request.user.has_perm('judge.see_private_contest') or
+                self.request.user.has_perm('judge.edit_all_contest')):
             q = Q(end_time__lt=self._now) & ~Q(scoreboard_visibility=Contest.SCOREBOARD_HIDDEN)
             if self.request.user.is_authenticated:
                 staff_q = Q()
@@ -368,28 +395,40 @@ class APIContestParticipationList(APIListView):
             .order_by('id')
             .only(
                 'user__user__username',
+                'contest__id',
                 'contest__key',
                 'contest__start_time',
                 'contest__end_time',
                 'contest__time_limit',
+                'contest__frozen_last_minutes',
+                'contest__format_name',
+                'contest__format_config',
                 'real_start',
                 'score',
                 'cumtime',
                 'tiebreaker',
+                'frozen_score',
+                'frozen_cumtime',
+                'frozen_tiebreaker',
                 'is_disqualified',
                 'virtual',
             )
         )
 
     def get_object_data(self, participation):
+        is_frozen = (
+            participation.contest.is_frozen and
+            self._unfrozen_contest_ids is not None and
+            participation.contest_id not in self._unfrozen_contest_ids
+        )
         return {
             'user': participation.user.username,
             'contest': participation.contest.key,
             'start_time': participation.start.isoformat(),
             'end_time': participation.end_time.isoformat(),
-            'score': participation.score,
-            'cumulative_time': participation.cumtime,
-            'tiebreaker': participation.tiebreaker,
+            'score': participation.frozen_score if is_frozen else participation.score,
+            'cumulative_time': participation.frozen_cumtime if is_frozen else participation.cumtime,
+            'tiebreaker': participation.frozen_tiebreaker if is_frozen else participation.tiebreaker,
             'is_disqualified': participation.is_disqualified,
             'virtual_participation_number': participation.virtual,
         }
@@ -498,6 +537,7 @@ class APIUserList(APIListView):
             .filter(is_unlisted=False, user__is_active=True)
             .annotate(username=F('user__username'))
             .order_by('id')
+            .distinct()
             .only('id', 'points', 'performance_points', 'problem_count', 'display_rank', 'rating')
         )
 
@@ -523,6 +563,7 @@ class APIUserDetail(APIDetailView):
             Submission.objects
             .filter(
                 result='AC',
+                case_points__gte=F('case_total'),
                 user=profile,
                 problem__is_public=True,
                 problem__is_organization_private=False,
@@ -531,27 +572,63 @@ class APIUserDetail(APIDetailView):
             .values_list('problem__code', flat=True),
         )
 
+        visible_contests = Contest.get_visible_contests(self.request.user)
+        can_see_all_scoreboards = (
+            self.request.user.has_perm('judge.see_private_contest') or
+            self.request.user.has_perm('judge.edit_all_contest')
+        )
+        if not can_see_all_scoreboards:
+            scoreboard_q = ~Q(scoreboard_visibility=Contest.SCOREBOARD_HIDDEN)
+            if self.request.user.is_authenticated:
+                scoreboard_q |= (
+                    Q(authors=self.request.profile) |
+                    Q(curators=self.request.profile) |
+                    Q(view_contest_scoreboard=self.request.profile)
+                )
+            visible_contests = visible_contests.filter(scoreboard_q)
+            unfrozen_contest_ids = (
+                set(
+                    Contest.objects.filter(
+                        Q(authors=self.request.profile) |
+                        Q(curators=self.request.profile) |
+                        Q(view_contest_scoreboard=self.request.profile),
+                    ).values_list('id', flat=True),
+                )
+                if self.request.user.is_authenticated else set()
+            )
+        else:
+            unfrozen_contest_ids = None
+
         contest_history = []
         participations = (
             ContestParticipation.objects
             .filter(
                 user=profile,
                 virtual=ContestParticipation.LIVE,
-                contest__in=Contest.get_visible_contests(self.request.user),
+                contest__in=visible_contests,
                 contest__end_time__lt=self._now,
             )
+            .select_related('contest', 'rating')
             .order_by('contest__end_time')
         )
-        for contest_key, score, cumtime, rating, mean, performance in participations.values_list(
-            'contest__key', 'score', 'cumtime', 'rating__rating', 'rating__mean', 'rating__performance',
-        ):
+        for participation in participations:
+            contest = participation.contest
+            is_frozen = (
+                contest.is_frozen and
+                unfrozen_contest_ids is not None and
+                contest.id not in unfrozen_contest_ids
+            )
+            try:
+                rating_obj = participation.rating
+            except ObjectDoesNotExist:
+                rating_obj = None
             contest_history.append({
-                'key': contest_key,
-                'score': score,
-                'cumulative_time': cumtime,
-                'rating': rating,
-                'raw_rating': mean,
-                'performance': performance,
+                'key': contest.key,
+                'score': participation.frozen_score if is_frozen else participation.score,
+                'cumulative_time': participation.frozen_cumtime if is_frozen else participation.cumtime,
+                'rating': None if is_frozen or rating_obj is None else rating_obj.rating,
+                'raw_rating': None if is_frozen or rating_obj is None else rating_obj.mean,
+                'performance': None if is_frozen or rating_obj is None else rating_obj.performance,
             })
 
         return {
@@ -563,7 +640,7 @@ class APIUserDetail(APIDetailView):
             'solved_problems': solved_problems,
             'rank': profile.display_rank,
             'rating': profile.rating,
-            'organizations': list(profile.organizations.values_list('id', flat=True)),
+            'organizations': list(profile.organizations.filter(is_unlisted=False).values_list('id', flat=True)),
             'contests': contest_history,
         }
 
@@ -585,6 +662,12 @@ class APISubmissionList(APIListView):
     def use_infinite_pagination(self):
         return not self.used_basic_filters
 
+    @cached_property
+    def editable_problem_ids(self):
+        if self.request.user.is_authenticated and hasattr(self.request, 'profile'):
+            return set(user_editable_ids(self.request.profile))
+        return set()
+
     def filter_queryset(self, queryset):
         queryset = super().filter_queryset(queryset)
         contest_key = self.request.GET.get('contest')
@@ -600,21 +683,18 @@ class APISubmissionList(APIListView):
                     queryset = queryset.filter(user=self.request.profile)
                 else:
                     return queryset.none()
-        elif not self.request.user.has_perm('judge.see_private_contest'):
-            contest_filter = Q(scoreboard_visibility=Contest.SCOREBOARD_VISIBLE) | Q(end_time__lt=timezone.now())
-            if self.request.user.is_authenticated:
-                user_id = self.request.user.id
-                contest_filter |= Q(authors__user_id=user_id) | Q(curators__user_id=user_id)
-                visible_contests = Contest.get_visible_contests(self.request.user).filter(contest_filter)
+        elif not (self.request.user.has_perm('judge.see_private_contest') or
+                  self.request.user.has_perm('judge.edit_all_contest')):
+            visible_contest_ids = get_visible_submission_contest_ids(self.request.user)
+            if self.request.user.is_authenticated and hasattr(self.request, 'profile'):
                 queryset = queryset.filter(
                     Q(user=self.request.profile) |
-                    Q(contest_object__in=visible_contests) |
+                    Q(contest_object_id__in=visible_contest_ids) |
                     Q(contest_object__isnull=True),
                 )
             else:
-                visible_contests = Contest.get_visible_contests(self.request.user).filter(contest_filter)
                 queryset = queryset.filter(
-                    Q(contest_object__in=visible_contests) |
+                    Q(contest_object_id__in=visible_contest_ids) |
                     Q(contest_object__isnull=True),
                 )
         return queryset
@@ -636,7 +716,9 @@ class APISubmissionList(APIListView):
             .order_by('id')
             .only(
                 'id',
+                'problem_id',
                 'problem__code',
+                'problem__testcase_result_visibility_mode',
                 'user__user__username',
                 'date',
                 'language__key',
@@ -652,14 +734,19 @@ class APISubmissionList(APIListView):
         )
 
     def get_object_data(self, submission):
+        can_view_testcase = (
+            self.request.user.is_superuser or
+            submission.problem_id in self.editable_problem_ids or
+            submission.problem.testcase_result_visibility_mode == ProblemTestcaseResultAccess.ALL_TEST_CASE
+        )
         return {
             'id': submission.id,
             'problem': submission.problem.code,
             'user': submission.user.user.username,
             'date': submission.date.isoformat(),
             'language': submission.language.key,
-            'time': submission.time,
-            'memory': submission.memory,
+            'time': submission.time if can_view_testcase else None,
+            'memory': submission.memory if can_view_testcase else None,
             'points': submission.points,
             'result': submission.result,
             'contest': None if not submission.contest_object else {
@@ -683,40 +770,59 @@ class APISubmissionDetail(APILoginRequiredMixin, APIDetailView):
         return submission
 
     def get_object_data(self, submission):
-        cases = []
-        for batch in group_test_cases(submission.test_cases.all())[0]:
-            batch_cases = [
-                {
-                    'type': 'case',
-                    'case_id': case.case,
-                    'status': case.status,
-                    'time': case.time,
-                    'memory': case.memory,
-                    'points': case.points,
-                    'total': case.total,
-                } for case in batch['cases']
-            ]
+        can_view_testcase = (
+            self.request.user.is_superuser or
+            submission.problem.is_editable_by(self.request.user) or
+            submission.problem.testcase_result_visibility_mode == ProblemTestcaseResultAccess.ALL_TEST_CASE
+        )
+        can_view_batch = (
+            submission.problem.testcase_result_visibility_mode == ProblemTestcaseResultAccess.ONLY_BATCH_RESULT
+        )
 
-            # These are individual cases.
-            if batch['id'] is None:
-                cases.extend(batch_cases)
-            # This is one batch.
-            else:
-                cases.append({
-                    'type': 'batch',
-                    'batch_id': batch['id'],
-                    'cases': batch_cases,
-                    'points': batch['points'],
-                    'total': batch['total'],
-                })
+        cases = []
+        if can_view_testcase or can_view_batch:
+            for batch in group_test_cases(submission.test_cases.order_by('case'))[0]:
+                if can_view_testcase:
+                    batch_cases = [
+                        {
+                            'type': 'case',
+                            'case_id': case.case,
+                            'status': case.status,
+                            'time': case.time,
+                            'memory': case.memory,
+                            'points': case.points,
+                            'total': case.total,
+                        } for case in batch['cases']
+                    ]
+
+                    # These are individual cases.
+                    if batch['id'] is None:
+                        cases.extend(batch_cases)
+                    # This is one batch.
+                    else:
+                        cases.append({
+                            'type': 'batch',
+                            'batch_id': batch['id'],
+                            'cases': batch_cases,
+                            'points': batch['points'],
+                            'total': batch['total'],
+                        })
+                elif batch['id'] is not None:
+                    cases.append({
+                        'type': 'batch',
+                        'batch_id': batch['id'],
+                        'status': batch.get('status'),
+                        'points': batch['points'],
+                        'total': batch['total'],
+                    })
 
         return {
             'id': submission.id,
             'problem': submission.problem.code,
             'user': submission.user.user.username,
             'date': submission.date.isoformat(),
-            'time': submission.time,
-            'memory': submission.memory,
+            'time': submission.time if can_view_testcase else None,
+            'memory': submission.memory if can_view_testcase else None,
             'points': submission.points,
             'language': submission.language.key,
             'status': submission.status,
@@ -737,7 +843,7 @@ class APIOrganizationList(APIListView):
     )
 
     def get_unfiltered_queryset(self):
-        return Organization.objects.annotate(member_count=Count('member')).order_by('id')
+        return Organization.objects.filter(is_unlisted=False).annotate(num_members=Count('member')).order_by('id')
 
     def get_object_data(self, organization):
         return {
@@ -745,7 +851,7 @@ class APIOrganizationList(APIListView):
             'slug': organization.slug,
             'short_name': organization.short_name,
             'is_open': organization.is_open,
-            'member_count': organization.member_count,
+            'member_count': organization.num_members,
         }
 
 
@@ -780,8 +886,8 @@ class APIJudgeList(APIListView):
     def get_object_data(self, judge):
         return {
             'name': judge.name,
-            'start_time': judge.start_time.isoformat(),
+            'start_time': judge.start_time.isoformat() if judge.start_time else None,
             'ping': judge.ping_ms,
             'load': judge.load,
-            'languages': list(judge.runtimes.values_list('key', flat=True)),
+            'languages': [r.key for r in judge.runtimes.all()],
         }

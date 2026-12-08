@@ -3,10 +3,13 @@ from functools import partial
 from uuid import UUID
 
 from celery.result import AsyncResult
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponseBadRequest, HttpResponseRedirect, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils.translation import gettext
+from django.views.decorators.http import require_POST
 try:
     from django.utils.http import url_has_allowed_host_and_scheme as is_safe_url
 except ImportError:
@@ -14,22 +17,32 @@ except ImportError:
 
 from judge.tasks import failure, progress, success
 from judge.utils.celery import redirect_to_task_status
-from judge.utils.views import short_circuit_middleware
 
 
-def get_task_status(task_id):
+def get_task_status(task_id, is_staff=False):
     result = AsyncResult(task_id)
-    info = result.result
-    if result.state == 'PROGRESS':
-        return {'code': 'PROGRESS', 'done': info['done'], 'total': info['total'], 'stage': info['stage']}
-    elif result.state == 'SUCCESS':
+    state = result.state
+    if state == 'PROGRESS':
+        info = result.info
+        if isinstance(info, dict):
+            return {
+                'code': 'PROGRESS',
+                'done': info.get('done', 0),
+                'total': info.get('total', 0),
+                'stage': info.get('stage', ''),
+            }
+        return {'code': 'WORKING'}
+    elif state == 'SUCCESS':
         return {'code': 'SUCCESS'}
-    elif result.state == 'FAILURE':
-        return {'code': 'FAILURE', 'error': str(info)}
+    elif state == 'FAILURE':
+        if is_staff:
+            return {'code': 'FAILURE', 'error': str(result.info)}
+        return {'code': 'FAILURE', 'error': gettext('An error occurred while running the task.')}
     else:
         return {'code': 'WORKING'}
 
 
+@login_required
 def task_status(request, task_id):
     try:
         UUID(task_id)
@@ -40,7 +53,7 @@ def task_status(request, task_id):
     if not is_safe_url(redirect, allowed_hosts={request.get_host()}):
         redirect = None
 
-    status = get_task_status(task_id)
+    status = get_task_status(task_id, is_staff=request.user.is_staff)
     if status['code'] == 'SUCCESS' and redirect:
         return HttpResponseRedirect(redirect)
 
@@ -50,13 +63,19 @@ def task_status(request, task_id):
     })
 
 
-@short_circuit_middleware
+@login_required
 def task_status_ajax(request):
-    if 'id' not in request.GET:
+    task_id = request.GET.get('id')
+    if not task_id:
         return HttpResponseBadRequest('Need to pass GET parameter "id"', content_type='text/plain')
-    return JsonResponse(get_task_status(request.GET['id']))
+    try:
+        UUID(task_id)
+    except ValueError:
+        return HttpResponseBadRequest('Invalid task id', content_type='text/plain')
+    return JsonResponse(get_task_status(task_id, is_staff=request.user.is_staff))
 
 
+@require_POST
 def demo_task(request, task, message):
     if not request.user.is_superuser:
         raise PermissionDenied()

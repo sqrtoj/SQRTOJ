@@ -6,13 +6,14 @@
             margin: -8px 0;
         }
 
-        @media (hover: hover) {
+        @media (hover: hover) and (pointer: fine) {
             form.kick-form a.button {
-                visibility: hidden;
+                opacity: 0;
             }
 
-            tr:hover td > form.kick-form a.button {
-                visibility: visible;
+            tr:hover td > form.kick-form a.button,
+            tr:focus-within td > form.kick-form a.button {
+                opacity: 1;
             }
         }
     </style>

@@ -373,8 +373,9 @@ $is_light_theme: true !default;
     }
 
     &--private {
-        background: var(--color-text-secondary);
-        color: var(--color-text-inverse);
+        background: var(--color-surface-alt);
+        border: 1px solid var(--color-border-strong);
+        color: var(--color-text);
     }
 
     &--organization {
@@ -526,12 +527,6 @@ form.contest-register-tab {
         color: var(--color-text-inverse);
     }
 
-    thead th {
-        position: sticky;
-        top: 0;
-        z-index: 3;
-    }
-
     .rank {
         min-width: 2.4em;
         text-align: center;
@@ -567,10 +562,6 @@ form.contest-register-tab {
         display: none;
     }
 
-    .personal-info {
-        display: none;
-    }
-
     .virtual-participation {
         color: var(--color-text-muted);
         float: right
@@ -591,6 +582,19 @@ form.contest-register-tab {
     }
 }
 
+#ranking-table,
+#combined-ranking-table {
+    thead th {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+    }
+
+    .personal-info {
+        display: none;
+    }
+}
+
 #org-dropdown-check-list {
     display: inline-block;
     position: relative;
@@ -603,14 +607,25 @@ form.contest-register-tab {
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-2);
     padding: 10px;
+    max-width: calc(100vw - 2rem);
+    box-sizing: border-box;
 
+    left: 0;
     right: auto;
     position: absolute;
     z-index: 50;
 
+    > div:first-child {
+        overflow: hidden;
+    }
+
     button {
         margin-bottom: 5px;
         margin-left: 5px;
+    }
+
+    .filter-checklist-button {
+        float: right;
     }
 
     #org-check-list {
@@ -625,6 +640,6 @@ form.contest-register-tab {
     }
 
     .select2-selection__rendered {
-        width: 260px !important;
+        width: min(260px, calc(100vw - 3rem)) !important;
     }
 }

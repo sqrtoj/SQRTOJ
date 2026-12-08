@@ -13,12 +13,15 @@ from judge.models import Language, Problem, Submission
 from judge.utils.stats import get_bar_chart, get_pie_chart, get_stacked_bar_chart
 
 
-def generate_day_labels(start_date, end_date, utc_offset):
-    start_date += utc_offset
-    end_date += utc_offset
-    delta = end_date - start_date
+MAX_STATS_SPAN = datetime.timedelta(days=366 * 5)
 
-    return [(start_date + datetime.timedelta(days=i)).date().isoformat() for i in range(delta.days + 1)]
+
+def generate_day_labels(start_date, end_date, utc_offset):
+    start_day = (start_date + utc_offset).date()
+    end_day = (end_date + utc_offset).date()
+    num_days = (end_day - start_day).days + 1
+
+    return [(start_day + datetime.timedelta(days=i)).isoformat() for i in range(num_days)]
 
 
 def submission_data(start_date, end_date, utc_offset):
@@ -50,12 +53,15 @@ def submission_data(start_date, end_date, utc_offset):
     )
 
     days_labels = generate_day_labels(start_date, end_date, utc_offset)
+    day_index = {label: i for i, label in enumerate(days_labels)}
     num_days = len(days_labels)
     result_order = ['AC', 'WA', 'TLE', 'CE', 'ERR']
     result_data = {result: [0] * num_days for result in result_order}
 
     for date, result, count in submissions:
-        result_data[result if result in result_order else 'ERR'][days_labels.index(date.isoformat())] += count
+        idx = day_index.get(date.isoformat())
+        if idx is not None:
+            result_data[result if result in result_order else 'ERR'][idx] += count
 
     queue_time_ranges = [0, 1, 2, 5, 10, 30, 60, 120, 300, 600]
     queue_time_labels = [
@@ -98,12 +104,15 @@ def organization_data(start_date, end_date, utc_offset):
     )
 
     days_labels = generate_day_labels(start_date, end_date, utc_offset)
+    day_index = {label: i for i, label in enumerate(days_labels)}
     num_days = len(days_labels)
     result_order = ['AC', 'WA', 'TLE', 'CE', 'ERR']
     result_data = {result: [0] * num_days for result in result_order}
 
     for date, result, count in submissions:
-        result_data[result if result in result_order else 'ERR'][days_labels.index(date.isoformat())] += count
+        idx = day_index.get(date.isoformat())
+        if idx is not None:
+            result_data[result if result in result_order else 'ERR'][idx] += count
 
     org_data = get_stacked_bar_chart(days_labels, result_data, settings.DMOJ_STATS_SUBMISSION_RESULT_COLORS)
 
@@ -124,7 +133,9 @@ def organization_data(start_date, end_date, utc_offset):
     }
 
     for date_only, count in problems:
-        problems_dataset['data'][days_labels.index(date_only.isoformat())] += count
+        idx = day_index.get(date_only.isoformat())
+        if idx is not None:
+            problems_dataset['data'][idx] += count
 
     org_data['datasets'].insert(0, problems_dataset)
 
@@ -151,8 +162,13 @@ def all_data(request):
         return HttpResponseBadRequest()
 
     try:
-        utc_offset = datetime.timedelta(minutes=int(utc_offset))
-    except Exception:
+        if start_date > end_date or (end_date - start_date) > MAX_STATS_SPAN:
+            return HttpResponseBadRequest()
+        offset_minutes = int(utc_offset)
+        if not -840 <= offset_minutes <= 840:
+            return HttpResponseBadRequest()
+        utc_offset = datetime.timedelta(minutes=offset_minutes)
+    except (ValueError, TypeError):
         return HttpResponseBadRequest()
 
     return JsonResponse({

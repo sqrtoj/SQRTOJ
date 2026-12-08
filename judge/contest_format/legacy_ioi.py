@@ -68,7 +68,7 @@ class LegacyIOIContestFormat(DefaultContestFormat):
             format_data[str(problem_id)] = {'points': points, 'time': dt}
             score += points
 
-        participation.cumtime = max(cumtime, 0) if self.config['cumtime'] else last_submission_time
+        participation.cumtime = max(int(cumtime), 0) if self.config['cumtime'] else max(int(last_submission_time), 0)
         participation.score = round(score, self.contest.points_precision)
         participation.tiebreaker = last_submission_time
         participation.format_data = format_data
@@ -86,6 +86,8 @@ class LegacyIOIContestFormat(DefaultContestFormat):
             total_ac[problem_id] = 0
 
             for participation in participations:
+                if participation.is_disqualified:
+                    continue
                 format_data = (participation.format_data or {}).get(problem_id)
                 if format_data:
                     points = format_data['points']

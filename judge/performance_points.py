@@ -24,9 +24,9 @@ def get_pp_breakdown(user, start=0, end=settings.DMOJ_PP_ENTRIES):
 
     with connection.cursor() as cursor:
         cursor.execute(f"""
-            SELECT max_points_table.problem_code,
-                   max_points_table.problem_name,
-                   max_points_table.max_points,
+            SELECT best_sub_table.problem_code,
+                   best_sub_table.problem_name,
+                   best_sub_table.max_points,
                    judge_submission.id,
                    judge_submission.date,
                    judge_submission.case_points,
@@ -35,27 +35,36 @@ def get_pp_breakdown(user, start=0, end=settings.DMOJ_PP_ENTRIES):
                    judge_language.short_name,
                    judge_language.key
             FROM (
-                SELECT judge_problem.id problem_id,
-                       judge_problem.name problem_name,
-                       judge_problem.code problem_code,
-                       MAX(judge_submission.points) AS max_points
-                FROM judge_problem
-                INNER JOIN judge_submission ON (judge_problem.id = judge_submission.problem_id)
-                WHERE (judge_problem.is_public AND
-                       NOT judge_problem.is_organization_private AND
-                       judge_submission.points IS NOT NULL AND
-                       judge_submission.user_id = %s)
-                GROUP BY judge_problem.id
-                HAVING MAX(judge_submission.points) > 0.0
-            ) AS max_points_table
-            {join_type} judge_submission ON (
-                judge_submission.problem_id = max_points_table.problem_id AND
-                judge_submission.points = max_points_table.max_points AND
-                judge_submission.user_id = %s
-            )
+                SELECT max_points_table.problem_id,
+                       max_points_table.problem_code,
+                       max_points_table.problem_name,
+                       max_points_table.max_points,
+                       MIN(judge_submission.id) AS sub_id
+                FROM (
+                    SELECT judge_problem.id AS problem_id,
+                           judge_problem.name AS problem_name,
+                           judge_problem.code AS problem_code,
+                           MAX(judge_submission.points) AS max_points
+                    FROM judge_problem
+                    INNER JOIN judge_submission ON (judge_problem.id = judge_submission.problem_id)
+                    WHERE (judge_problem.is_public AND
+                           NOT judge_problem.is_organization_private AND
+                           judge_submission.points IS NOT NULL AND
+                           judge_submission.user_id = %s)
+                    GROUP BY judge_problem.id, judge_problem.name, judge_problem.code
+                    HAVING MAX(judge_submission.points) > 0.0
+                ) AS max_points_table
+                {join_type} judge_submission ON (
+                    judge_submission.problem_id = max_points_table.problem_id AND
+                    judge_submission.points = max_points_table.max_points AND
+                    judge_submission.user_id = %s
+                )
+                GROUP BY max_points_table.problem_id, max_points_table.problem_code,
+                         max_points_table.problem_name, max_points_table.max_points
+            ) AS best_sub_table
+            {join_type} judge_submission ON (judge_submission.id = best_sub_table.sub_id)
             {join_type} judge_language ON (judge_submission.language_id = judge_language.id)
-            GROUP BY max_points_table.problem_id
-            ORDER BY max_points DESC, judge_submission.date DESC
+            ORDER BY best_sub_table.max_points DESC, judge_submission.date DESC
             LIMIT %s OFFSET %s
         """, (user.id, user.id, end - start + 1, start))
         data = cursor.fetchall()

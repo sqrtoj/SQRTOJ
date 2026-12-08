@@ -1,5 +1,18 @@
 {% extends "base.html" %}
-{% block media %}{% endblock %}
+{% block media %}
+    <style>
+        @media (max-width: 599px) {
+            #ticket-list-container > .ticket-list-main {
+                order: 1;
+            }
+        }
+        @media (min-width: 600px) {
+            #ticket-list-container > .ticket-list-main {
+                flex: 1;
+            }
+        }
+    </style>
+{% endblock %}
 
 {% block js_media %}
     <script type="text/javascript">
@@ -20,14 +33,14 @@
                 $checkbox: $('#notification'),
                 change: function (enabled) {
                     if (!enabled)
-                        for (key in localStorage)
+                        for (var key in localStorage)
                             if (key.startsWith('ticket:open:'))
                                 delete localStorage[key];
                 }
             });
 
             function main_list_notify(id) {
-                key = 'ticket:open:' + id;
+                var key = 'ticket:open:' + id;
                 return !(key in localStorage) || localStorage[key] == '0';
             }
 
@@ -63,7 +76,7 @@
                 var $row = $('#ticket-' + ticket.id);
                 console.log('Ticket status change: ' + ticket.id);
                 if ($row.length) {
-                    var $status = $row.find('td').first().find('i');
+                    var $status = $row.find('td').first().find('i.ticket-status-icon, i').first();
                     if (ticket.open) {
                         $status.removeClass('fa-check-circle-o').addClass('fa-exclamation-circle');
                         notify('ticket', {{ _('Reopened: ')|htmltojs }} + ticket.title);
@@ -176,7 +189,7 @@
                     </div>
 
                     <div id="assignee-box" class="filter-select2">
-                        <label for="filter-user">{{ _('Assignee') }}</label>
+                        <label for="filter-assignee">{{ _('Assignee') }}</label>
                         <select id="filter-assignee" style="width: 100%" multiple name="assignee">
                             {% for username in filter_status.assignee %}
                                 <option value="{{ username }}" selected>{{ username }}</option>
@@ -189,7 +202,7 @@
             </div>
         </aside>
 
-        <main>
+        <div class="ticket-list-main">
             <div class="h-scrollable-table">
                 <table id="ticket-list" class="table striped">
                     <thead>
@@ -217,7 +230,7 @@
                     </tbody>
                 </table>
             </div>
-        </main>
+        </div>
     </div>
     {% if page_obj.has_other_pages() %}
         <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>
