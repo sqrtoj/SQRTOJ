@@ -34,7 +34,7 @@ class JudgeList(object):
 
     def _handle_free_judge(self, judge):
         with self.lock:
-            if judge.tier > self.min_tier:
+            if judge.is_disabled or judge.tier != self.min_tier:
                 return
 
             node = self.queue.first
@@ -47,12 +47,10 @@ class JudgeList(object):
                 else:
                     id, problem, language, source, judge_id, banned_judges = node.value
                     if judge.name not in banned_judges and judge.can_judge(problem, language, judge_id):
-                        self.submission_map[id] = judge
-                        try:
-                            judge.submit(id, problem, language, source)
-                        except Exception:
-                            logger.exception('Failed to dispatch %d (%s, %s) to %s', id, problem, language, judge.name)
-                            self.judges.remove(judge)
+                        if not self._dispatch(judge, id, problem, language, source):
+                            for candidate in self.current_tier_judges():
+                                if not candidate.working:
+                                    self._handle_free_judge(candidate)
                             return
                         logger.info('Dispatched queued submission %d: %s', id, judge.name)
                         self.queue.remove(node)
@@ -98,7 +96,7 @@ class JudgeList(object):
     def register(self, judge):
         with self.lock:
             # Disconnect all judges with the same name, see <https://github.com/DMOJ/online-judge/issues/828>
-            self.disconnect(judge, force=True)
+            self.disconnect(judge.name, force=True)
             self.judges.add(judge)
             self._update_min_tier()
             self._handle_free_judge(judge)
@@ -113,7 +111,7 @@ class JudgeList(object):
         with self.lock:
             self.problems = problems
             self.problem_ids = problem_ids
-            for judge in self.judges:
+            for judge in tuple(self.judges):
                 judge.update_problems(problems, problem_ids)
                 if not judge.working:
                     self._handle_free_judge(judge)
@@ -134,11 +132,8 @@ class JudgeList(object):
     def remove(self, judge):
         with self.lock:
             sub = judge.get_current_submission()
-            if sub is not None:
-                try:
-                    del self.submission_map[sub]
-                except KeyError:
-                    pass
+            if self.submission_map.get(sub) is judge:
+                del self.submission_map[sub]
             self.judges.discard(judge)
             self._update_min_tier()
 
@@ -176,6 +171,19 @@ class JudgeList(object):
                     del self.node_map[submission]
                 return False
 
+    def _dispatch(self, judge, id, problem, language, source):
+        self.submission_map[id] = judge
+        try:
+            judge.submit(id, problem, language, source)
+        except Exception:
+            logger.exception('Failed to dispatch %d (%s, %s) to %s', id, problem, language, judge.name)
+            del self.submission_map[id]
+            self.judges.discard(judge)
+            judge.release_failed_assignment()
+            self._update_min_tier()
+            return False
+        return True
+
     def check_priority(self, priority):
         return 0 <= priority < self.priorities
 
@@ -204,12 +212,7 @@ class JudgeList(object):
                 # Schedule the submission on the judge reporting least load.
                 judge = min(available, key=lambda judge: (judge.load, random()))
                 logger.info('Dispatched submission %d to: %s', id, judge.name)
-                self.submission_map[id] = judge
-                try:
-                    judge.submit(id, problem, language, source)
-                except Exception:
-                    logger.exception('Failed to dispatch %d (%s, %s) to %s', id, problem, language, judge.name)
-                    self.judges.discard(judge)
+                if not self._dispatch(judge, id, problem, language, source):
                     return self.judge(id, problem, language, source, judge_id, priority, banned_judges)
             else:
                 self.node_map[id] = self.queue.insert(

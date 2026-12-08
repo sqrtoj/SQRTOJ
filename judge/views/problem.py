@@ -37,7 +37,7 @@ from judge.comments import CommentedDetailView
 from judge.forms import LanguageLimitFormSet, ProblemCloneForm, ProblemEditForm, ProblemImportPolygonForm, \
     ProblemImportPolygonStatementFormSet, ProblemSubmitForm, ProposeProblemSolutionFormSet
 from judge.models import ContestSubmission, EFFECTIVE_MATH_ENGINES, Judge, Language, Problem, ProblemGroup, \
-    ProblemTranslation, ProblemType, RuntimeVersion, Solution, Submission, SubmissionSource
+    ProblemTranslation, ProblemType, Profile, RuntimeVersion, Solution, Submission, SubmissionSource
 from judge.tasks import on_new_problem
 from judge.template_context import misc_config
 from judge.utils.codeforces_polygon import ImportPolygonError, PolygonImporter
@@ -671,7 +671,8 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
     def get_success_url(self):
         return reverse('submission_status', args=(self.new_submission.id,))
 
-    def form_valid(self, form):
+    def _admit_submission(self, form):
+        Profile.objects.select_for_update().only('id').get(pk=self.request.profile.pk)
         if (
             not self.request.user.has_perm('judge.spam_submission') and
             Submission.objects.filter(user=self.request.profile, rejudged_date__isnull=True)
@@ -717,37 +718,42 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
                         % org_name,
                     )
 
-        with transaction.atomic():
-            self.new_submission = form.save(commit=False)
+        self.new_submission = form.save(commit=False)
 
-            contest_problem = self.contest_problem
-            if contest_problem is not None:
-                # Use the contest object from current_contest.contest because we already use it
-                # in profile.update_contest().
-                self.new_submission.contest_object = self.request.profile.current_contest.contest
-                if self.request.profile.current_contest.live:
-                    self.new_submission.locked_after = self.new_submission.contest_object.locked_after
-                self.new_submission.save()
-                ContestSubmission(
-                    submission=self.new_submission,
-                    problem=contest_problem,
-                    participation=self.request.profile.current_contest,
-                ).save()
-            else:
-                self.new_submission.save()
+        contest_problem = self.contest_problem
+        if contest_problem is not None:
+            # Use the contest object from current_contest.contest because we already use it
+            # in profile.update_contest().
+            self.new_submission.contest_object = self.request.profile.current_contest.contest
+            if self.request.profile.current_contest.live:
+                self.new_submission.locked_after = self.new_submission.contest_object.locked_after
+            self.new_submission.save()
+            ContestSubmission(
+                submission=self.new_submission,
+                problem=contest_problem,
+                participation=self.request.profile.current_contest,
+            ).save()
+        else:
+            self.new_submission.save()
 
-            submission_file = form.files.get('submission_file', None)
-            source_url = submission_uploader(
-                submission_file=submission_file,
-                problem_code=self.new_submission.problem.code,
-                user_id=self.new_submission.user.user.id,
-            ) if submission_file else ''
+        submission_file = form.files.get('submission_file', None)
+        source_url = submission_uploader(
+            submission_file=submission_file,
+            problem_code=self.new_submission.problem.code,
+            user_id=self.new_submission.user.user.id,
+        ) if submission_file else ''
 
-            source = SubmissionSource(submission=self.new_submission, source=form.cleaned_data['source'] + source_url)
-            source.save()
+        source = SubmissionSource(submission=self.new_submission, source=form.cleaned_data['source'] + source_url)
+        source.save()
 
         # Save a query.
         self.new_submission.source = source
+
+    def form_valid(self, form):
+        with transaction.atomic():
+            rejection = self._admit_submission(form)
+            if rejection is not None:
+                return rejection
         self.new_submission.judge(force_judge=True, judge_id=form.cleaned_data['judge'])
 
         # In contest mode, we should log the ip

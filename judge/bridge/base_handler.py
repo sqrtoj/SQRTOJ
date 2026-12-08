@@ -3,6 +3,7 @@ import socket
 import struct
 import zlib
 from itertools import chain
+from threading import Lock, Timer
 
 from netaddr import IPGlob, IPSet
 
@@ -49,6 +50,34 @@ class RequestHandlerMeta(type):
             handler.on_disconnect()
 
 
+class AcknowledgementTimeout:
+    def __init__(self, close):
+        self.close = close
+        self.lock = Lock()
+        self.timer = None
+
+    def start(self, submission_id):
+        def expire():
+            with self.lock:
+                if self.timer is timer:
+                    logger.error('Judge failed to acknowledge submission %s', submission_id)
+                    self.timer = None
+                    self.close()
+
+        with self.lock:
+            if self.timer:
+                self.timer.cancel()
+            self.timer = timer = Timer(20, expire)
+            timer.daemon = True
+            timer.start()
+
+    def cancel(self):
+        with self.lock:
+            if self.timer:
+                self.timer.cancel()
+                self.timer = None
+
+
 class ZlibPacketHandler(metaclass=RequestHandlerMeta):
     proxies = []
 
@@ -84,6 +113,8 @@ class ZlibPacketHandler(metaclass=RequestHandlerMeta):
 
         while remainder:
             data = self.request.recv(remainder)
+            if not data:
+                raise Disconnect()
             remainder -= len(data)
             buffer.append(data)
         self._on_packet(b''.join(buffer))
