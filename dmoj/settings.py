@@ -801,8 +801,21 @@ AI_REFORMAT_MODEL = None    # e.g., 'gpt-4o-mini', 'gemini-2.0-flash'
 # Backward compatibility: if GEMINI_API_KEY is set, use it as fallback
 GEMINI_API_KEY = None
 
+_development_keys = {SECRET_KEY, EVENT_DAEMON_SUBMISSION_KEY, EVENT_DAEMON_CONTEST_KEY}
 try:
-    with open(os.path.join(os.path.dirname(__file__), 'local_settings.py')) as f:
-        exec(f.read(), globals())
-except IOError:
-    pass
+    local_settings_file = open(os.path.join(os.path.dirname(__file__), 'local_settings.py'))
+except FileNotFoundError:
+    local_settings_file = None
+
+if local_settings_file is not None:
+    with local_settings_file:
+        exec(compile(local_settings_file.read(), local_settings_file.name, 'exec'), globals())
+
+if os.environ.get('SQRTOJ_ENV') == 'production':
+    from django.core.exceptions import ImproperlyConfigured
+
+    keys = {SECRET_KEY, EVENT_DAEMON_SUBMISSION_KEY, EVENT_DAEMON_CONTEST_KEY}
+    if DEBUG or not ALLOWED_HOSTS or len(keys) != 3 or not all(keys) or keys & _development_keys:
+        raise ImproperlyConfigured(
+            'Production requires DEBUG=False, ALLOWED_HOSTS and three distinct private signing keys.',
+        )

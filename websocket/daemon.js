@@ -105,7 +105,7 @@ wssReceiver.on("connection", (/** @type {WebSocketExtended} */ socket) => {
        * @type {Record<string, boolean>}
        */
       try {
-        const filter = {};
+        const filter = Object.create(null);
         if (
           Array.isArray(request.filter) &&
           request.filter.length > 0 &&
@@ -151,7 +151,7 @@ wssReceiver.on("connection", (/** @type {WebSocketExtended} */ socket) => {
       }
       request = JSON.parse(request.toString());
       request.command = request.command.replace(/-/g, "_");
-      if (request.command in commands) {
+      if (Object.hasOwn(commands, request.command)) {
         commands[request.command](request);
       } else {
         throw new Error("bad command");
@@ -201,6 +201,7 @@ wssSender.on("connection", (socket) => {
   socket.on("message", (/** @type {WebSocketRawExtended}*/ request) => {
     try {
       request = JSON.parse(request.toString());
+      if (typeof request?.command !== "string") throw new Error("invalid command");
     } catch (err) {
       return socket.send(
         JSON.stringify({
@@ -211,7 +212,7 @@ wssSender.on("connection", (socket) => {
       );
     }
     request.command = request.command.replace(/-/g, "_");
-    if (request.command in commands) {
+    if (Object.hasOwn(commands, request.command)) {
       socket.send(JSON.stringify(commands[request.command](request)));
     } else {
       socket.send(
@@ -228,7 +229,15 @@ wssSender.on("connection", (socket) => {
 createServer(
   // @ts-expect-error We can't pass generics to `createServer`.
   (/** @type {IncomingMessageExtended} */ req, /** @type {ServerResponseExtended} */ res) => {
-    const parts = req.url ? new URL(req.url, "http://n") : undefined;
+    let pathname, parts;
+    try {
+      parts = new URL(req.url || "/", "http://localhost");
+      pathname = decodeURI(parts.pathname);
+    } catch {
+      res.writeHead(400);
+      res.end("400 Bad Request");
+      return;
+    }
 
     if (!parts?.pathname.startsWith("/channels/")) {
       res.writeHead(404, { "Content-Type": "text/plain" });
@@ -236,14 +245,14 @@ createServer(
       return;
     }
 
-    const channels = decodeURI(parts.pathname).slice(10).split("|");
+    const channels = pathname.slice(10).split("|");
     if (channels.length == 1 && !channels[0].length) {
       res.writeHead(400, { "Content-Type": "text/plain" });
       res.end("400 Bad Request");
       return;
     }
 
-    req.channels = {};
+    req.channels = Object.create(null);
     req.lastMessage = parseInt(parts.searchParams.get("last") || "0");
     if (isNaN(req.lastMessage)) {
       req.lastMessage = 0;

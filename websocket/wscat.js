@@ -10,12 +10,11 @@
  * Module dependencies.
  */
 
-var WebSocket = require("ws"),
-  fs = require("fs"),
-  program = require("commander"),
-  util = require("util"),
-  events = require("events"),
-  readline = require("readline");
+import WebSocket, { WebSocketServer } from "ws";
+import { Command } from "commander";
+import util from "node:util";
+import events from "node:events";
+import readline from "node:readline";
 
 /**
  * InputReader - processes console input
@@ -42,12 +41,12 @@ function Console() {
 util.inherits(Console, events.EventEmitter);
 
 Console.Colors = {
-  Red: "\033[31m",
-  Green: "\033[32m",
-  Yellow: "\033[33m",
-  Cyan: "\033[36m",
-  Blue: "\033[34m",
-  Default: "\033[39m",
+  Red: "\x1b[31m",
+  Green: "\x1b[32m",
+  Yellow: "\x1b[33m",
+  Cyan: "\x1b[36m",
+  Blue: "\x1b[34m",
+  Default: "\x1b[39m",
 };
 
 Console.prototype.prompt = function () {
@@ -62,7 +61,7 @@ Console.prototype.print = function (msg, color) {
 };
 
 Console.prototype.clear = function () {
-  this.stdout.write("\033[2K\033[E");
+  this.stdout.write("\x1b[2K\x1b[E");
 };
 
 Console.prototype.pause = function () {
@@ -98,9 +97,8 @@ function splitOnce(sep, str) {
  * The actual application
  */
 
-var version = "1.0"; //JSON.parse(fs.readFileSync(__dirname + '/../package.json', 'utf8')).version;
-program
-  .version(version)
+const program = new Command()
+  .version("1.0")
   .usage("[options] <url>")
   .option("-l, --listen <port>", "listen on port")
   .option("-c, --connect <url>", "connect to a websocket server")
@@ -116,10 +114,11 @@ program
     [],
   )
   .option("--auth <username:password>", "Add basic HTTP authentication header. (--connect only)")
-  .parse(process.argv);
+  .parse(process.argv)
+  .opts();
 
 if (program.listen && program.connect) {
-  console.error("\033[33merror: use either --listen or --connect\033[39m");
+  console.error("\x1b[33merror: use either --listen or --connect\x1b[39m");
   process.exit(-1);
 } else if (program.listen) {
   var wsConsole = new Console();
@@ -130,7 +129,7 @@ if (program.listen && program.connect) {
   if (program.subprotocol) options.protocol = program.subprotocol;
   if (!program.check) options.rejectUnauthorized = program.check;
   var ws = null;
-  var wss = new WebSocket.Server({ port: program.listen }, function () {
+  var wss = new WebSocketServer({ port: program.listen }, function () {
     wsConsole.print(
       "listening on port " + program.listen + " (press CTRL+C to quit)",
       Console.Colors.Green,
@@ -199,7 +198,7 @@ if (program.listen && program.connect) {
     headers["Authorization"] = "Basic " + Buffer.from(program.auth).toString("base64");
   }
   options.headers = headers;
-  var ws = new WebSocket(program.connect, options);
+  var ws = new WebSocket(program.connect, program.subprotocol, options);
   ws.on("open", function () {
     wsConsole.print("connected (press CTRL+C to quit)", Console.Colors.Green);
     wsConsole.on("line", function (data) {
@@ -231,6 +230,6 @@ if (program.listen && program.connect) {
     }
   });
 } else {
-  console.error("\033[33merror: use either --listen or --connect\033[39m");
+  console.error("\x1b[33merror: use either --listen or --connect\x1b[39m");
   process.exit(-1);
 }

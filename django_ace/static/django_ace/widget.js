@@ -67,6 +67,7 @@
             window.scrollTo(0, 0);
             window.fullscreen = true;
         }
+        main_block.querySelector('.django-ace-max_min').setAttribute('aria-pressed', String(window.fullscreen));
         editor.resize();
     }
 

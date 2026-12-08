@@ -30,6 +30,10 @@
                         $fail.show();
                         break;
                     case 'PROGRESS':
+                        if (!status.total) {
+                            $progress.filter('.progress-unknown').show();
+                            break;
+                        }
                         $known_bar.attr({
                             'aria-valuenow': status.done,
                             'aria-valuemax': status.total,
@@ -48,20 +52,20 @@
                 return status.code !== 'SUCCESS' && status.code !== 'FAILURE';
             }
 
-            function do_ajax(backoff) {
+            function do_ajax(backoff = 500) {
                 $.get('{{ url('task_status_ajax') }}', {
                     id: task_id
                 }).done(function (data) {
                     show_status(data);
-                    if (data.code === 'SUCCESS') {
+                    if (data.code === 'SUCCESS' && redirect) {
                         window.location.href = redirect;
                     } else if (need_ajax(data)) {
                         setTimeout(do_ajax, 500);
                     }
                 }).fail(function (xhr, status) {
-                    console.log(status);
+                    $stage.text({{ _('Connection lost. Retrying…')|tojson }});
                     setTimeout(function () {
-                        do_ajax(backoff * 2);
+                        do_ajax(Math.min(backoff * 2, 30000));
                     }, backoff);
                 });
             }
@@ -79,7 +83,7 @@
          data-redirect="{{ redirect }}">
         <img src="{{ static('icons/icon.svg') }}" class="icon" alt="DMOJ Icon">
         <p class="action">{{ message }}</p>
-        <p class="stage"></p>
+        <p class="stage" role="status"></p>
 
         <div class="progress progress-known">
             <div class="progress-bar" role="progressbar" aria-valuemin="0"></div>
