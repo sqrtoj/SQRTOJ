@@ -17,7 +17,7 @@ from django.core.exceptions import ImproperlyConfigured, PermissionDenied, Valid
 from django.db.models import Count, F, FilteredRelation, Max, Min, Prefetch, Q
 from django.db.models.expressions import Value
 from django.db.models.fields import DateField
-from django.db.models.functions import Cast, Coalesce, ExtractYear
+from django.db.models.functions import Cast, Coalesce
 from django.forms import Form
 from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -141,8 +141,9 @@ class UserPage(TitleMixin, UserMixin, DetailView):
         ).exclude(id=self.object.id).count() + 1
 
         if rating:
+            rating_value = self.object.rating if self.object.rating is not None else rating[0].rating
             context['rating_rank'] = Profile.objects.filter(
-                is_unlisted=False, rating__gt=self.object.rating,
+                is_unlisted=False, rating__gt=rating_value,
             ).count() + 1
         context.update(self.object.ratings.aggregate(min_rating=Min('rating'), max_rating=Max('rating'),
                                                      contests=Count('contest')))
@@ -222,7 +223,12 @@ class UserAboutPage(UserPage):
             if self.request is not None and self.request.profile is not None and self.request.profile.timezone
             else settings.DEFAULT_USER_TIME_ZONE
         )
-        timezone_offset = int(pytz.timezone(user_timezone).utcoffset(datetime.utcnow()).total_seconds())
+        try:
+            tz = pytz.timezone(user_timezone)
+        except pytz.UnknownTimeZoneError:
+            tz = pytz.timezone(settings.DEFAULT_USER_TIME_ZONE)
+        offset = timezone.now().astimezone(tz).utcoffset()
+        timezone_offset = int(offset.total_seconds()) if offset is not None else 0
 
         cache_key = 'user_submissions_graph:%s:%s' % (self.object.id, timezone_offset)
         submission_chart_data = cache.get(cache_key)
@@ -232,16 +238,18 @@ class UserAboutPage(UserPage):
                 .annotate(date_only=Cast(F('date') + timedelta(seconds=timezone_offset), DateField()))
                 .values('date_only').annotate(cnt=Count('id'))
             )
-            sub_data = {
-                date_counts['date_only'].isoformat(): date_counts['cnt']
-                for date_counts in submissions
-            }
-            min_year_dict = self.object.submission_set.annotate(
-                year_only=ExtractYear(F('date') + timedelta(seconds=timezone_offset)),
-            ).aggregate(min_year=Min('year_only'))
+            sub_data = {}
+            min_year = None
+            for date_counts in submissions:
+                date_only = date_counts['date_only']
+                if date_only is None:
+                    continue
+                sub_data[date_only.isoformat()] = date_counts['cnt']
+                if min_year is None or date_only.year < min_year:
+                    min_year = date_only.year
             submission_chart_data = {
                 'data': sub_data,
-                'min_year': min_year_dict['min_year'],
+                'min_year': min_year,
             }
             cache.set(cache_key, submission_chart_data, 900)  # 15 minutes
 
