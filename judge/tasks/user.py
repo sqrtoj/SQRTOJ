@@ -1,8 +1,6 @@
 import fnmatch
 import json
-import os
 import re
-import zipfile
 
 from celery import shared_task
 from django.conf import settings
@@ -10,6 +8,7 @@ from django.utils.translation import gettext as _
 
 from judge.models import Comment, Problem, Submission
 from judge.utils.celery import Progress
+from judge.utils.file_cache import export_archive, export_filename, export_rows, write_submission
 from judge.utils.raw_sql import use_straight_join
 from judge.utils.unicode import utf8bytes
 
@@ -19,7 +18,7 @@ rewildcard = re.compile(r'\*+')
 
 def apply_submission_filter(queryset, options):
     if not options['submission_download']:
-        return []
+        return queryset.none()
 
     use_straight_join(queryset)
 
@@ -34,13 +33,13 @@ def apply_submission_filter(queryset, options):
             problem__in=Problem.objects.filter(code__regex=fnmatch.translate(problem_glob)),
         )
 
-    return list(queryset)
+    return queryset.order_by('pk')
 
 
 def apply_comment_filter(queryset, options):
     if not options['comment_download']:
-        return []
-    return list(queryset)
+        return queryset.none()
+    return queryset.order_by('pk')
 
 
 @shared_task(bind=True)
@@ -50,21 +49,21 @@ def prepare_user_data(self, profile_id, options):
         # Force an update so that we get a progress bar.
         p.done = 0
         submissions = apply_submission_filter(
-            Submission.objects.select_related('problem', 'language', 'source').filter(user_id=profile_id),
+            Submission.objects.select_related('problem', 'language', 'source', 'user').filter(user_id=profile_id),
             options,
         )
         p.did(1)
         comments = apply_comment_filter(Comment.objects.filter(author_id=profile_id), options)
         p.did(1)
 
-    with zipfile.ZipFile(os.path.join(settings.DMOJ_USER_DATA_CACHE, '%s.zip' % profile_id), mode='w') as data_file:
-        submission_count = len(submissions)
+    with export_archive(settings.DMOJ_USER_DATA_CACHE, export_filename('user', profile_id)) as data_file:
+        submission_count = submissions.count()
         if submission_count:
             submission_info = {}
             with Progress(self, submission_count, stage=_('Preparing your submission data')) as p:
                 prepared = 0
                 interval = max(submission_count // 10, 1)
-                for submission in submissions:
+                for submission in export_rows(submissions):
                     submission_info[submission.id] = {
                         'problem': submission.problem.code,
                         'date': submission.date.isoformat(),
@@ -76,11 +75,11 @@ def prepare_user_data(self, profile_id, options):
                         'case_points': submission.case_points,
                         'case_total': submission.case_total,
                     }
-                    with data_file.open(
-                        'submissions/%s.%s' % (submission.id, submission.language.extension),
-                        'w',
-                    ) as f:
-                        f.write(utf8bytes(submission.source.source))
+                    write_submission(
+                        data_file, f'submissions/{submission.id}.{submission.language.extension}',
+                        submission.source.source, submission.language.file_only, submission.problem.code,
+                        submission.user.user_id,
+                    )
 
                     prepared += 1
                     if prepared % interval == 0:
@@ -89,13 +88,13 @@ def prepare_user_data(self, profile_id, options):
                 with data_file.open('submissions/info.json', 'w') as f:
                     f.write(utf8bytes(json.dumps(submission_info, sort_keys=True, indent=4)))
 
-        comment_count = len(comments)
+        comment_count = comments.count()
         if comment_count:
             comment_info = {}
             with Progress(self, comment_count, stage=_('Preparing your comment data')) as p:
                 prepared = 0
                 interval = max(comment_count // 10, 1)
-                for comment in comments:
+                for comment in export_rows(comments):
                     related_object = {
                         'b': 'blog post',
                         'c': 'contest',

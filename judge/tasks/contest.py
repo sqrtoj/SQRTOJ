@@ -2,17 +2,17 @@ import fnmatch
 import json
 import os
 import re
-import zipfile
 
 from celery import shared_task
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.core.files.storage import default_storage
+from django.db import transaction
 from django.utils.translation import gettext as _
 from moss import MOSS
 
 from judge.models import Contest, ContestMoss, ContestParticipation, ContestSubmission, Problem, Submission
 from judge.utils.celery import Progress
+from judge.utils.file_cache import export_archive, export_filename, export_rows, write_submission
 
 __all__ = ('rescore_contest', 'run_moss', 'prepare_contest_data')
 rewildcard = re.compile(r'\*+')
@@ -40,7 +40,6 @@ def run_moss(self, contest_key):
         raise ImproperlyConfigured('No MOSS API Key supplied')
 
     contest = Contest.objects.get(key=contest_key)
-    ContestMoss.objects.filter(contest=contest).delete()
 
     length = len(ContestMoss.LANG_MAPPING) * contest.problems.count()
     moss_results = []
@@ -75,7 +74,10 @@ def run_moss(self, contest_key):
                 moss_results.append(result)
                 p.did(1)
 
-    ContestMoss.objects.bulk_create(moss_results)
+    with transaction.atomic():
+        Contest.objects.select_for_update().get(pk=contest.pk)
+        ContestMoss.objects.filter(contest=contest).delete()
+        ContestMoss.objects.bulk_create(moss_results)
 
     return len(moss_results)
 
@@ -98,7 +100,7 @@ def prepare_contest_data(self, contest_id, options):
                                                  'submission__language__file_only')
 
         if options['submission_results']:
-            queryset = queryset.filter(result__in=options['submission_results'])
+            queryset = queryset.filter(submission__result__in=options['submission_results'])
 
         # Compress wildcards to avoid exponential complexity on certain glob patterns before Python 3.9.
         # For details, see <https://bugs.python.org/issue40480>.
@@ -108,34 +110,20 @@ def prepare_contest_data(self, contest_id, options):
                 problem__problem__in=Problem.objects.filter(code__regex=fnmatch.translate(problem_glob)),
             )
 
-        submissions = list(queryset)
+        length = queryset.count()
         p.did(1)
 
-    length = len(submissions)
     with Progress(self, length, stage=_('Preparing contest data')) as p:
-        data_file = zipfile.ZipFile(os.path.join(settings.DMOJ_CONTEST_DATA_CACHE, '%s.zip' % contest_id), mode='w')
-        exported = set()
-        for user_id, username, problem, source, ext, sub_id, file_only in submissions:
-            if (user_id, problem) in exported:
-                path = os.path.join(username, '$History', f'{problem}_{sub_id}.{ext}')
-            else:
-                path = os.path.join(username, f'{problem}.{ext}')
-                exported.add((user_id, problem))
+        with export_archive(settings.DMOJ_CONTEST_DATA_CACHE, export_filename('contest', contest_id)) as data_file:
+            exported = set()
+            for user_id, username, problem, source, ext, sub_id, file_only in export_rows(queryset):
+                if (user_id, problem) in exported:
+                    path = os.path.join(username, '$History', f'{problem}_{sub_id}.{ext}')
+                else:
+                    path = os.path.join(username, f'{problem}.{ext}')
+                    exported.add((user_id, problem))
 
-            if file_only:
-                # Get the basename of the source as it is an URL
-                filename = os.path.basename(source)
-                data_file.write(
-                    default_storage.path(os.path.join(settings.SUBMISSION_FILE_UPLOAD_MEDIA_DIR,
-                                         problem, str(user_id), filename)),
-                    path,
-                )
-                pass
-            else:
-                data_file.writestr(path, source)
-
-            p.did(1)
-
-        data_file.close()
+                write_submission(data_file, path, source, file_only, problem, user_id)
+                p.did(1)
 
     return length

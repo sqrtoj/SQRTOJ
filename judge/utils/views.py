@@ -1,3 +1,4 @@
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import render
 from django.views.generic import FormView
 from django.views.generic.detail import SingleObjectMixin
@@ -10,6 +11,15 @@ def generic_message(request, title, message, status=None):
         'message': message,
         'title': title,
     }, status=status)
+
+
+def export_response(request, internal_url, file_path, filename):
+    if internal_url and request.META.get('SERVER_SOFTWARE', '').startswith('nginx/'):
+        response = HttpResponse(content_type='application/zip')
+        response['X-Accel-Redirect'] = internal_url
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+    return FileResponse(open(file_path, 'rb'), as_attachment=True, filename=filename, content_type='application/zip')
 
 
 def add_file_response(request, response, url_path, file_path, file_object=None):

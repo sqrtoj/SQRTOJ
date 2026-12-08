@@ -332,10 +332,10 @@ class UserDownloadDataForm(Form):
             return '*'
         return self.cleaned_data['submission_problem_glob']
 
-    def clean_submission_result(self):
+    def clean_submission_results(self):
         if not self.cleaned_data['submission_download']:
             return ()
-        return self.cleaned_data['submission_result']
+        return self.cleaned_data['submission_results']
 
 
 class ContestDownloadDataForm(Form):
@@ -352,7 +352,6 @@ class ContestDownloadDataForm(Form):
 
     def clean(self):
         can_download = ('submission_download',)
-        print(can_download)
         if not any(self.cleaned_data[v] for v in can_download):
             raise ValidationError(_('Please select at least one thing to download.'))
         return self.cleaned_data
@@ -362,10 +361,10 @@ class ContestDownloadDataForm(Form):
             return '*'
         return self.cleaned_data['submission_problem_glob']
 
-    def clean_submission_result(self):
+    def clean_submission_results(self):
         if not self.cleaned_data['submission_download']:
             return ()
-        return self.cleaned_data['submission_result']
+        return self.cleaned_data['submission_results']
 
 
 class ProblemSubmitForm(ModelForm):

@@ -1,7 +1,16 @@
 import errno
 import os
+import shutil
+import tempfile
+import zipfile
+from contextlib import contextmanager, suppress
 from gzip import open as gzip_open
-from urllib.parse import urljoin
+from urllib.parse import unquote, urljoin, urlsplit
+
+from django.conf import settings
+from django.core.files.storage import default_storage
+
+from judge.utils.iterator import chunk
 
 
 class HashFileCache(object):
@@ -43,3 +52,40 @@ class HashFileCache(object):
 
         if url:
             return self.get_url(hash, file)
+
+
+def export_filename(kind, object_id):
+    return f'{kind}-{object_id}.zip'
+
+
+@contextmanager
+def export_archive(directory, name):
+    directory = directory or '.'
+    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as temp:
+        path = temp.name
+    try:
+        with zipfile.ZipFile(path, 'w') as archive:
+            yield archive
+        if settings.FILE_UPLOAD_PERMISSIONS is not None:
+            os.chmod(path, settings.FILE_UPLOAD_PERMISSIONS)
+        os.replace(path, os.path.join(directory, name))
+    finally:
+        with suppress(FileNotFoundError):
+            os.unlink(path)
+
+
+def export_rows(queryset):
+    # MySQL buffers result sets client-side. Fetch source bodies in bounded batches.
+    ids = queryset.values_list('pk', flat=True).iterator()
+    for group in chunk(ids, 64):
+        yield from queryset.filter(pk__in=group)
+
+
+def write_submission(archive, name, source, file_only, problem_code, user_id):
+    if not file_only:
+        archive.writestr(name, source)
+        return
+    filename = os.path.basename(unquote(urlsplit(source).path))
+    path = os.path.join(settings.SUBMISSION_FILE_UPLOAD_MEDIA_DIR, problem_code, str(user_id), filename)
+    with default_storage.open(path, 'rb') as uploaded, archive.open(name, 'w', force_zip64=True) as member:
+        shutil.copyfileobj(uploaded, member)
