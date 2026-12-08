@@ -92,19 +92,20 @@ def prepare_user_data(self, profile_id, options):
         comment_count = len(comments)
         if comment_count:
             comment_info = {}
+            related_object = {
+                'b': 'blog post',
+                'c': 'contest',
+                'p': 'problem',
+                's': 'problem editorial',
+                't': 'tag problem',
+            }
             with Progress(self, comment_count, stage=_('Preparing your comment data')) as p:
                 prepared = 0
                 interval = max(comment_count // 10, 1)
                 for comment in comments:
-                    related_object = {
-                        'b': 'blog post',
-                        'c': 'contest',
-                        'p': 'problem',
-                        's': 'problem editorial',
-                    }
                     comment_info[comment.id] = {
                         'date': comment.time.isoformat(),
-                        'related_object': related_object[comment.page[0]],
+                        'related_object': related_object.get(comment.page[:1], 'unknown'),
                         'page': comment.page[2:],
                         'score': comment.score,
                     }

@@ -8,24 +8,28 @@
 }
 
 #sqrtoj-contest-widget {
-  --cw-page: #16120f;
-  --cw-panel: #211a16;
-  --cw-surface: #2b211b;
-  --cw-surface-hover: #35281f;
-  --cw-border: rgba(255, 226, 204, 0.15);
-  --cw-border-strong: rgba(255, 181, 112, 0.4);
-  --cw-text: #fff8f1;
-  --cw-muted: #b9a99e;
-  --cw-accent: #f39a55;
-  --cw-accent-strong: #e87832;
-  --cw-accent-soft: rgba(243, 154, 85, 0.14);
-  --cw-success: #58bf7d;
-  --cw-danger: #e7796e;
-  --cw-radius: 16px;
+  --cw-page: var(--color-canvas, #fbf6ef);
+  --cw-panel: var(--color-surface-raised, #ffffff);
+  --cw-surface: var(--color-surface-alt, #f4ebdd);
+  --cw-surface-hover: var(--color-surface-hover, #ece0cf);
+  --cw-border: var(--color-border, #e4d5c1);
+  --cw-border-strong: var(--color-border-strong, #d3bfa4);
+  --cw-text: var(--color-text, #2e241c);
+  --cw-muted: var(--color-text-muted, #8a7360);
+  --cw-accent: var(--color-accent, #c1440e);
+  --cw-accent-strong: var(--color-accent, #c1440e);
+  --cw-accent-hover: var(--color-accent-hover, #9e3609);
+  --cw-accent-contrast: var(--color-accent-contrast, #ffffff);
+  --cw-accent-soft: var(--color-accent-soft, rgba(193, 68, 14, 0.12));
+  --cw-success-bg: var(--color-success-bg, #ddf3e4);
+  --cw-success-fg: var(--color-success-fg, #177a3a);
+  --cw-danger-bg: var(--color-danger-bg, #f8dcdc);
+  --cw-danger-fg: var(--color-danger-fg, #a52222);
+  --cw-radius: var(--radius-lg, 12px);
   position: fixed;
   right: 18px;
   bottom: 18px;
-  z-index: 199900;
+  z-index: 1040;
   color: var(--cw-text);
   font-family: inherit;
   font-size: 13px;
@@ -41,6 +45,14 @@
 #sqrtoj-contest-widget select,
 #sqrtoj-contest-widget textarea {
   font: inherit;
+}
+
+#sqrtoj-contest-widget button {
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  text-shadow: none;
+  transform: none;
 }
 
 .sqrtoj-cw-launcher {
@@ -193,7 +205,7 @@
   width: 30px;
   height: 18px;
   border-radius: 999px;
-  background: #5d4436;
+  background: var(--cw-border-strong);
   transition: background 160ms ease;
 }
 
@@ -204,8 +216,8 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #fff8f1;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  background: var(--cw-panel);
+  box-shadow: var(--shadow-1);
   transition: left 160ms ease;
 }
 
@@ -218,7 +230,7 @@
 }
 
 .sqrtoj-cw-toggle input:focus-visible + .sqrtoj-cw-switch {
-  outline: 2px solid var(--cw-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
@@ -305,7 +317,6 @@
   padding: 0 11px;
   border: 1px solid var(--cw-border);
   border-radius: 9px;
-  outline: none;
   background: var(--cw-surface);
   color: var(--cw-text);
   font-size: 11px;
@@ -315,8 +326,10 @@
   color: var(--cw-muted);
 }
 
-.sqrtoj-cw-search:focus {
-  border-color: var(--cw-border-strong);
+.sqrtoj-cw-search:focus-visible {
+  border-color: var(--color-focus-ring);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 
 .sqrtoj-cw-refresh {
@@ -355,6 +368,7 @@
   transform: translateY(-1px);
 }
 
+.sqrtoj-cw-launcher:focus-visible,
 .sqrtoj-cw-problem:focus-visible,
 .sqrtoj-cw-submission:focus-visible,
 .sqrtoj-cw-submit:focus-visible,
@@ -362,7 +376,7 @@
 .sqrtoj-cw-icon-btn:focus-visible,
 .sqrtoj-cw-refresh:focus-visible,
 .sqrtoj-cw-tab:focus-visible {
-  outline: 2px solid var(--cw-accent);
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
 
@@ -426,22 +440,25 @@
   min-height: 25px;
   padding: 0 4px;
   border-radius: 7px;
-  background: #655f5a;
-  color: #fff;
+  background: var(--verdict-ab-bg, #5b5b5b);
+  color: var(--verdict-ab-fg, #ffffff);
   font-size: 9px;
   font-weight: 900;
 }
 
 .sqrtoj-cw-verdict.ac {
-  background: #287b4a;
+  background: var(--verdict-ac-bg, #1a7f37);
+  color: var(--verdict-ac-fg, #ffffff);
 }
 
 .sqrtoj-cw-verdict.wa {
-  background: #a94b46;
+  background: var(--verdict-wa-bg, #c1121f);
+  color: var(--verdict-wa-fg, #ffffff);
 }
 
 .sqrtoj-cw-verdict.queued {
-  background: #89702d;
+  background: var(--verdict-queued-bg, #e4d5c1);
+  color: var(--verdict-queued-fg, #2e241c);
 }
 
 .sqrtoj-cw-form-view {
@@ -469,17 +486,21 @@
   gap: 9px;
 }
 
-.sqrtoj-cw-form-view #editor {
+.sqrtoj-cw-form-view .hidden {
+  display: none !important;
+}
+
+.sqrtoj-cw-form-view .sqrtoj-cw-editor:not(.hidden) {
   display: block !important;
 }
 
-.sqrtoj-cw-form-view #editor > div:first-child {
+.sqrtoj-cw-form-view .sqrtoj-cw-editor > div:first-child {
   margin-bottom: 5px;
   color: var(--cw-muted);
   font-size: 10px;
 }
 
-.sqrtoj-cw-form-view #id_source {
+.sqrtoj-cw-form-view .sqrtoj-cw-source {
   display: block !important;
   width: 100%;
   height: 210px;
@@ -488,22 +509,22 @@
   padding: 10px;
   border: 1px solid var(--cw-border);
   border-radius: 10px;
-  outline: none;
   background: var(--cw-page);
   color: var(--cw-text);
-  font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 11px/1.5 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
 }
 
-.sqrtoj-cw-form-view #id_source:focus {
-  border-color: var(--cw-border-strong);
+.sqrtoj-cw-form-view .sqrtoj-cw-source:focus-visible {
+  border-color: var(--color-focus-ring);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 
-.sqrtoj-cw-form-view #file-submit,
 .sqrtoj-cw-form-view .submit-bar input[type='submit'] {
   display: none !important;
 }
 
-.sqrtoj-cw-form-view #language,
+.sqrtoj-cw-form-view .sqrtoj-cw-language,
 .sqrtoj-cw-form-view .submit-bar {
   display: flex;
   flex-direction: column;
@@ -521,10 +542,15 @@
   padding: 0 8px;
   border: 1px solid var(--cw-border);
   border-radius: 8px;
-  outline: none;
   background: var(--cw-panel);
   color: var(--cw-text);
   font-size: 11px;
+}
+
+.sqrtoj-cw-form-view select:focus-visible {
+  border-color: var(--color-focus-ring);
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
 }
 
 .sqrtoj-cw-submit {
@@ -537,8 +563,8 @@
   padding: 0 14px;
   border: 0;
   border-radius: 10px;
-  background: var(--cw-accent-strong);
-  color: #fff;
+  background: var(--cw-accent-strong) !important;
+  color: var(--cw-accent-contrast) !important;
   cursor: pointer;
   font-size: 12px;
   font-weight: 900;
@@ -546,12 +572,12 @@
 }
 
 .sqrtoj-cw-submit:hover {
-  background: #d96627;
+  background: var(--cw-accent-hover) !important;
   transform: translateY(-1px);
 }
 
 .sqrtoj-cw-submit:disabled {
-  cursor: wait;
+  cursor: not-allowed;
   opacity: 0.65;
   transform: none;
 }
@@ -569,70 +595,51 @@
 
 .sqrtoj-cw-error {
   min-height: 80px;
-  border: 1px solid rgba(231, 121, 110, 0.25);
+  border: 1px solid var(--cw-danger-fg);
   border-radius: 10px;
-  background: rgba(231, 121, 110, 0.08);
-  color: var(--cw-danger);
+  background: var(--cw-danger-bg);
+  color: var(--cw-danger-fg);
 }
 
 .sqrtoj-cw-toast {
   margin-top: 8px;
   padding: 9px 10px;
-  border: 1px solid rgba(88, 191, 125, 0.25);
+  border: 1px solid var(--cw-success-fg, var(--color-success-fg));
   border-radius: 9px;
-  background: rgba(88, 191, 125, 0.1);
-  color: #9be4b2;
-  font-size: 10px;
+  background: var(--cw-success-bg, var(--color-success-bg));
+  color: var(--cw-success-fg, var(--color-success-fg));
+  font-size: 11px;
   font-weight: 700;
 }
 
-@media (prefers-color-scheme: light) {
-  #sqrtoj-contest-widget {
-    --cw-page: #f7f2ed;
-    --cw-panel: #fffdfb;
-    --cw-surface: #f5eee8;
-    --cw-surface-hover: #eee3d9;
-    --cw-border: rgba(105, 72, 48, 0.16);
-    --cw-border-strong: rgba(191, 102, 43, 0.45);
-    --cw-text: #32251d;
-    --cw-muted: #7f6c5d;
-    --cw-accent: #b8581f;
-    --cw-accent-strong: #c96528;
-    --cw-accent-soft: rgba(201, 101, 40, 0.12);
-  }
-
-  .sqrtoj-cw-launcher,
-  .sqrtoj-cw-panel {
-    box-shadow: 0 14px 36px rgba(92, 57, 31, 0.16);
-  }
-
-  .sqrtoj-cw-verdict {
-    color: #fff;
-  }
+.sqrtoj-cw-toast.is-error {
+  border-color: var(--cw-danger-fg, var(--color-danger-fg));
+  background: var(--cw-danger-bg, var(--color-danger-bg));
+  color: var(--cw-danger-fg, var(--color-danger-fg));
 }
 
-/* The PiP document is deliberately opaque and dark so the original page cannot bleed through. */
+body > .sqrtoj-cw-toast {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: var(--z-toast, 1200);
+  margin-top: 0;
+  max-width: min(360px, calc(100vw - 36px));
+  box-shadow: var(--shadow-2);
+}
+
+/* The PiP/popup document uses semantic tokens so the original page cannot bleed through. */
 html.sqrtoj-cw-popup,
 html.sqrtoj-cw-popup body {
   min-width: 0 !important;
   min-height: 100% !important;
   margin: 0 !important;
   overflow: hidden !important;
-  background: var(--cw-page, #16120f) !important;
-  color: var(--cw-text, #fff8f1) !important;
+  background: var(--color-canvas, #fbf6ef) !important;
+  color: var(--color-text, #2e241c) !important;
 }
 
 html.sqrtoj-cw-popup #sqrtoj-contest-widget {
-  --cw-page: #16120f;
-  --cw-panel: #211a16;
-  --cw-surface: #2b211b;
-  --cw-surface-hover: #35281f;
-  --cw-border: rgba(255, 226, 204, 0.15);
-  --cw-border-strong: rgba(255, 181, 112, 0.4);
-  --cw-text: #fff8f1;
-  --cw-muted: #b9a99e;
-  --cw-accent: #f39a55;
-  --cw-accent-strong: #e87832;
   display: flex !important;
   position: fixed !important;
   inset: 0 !important;
@@ -686,11 +693,11 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
 }
 </style>
 <div id="sqrtoj-contest-widget" hidden>
-<button type="button" class="sqrtoj-cw-launcher" id="sqrtoj-cw-launcher" hidden><i class="fa fa-thumb-tack"></i><span>PIN</span></button>
-<section class="sqrtoj-cw-panel" id="sqrtoj-cw-panel" hidden aria-label="Nộp bài nhanh">
-<header class="sqrtoj-cw-head"><div class="sqrtoj-cw-title"><div><strong id="sqrtoj-cw-contest-name">Contest</strong></div></div><div class="sqrtoj-cw-head-actions"><button type="button" class="sqrtoj-cw-icon-btn" id="sqrtoj-cw-pin" title="Ghim cửa sổ" aria-label="Ghim cửa sổ"><i class="fa fa-thumb-tack"></i></button><label class="sqrtoj-cw-toggle" title="Bật/tắt popup khi chuyển khỏi SQRTOJ"><input type="checkbox" id="sqrtoj-cw-popup-toggle" checked><span class="sqrtoj-cw-switch" aria-hidden="true"><i></i></span><span class="sqrtoj-cw-toggle-label">Popup</span></label></div></header>
-<nav class="sqrtoj-cw-tabs" aria-label="Quick submit tabs"><button type="button" class="sqrtoj-cw-tab is-active" data-cw-tab="recent"><i class="fa fa-list"></i><span>Bài nộp</span><span class="sqrtoj-cw-tab-count" id="sqrtoj-cw-sub-count">0</span></button><button type="button" class="sqrtoj-cw-tab" data-cw-tab="submit"><i class="fa fa-paper-plane"></i><span>Nộp bài</span></button></nav>
-<div class="sqrtoj-cw-body" id="sqrtoj-cw-body"><div class="sqrtoj-cw-view" id="sqrtoj-cw-recent-view"><div class="sqrtoj-cw-toolbar"><span style="flex:1;font-weight:800">Bài nộp gần đây</span><button type="button" class="sqrtoj-cw-refresh" id="sqrtoj-cw-refresh" title="Làm mới"><i class="fa fa-refresh"></i></button></div><div class="sqrtoj-cw-list" id="sqrtoj-cw-submissions"><div class="sqrtoj-cw-loading">Bấm “Làm mới” để tải bài nộp.</div></div></div><div class="sqrtoj-cw-view" id="sqrtoj-cw-submit-view" hidden><div class="sqrtoj-cw-toolbar"><input class="sqrtoj-cw-search" id="sqrtoj-cw-search" type="search" placeholder="Tìm bài…" aria-label="Tìm bài"></div><div class="sqrtoj-cw-list" id="sqrtoj-cw-list"></div></div></div>
+<button type="button" class="sqrtoj-cw-launcher" id="sqrtoj-cw-launcher" hidden><i class="fa fa-thumb-tack" aria-hidden="true"></i><span>{{ _('PIN') }}</span></button>
+<section class="sqrtoj-cw-panel" id="sqrtoj-cw-panel" hidden aria-label="{{ _('Quick submit') }}">
+<header class="sqrtoj-cw-head"><div class="sqrtoj-cw-title"><div><strong id="sqrtoj-cw-contest-name">{{ _('Contest') }}</strong></div></div><div class="sqrtoj-cw-head-actions"><button type="button" class="sqrtoj-cw-icon-btn" id="sqrtoj-cw-pin" title="{{ _('Pin window') }}" aria-label="{{ _('Pin window') }}"><i class="fa fa-thumb-tack" aria-hidden="true"></i></button><label class="sqrtoj-cw-toggle" title="{{ _('Toggle popup when leaving site') }}"><input type="checkbox" id="sqrtoj-cw-popup-toggle" checked><span class="sqrtoj-cw-switch" aria-hidden="true"><i></i></span><span class="sqrtoj-cw-toggle-label">{{ _('Popup') }}</span></label></div></header>
+<nav class="sqrtoj-cw-tabs" aria-label="{{ _('Quick submit tabs') }}"><button type="button" class="sqrtoj-cw-tab is-active" data-cw-tab="recent"><i class="fa fa-list" aria-hidden="true"></i><span>{{ _('Submissions') }}</span><span class="sqrtoj-cw-tab-count" id="sqrtoj-cw-sub-count">0</span></button><button type="button" class="sqrtoj-cw-tab" data-cw-tab="submit"><i class="fa fa-paper-plane" aria-hidden="true"></i><span>{{ _('Submit') }}</span></button></nav>
+<div class="sqrtoj-cw-body" id="sqrtoj-cw-body"><div class="sqrtoj-cw-view" id="sqrtoj-cw-recent-view"><div class="sqrtoj-cw-toolbar"><span style="flex:1;font-weight:800">{{ _('Recent submissions') }}</span><button type="button" class="sqrtoj-cw-refresh" id="sqrtoj-cw-refresh" title="{{ _('Refresh') }}" aria-label="{{ _('Refresh') }}"><i class="fa fa-refresh" aria-hidden="true"></i></button></div><div class="sqrtoj-cw-list" id="sqrtoj-cw-submissions"><div class="sqrtoj-cw-loading">{{ _('Click Refresh to load submissions.') }}</div></div></div><div class="sqrtoj-cw-view" id="sqrtoj-cw-submit-view" hidden><div class="sqrtoj-cw-toolbar"><input class="sqrtoj-cw-search" id="sqrtoj-cw-search" type="search" placeholder="{{ _('Search problems...') }}" aria-label="{{ _('Search problems') }}"></div><div class="sqrtoj-cw-list" id="sqrtoj-cw-list"></div></div></div>
 </section></div>
 <script id="sqrtoj-contest-widget-js">
 (function () {
@@ -703,13 +710,44 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
   var PROFILE_DEFAULT =
     {% if request.user.is_authenticated and request.profile and request.profile.quick_submit_enabled %}true{% else %}false{% endif %};
   var KEY = "sqrtoj_active_contest_widget_v1";
-  var USER = (window.user && window.user.name) || "{% if request.user.is_authenticated %}{{ request.user.username|escapejs }}{% endif %}";
+  var USER = (window.user && window.user.name) || {{ (request.user.username if request.user.is_authenticated else '')|htmltojs }};
   var SUB_URL = "/submissions/user/" + encodeURIComponent(USER) + "/";
+  var SUBMISSION_URL_TEMPLATE = {{ url('submission_status', 0)|htmltojs }};
   var root = document.getElementById("sqrtoj-contest-widget");
 
   if (!root) {
     return;
   }
+
+  var STR = {
+    on: {{ _('On')|htmltojs }},
+    off: {{ _('Off')|htmltojs }},
+    contest: {{ _('Contest')|htmltojs }},
+    selectProblemMeta: {{ _('Select a problem to submit')|htmltojs }},
+    noMatchingProblems: {{ _('No matching problems found.')|htmltojs }},
+    loginRequired: {{ _('Please log in to view submissions.')|htmltojs }},
+    loadingSubmissions: {{ _('Loading submissions...')|htmltojs }},
+    submissionPrefix: {{ _('Submission #')|htmltojs }},
+    noRecentSubmissions: {{ _('No recent submissions.')|htmltojs }},
+    loadSubmissionsError: {{ _('Unable to load submissions. Please refresh.')|htmltojs }},
+    pipUnsupported: {{ _('This browser does not support Picture-in-Picture.')|htmltojs }},
+    pipFailed: {{ _('Unable to pin window in this browser.')|htmltojs }},
+    backToProblems: {{ _('← Problem list')|htmltojs }},
+    openFormHint: {{ _('Click below to load the submit form.')|htmltojs }},
+    openFormBtn: {{ _('Open submit form')|htmltojs }},
+    loadingForm: {{ _('Loading submit form...')|htmltojs }},
+    loadFormError: {{ _('Unable to load submit form.')|htmltojs }},
+    pasteSource: {{ _('Paste your source code here...')|htmltojs }},
+    clickDropFile: {{ _('Click to select a file or drag a file into this box')|htmltojs }},
+    submit: {{ _('Submit')|htmltojs }},
+    submitting: {{ _('Submitting...')|htmltojs }},
+    submitted: {{ _('Submitted')|htmltojs }},
+    notLoggedIn: {{ _('You are not logged in')|htmltojs }},
+    submitRejected: {{ _('Submission was rejected. Please check your input.')|htmltojs }},
+    submitSuccessTpl: {{ _('Submitted %(problem)s successfully. Waiting for grading...', problem='%(problem)s')|htmltojs }},
+    submitFailedTpl: {{ _('Submission failed: %(error)s', error='%(error)s')|htmltojs }},
+    pleaseTryAgain: {{ _('please try again')|htmltojs }},
+  };
 
   var WIDGET_DISABLED = !PROFILE_DEFAULT;
   if (WIDGET_DISABLED) {
@@ -726,37 +764,36 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
     }
     return;
   }
-  var launcher = document.getElementById("sqrtoj-cw-launcher"),
-    panel = document.getElementById("sqrtoj-cw-panel"),
-    body = document.getElementById("sqrtoj-cw-body"),
-    list = document.getElementById("sqrtoj-cw-list"),
-    search = document.getElementById("sqrtoj-cw-search"),
-    subList = document.getElementById("sqrtoj-cw-submissions"),
-    nameEl = document.getElementById("sqrtoj-cw-contest-name"),
-    subCount = document.getElementById("sqrtoj-cw-sub-count"),
-    toggleEl = document.getElementById("sqrtoj-cw-popup-toggle"),
-    pinBtn = document.getElementById("sqrtoj-cw-pin"),
-    toggleLabel = document.querySelector(".sqrtoj-cw-toggle-label"),
-    refreshBtn = document.getElementById("sqrtoj-cw-refresh"),
-    tabs = [].slice.call(document.querySelectorAll("[data-cw-tab]")),
+
+  function activeDoc() {
+    return root.ownerDocument || document;
+  }
+
+  var launcher = root.querySelector("#sqrtoj-cw-launcher"),
+    panel = root.querySelector("#sqrtoj-cw-panel"),
+    list = root.querySelector("#sqrtoj-cw-list"),
+    search = root.querySelector("#sqrtoj-cw-search"),
+    subList = root.querySelector("#sqrtoj-cw-submissions"),
+    nameEl = root.querySelector("#sqrtoj-cw-contest-name"),
+    subCount = root.querySelector("#sqrtoj-cw-sub-count"),
+    toggleEl = root.querySelector("#sqrtoj-cw-popup-toggle"),
+    pinBtn = root.querySelector("#sqrtoj-cw-pin"),
+    toggleLabel = root.querySelector(".sqrtoj-cw-toggle-label"),
+    refreshBtn = root.querySelector("#sqrtoj-cw-refresh"),
+    tabs = [].slice.call(root.querySelectorAll("[data-cw-tab]")),
     views = {
-      recent: document.getElementById("sqrtoj-cw-recent-view"),
-      submit: document.getElementById("sqrtoj-cw-submit-view"),
+      recent: root.querySelector("#sqrtoj-cw-recent-view"),
+      submit: root.querySelector("#sqrtoj-cw-submit-view"),
     };
   var HOST_IS_SQRTOJ =
       /^(?:www\.)?sqrtoj\.edu\.vn$/.test(location.hostname) ||
-      location.hostname === "163.61.72.194" ||
       location.hostname === "localhost" ||
       location.hostname === "127.0.0.1",
     data = null,
     pipWindow = null,
-    pipPlaceholder = null,
     lastSubmissions = [],
-    submissionPoll = null,
     POPUP_KEY = "sqrtoj_popup_enabled_v1",
     POPUP_CONTEST_KEY = "sqrtoj_popup_contest_key_v1",
-    CLOSE_KEY = "sqrtoj_popup_force_close_v1",
-    JOIN_KEY = "sqrtoj_popup_join_navigation_v1",
     popupEnabled = PROFILE_DEFAULT;
   function read() {
     try {
@@ -785,23 +822,13 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
   }
   function show() {
     root.hidden = false;
-    if (IS_POPUP && !docPipWindow) {
-      panel.hidden = true;
-      launcher.hidden = true;
-      return;
-    }
     panel.hidden = false;
     launcher.hidden = true;
-  }
-  function hide() {
-    panel.hidden = true;
-    launcher.hidden = true;
-    root.hidden = false;
   }
   function syncPopupToggle() {
     if (!toggleEl) return;
     toggleEl.checked = popupEnabled;
-    if (toggleLabel) toggleLabel.textContent = popupEnabled ? "Bật" : "Tắt";
+    if (toggleLabel) toggleLabel.textContent = popupEnabled ? STR.on : STR.off;
   }
   function setPopupEnabled(enabled) {
     popupEnabled = !!enabled;
@@ -809,26 +836,37 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
       localStorage.setItem(POPUP_KEY, popupEnabled ? "1" : "0");
     } catch (e) {}
     syncPopupToggle();
-    if (!popupEnabled && pipWindow) {
-      pipWindow.close();
-      restoreFromPip();
+    if (!popupEnabled && (pipWindow || docPipWindow)) {
+      closePopupFromSqrtoj();
     }
   }
   function renderProblemList() {
-    var q = (search.value || "").toLowerCase().trim();
-    list.innerHTML = "";
+    if (!list || !data) return;
+    var doc = activeDoc();
+    var q = (search && search.value ? search.value : "").toLowerCase().trim();
+    list.textContent = "";
     var n = 0;
     data.problems.forEach(function (p, i) {
-      var hay = (p.label + " " + p.code + " " + p.name).toLowerCase();
+      var hay = ((p.label || "") + " " + (p.code || "") + " " + (p.name || "")).toLowerCase();
       if (q && hay.indexOf(q) < 0) return;
-      var b = document.createElement("button");
+      var b = doc.createElement("button");
       b.type = "button";
       b.className = "sqrtoj-cw-problem";
-      b.innerHTML =
-        '<span class="sqrtoj-cw-letter">' +
-        (p.label || String.fromCharCode(65 + i)) +
-        '</span><span class="sqrtoj-cw-problem-copy"><span class="sqrtoj-cw-problem-name"></span><span class="sqrtoj-cw-problem-meta">Chọn bài để mở khung nộp code</span></span>';
-      b.querySelector(".sqrtoj-cw-problem-name").textContent = p.name || p.code;
+      var letterSpan = doc.createElement("span");
+      letterSpan.className = "sqrtoj-cw-letter";
+      letterSpan.textContent = p.label || String.fromCharCode(65 + i);
+      var copySpan = doc.createElement("span");
+      copySpan.className = "sqrtoj-cw-problem-copy";
+      var nameSpan = doc.createElement("span");
+      nameSpan.className = "sqrtoj-cw-problem-name";
+      nameSpan.textContent = p.name || p.code;
+      var metaSpan = doc.createElement("span");
+      metaSpan.className = "sqrtoj-cw-problem-meta";
+      metaSpan.textContent = STR.selectProblemMeta;
+      copySpan.appendChild(nameSpan);
+      copySpan.appendChild(metaSpan);
+      b.appendChild(letterSpan);
+      b.appendChild(copySpan);
       b.onclick = function () {
         selectProblem(p);
       };
@@ -836,14 +874,22 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
       n++;
     });
     if (!n) {
-      var e = document.createElement("div");
+      var e = doc.createElement("div");
       e.className = "sqrtoj-cw-loading";
-      e.textContent = "Không tìm thấy bài phù hợp.";
+      e.textContent = STR.noMatchingProblems;
       list.appendChild(e);
     }
   }
   var submitView = views.submit,
     submitHomeMarkup = submitView.innerHTML;
+  function restoreSubmitHome() {
+    submitView.innerHTML = submitHomeMarkup;
+    search = root.querySelector("#sqrtoj-cw-search");
+    list = root.querySelector("#sqrtoj-cw-list");
+    if (search) search.oninput = renderProblemList;
+    renderProblemList();
+    setTab("submit");
+  }
   function setTab(tab) {
     tabs.forEach(function (b) {
       b.classList.toggle("is-active", b.getAttribute("data-cw-tab") === tab);
@@ -853,12 +899,20 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
     });
     if (tab === "submit") renderProblemList();
   }
+  function setListStatus(container, className, message) {
+    var doc = activeDoc();
+    container.textContent = "";
+    var el = doc.createElement("div");
+    el.className = className;
+    el.textContent = message;
+    container.appendChild(el);
+  }
   function loadSubmissions() {
     if (!USER || USER === "AnonymousUser") {
-      subList.innerHTML = '<div class="sqrtoj-cw-error">Bạn cần đăng nhập để xem bài nộp.</div>';
+      setListStatus(subList, "sqrtoj-cw-error", STR.loginRequired);
       return;
     }
-    subList.innerHTML = '<div class="sqrtoj-cw-loading">Đang tải bài nộp…</div>';
+    setListStatus(subList, "sqrtoj-cw-loading", STR.loadingSubmissions);
     fetch(SUB_URL + "?quick=1&_=" + Date.now(), {
       credentials: "same-origin",
       cache: "no-store",
@@ -873,8 +927,8 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
           rows = [].slice.call(doc.querySelectorAll(".submission-row")).slice(0, 12);
         lastSubmissions = rows.map(function (row) {
           var id = row.id || "",
-            name = (row.querySelector(".sub-main .name a") || {}).textContent || "Bài nộp #" + id,
-            status = (row.querySelector(".sub-result .status") || {}).textContent || "—",
+            name = (row.querySelector(".sub-main .name a") || {}).textContent || STR.submissionPrefix + id,
+            status = (row.querySelector(".sub-result .status") || {}).textContent || "\u2014",
             language = (row.querySelector(".sub-result .language") || {}).textContent || "",
             time = (row.querySelector(".sub-info .time") || {}).textContent || "";
           return {
@@ -886,62 +940,76 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
           };
         });
         subCount.textContent = String(lastSubmissions.length);
-        subList.innerHTML = "";
+        subList.textContent = "";
         if (!lastSubmissions.length) {
-          subList.innerHTML = '<div class="sqrtoj-cw-loading">Chưa có bài nộp gần đây.</div>';
+          setListStatus(subList, "sqrtoj-cw-loading", STR.noRecentSubmissions);
           return;
         }
+        var targetDoc = activeDoc();
         lastSubmissions.forEach(function (s) {
-          var a = document.createElement("a");
+          var a = targetDoc.createElement("a");
           a.className = "sqrtoj-cw-submission";
-          a.href = "/submission/" + encodeURIComponent(s.id);
+          a.href = SUBMISSION_URL_TEMPLATE.replace(/0(\/?)$/, encodeURIComponent(s.id) + "$1");
           a.target = "_blank";
-          a.rel = "noopener";
+          a.rel = "noopener noreferrer";
           var cls = /^AC$/i.test(s.status)
             ? "ac"
             : /^WA$/i.test(s.status)
             ? "wa"
-            : /queue|run|pend|test/i.test(s.status)
+            : /queue|run|pend|test|^(QU|P|G)$/i.test(s.status)
             ? "queued"
             : "";
-          a.innerHTML =
-            '<span class="sqrtoj-cw-verdict ' +
-            cls +
-            '"></span><span class="sqrtoj-cw-sub-copy"><span class="sqrtoj-cw-sub-name"></span><span class="sqrtoj-cw-sub-meta"></span></span>';
-          a.querySelector(".sqrtoj-cw-verdict").textContent = s.status;
-          a.querySelector(".sqrtoj-cw-sub-name").textContent = s.name;
-          a.querySelector(".sqrtoj-cw-sub-meta").textContent = [s.language, s.time]
-            .filter(Boolean)
-            .join(" · ");
+          var verdictSpan = targetDoc.createElement("span");
+          verdictSpan.className = "sqrtoj-cw-verdict" + (cls ? " " + cls : "");
+          verdictSpan.textContent = s.status;
+          var copySpan = targetDoc.createElement("span");
+          copySpan.className = "sqrtoj-cw-sub-copy";
+          var nameSpan = targetDoc.createElement("span");
+          nameSpan.className = "sqrtoj-cw-sub-name";
+          nameSpan.textContent = s.name;
+          var metaSpan = targetDoc.createElement("span");
+          metaSpan.className = "sqrtoj-cw-sub-meta";
+          metaSpan.textContent = [s.language, s.time].filter(Boolean).join(" \u00b7 ");
+          copySpan.appendChild(nameSpan);
+          copySpan.appendChild(metaSpan);
+          a.appendChild(verdictSpan);
+          a.appendChild(copySpan);
           subList.appendChild(a);
         });
       })
       .catch(function () {
-        subList.innerHTML =
-          '<div class="sqrtoj-cw-error">Không tải được bài nộp. Hãy bấm làm mới.</div>';
+        setListStatus(subList, "sqrtoj-cw-error", STR.loadSubmissionsError);
       });
   }
-  function startSubmissionPolling() {}
   var docPipWindow = null,
     pinHomeParent = null,
     pinHomeNext = null,
     pipRequestPending = false,
     PIP_ACTIVE_KEY = "sqrtoj_doc_pip_active_v1";
-  function pinToast(message) {
-    var t = document.createElement("div");
-    t.className = "sqrtoj-cw-toast";
+  function pinToast(message, isError) {
+    var doc = activeDoc();
+    var t = doc.createElement("div");
+    t.className = "sqrtoj-cw-toast" + (isError ? " is-error" : "");
     t.textContent = message;
-    document.body.appendChild(t);
+    doc.body.appendChild(t);
     setTimeout(function () {
       if (t.parentNode) t.remove();
     }, 3500);
   }
   function copyPipStyles(w) {
+    var srcRoot = document.documentElement;
+    if (srcRoot.hasAttribute("data-palette")) {
+      w.document.documentElement.setAttribute("data-palette", srcRoot.getAttribute("data-palette"));
+    }
+    if (srcRoot.hasAttribute("data-theme")) {
+      w.document.documentElement.setAttribute("data-theme", srcRoot.getAttribute("data-theme"));
+    }
     [].slice.call(document.querySelectorAll('link[rel="stylesheet"]')).forEach(function (node) {
       try {
         var l = w.document.createElement("link");
         l.rel = "stylesheet";
         l.href = new URL(node.getAttribute("href") || node.href, location.href).href;
+        if (node.media) l.media = node.media;
         w.document.head.appendChild(l);
       } catch (e) {}
     });
@@ -957,9 +1025,29 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
       "html,body{margin:0!important;width:100%!important;height:100%!important;overflow:hidden!important}";
     w.document.head.appendChild(s);
   }
+  function restoreFromPip() {
+    if (pinHomeParent && root.ownerDocument !== document) {
+      try {
+        if (pinHomeNext && pinHomeNext.parentNode === pinHomeParent) {
+          pinHomeParent.insertBefore(root, pinHomeNext);
+        } else {
+          pinHomeParent.appendChild(root);
+        }
+      } catch (e) {
+        try {
+          document.body.appendChild(root);
+        } catch (x) {}
+      }
+    }
+    docPipWindow = null;
+    pipWindow = null;
+    try {
+      localStorage.removeItem(PIP_ACTIVE_KEY);
+    } catch (e) {}
+  }
   async function pinWidget() {
     if (!IS_POPUP || !("documentPictureInPicture" in window)) {
-      pinToast("Trình duyệt này không hỗ trợ ghim cửa sổ PiP.");
+      pinToast(STR.pipUnsupported, true);
       return;
     }
     if (window.documentPictureInPicture.window) {
@@ -976,6 +1064,7 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
         height: 480,
         disallowReturnToOpener: true,
       });
+      pipWindow = docPipWindow;
       try {
         localStorage.setItem(PIP_ACTIVE_KEY, "1");
       } catch (e) {}
@@ -983,50 +1072,58 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
       copyPipStyles(docPipWindow);
       docPipWindow.document.body.appendChild(root);
       show();
-      docPipWindow.addEventListener("pagehide", function () {
-        if (pinHomeParent) {
-          try {
-            pinHomeParent.insertBefore(root, pinHomeNext);
-          } catch (e) {
-            pinHomeParent.appendChild(root);
-          }
-        }
-        docPipWindow = null;
-        try {
-          localStorage.removeItem(PIP_ACTIVE_KEY);
-        } catch (e) {}
-      });
+      docPipWindow.addEventListener("pagehide", restoreFromPip, { once: true });
     } catch (e) {
       docPipWindow = null;
-      pinToast("Không thể ghim cửa sổ trên trình duyệt này.");
+      pinToast(STR.pipFailed, true);
     }
+  }
+  function prefixFormIds(form) {
+    var idMap = {};
+    [].slice.call(form.querySelectorAll("[id]")).forEach(function (el) {
+      var oldId = el.getAttribute("id");
+      if (oldId) {
+        var newId = "cw-" + oldId;
+        idMap[oldId] = newId;
+        el.setAttribute("id", newId);
+      }
+    });
+    if (form.id) {
+      form.id = "cw-" + form.id;
+    }
+    [].slice.call(form.querySelectorAll("label[for]")).forEach(function (label) {
+      var target = label.getAttribute("for");
+      if (target && idMap[target]) {
+        label.setAttribute("for", idMap[target]);
+      }
+    });
   }
   function selectProblem(p) {
     setTab("submit");
-    var view = document.createElement("div");
+    var doc = activeDoc();
+    var view = doc.createElement("div");
     view.className = "sqrtoj-cw-form-view";
-    var back = document.createElement("button");
+    var back = doc.createElement("button");
     back.type = "button";
     back.className = "sqrtoj-cw-back";
-    back.textContent = "← Danh sách bài";
-    back.onclick = function () {
-      submitView.innerHTML = submitHomeMarkup;
-      search = document.getElementById("sqrtoj-cw-search");
-      list = document.getElementById("sqrtoj-cw-list");
-      if (search) search.oninput = renderProblemList;
-      renderProblemList();
-      setTab("submit");
-    };
-    var title = document.createElement("div");
+    back.textContent = STR.backToProblems;
+    back.onclick = restoreSubmitHome;
+    var title = doc.createElement("div");
     title.className = "sqrtoj-cw-problem-name";
     title.textContent = p.name || p.code;
-    var hint = document.createElement("div");
+    var hint = doc.createElement("div");
     hint.className = "sqrtoj-cw-problem-meta";
-    hint.textContent = "Bấm nút bên dưới để tải khung nộp bài.";
-    var open = document.createElement("button");
+    hint.textContent = STR.openFormHint;
+    var open = doc.createElement("button");
     open.type = "button";
     open.className = "sqrtoj-cw-submit";
-    open.innerHTML = '<i class="fa fa-edit"></i><span>Mở khung nộp bài</span>';
+    var icon = doc.createElement("i");
+    icon.className = "fa fa-edit";
+    icon.setAttribute("aria-hidden", "true");
+    var labelSpan = doc.createElement("span");
+    labelSpan.textContent = STR.openFormBtn;
+    open.appendChild(icon);
+    open.appendChild(labelSpan);
     open.onclick = function () {
       loadForm(p);
     };
@@ -1034,31 +1131,25 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
     view.appendChild(title);
     view.appendChild(hint);
     view.appendChild(open);
-    submitView.innerHTML = "";
+    submitView.textContent = "";
     submitView.appendChild(view);
   }
   function loadForm(p) {
     setTab("submit");
-    var view = document.createElement("div");
+    var doc = activeDoc();
+    var view = doc.createElement("div");
     view.className = "sqrtoj-cw-form-view";
-    var back = document.createElement("button");
+    var back = doc.createElement("button");
     back.type = "button";
     back.className = "sqrtoj-cw-back";
-    back.textContent = "← Danh sách bài";
-    back.onclick = function () {
-      submitView.innerHTML = submitHomeMarkup;
-      search = document.getElementById("sqrtoj-cw-search");
-      list = document.getElementById("sqrtoj-cw-list");
-      if (search) search.oninput = renderProblemList;
-      renderProblemList();
-      setTab("submit");
-    };
+    back.textContent = STR.backToProblems;
+    back.onclick = restoreSubmitHome;
     view.appendChild(back);
-    var load = document.createElement("div");
+    var load = doc.createElement("div");
     load.className = "sqrtoj-cw-loading";
-    load.textContent = "Đang tải khung nộp bài…";
+    load.textContent = STR.loadingForm;
     view.appendChild(load);
-    submitView.innerHTML = "";
+    submitView.textContent = "";
     submitView.appendChild(view);
     fetch(p.submitUrl, {
       credentials: "same-origin",
@@ -1069,52 +1160,117 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
         return r.text();
       })
       .then(function (html) {
-        var doc = new DOMParser().parseFromString(html, "text/html"),
-          form = doc.querySelector("#problem_submit");
+        var parsedDoc = new DOMParser().parseFromString(html, "text/html"),
+          form = parsedDoc.querySelector("#problem_submit");
         if (!form) throw Error("form");
-        view.innerHTML = "";
+        var targetDoc = activeDoc();
+        view.textContent = "";
         view.appendChild(back);
         form.action = p.submitUrl;
-        view.appendChild(document.importNode(form, true));
-        decorateForm(view, view.querySelector("#problem_submit"), p);
+        var importedForm = targetDoc.importNode(form, true);
+        prefixFormIds(importedForm);
+        view.appendChild(importedForm);
+        decorateForm(view, importedForm, p);
       })
       .catch(function () {
-        view.innerHTML = "";
+        var targetDoc = activeDoc();
+        view.textContent = "";
         view.appendChild(back);
-        var er = document.createElement("div");
+        var er = targetDoc.createElement("div");
         er.className = "sqrtoj-cw-error";
-        er.textContent = "Không tải được khung nộp bài.";
+        er.textContent = STR.loadFormError;
         view.appendChild(er);
       });
   }
   function decorateForm(view, form, p) {
-    var editor = form.querySelector("#editor"),
-      src = form.querySelector("#id_source"),
-      file = form.querySelector("#file-submit"),
-      native = form.querySelector("input[type=submit]"),
+    var doc = activeDoc();
+    var editor = form.querySelector("#cw-editor"),
+      src = form.querySelector("#cw-id_source"),
+      fileSubmit = form.querySelector("#cw-file-submit"),
+      fileSelect = form.querySelector("#cw-file_select"),
+      fileUpload = form.querySelector("#cw-file_upload"),
+      fileDrag = form.querySelector("#cw-file_drag"),
+      langWrap = form.querySelector("#cw-language"),
+      langSelect = form.querySelector("#cw-id_language"),
+      nativeSubmit = form.querySelector("input[type=submit]"),
       selects = form.querySelectorAll("select");
-    if (editor) editor.classList.remove("hidden");
-    if (file) file.style.display = "none";
+
+    if (editor) editor.classList.add("sqrtoj-cw-editor");
+    if (langWrap) langWrap.classList.add("sqrtoj-cw-language");
     if (src) {
+      src.classList.add("sqrtoj-cw-source");
       src.hidden = false;
       src.style.display = "block";
-      src.placeholder = "Dán code của bạn vào đây…";
+      src.placeholder = STR.pasteSource;
     }
-    if (native) native.style.display = "none";
+    if (fileSelect) {
+      fileSelect.removeAttribute("onchange");
+      fileSelect.onchange = function () {
+        var f = fileSelect.files && fileSelect.files[0];
+        if (f && src) {
+          var reader = new FileReader();
+          reader.onload = function (ev) {
+            src.value = ev.target.result;
+          };
+          reader.readAsText(f);
+        }
+      };
+    }
+    if (fileUpload) {
+      fileUpload.removeAttribute("onchange");
+      fileUpload.onchange = function () {
+        var f = fileUpload.files && fileUpload.files[0];
+        if (fileDrag) {
+          fileDrag.textContent = f ? f.name : STR.clickDropFile;
+        }
+      };
+    }
+    function syncLanguageMode() {
+      var fileOnly = false;
+      if (langSelect && langSelect.selectedIndex >= 0) {
+        var opt = langSelect.options[langSelect.selectedIndex];
+        fileOnly = Boolean(opt && opt.getAttribute("data-fileonly") === "True");
+        if (fileOnly && fileUpload) {
+          var ext = opt.getAttribute("data-ext") || "";
+          if (ext) fileUpload.setAttribute("accept", "." + ext);
+          else fileUpload.removeAttribute("accept");
+          if (fileDrag && (!fileUpload.files || !fileUpload.files.length)) {
+            fileDrag.textContent = STR.clickDropFile;
+          }
+        }
+      }
+      if (editor) editor.classList.toggle("hidden", fileOnly);
+      if (fileSubmit) fileSubmit.classList.toggle("hidden", !fileOnly);
+    }
+    if (langSelect) {
+      langSelect.addEventListener("change", syncLanguageMode);
+    }
+    syncLanguageMode();
+
+    var canSubmit = Boolean(nativeSubmit && !nativeSubmit.disabled);
+    if (nativeSubmit) nativeSubmit.style.display = "none";
     for (var si = 1; si < selects.length; si++) {
       var holder = selects[si].closest("p,div,fieldset");
       if (holder) holder.style.display = "none";
       else selects[si].style.display = "none";
     }
-    var submit = document.createElement("button");
+    var submit = doc.createElement("button");
     submit.type = "submit";
     submit.className = "sqrtoj-cw-submit";
-    submit.innerHTML = '<i class="fa fa-paper-plane"></i><span>Nộp bài</span>';
+    submit.disabled = !canSubmit;
+    var submitIcon = doc.createElement("i");
+    submitIcon.className = "fa fa-paper-plane";
+    submitIcon.setAttribute("aria-hidden", "true");
+    var submitText = doc.createElement("span");
+    submitText.textContent = STR.submit;
+    submit.appendChild(submitIcon);
+    submit.appendChild(submitText);
     form.appendChild(submit);
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
+      if (!canSubmit) return;
       submit.disabled = true;
-      submit.querySelector("span").textContent = "Đang nộp…";
+      submitText.textContent = STR.submitting;
       fetch(form.action, {
         method: "POST",
         body: new FormData(form),
@@ -1127,28 +1283,48 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
       })
         .then(function (r) {
           if (!r.ok) throw Error("HTTP " + r.status);
-          if (/\/login(?:\/|$)/i.test(r.url)) throw Error("Bạn chưa đăng nhập");
-          return r;
+          if (/\/login(?:\/|$)/i.test(r.url)) throw Error(STR.notLoggedIn);
+          if (r.redirected && /\/submission\/\d+/.test(r.url)) {
+            var subMatch = r.url.match(/\/submission\/(\d+)/);
+            if (subMatch && window.__SQRTOJ_TRACK_SUBMISSION_FN) {
+              window.__SQRTOJ_TRACK_SUBMISSION_FN(subMatch[1]);
+            }
+            return { ok: true };
+          }
+          return r.text().then(function (html) {
+            var errDoc = new DOMParser().parseFromString(html, "text/html");
+            var errList = errDoc.querySelector(".errorlist");
+            var msg = errList ? errList.textContent.replace(/\s+/g, " ").trim() : "";
+            throw Error(msg || STR.submitRejected);
+          });
         })
         .then(function () {
-          submit.querySelector("span").textContent = "Đã nộp";
-          var t = document.createElement("div");
+          var targetDoc = activeDoc();
+          submitText.textContent = STR.submitted;
+          var t = targetDoc.createElement("div");
           t.className = "sqrtoj-cw-toast";
-          t.textContent = "Đã nộp bài " + (p.label || p.code) + " thành công. Đang chờ chấm…";
+          t.textContent = STR.submitSuccessTpl.replace("%(problem)s", p.label || p.code);
           view.appendChild(t);
           setTimeout(function () {
             if (t.parentNode) t.remove();
           }, 5000);
           setTimeout(function () {
             setTab("recent");
+            loadSubmissions();
           }, 1200);
         })
         .catch(function (err) {
+          var targetDoc = activeDoc();
           submit.disabled = false;
-          submit.querySelector("span").textContent = "Nộp bài";
-          var t = document.createElement("div");
+          submitText.textContent = STR.submit;
+          var oldErr = view.querySelector(".sqrtoj-cw-error");
+          if (oldErr && oldErr.parentNode) oldErr.remove();
+          var t = targetDoc.createElement("div");
           t.className = "sqrtoj-cw-error";
-          t.textContent = "Nộp bài thất bại: " + (err && err.message ? err.message : "hãy thử lại");
+          t.textContent = STR.submitFailedTpl.replace(
+            "%(error)s",
+            err && err.message ? err.message : STR.pleaseTryAgain,
+          );
           view.appendChild(t);
         });
     });
@@ -1156,7 +1332,6 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
   function isContestRoute() {
     return location.pathname.indexOf("/contest/") === 0;
   }
-  function forceClosePopupOnContest() {}
   function openDocumentPipFromGesture() {
     if (
       IS_POPUP ||
@@ -1199,40 +1374,14 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
         show();
         if (pinBtn) pinBtn.hidden = false;
         w.document.body.appendChild(root);
-        w.addEventListener(
-          "pagehide",
-          function () {
-            if (pinHomeParent) {
-              try {
-                pinHomeParent.insertBefore(root, pinHomeNext);
-              } catch (e) {
-                try {
-                  pinHomeParent.appendChild(root);
-                } catch (x) {}
-              }
-            }
-            docPipWindow = null;
-            pipWindow = null;
-            try {
-              localStorage.removeItem(PIP_ACTIVE_KEY);
-            } catch (e) {}
-          },
-          { once: true },
-        );
+        w.addEventListener("pagehide", restoreFromPip, { once: true });
         pipRequestPending = false;
         return w;
       })
-      .catch(function (e) {
+      .catch(function () {
         pipRequestPending = false;
         return null;
       });
-  }
-  function forceClosePopupOnContest() {}
-  function restoreFromPip() {
-    if (!pipWindow) return;
-    try {
-      if (!pipWindow.closed) pipWindow.focus();
-    } catch (e) {}
   }
   function openFloating() {
     if (joinGraceActive() || !HOST_IS_SQRTOJ || !popupEnabled) return null;
@@ -1291,7 +1440,7 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
       sessionStorage.setItem(JOIN_GRACE_KEY, String(Date.now()));
     } catch (e) {}
     try {
-      if (typeof closePopupFromSqrtoj === "function") closePopupFromSqrtoj();
+      closePopupFromSqrtoj();
     } catch (e) {}
   }
   function markContestBoundary() {
@@ -1330,13 +1479,6 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
       localStorage.setItem(TAB_KEY, JSON.stringify(m));
     } catch (e) {}
   }
-  function otherSqrtojTabVisible() {
-    var m = visibleMap(),
-      now = Date.now();
-    return Object.keys(m).some(function (k) {
-      return k !== TAB_ID && now - m[k] < 2500;
-    });
-  }
   function refresh() {
     var next = read();
     if (!next) return;
@@ -1346,11 +1488,9 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
       root.hidden = true;
       return;
     }
-    nameEl.textContent = data.name || "Contest";
+    nameEl.textContent = data.name || STR.contest;
     if (IS_POPUP) {
-      root.hidden = true;
-      panel.hidden = true;
-      launcher.hidden = true;
+      show();
     } else if (isContestRoute()) {
       root.hidden = false;
       panel.hidden = true;
@@ -1371,11 +1511,9 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
       root.hidden = true;
       return;
     }
-    nameEl.textContent = data.name || "Contest";
+    nameEl.textContent = data.name || STR.contest;
     if (IS_POPUP) {
-      root.hidden = true;
-      panel.hidden = true;
-      launcher.hidden = true;
+      show();
     } else if (isContestRoute()) {
       root.hidden = false;
       panel.hidden = true;
@@ -1483,26 +1621,6 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
     }
     if (e.key === TAB_KEY && document.visibilityState === "visible") setTabVisible(true);
   });
-  function keepPopupAlive() {
-    if (
-      IS_POPUP ||
-      !HOST_IS_SQRTOJ ||
-      document.visibilityState !== "hidden" ||
-      !popupEnabled ||
-      joinGraceActive()
-    )
-      return;
-    if (!data) data = read();
-    if (!data) return;
-    if (isContestRoute() && (docPipWindow || pipRequestPending)) return;
-    try {
-      if (localStorage.getItem(PIP_ACTIVE_KEY) === "1") {
-        if ("documentPictureInPicture" in window && window.documentPictureInPicture.window) return;
-        localStorage.removeItem(PIP_ACTIVE_KEY);
-      }
-    } catch (e) {}
-    if (!pipWindow || pipWindow.closed) openFloating();
-  }
   function closePopupFromSqrtoj() {
     var w = pipWindow || docPipWindow;
     try {
@@ -1513,39 +1631,21 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
         if (!w.closed) w.close();
       } catch (e) {}
     }
-    pipWindow = null;
-    docPipWindow = null;
-    try {
-      localStorage.removeItem(PIP_ACTIVE_KEY);
-    } catch (e) {}
+    restoreFromPip();
   }
   document.addEventListener("visibilitychange", function () {
     if (IS_POPUP) return;
     if (document.visibilityState === "visible") {
       setTabVisible(true);
       closePopupFromSqrtoj();
-    } else {
-      if (joinGraceActive()) return;
-      if (isContestRoute() && popupEnabled && !docPipWindow && !pipRequestPending)
-        openDocumentPipFromGesture();
-      keepPopupAlive();
-      setTimeout(keepPopupAlive, 60);
-      setTimeout(keepPopupAlive, 180);
     }
   });
-  var popupKeepAlive = setInterval(keepPopupAlive, 100);
   window.addEventListener("pagehide", function () {
     setTabVisible(false);
     if (tabBeat) clearInterval(tabBeat);
-    if (popupKeepAlive) clearInterval(popupKeepAlive);
   });
   window.__SQRTOJ_OPEN_PIP = openFloating;
   syncPopupToggle();
   start();
-  if (IS_POPUP)
-    setTimeout(function () {
-      if (!docPipWindow) pinWidget();
-    }, 0);
-  startSubmissionPolling();
 })();
 </script>

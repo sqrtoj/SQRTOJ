@@ -87,6 +87,9 @@ export class Queue {
    * Removes an item from the queue and returns it.
    */
   pop() {
+    if (this.#length === 0) {
+      return undefined;
+    }
     const data = this.#head?.data;
     this.#head = this.#head?.next || null;
     if (!this.#head) {

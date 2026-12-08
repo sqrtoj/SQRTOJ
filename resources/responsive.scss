@@ -241,10 +241,7 @@ button {
 
     // Profile edit page: let the fixed-width panes/pickers become fluid.
     .settings,
-    .settings .pane,
-    .sortedm2m-container,
-    .sortedm2m-container p.selector-filter,
-    ul.sortedm2m {
+    .settings .pane {
         width: 100% !important;
         max-width: 100%;
         box-sizing: border-box;

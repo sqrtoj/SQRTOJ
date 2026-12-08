@@ -1,8 +1,25 @@
 <script type="text/javascript" src="{{ static('mathjax_config.js') }}"></script>
 <script type="text/javascript" src="{{ static('mathjax/tex-chtml.js') }}"></script>
 <script type="text/javascript">
-    MathJax.typesetPromise().then(function () {
-        $('.tex-image').hide();
-        $('.tex-text').show();
-    });
+    (function () {
+        function revealMath() {
+            $('.tex-image').hide();
+            $('.tex-text').show();
+        }
+
+        if (window.MathJax && MathJax.startup && MathJax.startup.promise) {
+            MathJax.startup.promise.then(function () {
+                if (
+                    MathJax.config &&
+                    MathJax.config.startup &&
+                    MathJax.config.startup.typeset === false &&
+                    typeof MathJax.typesetPromise === 'function'
+                ) {
+                    return MathJax.typesetPromise();
+                }
+            }).then(revealMath);
+        } else if (window.MathJax && typeof MathJax.typesetPromise === 'function') {
+            MathJax.typesetPromise().then(revealMath);
+        }
+    })();
 </script>

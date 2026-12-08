@@ -10,7 +10,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.validators import RegexValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models import F, Max, Sum
 from django.urls import reverse
 from django.utils import timezone
@@ -118,18 +118,25 @@ class Organization(models.Model):
         return self.available_credit + self.monthly_credit > 0
 
     def consume_credit(self, consumed):
-        # reduce credit in monthly credit first
-        # then reduce the left to available credit
-        if self.monthly_credit >= consumed:
-            self.monthly_credit -= consumed
-        else:
-            consumed -= self.monthly_credit
-            self.monthly_credit = 0
-            # if available credit can be negative if we don't enable the monthly credit limitation
-            self.available_credit -= consumed
+        total_consumed = consumed
+        with transaction.atomic():
+            org = Organization.objects.select_for_update().get(pk=self.pk)
+            # reduce credit in monthly credit first
+            # then reduce the left to available credit
+            if org.monthly_credit >= total_consumed:
+                org.monthly_credit -= total_consumed
+            else:
+                remaining = total_consumed - org.monthly_credit
+                org.monthly_credit = 0
+                # available credit can be negative if we don't enable the monthly credit limitation
+                org.available_credit -= remaining
 
-        self.current_consumed_credit += consumed
-        self.save(update_fields=['monthly_credit', 'available_credit', 'current_consumed_credit'])
+            org.current_consumed_credit += total_consumed
+            org.save(update_fields=['monthly_credit', 'available_credit', 'current_consumed_credit'])
+
+            self.monthly_credit = org.monthly_credit
+            self.available_credit = org.available_credit
+            self.current_consumed_credit = org.current_consumed_credit
 
     class Meta:
         ordering = ['name']
@@ -279,8 +286,6 @@ class Profile(models.Model):
     def resolved_ace_theme(self):
         if self.ace_theme != 'auto':
             return self.ace_theme
-        if not self.user.has_perm('judge.test_site'):
-            return settings.DMOJ_THEME_DEFAULT_ACE_THEME.get('light')
         if self.site_theme != 'auto':
             return settings.DMOJ_THEME_DEFAULT_ACE_THEME.get(self.site_theme)
         # This must be resolved client-side using prefers-color-scheme.
@@ -405,7 +410,8 @@ class Profile(models.Model):
         self.ban_reason = reason
         self.display_rank = 'banned'
         self.is_unlisted = True
-        self.save(update_fields=['ban_reason', 'display_rank', 'is_unlisted'])
+        self.api_token = None
+        self.save(update_fields=['ban_reason', 'display_rank', 'is_unlisted', 'api_token'])
 
         self.user.is_active = False
         self.user.save(update_fields=['is_active'])

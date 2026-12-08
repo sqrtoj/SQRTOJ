@@ -19,9 +19,9 @@
         color: var(--color-danger-fg);
     }
 
-    tr:first-child {
+    tr:first-child th {
         position: sticky;
-        top: var(--nav-height);
+        top: 0;
         z-index: 2;
     }
 

@@ -2,9 +2,9 @@
 
 /* Hack to make dropdown background follow theming */
 .select2-dropdown {
-    background-color: var(--color-surface) !important;
-    border: 1px solid var(--color-border) !important;
-    color: var(--color-text) !important;
+    background-color: var(--color-surface, #{$color_primary0}) !important;
+    border: 1px solid var(--color-border, #{$color_primary33}) !important;
+    color: var(--color-text, #{$color_primary100}) !important;
 }
 
 .select2-container--dmoj {
@@ -27,9 +27,9 @@
 
     .select2-search--dropdown {
         .select2-search__field {
-            border: 1px solid var(--color-border);
-            background-color: var(--color-surface);
-            color: var(--color-text);
+            border: 1px solid var(--color-border, #{$color_primary33});
+            background-color: var(--color-surface, #{$color_primary0});
+            color: var(--color-text, #{$color_primary100});
         }
     }
 
@@ -39,7 +39,7 @@
             border: none;
             outline: 0;
             box-shadow: none;
-            color: var(--color-text);
+            color: var(--color-text, #{$color_primary100});
             -webkit-appearance: textfield;
         }
     }
@@ -47,7 +47,7 @@
     .select2-results > .select2-results__options {
         max-height: 200px;
         overflow-y: auto;
-        color: var(--color-text);
+        color: var(--color-text, #{$color_primary100});
     }
 
     .select2-results__option {
@@ -56,12 +56,13 @@
         }
 
         &[aria-disabled=true] {
-            color: var(--color-text-muted);
+            color: var(--color-text-muted, #{$color_primary50});
         }
 
         &[aria-selected=true] {
-            background-color: var(--color-accent);
-            color: var(--color-accent-contrast);
+            background-color: var(--color-accent-soft, #{$color_primary10});
+            color: var(--color-text, #{$color_primary100});
+            font-weight: var(--weight-semibold, 600);
         }
 
         .select2-results__option {
@@ -99,8 +100,8 @@
     }
 
     .select2-results__option--highlighted[aria-selected] {
-        background-color: var(--color-accent);
-        color: var(--color-accent-contrast);
+        background-color: var(--color-accent, #{$highlight_blue});
+        color: var(--color-accent-contrast, #ffffff);
     }
 
     .select2-results__group {

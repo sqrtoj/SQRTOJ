@@ -2,7 +2,6 @@ from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import connection
-from django.db.models import Max
 from django.template.defaultfilters import floatformat, pluralize
 from django.urls import reverse
 from django.utils.html import format_html
@@ -36,7 +35,8 @@ class ICPCContestFormat(DefaultContestFormat):
         for key, value in config.items():
             if key not in cls.config_defaults:
                 raise ValidationError('unknown config key "%s"' % key)
-            if not isinstance(value, type(cls.config_defaults[key])):
+            expected_type = type(cls.config_defaults[key])
+            if not isinstance(value, expected_type) or (expected_type is int and isinstance(value, bool)):
                 raise ValidationError('invalid type for config key "%s"' % key)
             if not cls.config_validators[key](value):
                 raise ValidationError('invalid value "%s" for config key "%s"' % (value, key))
@@ -57,6 +57,7 @@ class ICPCContestFormat(DefaultContestFormat):
         frozen_penalty = 0
         frozen_score = 0
         frozen_time = participation.contest.frozen_time
+        should_freeze = participation.contest.frozen_last_minutes > 0 and participation.virtual == 0
 
         format_data = {}
 
@@ -67,66 +68,92 @@ class ICPCContestFormat(DefaultContestFormat):
                         FROM judge_contestsubmission ccs LEFT OUTER JOIN
                              judge_submission csub ON (csub.id = ccs.submission_id)
                         WHERE ccs.problem_id = cp.id AND ccs.participation_id = %s AND ccs.points = MAX(cs.points)
-                ) AS `time`, cp.id AS `prob`
+                ) AS `time`, cp.id AS `prob`, cp.points AS `max_points`
                 FROM judge_contestproblem cp INNER JOIN
                      judge_contestsubmission cs ON (cs.problem_id = cp.id AND cs.participation_id = %s) LEFT OUTER JOIN
                      judge_submission sub ON (sub.id = cs.submission_id)
-                GROUP BY cp.id
+                GROUP BY cp.id, cp.points
             """, (participation.id, participation.id))
 
-            for points, time, prob in cursor.fetchall():
+            for points, time, prob, max_points in cursor.fetchall():
                 time = from_database_time(time)
                 dt_second = (time - participation.start).total_seconds()
                 dt = int(dt_second // 60)
-                is_frozen_sub = (participation.is_frozen and time >= frozen_time)
 
-                frozen_points = 0
-                frozen_tries = 0
-                # Compute penalty
-                if self.config['penalty']:
-                    # An IE can have a submission result of `None`
-                    subs = participation.submissions.exclude(submission__result__isnull=True) \
-                                                    .exclude(submission__result__in=['IE', 'CE']) \
-                                                    .filter(problem_id=prob)
-                    if points:
-                        # Submissions after the first AC does not count toward number of tries
-                        tries = subs.filter(submission__date__lte=time).count()
-                        penalty += (tries - 1) * self.config['penalty']
-                        if not is_frozen_sub:
-                            # Because the sub have not frozen yet, we update the frozen_penalty just like
-                            # the normal penalty
-                            frozen_penalty += (tries - 1) * self.config['penalty']
-                            frozen_tries = tries
-                        else:
-                            # For frozen sub, we should always display the number of tries
-                            frozen_tries = subs.count()
-                    else:
-                        # We should always display the penalty, even if the user has a score of 0
-                        tries = subs.count()
-                        frozen_tries = tries
-                        # the raw SQL query above returns the first submission with the
-                        # largest points. However, for computing & showing frozen scoreboard,
-                        # if the largest points is 0, we need to get the last submission.
-                        time = subs.aggregate(time=Max('submission__date'))['time']
-                        # time can be None if there all of submissions are CE or IE.
-                        is_frozen_sub = (participation.is_frozen and time and time >= frozen_time)
-                else:
-                    tries = 0
-                    # Don't need to set frozen_tries = 0 because we've initialized it with 0
-
+                # An IE can have a submission result of `None`
+                subs = participation.submissions.exclude(submission__result__isnull=True) \
+                                                .exclude(submission__result__in=['IE', 'CE']) \
+                                                .filter(problem_id=prob)
                 if points:
+                    # Submissions after the first AC do not count toward number of tries
+                    tries = subs.filter(submission__date__lte=time).count()
+                    penalty += max(tries - 1, 0) * self.config['penalty']
                     cumtime += dt
                     last = max(last, dt)
                     score += points
+                else:
+                    # We should always display tries even if the user has a score of 0
+                    tries = subs.count()
 
-                    if not is_frozen_sub:
+                is_frozen_sub = False
+                frozen_points = 0
+                frozen_tries = 0
+                frozen_time_sec = dt_second
+
+                if should_freeze:
+                    has_post_freeze = subs.filter(submission__date__gte=frozen_time).exists()
+                    if not has_post_freeze:
                         frozen_points = points
+                        frozen_tries = tries
+                        if points:
+                            frozen_penalty += max(tries - 1, 0) * self.config['penalty']
+                            frozen_cumtime += dt
+                            frozen_last = max(frozen_last, dt)
+                            frozen_score += points
+                    else:
+                        best_frozen_sub = (
+                            participation.submissions
+                            .filter(problem_id=prob, submission__date__lt=frozen_time)
+                            .order_by('-points', 'submission__date')
+                            .values_list('points', 'submission__date')
+                            .first()
+                        )
+                        if best_frozen_sub is not None and best_frozen_sub[0]:
+                            bp_points, bp_time = best_frozen_sub
+                            bp_dt_second = (bp_time - participation.start).total_seconds()
+                            bp_dt = int(bp_dt_second // 60)
+                            bp_tries = subs.filter(
+                                submission__date__lt=frozen_time,
+                                submission__date__lte=bp_time,
+                            ).count()
+                            frozen_points = bp_points
+                            frozen_time_sec = bp_dt_second
+                            frozen_penalty += max(bp_tries - 1, 0) * self.config['penalty']
+                            frozen_cumtime += bp_dt
+                            frozen_last = max(frozen_last, bp_dt)
+                            frozen_score += bp_points
+                            if bp_points >= max_points:
+                                is_frozen_sub = False
+                                frozen_tries = bp_tries
+                            else:
+                                is_frozen_sub = True
+                                frozen_tries = subs.count()
+                        else:
+                            is_frozen_sub = True
+                            frozen_points = 0
+                            frozen_tries = subs.count()
+                else:
+                    frozen_points = points
+                    frozen_tries = tries
+                    if points:
+                        frozen_penalty += max(tries - 1, 0) * self.config['penalty']
                         frozen_cumtime += dt
                         frozen_last = max(frozen_last, dt)
                         frozen_score += points
 
                 format_data[str(prob)] = {
                     'time': dt_second,
+                    'frozen_time': frozen_time_sec,
                     'points': points,
                     'frozen_points': frozen_points,
                     'tries': tries,
@@ -157,10 +184,12 @@ class ICPCContestFormat(DefaultContestFormat):
             total_ac[problem_id] = 0
 
             for participation in participations:
+                if participation.is_disqualified:
+                    continue
                 format_data = (participation.format_data or {}).get(problem_id)
                 if format_data:
                     points = format_data[prefix + 'points']
-                    time = format_data['time']
+                    time = format_data.get('frozen_time', format_data['time']) if frozen else format_data['time']
 
                     if points == problem.points:
                         total_ac[problem_id] += 1
@@ -204,6 +233,7 @@ class ICPCContestFormat(DefaultContestFormat):
                     tries=tries,
                 )
 
+            display_time = format_data.get('frozen_time', format_data['time']) if frozen else format_data['time']
             return format_html(
                 ('<td class="{state}">'
                  '<a href="{url}"><div class="solving-time-minute">{minute}</div>'
@@ -211,8 +241,8 @@ class ICPCContestFormat(DefaultContestFormat):
                 state=state,
                 url=url,
                 tries=tries,
-                minute=int(format_data['time'] // 60),
-                time=nice_repr(timedelta(seconds=format_data['time']), 'noday'),
+                minute=int(display_time // 60),
+                time=nice_repr(timedelta(seconds=display_time), 'noday'),
             )
         else:
             return mark_safe('<td></td>')

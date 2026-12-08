@@ -1,7 +1,7 @@
 {% extends "common-content.html" %}
 
 {% macro make_tag_url(tag) -%}
-<a href="{{ url('tagproblem_list') }}?tag_id={{ tag.code }}{% if tag_prefix %}&{{ tag_prefix }}{% endif %}" tag_id={{ tag.code }}>{{ tag.name }}</a>
+<a href="{{ url('tagproblem_list') }}?tag_id={{ tag.code }}{% if tag_prefix %}&{{ tag_prefix }}{% endif %}" tag_id="{{ tag.code }}">{{ tag.name }}</a>
 {%- endmacro -%}
 
 {% block media %}
@@ -15,7 +15,7 @@
             width: 100%;
         }
 
-        label[for="judge"] {
+        label[for="judges"] {
             padding-bottom: 0.25em;
             display: block;
         }
@@ -28,7 +28,10 @@
     {% if selected_tag %}
         <script>
             $(function () {
-                var el = $('.accordion .card-body a[tag_id={{ selected_tag }}]')[0];
+                var selectedTag = {{ selected_tag|tojson }};
+                var el = $('.accordion .card-body a').filter(function () {
+                    return $(this).attr('tag_id') === selectedTag;
+                })[0];
                 if (el) {
                     el = $(el);
                     el.parent().addClass('row-selected');

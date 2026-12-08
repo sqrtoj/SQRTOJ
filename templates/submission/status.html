@@ -1,9 +1,4 @@
 {% extends "submission/info-base.html" %}
-    {% if not submission.is_graded %}
-    <script>
-        window.__SQRTOJ_TRACK_SUBMISSION = '{{ submission.id }}';
-    </script>
-    {% endif %}
 
 {% block media %}
     <style>
@@ -11,7 +6,7 @@
             position: fixed;
             top: 80px;
             right: 20px;
-            z-index: 99999;
+            z-index: var(--z-toast, 1200);
             pointer-events: none;
         }
         .contest-toast {
@@ -24,6 +19,8 @@
             border-left: 6px solid var(--color-border-strong, #888);
             box-shadow: var(--shadow-2);
             min-width: 250px;
+            max-width: calc(100vw - 40px);
+            box-sizing: border-box;
             font-family: inherit;
             animation: toastEnter 0.4s ease-out;
             border-radius: var(--radius-md);
@@ -43,7 +40,7 @@
             position: fixed;
             left: 1rem;
             bottom: 1rem;
-            z-index: 100000;
+            z-index: var(--z-toast, 1200);
             display: none;
             width: min(22rem, calc(100vw - 2rem));
             padding: 0.85rem 1rem;
@@ -86,14 +83,20 @@
 {% endblock %}
 
 {% block js_media %}
+    {% if not submission.is_graded %}
+        <script type="text/javascript">
+            window.__SQRTOJ_TRACK_SUBMISSION = '{{ submission.id }}';
+        </script>
+    {% endif %}
     {% if EVENT_LAST_MSG %}
         <script type="text/javascript">
             $(function () {
                 var blocked = false, request = false;
                 var list = $('#test-cases');
-                var my_username = '{{ request.user.username }}';
+                var my_username = {{ request.user.username|htmltojs }};
                 var last_status = null;
                 var ranking_url = '{% if submission.contest_object %}{{ url('contest_ranking', submission.contest_object.key) }}{% elif submission.contest %}{{ url('contest_ranking', submission.contest.participation.contest.key) }}{% endif %}';
+                var was_ungraded = {% if not submission.is_graded %}true{% else %}false{% endif %};
 
                 function fetch_status(callback) {
                     if (!my_username || !ranking_url) return;
@@ -105,9 +108,11 @@
                             return $(this).find('.user-name .rating').text().trim() === my_username;
                         });
                         if ($my_row.length) {
+                            var rankVal = parseInt($my_row.find('td:first').text().split('(')[0].trim(), 10);
+                            var scoreVal = parseFloat($my_row.find('.user-points').first().text());
                             var status = {
-                                rank: parseInt($my_row.find('td:first').text().split('(')[0].trim()),
-                                score: parseFloat($my_row.find('.total-points').text()) || 0
+                                rank: isNaN(rankVal) ? null : rankVal,
+                                score: isNaN(scoreVal) ? 0 : scoreVal
                             };
                             callback(status);
                         }
@@ -117,39 +122,40 @@
                 fetch_status(function(status) { last_status = status; });
 
                 var submissionToastShown = window.__submissionToastShown || false;
-                var submissionToastTimer = null;
                 function show_submission_verdict_toast(result, detail) {
-                    if (submissionToastShown) return;
+                    if (!was_ungraded || submissionToastShown || window.__SQRTOJ_GLOBAL_TOAST) return;
                     result = (result || '').toString().toUpperCase();
                     var labels = {
-                        'AC': ['Accepted', 'toast-ac'],
-                        'WA': ['Wrong Answer', 'toast-wa'],
-                        'TLE': ['Time Limit Exceeded', 'toast-error'],
-                        'MLE': ['Memory Limit Exceeded', 'toast-error'],
-                        'OLE': ['Output Limit Exceeded', 'toast-error'],
-                        'RTE': ['Runtime Error', 'toast-error'],
-                        'CE': ['Compilation Error', 'toast-error'],
-                        'IE': ['Internal Error', 'toast-error'],
-                        'AB': ['Aborted', 'toast-error'],
-                        'QU': ['Queued', 'toast-info'],
-                        'G': ['Grading', 'toast-info'],
-                        'P': ['Processing', 'toast-info']
+                        'AC': [{{ _('Accepted')|htmltojs }}, 'toast-ac'],
+                        '_AC': [{{ _('Partial Accepted')|htmltojs }}, 'toast-ac'],
+                        'WA': [{{ _('Wrong Answer')|htmltojs }}, 'toast-wa'],
+                        'TLE': [{{ _('Time Limit Exceeded')|htmltojs }}, 'toast-error'],
+                        'MLE': [{{ _('Memory Limit Exceeded')|htmltojs }}, 'toast-error'],
+                        'OLE': [{{ _('Output Limit Exceeded')|htmltojs }}, 'toast-error'],
+                        'RTE': [{{ _('Runtime Error')|htmltojs }}, 'toast-error'],
+                        'IR': [{{ _('Invalid Return')|htmltojs }}, 'toast-error'],
+                        'CE': [{{ _('Compilation Error')|htmltojs }}, 'toast-error'],
+                        'IE': [{{ _('Internal Error')|htmltojs }}, 'toast-error'],
+                        'AB': [{{ _('Aborted')|htmltojs }}, 'toast-error'],
+                        'QU': [{{ _('Queued')|htmltojs }}, 'toast-info'],
+                        'G': [{{ _('Grading')|htmltojs }}, 'toast-info'],
+                        'P': [{{ _('Processing')|htmltojs }}, 'toast-info']
                     };
-                    if (!labels[result] || window.__SQRTOJ_GLOBAL_TOAST) return;
+                    if (!labels[result]) return;
                     submissionToastShown = true; window.__submissionToastShown = true;
                     var item = labels[result];
                     var toast = $('<div id="submission-verdict-toast" class="' + item[1] + '">');
                     toast.append($('<strong>').text(item[0]));
-                    toast.append($('<small>').text(detail || '{{ submission.problem.code }} · submission #{{ submission.id }}'));
+                    toast.append($('<small>').text(detail || '{{ submission.problem.code }} \u00b7 submission #{{ submission.id }}'));
                     $('body').append(toast);
                     toast.stop(true, true).fadeIn(180);
-                    submissionToastTimer = setTimeout(function () {
+                    setTimeout(function () {
                         toast.fadeOut(350, function () { $(this).remove(); });
                     }, 5000);
                 }
                 function read_submission_verdict() {
                     var result = $('#test-cases .sub-result').attr('class') || '';
-                    var match = result.match(/(?:^|\s)(AC|WA|TLE|MLE|OLE|RTE|CE|IE|AB)(?:\s|$)/);
+                    var match = result.match(/(?:^|\s)(_AC|AC|WA|TLE|MLE|OLE|RTE|IR|CE|IE|AB)(?:\s|$)/);
                     if (match) {
                         show_submission_verdict_toast(match[1], $('#test-cases .sub-result').text().trim());
                     }
@@ -163,6 +169,7 @@
                         data: {id: '{{ submission.id }}'}
                     }).done(function (data) {
                         list.empty().html(data).find('.toggle').each(function () { register_toggle($(this)); });
+                    }).always(function () {
                         setTimeout(function () { blocked = false; if (request) update_ui(); }, 500);
                     });
                 }
@@ -170,25 +177,48 @@
                 function show_report(data) {
                     fetch_status(function(new_status) {
                         var results = {
-                            'AC': { class: 'success', text: 'Accepted' },
-                            'WA': { class: 'error', text: 'Wrong Answer' },
-                            'TLE': { class: 'error', text: 'Time Limit' },
-                            'MLE': { class: 'error', text: 'Memory Limit' },
-                            'CE': { class: 'error', text: 'Compile Error' }
+                            'AC': { class: 'success', text: {{ _('Accepted')|htmltojs }} },
+                            'WA': { class: 'error', text: {{ _('Wrong Answer')|htmltojs }} },
+                            'TLE': { class: 'error', text: {{ _('Time Limit Exceeded')|htmltojs }} },
+                            'MLE': { class: 'error', text: {{ _('Memory Limit Exceeded')|htmltojs }} },
+                            'OLE': { class: 'error', text: {{ _('Output Limit Exceeded')|htmltojs }} },
+                            'RTE': { class: 'error', text: {{ _('Runtime Error')|htmltojs }} },
+                            'IR': { class: 'error', text: {{ _('Invalid Return')|htmltojs }} },
+                            'CE': { class: 'error', text: {{ _('Compile Error')|htmltojs }} },
+                            'IE': { class: 'error', text: {{ _('Internal Error')|htmltojs }} },
+                            'AB': { class: 'error', text: {{ _('Aborted')|htmltojs }} }
                         };
-                        var res = results[data.result] || { class: 'info', text: data.result };
-                        var toast = $('<div class="contest-toast ' + res.class + '">');
-                        var title = $('<div class="toast-title">').append($('<span>').text(res.text)).append($('<small>').text('{{ submission.problem.code }}'));
-                        
-                        var rank_html = 'Rank: <b>#' + new_status.rank + '</b>';
-                        if (last_status && last_status.rank !== new_status.rank) {
-                            var diff = last_status.rank - new_status.rank;
-                            var cls = diff > 0 ? 'rank-up' : 'rank-down';
-                            var icon = diff > 0 ? '↑' : '↓';
-                            rank_html = 'Rank: #' + last_status.rank + ' → <span class="' + cls + '">#' + new_status.rank + ' ' + icon + Math.abs(diff) + '</span>';
+                        var res = results[data.result] || { class: 'info', text: String(data.result || '') };
+                        var toast = $('<div>', { 'class': 'contest-toast ' + res.class });
+                        var title = $('<div class="toast-title">')
+                            .append($('<span>').text(res.text))
+                            .append($('<small>').text({{ submission.problem.code|htmltojs }}));
+
+                        var body = $('<div class="toast-body">');
+                        body.append(
+                            document.createTextNode({{ _('Points:')|htmltojs }} + ' '),
+                            $('<b>').text('+' + String(data.points)),
+                            document.createTextNode(' (' + {{ _('Total:')|htmltojs }} + ' ' + String(new_status.score) + ')')
+                        );
+
+                        if (new_status.rank !== null && !isNaN(new_status.rank)) {
+                            body.append($('<br>'));
+                            if (last_status && last_status.rank !== null && !isNaN(last_status.rank) && last_status.rank !== new_status.rank) {
+                                var diff = last_status.rank - new_status.rank;
+                                var cls = diff > 0 ? 'rank-up' : 'rank-down';
+                                var icon = diff > 0 ? '\u2191' : '\u2193';
+                                body.append(
+                                    document.createTextNode({{ _('Rank:')|htmltojs }} + ' #' + last_status.rank + ' \u2192 '),
+                                    $('<span>', { 'class': cls }).text('#' + new_status.rank + ' ' + icon + Math.abs(diff))
+                                );
+                            } else {
+                                body.append(
+                                    document.createTextNode({{ _('Rank:')|htmltojs }} + ' '),
+                                    $('<b>').text('#' + new_status.rank)
+                                );
+                            }
                         }
-                        
-                        var body = $('<div class="toast-body">').html('Points: <b>+' + data.points + '</b> (Total: ' + new_status.score + ')<br>' + rank_html);
+
                         toast.append(title).append(body);
                         $('#contest-toasts').append(toast);
                         setTimeout(function() { toast.fadeOut(600, function() { $(this).remove(); }); }, 12000);
@@ -206,46 +236,13 @@
                     }
                 });
 
-                var contest_id = '{% if submission.contest_object %}{{ submission.contest_object.id }}{% elif submission.contest %}{{ submission.contest.participation.contest.id }}{% endif %}';
-                if (contest_id) {
-                    event_dispatcher.on('contest_' + contest_id, function (data) {
-                        if (data.type === 'update' && data.user === my_username && data.problem === '{{ submission.problem.code }}') {
+                var contest_secret = '{% if submission.contest_object %}{{ submission.contest_object.id_secret }}{% elif submission.contest %}{{ submission.contest.participation.contest.id_secret }}{% endif %}';
+                if (contest_secret) {
+                    event_dispatcher.on('contest_' + contest_secret, function (data) {
+                        if (data.type === 'update' && data.user === my_username && data.problem === {{ submission.problem.code|htmltojs }}) {
                             show_report(data);
                         }
                     });
-                }
-            });
-        </script>
-    {% endif %}
-    {% if submission.is_graded %}
-        <script type="text/javascript">
-            $(function () {
-                var verdict = '{{ submission.result }}';
-                var labels = {
-                    'AC': ['Accepted', 'toast-ac'],
-                    'WA': ['Wrong Answer', 'toast-wa'],
-                    'TLE': ['Time Limit Exceeded', 'toast-error'],
-                    'MLE': ['Memory Limit Exceeded', 'toast-error'],
-                    'OLE': ['Output Limit Exceeded', 'toast-error'],
-                    'RTE': ['Runtime Error', 'toast-error'],
-                    'CE': ['Compilation Error', 'toast-error'],
-                    'IE': ['Internal Error', 'toast-error'],
-                    'AB': ['Aborted', 'toast-error']
-                };
-                var item = labels[verdict];
-                var key = 'sqrtoj-submission-toast-{{ submission.id }}';
-                if (item && !window.sessionStorage.getItem(key)) {
-                    window.sessionStorage.setItem(key, '1');
-                    setTimeout(function () {
-                        var toast = $('<div id="submission-verdict-toast" class="' + item[1] + '">');
-                        toast.append($('<strong>').text(item[0]));
-                        toast.append($('<small>').text('{{ submission.problem.code }} · submission #{{ submission.id }}'));
-                        $('body').append(toast);
-                        toast.fadeIn(180);
-                        setTimeout(function () {
-                            toast.fadeOut(350, function () { $(this).remove(); });
-                        }, 5000);
-                    }, 350);
                 }
             });
         </script>
@@ -258,28 +255,30 @@
                 var pollUrl = '{{ url('submission_testcases_query') }}';
                 var rowUrl = '{{ url('submission_single_query') }}';
                 var pollData = {id: '{{ submission.id }}'};
-                var terminalResults = ['AC', 'WA', 'TLE', 'MLE', 'OLE', 'RTE', 'CE', 'IE', 'AB'];
+                var terminalResults = ['_AC', 'AC', 'WA', 'TLE', 'MLE', 'OLE', 'RTE', 'IR', 'CE', 'IE', 'AB'];
 
                 function show_poll_toast(result, detail) {
                     if (window.__SQRTOJ_GLOBAL_TOAST) return;
                     if (window.__submissionToastShown) return;
                     var labels = {
-                        'AC': ['Accepted', 'toast-ac'],
-                        'WA': ['Wrong Answer', 'toast-wa'],
-                        'TLE': ['Time Limit Exceeded', 'toast-error'],
-                        'MLE': ['Memory Limit Exceeded', 'toast-error'],
-                        'OLE': ['Output Limit Exceeded', 'toast-error'],
-                        'RTE': ['Runtime Error', 'toast-error'],
-                        'CE': ['Compilation Error', 'toast-error'],
-                        'IE': ['Internal Error', 'toast-error'],
-                        'AB': ['Aborted', 'toast-error']
+                        'AC': [{{ _('Accepted')|htmltojs }}, 'toast-ac'],
+                        '_AC': [{{ _('Partial Accepted')|htmltojs }}, 'toast-ac'],
+                        'WA': [{{ _('Wrong Answer')|htmltojs }}, 'toast-wa'],
+                        'TLE': [{{ _('Time Limit Exceeded')|htmltojs }}, 'toast-error'],
+                        'MLE': [{{ _('Memory Limit Exceeded')|htmltojs }}, 'toast-error'],
+                        'OLE': [{{ _('Output Limit Exceeded')|htmltojs }}, 'toast-error'],
+                        'RTE': [{{ _('Runtime Error')|htmltojs }}, 'toast-error'],
+                        'IR': [{{ _('Invalid Return')|htmltojs }}, 'toast-error'],
+                        'CE': [{{ _('Compilation Error')|htmltojs }}, 'toast-error'],
+                        'IE': [{{ _('Internal Error')|htmltojs }}, 'toast-error'],
+                        'AB': [{{ _('Aborted')|htmltojs }}, 'toast-error']
                     };
                     if (!labels[result] || window.__SQRTOJ_GLOBAL_TOAST) return;
                     window.__submissionToastShown = true;
                     var item = labels[result];
                     var toast = $('<div id="submission-verdict-toast" class="' + item[1] + '">');
                     toast.append($('<strong>').text(item[0]));
-                    toast.append($('<small>').text(detail || '{{ submission.problem.code }} · submission #{{ submission.id }}'));
+                    toast.append($('<small>').text(detail || '{{ submission.problem.code }} \u00b7 submission #{{ submission.id }}'));
                     $('body').append(toast);
                     toast.stop(true, true).fadeIn(180);
                     setTimeout(function () {
@@ -290,7 +289,7 @@
                 function extract_verdict(rowHtml) {
                     var $wrapper = $('<div>').html(rowHtml);
                     var classes = $wrapper.find('.sub-result').first().attr('class') || '';
-                    var match = classes.match(/(?:^|\s)(AC|WA|TLE|MLE|OLE|RTE|CE|IE|AB)(?:\s|$)/);
+                    var match = classes.match(/(?:^|\s)(_AC|AC|WA|TLE|MLE|OLE|RTE|IR|CE|IE|AB)(?:\s|$)/);
                     return match ? match[1] : null;
                 }
 
@@ -338,7 +337,17 @@
             $(function () {
                 $(document).keydown(function(e) {
                     if ((e.metaKey || e.ctrlKey) && e.which == 13) {
-                        $('#abort-button form').submit();
+                        var target = e.target;
+                        if (target && (
+                            /^(INPUT|TEXTAREA|SELECT)$/i.test(target.tagName) ||
+                            target.isContentEditable
+                        )) {
+                            return;
+                        }
+                        var $abortForm = $('#abort-button form');
+                        if ($abortForm.length && confirm({{ _('Are you sure you want to abort this submission?')|htmltojs }})) {
+                            $abortForm.submit();
+                        }
                     }
                 });
             });
@@ -372,7 +381,7 @@
         <div>
             <form action="{{ url('submission_rejudge') }}" method="post">
                 {% csrf_token %}
-                <a href="#" onclick="confirm_and_rejudge(parentNode)">{{ _('Rejudge') }}</a>
+                <a href="#" onclick="confirm_and_rejudge(this.parentNode); return false;">{{ _('Rejudge') }}</a>
                 <input type="hidden" name="id" value="{{ submission.id }}">
                 <input type="hidden" name="path" value="{{ url('submission_status', submission.id) }}">
             </form>

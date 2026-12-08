@@ -24,23 +24,83 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
         }
     }
 
+    var poll_retry_timeout = null;
+    var reconnect_timeout = null;
+    var filter_timeout = null;
+    var is_closed = false;
+
+    function clear_poll_timer() {
+        if (poll_retry_timeout !== null) {
+            clearTimeout(poll_retry_timeout);
+            poll_retry_timeout = null;
+        }
+    }
+
+    function clear_reconnect_timer() {
+        if (reconnect_timeout !== null) {
+            clearTimeout(reconnect_timeout);
+            reconnect_timeout = null;
+        }
+    }
+
+    function clear_filter_timer() {
+        if (filter_timeout !== null) {
+            clearTimeout(filter_timeout);
+            filter_timeout = null;
+        }
+    }
+
+    function handle_message(data) {
+        if (!data || data.error || data.type === 'error') {
+            return;
+        }
+        if (data.channel) {
+            receiver.dispatch(data.channel, data.message);
+        }
+        if (data.id !== undefined && data.id !== null) {
+            receiver.last_msg = data.id;
+        }
+    }
+
     function init_poll() {
+        if (is_closed || !receiver.channels.length) {
+            return;
+        }
+        clear_poll_timer();
+        if (receiver.polling_request) {
+            receiver.polling_request.abort();
+            receiver.polling_request = null;
+        }
         function long_poll() {
+            if (is_closed || !receiver.channels.length) {
+                return;
+            }
+            clear_poll_timer();
             receiver.polling_request = $.ajax({
                 url: receiver.polling_path,
                 data: {last: receiver.last_msg},
                 success: function (data, status, jqXHR) {
-                    receiver.dispatch(data.channel, data.message);
-                    receiver.last_msg = data.id;
-                    long_poll();
+                    receiver.polling_request = null;
+                    handle_message(data);
+                    if (!is_closed && receiver.channels.length) {
+                        long_poll();
+                    }
                 },
                 error: function (jqXHR, status, error) {
+                    receiver.polling_request = null;
+                    if (is_closed || !receiver.channels.length) {
+                        return;
+                    }
                     if (jqXHR.status == 504) {
                         long_poll();
                     } else if (jqXHR.statusText !== 'abort') {
                         console.log('Long poll failure: ' + status);
                         console.log(jqXHR);
-                        setTimeout(long_poll, 2000);
+                        clear_poll_timer();
+                        poll_retry_timeout = setTimeout(function () {
+                            poll_retry_timeout = null;
+                            long_poll();
+                        }, 2000);
                     }
                 },
                 dataType: 'json',
@@ -50,6 +110,10 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
     }
 
     function init_websocket() {
+        if (is_closed) {
+            return;
+        }
+        clear_reconnect_timer();
         receiver.websocket = new WebSocket(websocket_path);
         receiver.websocket.onopen = function () {
             receiver.websocket.send(JSON.stringify({
@@ -59,37 +123,45 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
             receiver.websocket.readyForData = true;
         };
         receiver.websocket.onmessage = function (event) {
-            var data = JSON.parse(event.data);
-            receiver.dispatch(data.channel, data.message);
-            receiver.last_msg = data.id;
+            try {
+                var data = JSON.parse(event.data);
+                handle_message(data);
+            } catch (e) {}
         };
         receiver.websocket.onclose = function (event) {
-            if (receiver.auto_reconnect) {
+            receiver.websocket = null;
+            clear_filter_timer();
+            clear_reconnect_timer();
+            if (receiver.auto_reconnect && !is_closed) {
                 console.log('Lost websocket connection! Attempt reconnecting in 1 second...');
-
-                receiver.websocket = null;
-                setTimeout(init_websocket, 1000);
-
-                clearTimeout(filter_timeout);
+                reconnect_timeout = setTimeout(function () {
+                    reconnect_timeout = null;
+                    init_websocket();
+                }, 1000);
                 set_filters();
-            } else if (event.code !== 1000) {
-                receiver.dispatch(onwsclose_secret, event)
+            } else if (!is_closed && event.code !== 1000) {
+                receiver.dispatch(onwsclose_secret, event);
             }
-        }
+        };
     }
 
     function init_connection() {
         if (window.WebSocket) {
             init_websocket();
-        } else {
-            init_poll();
         }
     }
 
-    var filter_timeout = null;
     function set_filters() {
+        clear_filter_timer();
+        if (is_closed) {
+            return;
+        }
         if (window.WebSocket) {
             filter_timeout = setTimeout(function () {
+                filter_timeout = null;
+                if (is_closed) {
+                    return;
+                }
                 if (receiver.websocket &&
                     receiver.websocket.readyState === WebSocket.OPEN &&
                     receiver.websocket.readyForData === true) {
@@ -97,19 +169,39 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
                         command: 'set-filter',
                         filter: receiver.channels,
                     }));
-                } else {
+                } else if (receiver.websocket || receiver.auto_reconnect) {
                     set_filters();
                 }
             }, 200);
         } else {
+            clear_poll_timer();
             if (receiver.polling_request) {
                 receiver.polling_request.abort();
                 receiver.polling_request = null;
+            }
+            if (!receiver.channels.length) {
+                return;
             }
             receiver.polling_path = polling_base + receiver.channels.join('|');
             init_poll();
         }
     }
+
+    this.close = function () {
+        is_closed = true;
+        this.auto_reconnect = false;
+        clear_filter_timer();
+        clear_reconnect_timer();
+        clear_poll_timer();
+        if (this.polling_request) {
+            this.polling_request.abort();
+            this.polling_request = null;
+        }
+        if (this.websocket) {
+            this.websocket.close(1000);
+            this.websocket = null;
+        }
+    };
 
     this.dispatch = function (event_name, data) {
         var event = this.events[event_name];

@@ -1,8 +1,10 @@
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
 from django.http import HttpResponseBadRequest
 from django.views.generic.base import ContextMixin, TemplateResponseMixin, View
 
 
-class MarkdownPreviewView(TemplateResponseMixin, ContextMixin, View):
+class MarkdownPreviewView(LoginRequiredMixin, TemplateResponseMixin, ContextMixin, View):
     def post(self, request, *args, **kwargs):
         try:
             self.preview_data = data = request.POST['content']
@@ -32,6 +34,13 @@ class CommentMarkdownPreviewView(MarkdownPreviewView):
 
 class FlatPageMarkdownPreviewView(MarkdownPreviewView):
     template_name = 'flatpage-preview.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        if not request.user.is_staff:
+            raise PermissionDenied()
+        return super(FlatPageMarkdownPreviewView, self).dispatch(request, *args, **kwargs)
 
 
 class ProfileMarkdownPreviewView(MarkdownPreviewView):

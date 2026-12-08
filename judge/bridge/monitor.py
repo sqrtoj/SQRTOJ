@@ -68,7 +68,7 @@ class Monitor:
 
         self.updater_exit = False
         self.updater_signal = threading.Event()
-        self.updater = threading.Thread(target=self.updater_thread)
+        self.updater = threading.Thread(target=self.updater_thread, daemon=True)
 
         self._handler = SendProblemsHandler(self.updater_signal)
         self._observer = Observer()
@@ -103,6 +103,8 @@ class Monitor:
                 time.sleep(3)
             except Exception:
                 logger.exception('Failed to update problems.')
+            finally:
+                db.connection.close()
 
     def start(self):
         self.updater.start()

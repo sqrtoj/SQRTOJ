@@ -280,13 +280,37 @@ def _validate_zip_member(member, normalized_names):
         raise ValidationError(_('The ZIP file contains an invalid directory entry.'))
 
 
-def _verify_zip_members(archive, members):
+def _verify_zip_members(
+    archive,
+    members,
+    maximum_member_size,
+    maximum_expanded_size,
+    maximum_compression_ratio,
+):
+    total_expanded = 0
     for member in members:
         if member.is_dir():
             continue
+        member_expanded = 0
         with archive.open(member) as member_file:
-            while member_file.read(_CLAMAV_CHUNK_SIZE):
-                pass
+            while True:
+                chunk = member_file.read(_CLAMAV_CHUNK_SIZE)
+                if not chunk:
+                    break
+                member_expanded += len(chunk)
+                total_expanded += len(chunk)
+                if member_expanded > maximum_member_size:
+                    raise ValidationError(_('A file in the ZIP archive is too large.'))
+                if total_expanded > maximum_expanded_size:
+                    raise ValidationError(_('The expanded ZIP archive is too large.'))
+                if member_expanded > member.file_size:
+                    raise ValidationError(_('The ZIP file contains inconsistent metadata.'))
+                if member_expanded and member.compress_size == 0:
+                    raise ValidationError(_('The ZIP file has an unsafe compression ratio.'))
+                if member.compress_size and member_expanded / member.compress_size > maximum_compression_ratio:
+                    raise ValidationError(_('The ZIP file has an unsafe compression ratio.'))
+        if member_expanded != member.file_size:
+            raise ValidationError(_('The ZIP file contains inconsistent metadata.'))
 
 
 def get_zip_names(upload):
@@ -339,7 +363,13 @@ def validate_zip_upload(upload, scan=True, user_id=None):
                     raise ValidationError(_('The ZIP file has an unsafe compression ratio.'))
                 if member.compress_size and member.file_size / member.compress_size > maximum_compression_ratio:
                     raise ValidationError(_('The ZIP file has an unsafe compression ratio.'))
-            _verify_zip_members(archive, members)
+            _verify_zip_members(
+                archive,
+                members,
+                maximum_member_size,
+                maximum_expanded_size,
+                maximum_compression_ratio,
+            )
             names = [member.filename for member in members]
     except ValidationError:
         raise

@@ -313,13 +313,9 @@ class Problem(models.Model):
         if not skip_contest_problem_check and user.is_authenticated:
             # If user is currently in a contest containing that problem.
             current = user.profile.current_contest
-            if current is not None:
-                # If contest has not started (for joining contest in advance).
-                if not current.contest.can_join:
-                    return False
-
+            if current is not None and current.contest.can_join:
                 from judge.models import ContestProblem
-                if ContestProblem.objects.filter(problem_id=self.id, contest__users__id=current.id).exists():
+                if ContestProblem.objects.filter(problem_id=self.id, contest_id=current.contest_id).exists():
                     return True
 
         # Problem is public.
@@ -334,7 +330,7 @@ class Problem(models.Model):
 
             # If the user is in the organization.
             if user.is_authenticated and \
-                    self.organizations.filter(id__in=user.profile.organizations.all()):
+                    self.organizations.filter(id__in=user.profile.organizations.all()).exists():
                 return True
 
         if not user.is_authenticated:
@@ -526,14 +522,15 @@ class Problem(models.Model):
 
     def update_stats(self):
         all_queryset = self.submission_set.filter(user__is_unlisted=False)
-        ac_queryset = all_queryset.filter(points__gte=self.points, result='AC')
+        ac_filter = Q(result='AC', points__gte=self.points) if self.points > 0 else Q(result='AC')
+        ac_queryset = all_queryset.filter(ac_filter)
         self.user_count = ac_queryset.values('user').distinct().count()
         submissions = all_queryset.count()
         if submissions:
             self.ac_rate = 100.0 * ac_queryset.count() / submissions
         else:
             self.ac_rate = 0
-        self.save()
+        self.save(update_fields=['user_count', 'ac_rate'])
 
     update_stats.alters_data = True
 
@@ -759,7 +756,7 @@ class Solution(models.Model):
         return _('Editorial for %s') % self.problem.name
 
     def is_accessible_by(self, user):
-        if self.is_public and self.publish_on < timezone.now():
+        if self.is_public and self.publish_on <= timezone.now():
             return True
         if user.has_perm('judge.see_private_solution'):
             return True

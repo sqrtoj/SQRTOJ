@@ -287,6 +287,9 @@ function validateJSONFormat(jsonString, schema) {
 }
 
 function validateObject(obj, schema, path = "") {
+   if (obj === null || typeof obj !== "object" || Array.isArray(obj)) {
+       return "Expected an object at: " + (path || "root");
+   }
    for (const [key, type] of Object.entries(schema)) {
        const currentPath = path ? path + "." + key : key;
        if (!(key in obj)) {
@@ -303,7 +306,7 @@ function validateObject(obj, schema, path = "") {
                }
            }
        } else if (typeof type === "object") {
-           if (typeof obj[key] !== "object" || Array.isArray(obj[key])) {
+           if (obj[key] === null || typeof obj[key] !== "object" || Array.isArray(obj[key])) {
                return "Expected an object at: " + currentPath;
            }
            const error = validateObject(obj[key], type, currentPath);
@@ -412,8 +415,8 @@ function startContest() {
        return;
    }
    loadConfig();
-   document.getElementById("input-screen").classList.toggle("hidden");
-   document.getElementById("splash-screen").classList.toggle("hidden");
+   document.getElementById("input-screen").classList.add("hidden");
+   document.getElementById("splash-screen").classList.remove("hidden");
    currentScreen = 1;
    let pendingSubmissions = 0;
    const { contest, submissions } = JSON.parse(document.getElementById("json-data").value);
@@ -538,8 +541,8 @@ function processContest() {
    teamBoxMap.clear();
    isStarting = false;
    if (currentScreen == 1) {
-       document.getElementById("splash-screen").classList.toggle("hidden");
-       document.getElementById("output-screen").classList.toggle("hidden");
+       document.getElementById("splash-screen").classList.add("hidden");
+       document.getElementById("output-screen").classList.remove("hidden");
        currentScreen = 2;
    }
    const { contest, problems, contestants, submissions } = JSON.parse(document.getElementById("json-data").value);
@@ -749,6 +752,10 @@ function clearTeamHighlight(box) {
 
 function run(auto = false) {
    return new Promise(resolve => {
+       if (currentAction == -1) {
+           resolve();
+           return;
+       }
        if (currentAction == 0) {
            if (currentIndex < standings.length - 1 && currentIndex >= -1) {
                const prevUser = standings[currentIndex + 1];
@@ -841,14 +848,18 @@ function run(auto = false) {
 
 let isRunning = false;
 let isAuto = false;
-async function runAutoLoop() {
-   while (isAuto && (currentIndex >= 0 || currentAction == 0)) {
+let autoSessionId = 0;
+async function runAutoLoop(sessionId) {
+   while (isAuto && sessionId === autoSessionId && (currentIndex >= 0 || currentAction == 0)) {
        isRunning = true;
        await run(true);
+       if (sessionId !== autoSessionId) return;
        isRunning = false;
    }
-   isAuto = false;
-   isRunning = false;
+   if (sessionId === autoSessionId) {
+       isAuto = false;
+       isRunning = false;
+   }
 }
 
 document.addEventListener("keydown", async function (event) {
@@ -862,6 +873,7 @@ document.addEventListener("keydown", async function (event) {
    const key = event.key;
    if (key == "r" || key == "R") {
        isAuto = false;
+       autoSessionId++;
        isRunning = false;
        processContest();
        return;
@@ -870,9 +882,11 @@ document.addEventListener("keydown", async function (event) {
        if (event.repeat) return;
        if (isAuto) {
            isAuto = false;
+           autoSessionId++;
        } else {
            isAuto = true;
-           runAutoLoop();
+           const sessionId = ++autoSessionId;
+           runAutoLoop(sessionId);
        }
        return;
    }

@@ -59,9 +59,9 @@
     }
 
     // Micro-interactions: lift interactive cards a touch on hover.
-    .card--interactive,
-    .spotlight-card,
-    .home-chip {
+    // .spotlight-card and .home-chip define their own border-color transitions
+    // and lift distances in blog.scss.
+    .card--interactive {
         transition: transform var(--motion-base) var(--ease-standard),
             box-shadow var(--motion-base) var(--ease-standard);
 

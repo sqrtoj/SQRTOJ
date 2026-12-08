@@ -3,7 +3,7 @@
 @mixin content-description {
     line-height: 1.5em;
     font-size: 1em;
-    font-family: var(--font-ui);
+    font-family: var(--font-ui, sans-serif);
 
     p {
         margin: 1em 0 !important;
@@ -17,7 +17,7 @@
 
     h1, h2, h3, h4, h5, h6 {
         font-weight: normal;
-        color: $color_primary90;
+        color: var(--color-text, #{$color_primary90});
         margin-bottom: 0.75em;
         padding: 0;
         background: 0;
@@ -43,7 +43,7 @@
 
     h4 {
         font-size: 1.4em;
-        border-bottom: 1px solid rgba($color_primary100, 0.1);
+        border-bottom: 1px solid var(--color-border, #{$color_primary25});
         line-height: 1.225;
         padding-bottom: 0.3em;
         padding-top: 0.5em;
@@ -59,8 +59,8 @@
     }
 
     blockquote {
-        color: $color_primary50;
-        border-left: 0.5em rgba($color_primary100, 0.1) solid;
+        color: var(--color-text-secondary, #{$color_primary50});
+        border-left: 0.5em solid var(--color-border, #{$color_primary25});
         margin: 1em 1em;
         padding: 1px 1px 1px 1.5em;
     }
@@ -121,13 +121,13 @@
         height: 0;
         border: 0;
         font-style: italic;
-        border-bottom: 1px solid $color_primary25;
+        border-bottom: 1px solid var(--color-border, #{$color_primary25});
         margin: 25px 0 20px 0;
         padding: 0;
     }
 
     pre, code, kbd, samp, span.code {
-        color: $color_primary100;
+        color: var(--color-text, #{$color_primary100});
         page-break-inside: avoid;
         font-family: $monospace-fonts;
         font-size: 0.98em;
@@ -164,10 +164,10 @@
         margin: 1.5em 0 1.5em 0;
         padding: 1em 1.2em;
         border: 1px solid var(--color-border, #{$color_primary25});
-        background-color: var(--color-surface-raised, #ffffff);
+        background-color: var(--color-surface-raised, #{$color_primary0});
         color: var(--color-text, #{$color_primary100});
         border-radius: var(--radius-md, #{$widget_border_radius});
-        box-shadow: var(--shadow-1);
+        box-shadow: var(--shadow-1, 0 1px 2px rgba(0, 0, 0, 0.08));
     }
 
     b, strong {
@@ -236,17 +236,17 @@
         border-collapse: separate;
         border-spacing: 0;
         margin: var(--space-4, 1em) 0;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        overflow: hidden;
-        box-shadow: var(--shadow-1);
-        background: var(--color-surface);
+        border: 1px solid var(--color-border, #{$color_primary25});
+        border-radius: var(--radius-md, 8px);
+        overflow: clip;
+        box-shadow: var(--shadow-1, 0 1px 2px rgba(0, 0, 0, 0.08));
+        background: var(--color-surface, #{$color_primary0});
 
         th,
         td {
-            padding: var(--space-2) var(--space-3);
-            border-bottom: 1px solid var(--color-border);
-            border-right: 1px solid var(--color-border);
+            padding: var(--space-2, 8px) var(--space-3, 12px);
+            border-bottom: 1px solid var(--color-border, #{$color_primary25});
+            border-right: 1px solid var(--color-border, #{$color_primary25});
             overflow-wrap: anywhere;
             vertical-align: top;
 
@@ -260,8 +260,8 @@
         }
 
         thead th {
-            background: var(--color-navbar);
-            color: var(--color-text-inverse);
+            background: var(--color-navbar, #{$color_navbar_bg});
+            color: var(--color-text-inverse, #ffffff);
             font-weight: var(--weight-semibold, 600);
             border-right: 1px solid rgba(255, 255, 255, 0.15);
 
@@ -270,15 +270,23 @@
             }
         }
 
+        thead tr:first-child th:first-child {
+            border-top-left-radius: calc(var(--radius-md, 8px) - 1px);
+        }
+
+        thead tr:first-child th:last-child {
+            border-top-right-radius: calc(var(--radius-md, 8px) - 1px);
+        }
+
         tbody tr:nth-child(2n) td {
-            background: var(--color-surface-alt);
+            background: var(--color-surface-alt, #{$color_primary10});
         }
 
         tbody tr {
             transition: background-color var(--motion-fast, 120ms) var(--ease-standard, ease);
 
             &:hover td {
-                background: var(--color-surface-hover);
+                background: var(--color-surface-hover, #{$color_primary25});
             }
         }
     }

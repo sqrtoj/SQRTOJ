@@ -24,6 +24,6 @@ class ThrottledEmailHandler(AdminEmailHandler):
         except Exception:
             traceback.print_exc()
         else:
-            if count >= self.throttle:
+            if count > self.throttle:
                 return
         AdminEmailHandler.emit(self, record)

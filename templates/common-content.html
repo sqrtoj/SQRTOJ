@@ -23,18 +23,21 @@
                 }
 
                 window.add_code_copy_buttons = function ($container) {
+                    var copyAriaLabel = {{ _('Click to copy')|htmltojs }};
                     $container.find('pre code').each(function () {
                         var copyButton;
                         $(this).parent().before($('<div>', {'class': 'copy-clipboard'})
-                            .append(copyButton = $('<span>', {
+                            .append(copyButton = $('<button>', {
+                                'type': 'button',
                                 'class': 'btn-clipboard',
                                 'data-clipboard-text': $(this).text(),
-                                'title': {{ _('Click to copy')|htmltojs }}
+                                'title': copyAriaLabel,
+                                'aria-label': copyAriaLabel
                             }).text({{ _('Copy')|htmltojs }})));
 
-                        $(copyButton.get(0)).mouseleave(function () {
+                        $(copyButton.get(0)).on('mouseleave blur', function () {
                             $(this).attr('class', 'btn-clipboard');
-                            $(this).removeAttr('aria-label');
+                            $(this).attr('aria-label', copyAriaLabel);
                         });
 
                         var curClipboard = new Clipboard(copyButton.get(0));

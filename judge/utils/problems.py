@@ -2,7 +2,7 @@ from collections import defaultdict
 from math import e
 
 from django.core.cache import cache
-from django.db.models import Case, Count, ExpressionWrapper, F, When
+from django.db.models import Case, Count, ExpressionWrapper, F, Value, When
 from django.db.models.fields import FloatField
 from django.utils import timezone
 from django.utils.translation import gettext_noop
@@ -93,7 +93,7 @@ def hot_problems(duration, limit):
                     .filter(submission__date__gt=timezone.now() - duration, points__gt=0)
         qs0 = qs.annotate(k=Count('submission__user', distinct=True)).order_by('-k').values_list('k', flat=True)
 
-        if not qs0:
+        if not qs0 or not qs0[0]:
             return []
         # make this an aggregate
         mx = float(qs0[0])
@@ -115,8 +115,13 @@ def hot_problems(duration, limit):
         )))
         qs = qs.filter(unique_user_count__gt=max(mx / 3.0, 1))
 
+        ac_ratio = Case(
+            When(submission_volume__gt=0, then=0.4 * F('ac_volume') / F('submission_volume')),
+            default=Value(0.0),
+            output_field=FloatField(),
+        )
         qs = qs.annotate(ordering=ExpressionWrapper(
-            0.5 * F('points') * (0.4 * F('ac_volume') / F('submission_volume') + 0.6 * F('ac_rate')) +
+            0.5 * F('points') * (ac_ratio + 0.6 * F('ac_rate')) +
             100 * e ** (F('unique_user_count') / mx), output_field=FloatField(),
         )).order_by('-ordering').defer('description')[:limit]
 

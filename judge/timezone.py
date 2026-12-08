@@ -11,9 +11,13 @@ class TimezoneMiddleware(object):
 
     def get_timezone(self, request):
         tzname = settings.DEFAULT_USER_TIME_ZONE
-        if request.profile:
-            tzname = request.profile.timezone
-        return pytz.timezone(tzname)
+        profile = getattr(request, 'profile', None)
+        if profile and profile.timezone:
+            tzname = profile.timezone
+        try:
+            return pytz.timezone(tzname)
+        except pytz.UnknownTimeZoneError:
+            return pytz.timezone(settings.DEFAULT_USER_TIME_ZONE)
 
     def __call__(self, request):
         with timezone.override(self.get_timezone(request)):

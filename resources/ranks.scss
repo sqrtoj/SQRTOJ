@@ -6,7 +6,7 @@
 }
 
 .banned a, .banned {
-    color: black !important;
+    color: var(--color-text-muted) !important;
     font-weight: normal !important;
     text-decoration: line-through !important;
 }
@@ -17,7 +17,11 @@
 }
 
 .staff a, .staff {
-    color: #ff888a !important;
+    @if $is_light_theme {
+        color: #c92a2a !important;
+    } @else {
+        color: #ff888a !important;
+    }
     font-weight: bold !important;
 }
 
@@ -69,7 +73,7 @@ svg.rate-box {
     }
 
     &.rate-primary0 {
-        @include rate-svg-color(var(--color-surface));
+        @include rate-svg-color(var(--color-text-inverse));
     }
 
     &.rate-newbie {
@@ -148,7 +152,7 @@ svg.rate-box {
 .rate-group {
     white-space: nowrap;
     display: inline-block;
-    color: black;
+    color: var(--color-text);
 
     .rating {
         display: inline-block;

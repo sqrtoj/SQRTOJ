@@ -16,7 +16,11 @@ $is_light_theme: true !default;
 }
 
 .facebook-this i {
-    color: #133783;
+    @if $is_light_theme {
+        color: #133783;
+    } @else {
+        color: #4c8bf5;
+    }
 }
 
 .social {
@@ -27,9 +31,16 @@ $is_light_theme: true !default;
 // Buttons (design-system primitive). Default variant is the brand accent; see
 // docs/design-system/05-component-specs.md §5.2. Colors come from tokens so both
 // palettes (Warm Harvest / Summer) and both themes stay in sync.
-.button, button, input[type=submit] {
+// Keep !important off bare `button` so self-contained component buttons (such as
+// #sqrtoj-contest-widget and modal icon controls) can set accessible text colors.
+.button, input[type=submit] {
     color: var(--color-accent-contrast) !important;
     text-decoration: none !important;
+}
+
+.button, button, input[type=submit] {
+    color: var(--color-accent-contrast);
+    text-decoration: none;
     cursor: pointer;
     vertical-align: middle;
     white-space: nowrap;
@@ -190,7 +201,8 @@ $is_light_theme: true !default;
 }
 
 input {
-    &[type=text], &[type=password], &[type=email], &[type=number], &[type=url] {
+    &[type=text], &[type=password], &[type=email], &[type=number], &[type=url],
+    &[type=date], &[type=datetime-local], &[type=search], &[type=tel] {
         padding: var(--space-2) var(--space-3);
         color: var(--color-text);
         background: var(--color-surface) none;
@@ -220,25 +232,42 @@ input {
     }
 
     &[type=checkbox] {
-        appearance: none;
         vertical-align: middle;
-        border: 1px solid var(--color-border-strong);
-        background: var(--color-surface);
-        border-radius: 2px;
-        width: 0.95em;
-        height: 0.95em;
+        accent-color: var(--color-accent);
         cursor: pointer;
+    }
+}
 
-        &:checked {
-            appearance: auto;
-            accent-color: $highlight_blue;
-        }
+select {
+    padding: var(--space-2) var(--space-3);
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    font-size: $base_font_size;
+    transition: border-color var(--motion-fast) var(--ease-standard),
+        box-shadow var(--motion-fast) var(--ease-standard);
+    box-sizing: border-box;
+
+    &:hover {
+        border-color: var(--color-border-strong);
+    }
+
+    &:focus {
+        border-color: var(--color-accent);
+        box-shadow: 0 0 0 3px var(--color-focus-ring-soft);
+        outline: 0;
+    }
+
+    option {
+        background-color: var(--color-surface);
+        color: var(--color-text);
     }
 }
 
 textarea {
     padding: var(--space-2) var(--space-3);
-    color: $color_primary75;
+    color: var(--color-text);
     background: var(--color-surface) none;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
@@ -292,6 +321,12 @@ textarea:focus {
 
     + pre {
         margin-top: 0 !important;
+        padding-right: 5.5em;
+
+        @media (max-width: 600px) {
+            padding-top: 2.4em;
+            padding-right: 1em;
+        }
     }
 }
 
@@ -626,7 +661,7 @@ a.close {
     justify-content: space-between;
     gap: 0.6rem;
     margin: 0;
-    background: $color_navbar_bg;
+    background: var(--color-navbar);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     @if $is_light_theme {
         color: #fff;
@@ -666,8 +701,8 @@ a.close {
     font-size: 0.58em;
     line-height: 1;
     font-weight: 700;
-    background: rgba($color_primary0, 0.18);
-    color: $color_primary0;
+    background: rgba(255, 255, 255, 0.18);
+    color: var(--color-text-inverse);
     flex: 0 0 auto;
 }
 
@@ -700,7 +735,8 @@ a.close {
 
 .ws-closed {
     position: sticky;
-    top: 42px;
+    top: var(--nav-height);
+    z-index: calc(var(--z-navbar) - 1);
     background: $announcement_red;
     border-radius: 5px 5px 0 0;
     display: none;
@@ -726,36 +762,36 @@ a.close {
         padding: 1em 1.5em;
         margin-bottom: 1em;
         border: 1px solid transparent;
-        border-radius: 5px;
+        border-radius: var(--radius-md);
 
         &.debug {
-            color: #383d41;
-            background-color: #e2e3e5;
-            border-color: #d6d8db;
+            color: var(--color-text-secondary);
+            background-color: var(--color-surface-alt);
+            border-color: var(--color-border);
         }
 
         &.info {
-            color: #0c5460;
-            background-color: #d1ecf1;
-            border-color: #bee5eb;
+            color: var(--color-info-fg);
+            background-color: var(--color-info-bg);
+            border-color: var(--color-info-fg);
         }
 
         &.success {
-            color: #155724;
-            background-color: #d4edda;
-            border-color: #c3e6cb;
+            color: var(--color-success-fg);
+            background-color: var(--color-success-bg);
+            border-color: var(--color-success-fg);
         }
 
         &.warning {
-            color: #856404;
-            background-color: #fff3cd;
-            border-color: #ffeeba;
+            color: var(--color-warning-fg);
+            background-color: var(--color-warning-bg);
+            border-color: var(--color-warning-fg);
         }
 
         &.error {
-            color: #721c24;
-            background-color: #f8d7da;
-            border-color: #f5c6cb;
+            color: var(--color-danger-fg);
+            background-color: var(--color-danger-bg);
+            border-color: var(--color-danger-fg);
         }
     }
 }

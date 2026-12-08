@@ -64,6 +64,15 @@
             overflow-wrap: break-word;
             word-wrap: break-word;
         }
+        .ranking-notification .close,
+        .alert-warning button.close {
+            background: transparent;
+            border: 0;
+            padding: 0;
+            box-shadow: none;
+            min-width: 0;
+            min-height: 0;
+        }
         .ranking-notification .close {
             float: right;
             cursor: pointer;
@@ -252,10 +261,30 @@
                     return cell.hasClass('full-score') || cell.hasClass('pending') || cell.hasClass('failed-score') ? 1 : 0;
                 }
 
+                function safeGetStorage(key) {
+                    try {
+                        return localStorage.getItem(key);
+                    } catch (e) {
+                        return null;
+                    }
+                }
+
+                function safeSetStorage(key, value) {
+                    try {
+                        localStorage.setItem(key, value);
+                    } catch (e) {}
+                }
+
+                function safeRemoveStorage(key) {
+                    try {
+                        localStorage.removeItem(key);
+                    } catch (e) {}
+                }
+
                 var notifStorageKey = 'active-ranking-notifications-{{ contest.key }}';
 
                 function showRankingNotification(displayName, userUrl, problemLabel, problemPoints, oldRank, newRank, problemResult, maxPoints, problemIsSolved, problemIsFailed, problemIsPending, problemTries, remainingTime, notifId) {
-                    if (localStorage.getItem('show-ranking-notifications') === 'false') {
+                    if (safeGetStorage('show-ranking-notifications') === 'false') {
                         return;
                     }
                     var timeout = remainingTime !== undefined ? remainingTime : 10000;
@@ -266,22 +295,24 @@
                     if (container.length === 0) {
                         container = $('<div>', { id: 'ranking-notifications-container' }).appendTo('body');
                     }
-                    
+
                     var id = notifId || (String(Date.now()) + '-' + Math.random());
 
                     function removeNotifFromStorage(targetId) {
                         var list = [];
                         try {
-                            list = JSON.parse(localStorage.getItem(notifStorageKey) || '[]');
-                        } catch(e) {}
-                        list = list.filter(function(item) { return item.id !== targetId; });
-                        localStorage.setItem(notifStorageKey, JSON.stringify(list));
+                            list = JSON.parse(safeGetStorage(notifStorageKey) || '[]');
+                        } catch (e) {}
+                        list = list.filter(function (item) { return item.id !== targetId; });
+                        safeSetStorage(notifStorageKey, JSON.stringify(list));
                     }
 
                     if (userUrl && problemLabel) {
-                        var existing = container.children('.ranking-notification[data-user-url="' + userUrl + '"][data-problem-label="' + problemLabel + '"]');
+                        var existing = container.children('.ranking-notification').filter(function () {
+                            return $(this).attr('data-user-url') === userUrl && $(this).attr('data-problem-label') === problemLabel;
+                        });
                         if (existing.length > 0) {
-                            existing.each(function() {
+                            existing.each(function () {
                                 var existingId = $(this).attr('data-notif-id');
                                 if (existingId) {
                                     removeNotifFromStorage(existingId);
@@ -295,8 +326,8 @@
                     if (!notifId) {
                         var list = [];
                         try {
-                            list = JSON.parse(localStorage.getItem(notifStorageKey) || '[]');
-                        } catch(e) {}
+                            list = JSON.parse(safeGetStorage(notifStorageKey) || '[]');
+                        } catch (e) {}
                         list.push({
                             id: id,
                             displayName: displayName,
@@ -313,7 +344,7 @@
                             problemTries: problemTries,
                             expiresAt: Date.now() + timeout
                         });
-                        localStorage.setItem(notifStorageKey, JSON.stringify(list));
+                        safeSetStorage(notifStorageKey, JSON.stringify(list));
                     }
 
                     var activeNotifications = container.children('.ranking-notification');
@@ -330,17 +361,23 @@
                         .attr('data-notif-id', id)
                         .attr('data-user-url', userUrl || '')
                         .attr('data-problem-label', problemLabel || '');
-                    var closeBtn = $('<a>', { href: '#', class: 'close' }).html('&times;').appendTo(notification);
+                    var closeBtn = $('<button>', {
+                        type: 'button',
+                        class: 'close',
+                        'aria-label': {{ _('Close')|htmltojs }}
+                    }).text('\u00d7').appendTo(notification);
 
                     var content = $('<div>');
-                    
+
                     // User info
                     var userLink = $('<a>', { href: userUrl || '#' }).text(displayName);
-                    $('<div>').html('<strong>' + {{ _('User')|htmltojs }} + ':</strong> ').append(userLink).appendTo(content);
-                    
+                    $('<div>')
+                        .append($('<strong>').text({{ _('User')|htmltojs }} + ':'), ' ', userLink)
+                        .appendTo(content);
+
                     // Problem info
                     if (problemLabel) {
-                        var scoreLabel = '';
+                        var badgeEl = null;
                         var ptsStr = problemPoints ? String(problemPoints).replace(/\s*\(-?\d+(?:\.\d+)?\)\s*$/, '') : '';
                         if (isICPC || ptsStr) {
                             var displayScore = ptsStr;
@@ -365,7 +402,8 @@
                                 if (displayScore) {
                                     innerText += ' (' + displayScore + ')';
                                 }
-                                scoreLabel = ' <span class="ranking-badge ranking-badge-' + problemResult + '">' + innerText + '</span>';
+                                var safeResClass = String(problemResult).replace(/[^A-Za-z0-9_-]/g, '');
+                                badgeEl = $('<span>', { class: 'ranking-badge ranking-badge-' + safeResClass }).text(innerText);
                             } else {
                                 var badgeClass = 'pending';
                                 if (!problemIsPending) {
@@ -377,45 +415,65 @@
                                         badgeClass = 'PA';
                                     }
                                 }
-                                scoreLabel = ' <span class="ranking-badge ranking-badge-' + badgeClass + '">' + displayScore + '</span>';
+                                badgeEl = $('<span>', { class: 'ranking-badge ranking-badge-' + badgeClass }).text(displayScore);
                             }
                         } else if (problemResult) {
-                            var innerText = problemResult;
-                            if (problemResult === 'pending') {
-                                innerText = {{ _('pending')|htmltojs }};
-                            }
-                            scoreLabel = ' <span class="ranking-badge ranking-badge-' + problemResult + '">' + innerText + '</span>';
+                            var pendingText = problemResult === 'pending' ? {{ _('pending')|htmltojs }} : problemResult;
+                            var safeOnlyResClass = String(problemResult).replace(/[^A-Za-z0-9_-]/g, '');
+                            badgeEl = $('<span>', { class: 'ranking-badge ranking-badge-' + safeOnlyResClass }).text(pendingText);
                         }
-                        $('<div>').html('<strong>' + {{ _('Problem')|htmltojs }} + ':</strong> ' + problemLabel + scoreLabel).appendTo(content);
+                        var problemRow = $('<div>')
+                            .append($('<strong>').text({{ _('Problem')|htmltojs }} + ':'), ' ', document.createTextNode(problemLabel));
+                        if (badgeEl) {
+                            problemRow.append(' ', badgeEl);
+                        }
+                        problemRow.appendTo(content);
                     } else {
                         $('<div>').text({{ _('Entered scoreboard')|htmltojs }}).appendTo(content);
                     }
-                    
+
                     // Rank change info
-                    var rankText = (oldRank && oldRank !== newRank) ? (oldRank + ' → ' + newRank) : newRank;
-                    $('<div>').html('<strong>' + {{ _('Rank')|htmltojs }} + ':</strong> ' + rankText).appendTo(content);
+                    var rankText = (oldRank && oldRank !== newRank) ? (oldRank + ' \u2192 ' + newRank) : String(newRank || '');
+                    $('<div>')
+                        .append($('<strong>').text({{ _('Rank')|htmltojs }} + ':'), ' ', document.createTextNode(rankText))
+                        .appendTo(content);
 
                     content.appendTo(notification);
 
-                    closeBtn.on('click', function(e) {
+                    closeBtn.on('click', function (e) {
                         e.preventDefault();
                         removeNotifFromStorage(id);
                         notification.remove();
                     });
                     notification.appendTo(container).show();
-                    setTimeout(function() {
+                    setTimeout(function () {
                         if (notification.parent().length) {
                             removeNotifFromStorage(id);
                             notification.remove();
                         }
                     }, timeout);
                 }
-                var usesWebsocket = false;
                 var pollInterval = 3000;
+                var pollTimer = null;
                 var ranking_updating = false;
                 var ranking_dirty = false;
 
+                function schedulePoll(delay) {
+                    if (pollTimer !== null) {
+                        clearTimeout(pollTimer);
+                        pollTimer = null;
+                    }
+                    pollTimer = setTimeout(function () {
+                        pollTimer = null;
+                        update_ranking();
+                    }, delay);
+                }
+
                 function update_ranking() {
+                    if (pollTimer !== null) {
+                        clearTimeout(pollTimer);
+                        pollTimer = null;
+                    }
                     if ($('body').hasClass('window-hidden')) {
                         ranking_outdated = true;
                         return;
@@ -430,7 +488,7 @@
 
                     // Map headers to find problem column indices
                     var problemCols = [];
-                    $('#ranking-table thead th').each(function(index) {
+                    $('#ranking-table thead th').each(function (index) {
                         if ($(this).hasClass('points') && $(this).hasClass('header') && $(this).find('.problem-code').length > 0) {
                             var denominator = $(this).find('.point-denominator').text().trim();
                             var label = $(this).clone().find('.point-denominator, .problem-code').remove().end().text().trim();
@@ -450,10 +508,10 @@
                         var points = row.find('.user-points').clone().find('.solving-time').remove().end().text().trim();
                         var displayName = row.find('.user-name a').first().text().trim();
                         var userUrl = row.find('.user-name a').first().attr('href');
-                        
+
                         var cells = row.find('td');
                         var problemData = {};
-                        problemCols.forEach(function(col) {
+                        problemCols.forEach(function (col) {
                             var cell = cells.eq(col.index);
                             problemData[col.label] = {
                                 html: cell.length ? cell[0].outerHTML : '',
@@ -475,7 +533,6 @@
                             problemData: problemData
                         };
                     });
-                    console.log('[DEBUG] old_ranks:', old_ranks);
                     $.ajax({
                         url: queryParam ? queryParam + '&raw' : '?raw',
                         cache: false,
@@ -483,7 +540,6 @@
                         $('#ranking-table').replaceWith(data);
                         var isFrozen = {% if is_frozen %}true{% else %}false{% endif %};
                         var resultHidden = {% if result_hidden %}true{% else %}false{% endif %};
-                        console.log('[DEBUG] isFrozen:', isFrozen, 'resultHidden:', resultHidden);
                         if (!isFrozen && !resultHidden) {
                             var new_ranks = {};
                             $('#ranking-table > tbody > tr[id]').each(function () {
@@ -496,7 +552,7 @@
 
                                 var cells = row.find('td');
                                 var problemData = {};
-                                problemCols.forEach(function(col) {
+                                problemCols.forEach(function (col) {
                                     var cell = cells.eq(col.index);
                                     problemData[col.label] = {
                                         html: cell.length ? cell[0].outerHTML : '',
@@ -518,55 +574,21 @@
                                     problemData: problemData
                                 };
                             });
-                            console.log('[DEBUG] new_ranks:', new_ranks);
-                            
+
                             for (var username in new_ranks) {
                                 var newVal = new_ranks[username];
                                 var oldVal = old_ranks[username];
                                 if (oldVal) {
                                     var changedProblems = [];
                                     for (var label in newVal.problemData) {
-                                         var oldCell = oldVal.problemData[label];
-                                         var newCell = newVal.problemData[label];
-                                         if (oldCell) {
-                                             console.log('[DEBUG] Comparing', username, label,
-                                                         'oldText:', oldCell.text, 'newText:', newCell.text,
-                                                         'oldResult:', oldCell.result, 'newResult:', newCell.result,
-                                                         'oldPending:', oldCell.isPending, 'newPending:', newCell.isPending,
-                                                         'oldTries:', oldCell.totalTries, 'newTries:', newCell.totalTries);
-                                         }
-                                         if (!oldCell ||
-                                             oldCell.text !== newCell.text ||
-                                             oldCell.result !== newCell.result ||
-                                             oldCell.isPending !== newCell.isPending ||
-                                             oldCell.totalTries !== newCell.totalTries) {
-                                             changedProblems.push({
-                                                 label: label,
-                                                 points: newCell.text,
-                                                 result: newCell.result,
-                                                 maxPoints: newCell.maxPoints,
-                                                 isSolved: newCell.isSolved,
-                                                 isFailed: newCell.isFailed,
-                                                 isPending: newCell.isPending,
-                                                 tries: newCell.totalTries
-                                             });
-                                         }
-                                     }
-                                    changedProblems.forEach(function(prob) {
-                                        console.log('[DEBUG] Triggering notification for:', newVal.displayName, prob.label, prob.points, prob.result, prob.maxPoints);
-                                        showRankingNotification(
-                                            newVal.displayName, newVal.userUrl, prob.label, prob.points,
-                                            oldVal.rank, newVal.rank, prob.result, prob.maxPoints,
-                                            prob.isSolved, prob.isFailed, prob.isPending, prob.tries
-                                        );
-                                    });
-                                } else {
-                                    console.log('[DEBUG] User entered:', username, 'points:', newVal.points);
-                                    var userEnteredProblems = [];
-                                    for (var label in newVal.problemData) {
+                                        var oldCell = oldVal.problemData[label];
                                         var newCell = newVal.problemData[label];
-                                        if (newCell.text !== '' || newCell.totalTries > 0 || newCell.isPending) {
-                                            userEnteredProblems.push({
+                                        if (!oldCell ||
+                                            oldCell.text !== newCell.text ||
+                                            oldCell.result !== newCell.result ||
+                                            oldCell.isPending !== newCell.isPending ||
+                                            oldCell.totalTries !== newCell.totalTries) {
+                                            changedProblems.push({
                                                 label: label,
                                                 points: newCell.text,
                                                 result: newCell.result,
@@ -578,8 +600,32 @@
                                             });
                                         }
                                     }
+                                    changedProblems.forEach(function (prob) {
+                                        showRankingNotification(
+                                            newVal.displayName, newVal.userUrl, prob.label, prob.points,
+                                            oldVal.rank, newVal.rank, prob.result, prob.maxPoints,
+                                            prob.isSolved, prob.isFailed, prob.isPending, prob.tries
+                                        );
+                                    });
+                                } else {
+                                    var userEnteredProblems = [];
+                                    for (var enteredLabel in newVal.problemData) {
+                                        var enteredCell = newVal.problemData[enteredLabel];
+                                        if (enteredCell.text !== '' || enteredCell.totalTries > 0 || enteredCell.isPending) {
+                                            userEnteredProblems.push({
+                                                label: enteredLabel,
+                                                points: enteredCell.text,
+                                                result: enteredCell.result,
+                                                maxPoints: enteredCell.maxPoints,
+                                                isSolved: enteredCell.isSolved,
+                                                isFailed: enteredCell.isFailed,
+                                                isPending: enteredCell.isPending,
+                                                tries: enteredCell.totalTries
+                                            });
+                                        }
+                                    }
                                     if (userEnteredProblems.length > 0) {
-                                        userEnteredProblems.forEach(function(prob) {
+                                        userEnteredProblems.forEach(function (prob) {
                                             showRankingNotification(
                                                 newVal.displayName, newVal.userUrl, prob.label, prob.points,
                                                 null, newVal.rank, prob.result, prob.maxPoints,
@@ -595,25 +641,23 @@
                                 }
                             }
                         }
-                        if (localStorage.getItem('show-personal-info') == 'true') {
+                        if (safeGetStorage('show-personal-info') == 'true') {
                             $('.personal-info').show();
                             $('#show-personal-info-checkbox').prop('checked', true);
                         }
                         {% if tab == 'ranking' %}
-                            window.applyRankingFilter();
+                            if (window.applyRankingFilter) {
+                                window.applyRankingFilter();
+                            }
                         {% endif %}
-                        window.enableAdminOperations();
+                        if (window.enableAdminOperations) {
+                            window.enableAdminOperations();
+                        }
                         window.install_tooltips();
-                    }).fail(function (xhr, textStatus, errorThrown) {
-                        console.error('[DEBUG] AJAX failed:', textStatus, errorThrown);
                     }).always(function () {
                         ranking_updating = false;
                         ranking_outdated = false;
-                        if (ranking_dirty) {
-                            setTimeout(update_ranking, 500);
-                        } else {
-                            setTimeout(update_ranking, pollInterval);
-                        }
+                        schedulePoll(ranking_dirty ? 500 : pollInterval);
                     });
                 }
                 $(window).on('dmoj:window-visible', function () {
@@ -623,14 +667,14 @@
                 });
 
                 // Restore saved notifications on load
-                if (localStorage.getItem('show-ranking-notifications') !== 'false') {
+                if (safeGetStorage('show-ranking-notifications') !== 'false') {
                     var savedList = [];
                     try {
-                        savedList = JSON.parse(localStorage.getItem(notifStorageKey) || '[]');
-                    } catch(e) {}
+                        savedList = JSON.parse(safeGetStorage(notifStorageKey) || '[]');
+                    } catch (e) {}
                     var now = Date.now();
                     var activeList = [];
-                    savedList.forEach(function(item) {
+                    savedList.forEach(function (item) {
                         var remaining = item.expiresAt - now;
                         if (remaining > 0) {
                             showRankingNotification(
@@ -642,25 +686,24 @@
                             activeList.push(item);
                         }
                     });
-                    localStorage.setItem(notifStorageKey, JSON.stringify(activeList));
+                    safeSetStorage(notifStorageKey, JSON.stringify(activeList));
                 }
 
                 if (window.event_dispatcher) {
                     window.event_dispatcher.auto_reconnect = true;
-                    window.event_dispatcher.on('contest_{{ contest.id }}', function (data) {
+                    window.event_dispatcher.on('contest_{{ contest.id_secret }}', function (data) {
                         if (data && data.type === 'update') {
                             update_ranking();
                         }
                     });
-                    usesWebsocket = true;
                     pollInterval = 60000; // Poll every 60 seconds as a backup
                 }
 
-                setTimeout(update_ranking, pollInterval);
+                schedulePoll(pollInterval);
 
                 var $notifCheckbox = $('#show-ranking-notifications-checkbox');
                 if ($notifCheckbox.length) {
-                    var showNotifVal = localStorage.getItem('show-ranking-notifications');
+                    var showNotifVal = safeGetStorage('show-ranking-notifications');
                     if (showNotifVal === null || showNotifVal === 'true') {
                         $notifCheckbox.prop('checked', true);
                     } else {
@@ -669,9 +712,9 @@
 
                     $notifCheckbox.click(function () {
                         var checked = $(this).prop('checked');
-                        localStorage.setItem('show-ranking-notifications', checked ? 'true' : 'false');
+                        safeSetStorage('show-ranking-notifications', checked ? 'true' : 'false');
                         if (!checked) {
-                            localStorage.removeItem(notifStorageKey);
+                            safeRemoveStorage(notifStorageKey);
                             $('#ranking-notifications-container').empty();
                         }
                     });
@@ -681,12 +724,26 @@
     {% endif %}
     <script type="text/javascript">
         $(function () {
+            function safeGetItem(key) {
+                try {
+                    return localStorage.getItem(key);
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            function safeSetItem(key, value) {
+                try {
+                    localStorage.setItem(key, value);
+                } catch (e) {}
+            }
+
             $('#show-personal-info-checkbox').click(function () {
                 $('.personal-info').toggle();
-                localStorage.setItem('show-personal-info', $('.personal-info').is(':visible') ? 'true' : 'false');
+                safeSetItem('show-personal-info', $('.personal-info').is(':visible') ? 'true' : 'false');
             });
 
-            if (localStorage.getItem('show-personal-info') == 'true') {
+            if (safeGetItem('show-personal-info') == 'true') {
                 $('.personal-info').show();
                 $('#show-personal-info-checkbox').prop('checked', true);
             }
@@ -701,168 +758,67 @@
                 window.location.href = parser.href;
             });
 
-            var contest_key = '{{contest.key}}';
+            var contest_key = {{ contest.key|htmltojs }};
+            var otherLabel = {{ _('Other')|htmltojs }};
 
-            $("a#cache_alert").click(function () {
+            $("#cache_alert").click(function () {
                 var $closer = $(this);
                 $closer.closest('.alert-warning').hide();
-                localStorage.setItem(`hide-cache-alert-${contest_key}`, 'true');
+                safeSetItem(`hide-cache-alert-${contest_key}`, 'true');
             });
 
-            if (localStorage.getItem(`hide-cache-alert-${contest_key}`) == 'true') {
-                $("a#cache_alert").click();
+            if (safeGetItem(`hide-cache-alert-${contest_key}`) == 'true') {
+                $("#cache_alert").click();
             }
 
-            $("a#frozen_alert").click(function () {
+            $("#frozen_alert").click(function () {
                 var $closer = $(this);
                 $closer.closest('.alert-warning').hide();
-                localStorage.setItem(`hide-frozen-alert-${contest_key}`, 'true');
+                safeSetItem(`hide-frozen-alert-${contest_key}`, 'true');
             });
 
-            if (localStorage.getItem(`hide-frozen-alert-${contest_key}`) == 'true') {
-                $("a#frozen_alert").click();
+            if (safeGetItem(`hide-frozen-alert-${contest_key}`) == 'true') {
+                $("#frozen_alert").click();
             }
 
-            $("a#result_hidden_alert").click(function () {
+            $("#result_hidden_alert").click(function () {
                 var $closer = $(this);
                 $closer.closest('.alert-warning').hide();
-                localStorage.setItem(`hide-result-hidden-alert-${contest_key}`, 'true');
+                safeSetItem(`hide-result-hidden-alert-${contest_key}`, 'true');
             });
 
-            if (localStorage.getItem(`hide-result-hidden-alert-${contest_key}`) == 'true') {
-                $("a#result_hidden_alert").click();
+            if (safeGetItem(`hide-result-hidden-alert-${contest_key}`) == 'true') {
+                $("#result_hidden_alert").click();
             }
 
-            // hack to keep scroll position after selecting option
-            // https://stackoverflow.com/questions/55045146/select2-do-not-scroll-on-selection
-            // scrollAfterSelect is only available after v4.0.6
-            $(function() {
-                $('#org-check-list').select2({
-                    theme: '{{ DMOJ_SELECT2_THEME }}',
-                    multiple: true,
-                    closeOnSelect: false,
-                    placeholder: {{ _('Search organizations')|htmltojs }},
-                });
-
-                var selection = $('#org-check-list').data().select2.selection;
-                var results = $('#org-check-list').data().select2.results;
-
-                $('#org-check-list').on('select2:selecting', function(e) {
-                    let id = e.params.args.data.id;
-                    let val = $(e.target).val().concat([id]);
-                    $(e.target).val(val).trigger('change');
-
-                    if (selection.$search.val() != '') {
-                        selection.$search.val('');
-                        selection.trigger('query', {});
-                    } else {
-                        results.setClasses();
+            function readSelectedOrgs() {
+                var raw = safeGetItem(`filter-selected-orgs-${contest_key}`);
+                if (!raw) return [];
+                try {
+                    var parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) {
+                        return parsed.map(function (v) { return String(v).trim(); }).filter(Boolean);
                     }
-
-                    return false;
-                });
-
-                $('#org-check-list').on('select2:unselecting', function(e) {
-                    let id = e.params.args.data.id;
-                    let val = $(e.target).val().filter(function(v) { return v != id; });
-                    $(e.target).val(val).trigger('change');
-
-                    if (selection.$search.val() != '') {
-                        selection.$search.val('');
-                        selection.trigger('query', {});
-                    } else {
-                        results.setClasses();
-                    }
-
-                    return false;
-                });
-
-                $('#org-check-list').data().select2.toggleDropdown = function () {
-                    selection.$search.trigger('focus');
-
-                    if (!this.isOpen()) {
-                        this.open();
-                    }
-                }
-
-                $('#filter-by-organization-button').click(function () {
-                    $('#org-check-list-wrapper').toggle();
-                    $('#org-check-list').select2('open');
-                });
-            });
-
-            if (localStorage.getItem(`filter-cleared-${contest_key}`) === null) {
-                localStorage.setItem(`filter-cleared-${contest_key}`, 'true');
+                } catch (e) {}
+                return raw.split(',').map(function (v) { return v.trim(); }).filter(Boolean);
             }
 
-            if (localStorage.getItem(`filter-selected-orgs-${contest_key}`) === null) {
-                localStorage.setItem(`filter-selected-orgs-${contest_key}`, []);
+            function writeSelectedOrgs(orgs) {
+                safeSetItem(`filter-selected-orgs-${contest_key}`, JSON.stringify(orgs));
             }
 
-            $('#apply-organization-filter').click(function () {
-                $('#org-check-list-wrapper').hide();
-
-                let selected_orgs = $('#org-check-list').val().map(x => x.trim());
-                localStorage.setItem(`filter-selected-orgs-${contest_key}`, selected_orgs);
-                window.applyRankingFilter();
-            });
-
-            $('#clear-organization-filter').click(function () {
-                $('#org-check-list').val(null).trigger('change');
-                $('#apply-organization-filter').click();
-            });
-
-            // hide checklist by clicking outside
-            $(document).mouseup(function (e) {
-                e.stopPropagation();
-
-                // if clicked on the filter button
-                // then this function should not do anything
-                if ($('#filter-by-organization-button').has(e.target).length !== 0) {
-                    return;
+            function getRowOrgs(row) {
+                var anchors = row.find('.organization > a');
+                if (!anchors.length) {
+                    return [otherLabel];
                 }
-
-                if ($('#select2-org-check-list-results').has(e.target).length !== 0) {
-                    return;
-                }
-
-                if ($(e.target).attr('id') && $(e.target).attr('id').startsWith('select2-org-check-list-result')) {
-                    return;
-                }
-
-                // check if the clicked area is the checklist or not
-                if ($('#org-dropdown-check-list').has(e.target).length === 0) {
-                    $('#apply-organization-filter').click();
-                }
-            });
-
-            window.getOrganizationCodes = function () {
-                let org_list = []
-
-                $('#ranking-table > tbody > *').each(function () {
-                    let org_anchor = $(this).find("div > div > .personal-info > .organization > a")[0];
-
-                    if (org_anchor) {
-                        org_list.push(org_anchor.text);
-                    }
+                var orgs = [];
+                anchors.each(function () {
+                    var text = $(this).text().trim();
+                    if (text) orgs.push(text);
                 });
-
-                org_list.sort();
-                org_list.push("Other");
-
-                org_list = new Set(org_list);
-
-                let org_options = $('#org-check-list');
-                org_options.empty();
-
-                org_list.forEach(function (org) {
-                    org_options.append(
-                        `<option value="${org}">${org}</option>`
-                    );
-                });
-            };
-
-            window.getOrganizationCodes();
+                return orgs.length ? orgs : [otherLabel];
+            }
 
             window.extractCurrentAbsRank = function (row_text) {
                 let paren_surround_text = row_text.match(/\(([^)]+)\)/);
@@ -873,76 +829,214 @@
                 return current_abs_rank;
             };
 
-            window.clearRankingFilter = function () {
-                if (localStorage.getItem(`filter-cleared-${contest_key}`) == 'true') {
-                    return;
-                }
-
-                $('#ranking-table > tbody > tr[id]').each(function () {
-                    $(this).show();
-                    $(this).find("td")[0].innerHTML = extractCurrentAbsRank($(this).find("td")[0].innerText);
+            var $orgCheckList = $('#org-check-list');
+            if ($orgCheckList.length) {
+                // hack to keep scroll position after selecting option
+                // https://stackoverflow.com/questions/55045146/select2-do-not-scroll-on-selection
+                // scrollAfterSelect is only available after v4.0.6
+                $orgCheckList.select2({
+                    theme: '{{ DMOJ_SELECT2_THEME }}',
+                    multiple: true,
+                    closeOnSelect: false,
+                    placeholder: {{ _('Search organizations')|htmltojs }},
                 });
 
-                localStorage.setItem(`filter-cleared-${contest_key}`, 'true');
-            };
+                var select2Instance = $orgCheckList.data('select2');
+                if (select2Instance) {
+                    var selection = select2Instance.selection;
+                    var results = select2Instance.results;
 
-            window.applyRankingFilter = function () {
-                let counter = 0;
-                let previous_abs_rank = -1;
-                let selected_orgs = localStorage.getItem(`filter-selected-orgs-${contest_key}`);
+                    $orgCheckList.on('select2:selecting', function (e) {
+                        var id = e.params.args.data.id;
+                        var val = ($(e.target).val() || []).concat([id]);
+                        $(e.target).val(val).trigger('change');
 
-                if (!selected_orgs.length) {
-                    window.clearRankingFilter();
-                    return;
+                        if (selection.$search.val() != '') {
+                            selection.$search.val('');
+                            selection.trigger('query', {});
+                        } else {
+                            results.setClasses();
+                        }
+
+                        return false;
+                    });
+
+                    $orgCheckList.on('select2:unselecting', function (e) {
+                        var id = e.params.args.data.id;
+                        var val = ($(e.target).val() || []).filter(function (v) { return v != id; });
+                        $(e.target).val(val).trigger('change');
+
+                        if (selection.$search.val() != '') {
+                            selection.$search.val('');
+                            selection.trigger('query', {});
+                        } else {
+                            results.setClasses();
+                        }
+
+                        return false;
+                    });
+
+                    select2Instance.toggleDropdown = function () {
+                        selection.$search.trigger('focus');
+
+                        if (!this.isOpen()) {
+                            this.open();
+                        }
+                    };
                 }
 
-                $('#ranking-table > tbody > tr[id]').each(function () {
-                    let row = $(this);
+                $('#filter-by-organization-button').click(function () {
+                    $('#org-check-list-wrapper').toggle();
+                    if ($('#org-check-list-wrapper').is(':visible')) {
+                        $orgCheckList.select2('open');
+                    }
+                });
 
-                    let org_anchor = row.find("div > div > .personal-info > .organization > a")[0];
-                    let org = org_anchor ? org_anchor.text : 'Other';
+                if (safeGetItem(`filter-cleared-${contest_key}`) === null) {
+                    safeSetItem(`filter-cleared-${contest_key}`, 'true');
+                }
 
-                    if (!selected_orgs.includes(org.trim())) {
-                        row.hide();
+                if (safeGetItem(`filter-selected-orgs-${contest_key}`) === null) {
+                    writeSelectedOrgs([]);
+                }
+
+                $('#apply-organization-filter').click(function () {
+                    $('#org-check-list-wrapper').hide();
+
+                    var selected_orgs = ($orgCheckList.val() || []).map(function (x) { return String(x).trim(); }).filter(Boolean);
+                    writeSelectedOrgs(selected_orgs);
+                    window.applyRankingFilter();
+                });
+
+                $('#clear-organization-filter').click(function () {
+                    $orgCheckList.val(null).trigger('change');
+                    $('#apply-organization-filter').click();
+                });
+
+                // hide checklist by clicking outside when dropdown is open
+                $(document).mouseup(function (e) {
+                    if (!$('#org-check-list-wrapper').is(':visible')) {
                         return;
                     }
 
-                    row.show();
-                    let current_abs_rank = extractCurrentAbsRank(row.find("td")[0].innerText);
-
-                    if (previous_abs_rank == -1 || previous_abs_rank != current_abs_rank) {
-                        ++counter;
+                    if ($('#filter-by-organization-button').is(e.target) || $('#filter-by-organization-button').has(e.target).length !== 0) {
+                        return;
                     }
 
-                    row.find("td")[0].innerHTML = `${counter}<br>(${current_abs_rank})`;
-                    previous_abs_rank = current_abs_rank;
+                    if ($('#select2-org-check-list-results').has(e.target).length !== 0) {
+                        return;
+                    }
+
+                    if ($(e.target).attr('id') && $(e.target).attr('id').startsWith('select2-org-check-list-result')) {
+                        return;
+                    }
+
+                    if ($('#org-dropdown-check-list').has(e.target).length === 0) {
+                        $('#apply-organization-filter').click();
+                    }
                 });
 
-                if (counter > 0) {
-                    localStorage.setItem(`filter-cleared-${contest_key}`, 'false');
-                }
-            };
+                window.getOrganizationCodes = function () {
+                    var org_set = new Set();
 
-            window.applyRankingFilter();
+                    $('#ranking-table > tbody > tr[id]').each(function () {
+                        getRowOrgs($(this)).forEach(function (org) {
+                            if (org !== otherLabel) {
+                                org_set.add(org);
+                            }
+                        });
+                    });
 
-            window.restoreChecklistOptions = function () {
-                let selected_orgs = localStorage.getItem(`filter-selected-orgs-${contest_key}`).split(',');
-                $('#org-check-list').val(selected_orgs).trigger('change');
-            };
+                    var org_list = Array.from(org_set).sort();
+                    org_list.push(otherLabel);
 
-            window.restoreChecklistOptions();
+                    $orgCheckList.empty();
+                    org_list.forEach(function (org) {
+                        $orgCheckList.append($('<option>').val(org).text(org));
+                    });
+                };
+
+                window.getOrganizationCodes();
+
+                window.clearRankingFilter = function () {
+                    if (safeGetItem(`filter-cleared-${contest_key}`) == 'true') {
+                        return;
+                    }
+
+                    $('#ranking-table > tbody > tr[id]').each(function () {
+                        var $row = $(this);
+                        $row.show();
+                        var $firstTd = $row.find('td').first();
+                        $firstTd.text(window.extractCurrentAbsRank($firstTd.text().trim()));
+                    });
+
+                    safeSetItem(`filter-cleared-${contest_key}`, 'true');
+                };
+
+                window.applyRankingFilter = function () {
+                    var counter = 0;
+                    var previous_abs_rank = -1;
+                    var selected_orgs = readSelectedOrgs();
+
+                    if (!selected_orgs.length) {
+                        window.clearRankingFilter();
+                        return;
+                    }
+
+                    var selectedOrgSet = new Set(selected_orgs);
+
+                    $('#ranking-table > tbody > tr[id]').each(function () {
+                        var row = $(this);
+                        var rowOrgs = getRowOrgs(row);
+                        var matched = rowOrgs.some(function (org) { return selectedOrgSet.has(org); });
+
+                        if (!matched) {
+                            row.hide();
+                            return;
+                        }
+
+                        row.show();
+                        var $firstTd = row.find('td').first();
+                        var current_abs_rank = window.extractCurrentAbsRank($firstTd.text().trim());
+
+                        if (previous_abs_rank == -1 || previous_abs_rank != current_abs_rank) {
+                            ++counter;
+                        }
+
+                        $firstTd.empty().append(
+                            document.createTextNode(String(counter)),
+                            $('<br>'),
+                            document.createTextNode('(' + current_abs_rank + ')')
+                        );
+                        previous_abs_rank = current_abs_rank;
+                    });
+
+                    if (counter > 0) {
+                        safeSetItem(`filter-cleared-${contest_key}`, 'false');
+                    }
+                };
+
+                window.applyRankingFilter();
+
+                window.restoreChecklistOptions = function () {
+                    var selected_orgs = readSelectedOrgs();
+                    $orgCheckList.val(selected_orgs).trigger('change');
+                };
+
+                window.restoreChecklistOptions();
+            }
 
             window.enableAdminOperations = function () {
                 $('a.disqualify-participation').click(function (e) {
                     e.preventDefault();
                     if (e.ctrlKey || e.metaKey || confirm({{ _('Are you sure you want to disqualify this participation?')|htmltojs }}))
                         $(this).closest('form').submit();
-                })
+                });
                 $('a.un-disqualify-participation').click(function (e) {
                     e.preventDefault();
                     if (e.ctrlKey || e.metaKey || confirm({{ _('Are you sure you want to un-disqualify this participation?')|htmltojs }}))
                         $(this).closest('form').submit();
-                })
+                });
             };
 
             window.enableAdminOperations();
@@ -956,7 +1050,11 @@
             function download_table_as_csv() {
                 function clean_text(text) {
                     // Remove new line and leading/trailing spaces
-                    text = text.replace(/(\r\n|\n|\r)/gm, '').trim();
+                    text = String(text == null ? '' : text).replace(/(\r\n|\n|\r)/gm, '').trim();
+                    // Neutralize spreadsheet formula injection
+                    if (/^[=+\-@\t\r]/.test(text)) {
+                        text = "'" + text;
+                    }
                     // Escape double-quote with double-double-quote
                     text = text.replace(/"/g, '""');
 
@@ -1087,7 +1185,7 @@
     {% if result_hidden %}
     <div class="alert-warning">
         <p style="padding: 10px; text-align: center">
-        <a class="close" id="result_hidden_alert">x</a>
+        <button type="button" class="close" id="result_hidden_alert" aria-label="{{ _('Close') }}">&times;</button>
         {% if result_globally_hidden %}
             {%- trans -%}
                 Submission results are hidden until they are released.
@@ -1102,7 +1200,7 @@
     {% if is_frozen %}
     <div class="alert-warning">
         <p style="padding: 10px; text-align: center">
-        <a class="close" id="frozen_alert">x</a>
+        <button type="button" class="close" id="frozen_alert" aria-label="{{ _('Close') }}">&times;</button>
         {%- trans frozen_minutes=contest.frozen_last_minutes -%}
             The scoreboard was frozen with {{frozen_minutes}} minutes remaining - submissions in the last {{frozen_minutes}} minutes of the contest are still shown as pending.
         {%- endtrans -%}
@@ -1111,7 +1209,7 @@
     {% if not contest.ended and cache_timeout %}
         <div class="alert-warning alert-dismissable">
             <p style="padding: 10px; text-align: center">
-            <a class="close" id="cache_alert">x</a>
+            <button type="button" class="close" id="cache_alert" aria-label="{{ _('Close') }}">&times;</button>
             {%- trans -%}
                 The scoreboard is cached for {{cache_timeout}} seconds, your submission might take some time before it appears here.
             {%- endtrans -%}

@@ -10,79 +10,75 @@
  * Module dependencies.
  */
 
-var WebSocket = require("ws"),
-  fs = require("fs"),
-  program = require("commander"),
-  util = require("util"),
-  events = require("events"),
-  readline = require("readline");
+import { EventEmitter } from "events";
+import readline from "readline";
+import { program } from "commander";
+import WebSocket, { WebSocketServer } from "ws";
 
 /**
  * InputReader - processes console input
  */
 
-function Console() {
-  this.stdin = process.stdin;
-  this.stdout = process.stdout;
+class Console extends EventEmitter {
+  constructor() {
+    super();
+    this.stdin = process.stdin;
+    this.stdout = process.stdout;
 
-  this.readlineInterface = readline.createInterface(this.stdin, this.stdout);
+    this.readlineInterface = readline.createInterface(this.stdin, this.stdout);
 
-  var self = this;
-  this.readlineInterface.on("line", function (data) {
-    self.emit("line", data);
-  });
-  this.readlineInterface.on("close", function () {
-    self.emit("close");
-  });
+    this.readlineInterface.on("line", (data) => {
+      this.emit("line", data);
+    });
+    this.readlineInterface.on("close", () => {
+      this.emit("close");
+    });
 
-  this._resetInput = function () {
-    self.clear();
-  };
+    this._resetInput = () => {
+      this.clear();
+    };
+  }
+
+  prompt() {
+    this.readlineInterface.prompt();
+  }
+
+  print(msg, color) {
+    this.clear();
+    color = color || Console.Colors.Default;
+    this.stdout.write(color + msg + Console.Colors.Default + "\n");
+    this.prompt();
+  }
+
+  clear() {
+    this.stdout.write("\x1b[2K\x1b[E");
+  }
+
+  pause() {
+    this.stdin.on("keypress", this._resetInput);
+  }
+
+  resume() {
+    this.stdin.removeListener("keypress", this._resetInput);
+  }
 }
-util.inherits(Console, events.EventEmitter);
 
 Console.Colors = {
-  Red: "\033[31m",
-  Green: "\033[32m",
-  Yellow: "\033[33m",
-  Cyan: "\033[36m",
-  Blue: "\033[34m",
-  Default: "\033[39m",
+  Red: "\x1b[31m",
+  Green: "\x1b[32m",
+  Yellow: "\x1b[33m",
+  Cyan: "\x1b[36m",
+  Blue: "\x1b[34m",
+  Default: "\x1b[39m",
 };
 
-Console.prototype.prompt = function () {
-  this.readlineInterface.prompt();
-};
-
-Console.prototype.print = function (msg, color) {
-  this.clear();
-  color = color || Console.Colors.Default;
-  this.stdout.write(color + msg + Console.Colors.Default + "\n");
-  this.prompt();
-};
-
-Console.prototype.clear = function () {
-  this.stdout.write("\033[2K\033[E");
-};
-
-Console.prototype.pause = function () {
-  this.stdin.on("keypress", this._resetInput);
-};
-
-Console.prototype.resume = function () {
-  this.stdin.removeListener("keypress", this._resetInput);
-};
-
-function appender(xs) {
-  xs = xs || [];
-  return function (x) {
-    xs.push(x);
-    return xs;
-  };
+function appendHeader(value, previous) {
+  previous.push(value);
+  return previous;
 }
 
 function into(obj, kvals) {
-  kvals.forEach(function (kv) {
+  kvals.forEach((kv) => {
     obj[kv[0]] = kv[1];
   });
   return obj;
@@ -90,15 +86,15 @@ function into(obj, kvals) {
 
 function splitOnce(sep, str) {
   // sep can be either String or RegExp
-  var tokens = str.split(sep);
-  return [tokens[0], str.replace(sep, "").substr(tokens[0].length)];
+  const tokens = str.split(sep);
+  return [tokens[0], str.replace(sep, "").slice(tokens[0].length)];
 }
 
 /**
  * The actual application
  */
 
-var version = "1.0"; //JSON.parse(fs.readFileSync(__dirname + '/../package.json', 'utf8')).version;
+const version = "1.0";
 program
   .version(version)
   .usage("[options] <url>")
@@ -112,32 +108,34 @@ program
   .option(
     "-H, --header <header:value>",
     "Set an HTTP header. Repeat to set multiple. (--connect only)",
-    appender(),
+    appendHeader,
     [],
   )
   .option("--auth <username:password>", "Add basic HTTP authentication header. (--connect only)")
   .parse(process.argv);
 
-if (program.listen && program.connect) {
-  console.error("\033[33merror: use either --listen or --connect\033[39m");
+const opts = program.opts();
+
+if (opts.listen && opts.connect) {
+  console.error("\x1b[33merror: use either --listen or --connect\x1b[39m");
   process.exit(-1);
-} else if (program.listen) {
-  var wsConsole = new Console();
+} else if (opts.listen) {
+  const wsConsole = new Console();
   wsConsole.pause();
-  var options = {};
-  if (program.protocol) options.protocolVersion = program.protocol;
-  if (program.origin) options.origin = program.origin;
-  if (program.subprotocol) options.protocol = program.subprotocol;
-  if (!program.check) options.rejectUnauthorized = program.check;
-  var ws = null;
-  var wss = new WebSocket.Server({ port: program.listen }, function () {
+  const options = {};
+  if (opts.protocol) options.protocolVersion = opts.protocol;
+  if (opts.origin) options.origin = opts.origin;
+  if (opts.subprotocol) options.protocol = opts.subprotocol;
+  if (!opts.check) options.rejectUnauthorized = opts.check;
+  let ws = null;
+  const wss = new WebSocketServer({ port: Number(opts.listen) }, () => {
     wsConsole.print(
-      "listening on port " + program.listen + " (press CTRL+C to quit)",
+      "listening on port " + opts.listen + " (press CTRL+C to quit)",
       Console.Colors.Green,
     );
     wsConsole.clear();
   });
-  wsConsole.on("close", function () {
+  wsConsole.on("close", () => {
     if (ws) {
       try {
         ws.close();
@@ -145,13 +143,13 @@ if (program.listen && program.connect) {
     }
     process.exit(0);
   });
-  wsConsole.on("line", function (data) {
+  wsConsole.on("line", (data) => {
     if (ws) {
       ws.send(data, { mask: false });
       wsConsole.prompt();
     }
   });
-  wss.on("connection", function (newClient) {
+  wss.on("connection", (newClient) => {
     if (ws) {
       // limit to one client
       newClient.terminate();
@@ -161,68 +159,60 @@ if (program.listen && program.connect) {
     wsConsole.resume();
     wsConsole.prompt();
     wsConsole.print("client connected", Console.Colors.Green);
-    ws.on("close", function () {
+    ws.on("close", () => {
       wsConsole.print("disconnected", Console.Colors.Green);
       wsConsole.clear();
       wsConsole.pause();
       ws = null;
     });
-    ws.on("error", function (code, description) {
-      wsConsole.print(
-        "error: " + code + (description ? " " + description : ""),
-        Console.Colors.Yellow,
-      );
+    ws.on("error", (error) => {
+      wsConsole.print("error: " + error.toString(), Console.Colors.Yellow);
     });
-    ws.on("message", function (data, flags) {
-      wsConsole.print("< " + data, Console.Colors.Blue);
+    ws.on("message", (data) => {
+      wsConsole.print("< " + data.toString(), Console.Colors.Blue);
     });
   });
-  wss.on("error", function (error) {
+  wss.on("error", (error) => {
     wsConsole.print("error: " + error.toString(), Console.Colors.Yellow);
     process.exit(-1);
   });
-} else if (program.connect) {
-  var wsConsole = new Console();
-  var options = {};
-  if (program.protocol) options.protocolVersion = program.protocol;
-  if (program.origin) options.origin = program.origin;
-  if (program.subprotocol) options.protocol = program.subprotocol;
-  if (program.host) options.host = program.host;
-  if (!program.check) options.rejectUnauthorized = program.check;
-  var headers = into(
+} else if (opts.connect) {
+  const wsConsole = new Console();
+  const options = {};
+  if (opts.protocol) options.protocolVersion = opts.protocol;
+  if (opts.origin) options.origin = opts.origin;
+  if (opts.subprotocol) options.protocol = opts.subprotocol;
+  if (opts.host) options.host = opts.host;
+  if (!opts.check) options.rejectUnauthorized = opts.check;
+  const headers = into(
     {},
-    (program.header || []).map(function (s) {
-      return splitOnce(":", s);
-    }),
+    (opts.header || []).map((s) => splitOnce(":", s)),
   );
-  if (program.auth) {
-    headers["Authorization"] = "Basic " + Buffer.from(program.auth).toString("base64");
+  if (opts.auth) {
+    headers["Authorization"] = "Basic " + Buffer.from(opts.auth).toString("base64");
   }
   options.headers = headers;
-  var ws = new WebSocket(program.connect, options);
-  ws.on("open", function () {
+  const ws = new WebSocket(opts.connect, options);
+  ws.on("open", () => {
     wsConsole.print("connected (press CTRL+C to quit)", Console.Colors.Green);
-    wsConsole.on("line", function (data) {
+    wsConsole.on("line", (data) => {
       ws.send(data, { mask: true });
       wsConsole.prompt();
     });
   });
-  ws.on("close", function () {
+  ws.on("close", () => {
     wsConsole.print("disconnected", Console.Colors.Green);
     wsConsole.clear();
     process.exit();
   });
-  ws.on("error", function (code, description) {
-    wsConsole.print(
-      "error: " + code + (description ? " " + description : ""),
-      Console.Colors.Yellow,
-    );
+  ws.on("error", (error) => {
+    wsConsole.print("error: " + error.toString(), Console.Colors.Yellow);
     process.exit(-1);
   });
-  ws.on("message", function (data, flags) {
-    wsConsole.print("< " + data, Console.Colors.Cyan);
+  ws.on("message", (data) => {
+    wsConsole.print("< " + data.toString(), Console.Colors.Cyan);
   });
-  wsConsole.on("close", function () {
+  wsConsole.on("close", () => {
     if (ws) {
       try {
         ws.close();
@@ -231,6 +221,6 @@ if (program.listen && program.connect) {
     }
   });
 } else {
-  console.error("\033[33merror: use either --listen or --connect\033[39m");
+  console.error("\x1b[33merror: use either --listen or --connect\x1b[39m");
   process.exit(-1);
 }

@@ -141,8 +141,10 @@ class BaseContestFormat(metaclass=ABCMeta):
             problem = str(result['problem_id'])
             if format_data.get(problem):
                 is_after_freeze = (
-                    self.contest.freeze_after and
-                    result['time'] >= self.contest.freeze_after + participation.start
+                    self.contest.frozen_last_minutes > 0 and
+                    participation.virtual == 0 and
+                    result['time'] is not None and
+                    result['time'] >= self.contest.frozen_time
                 )
                 if is_after_freeze or hidden_subtasks.get(problem):
                     format_data[problem]['frozen'] = True

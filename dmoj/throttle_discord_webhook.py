@@ -33,7 +33,7 @@ class ThrottledDiscordWebhookHandler(logging.Handler):
         except Exception:
             traceback.print_exc()
         else:
-            if count >= self.throttle:
+            if count > self.throttle:
                 return
 
         # Adapt from `django.utils.log.AdminEmailHandler`
@@ -71,8 +71,8 @@ class ThrottledDiscordWebhookHandler(logging.Handler):
         webhook = settings.DISCORD_WEBHOOK.get('on_error', None)
         if webhook is None:
             return
-        webhook = DiscordWebhook(url=webhook, content=subject)
+        webhook = DiscordWebhook(url=webhook, content=subject[:2000])
         # Discord has a limit 8 MB file size for normal server (without boost)
         # Use 7MB just for safe.
-        webhook.add_file(file=message[:7 * 1024 * 1024], filename='log.txt')
+        webhook.add_file(file=message.encode('utf-8')[:7 * 1024 * 1024], filename='log.txt')
         webhook.execute()
