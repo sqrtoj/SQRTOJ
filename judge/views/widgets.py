@@ -1,5 +1,7 @@
 import json
+import logging
 import os
+import re
 import uuid
 from urllib.parse import urljoin
 
@@ -21,15 +23,22 @@ from judge.utils.upload_security import validate_image_upload
 
 __all__ = ['rejudge_submission']
 
+logger = logging.getLogger('judge.views.widgets')
+SAFE_SUBMISSION_EXT_RE = re.compile(r'^\.[a-z0-9]{1,10}$')
+
 
 @login_required
 @require_POST
 def rejudge_submission(request):
-    if 'id' not in request.POST or not request.POST['id'].isdigit():
+    try:
+        submission_id = int(request.POST['id'])
+    except (KeyError, ValueError):
+        return HttpResponseBadRequest()
+    if submission_id <= 0:
         return HttpResponseBadRequest()
 
     try:
-        submission = Submission.objects.get(id=request.POST['id'])
+        submission = Submission.objects.get(id=submission_id)
     except Submission.DoesNotExist:
         return HttpResponseBadRequest()
 
@@ -74,7 +83,9 @@ def pdf_statement_uploader(statement):
 
 
 def submission_uploader(submission_file, problem_code, user_id):
-    ext = os.path.splitext(submission_file.name)[1]
+    ext = os.path.splitext(submission_file.name)[1].lower()
+    if ext and not SAFE_SUBMISSION_EXT_RE.match(ext):
+        raise ValidationError('Invalid submission file extension.')
     name = str(uuid.uuid4()) + ext
     storage_path = os.path.join(
         settings.SUBMISSION_FILE_UPLOAD_MEDIA_DIR,
@@ -114,9 +125,10 @@ def martor_image_uploader(request):
             json.dumps({'status': 400, 'error': error_msg}),
             content_type='application/json',
         )
-    except Exception as error:
+    except Exception:
+        logger.exception('Martor image upload failed')
         return HttpResponseServerError(
-            json.dumps({'status': 500, 'error': str(error) or 'Upload failed'}),
+            json.dumps({'status': 500, 'error': 'Upload failed'}),
             content_type='application/json',
         )
 
@@ -134,7 +146,19 @@ def martor_image_uploader(request):
 
 
 def csrf_failure(request: HttpRequest, reason=''):
+    is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or (
+        callable(getattr(request, 'is_ajax', None)) and request.is_ajax()
+    )
+    if is_ajax:
+        return HttpResponseForbidden(
+            json.dumps({'error': 'CSRF verification failed.'}),
+            content_type='application/json',
+        )
+
     # Redirect to the same page in case of CSRF failure
     # So that we can turn on cloudflare DDOS protection without
     # showing the CSRF failure page to user
-    return HttpResponseRedirect(request.path)
+    redirect_url = request.path
+    if not is_safe_url(redirect_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        redirect_url = '/'
+    return HttpResponseRedirect(redirect_url)

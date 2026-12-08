@@ -32,9 +32,14 @@
                 $reply_form.find('h3').html({{ _('Replying to comment')|htmltojs }});
                 $reply_form.prepend('<a class="close">x</a>');
                 $reply_form.appendTo($comment_reply);
-                $reply_form.find('form.comment-submit-form input#id_parent').val(parent);
+                $reply_form.find('form.comment-submit-form input[name="parent"]')
+                    .val(parent)
+                    .prop('id', 'id_parent_' + parent);
+                $reply_form.find('#comment-form-body').removeAttr('id');
                 rename_martor_widget($reply_form, 'body', reply_id);
-                ace.edit('martor-' + reply_id).setValue('');
+                if ($reply_form.find('#martor-' + reply_id).length) {
+                    ace.edit('martor-' + reply_id).setValue('');
+                }
             }
             $comment_reply.fadeIn();
 
@@ -47,22 +52,27 @@
             $(this).closest('.reply-comment').fadeOut();
         });
 
-        function update_math($comment) {
-            if ('MathJax' in window) {
-                var $body = $comment.find('.comment-body');
-                MathJax.typesetPromise([$body[0]]).then(function () {
-                    $body.find('.tex-image').hide();
-                    $body.find('.tex-text').show();
-                });
+        function update_math($container) {
+            if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
+                var $body = $container.hasClass('comment')
+                    ? $container.children('.comment-display').find('.comment-body')
+                    : $container.find('.comment-body');
+                if ($body.length) {
+                    window.MathJax.typesetPromise([$body[0]]).then(function () {
+                        $body.find('.tex-image').hide();
+                        $body.find('.tex-text').show();
+                    });
+                }
             }
         }
 
         window.show_revision = function (comment_id, offset) {
             var $comment = $("#comment-" + comment_id);
+            var $display = $comment.children('.comment-display');
 
             // If .comment-body is hidden, then this is a bad comment that the user has not clicked
             // Thus the revision retrieval should do nothing
-            if (!$comment.find('.comment-body').is(':visible'))
+            if (!$display.find('.comment-body').is(':visible'))
                 return;
 
             var cur_revision = parseInt($comment.attr("data-revision"));
@@ -74,14 +84,13 @@
             if (show_revision < 0 || show_revision > max_revision)
                 return;
 
-            $comment.attr("data-revision", show_revision);
-
             $.get(revision_ajax, {
                 revision: show_revision
             }).done(function (body) {
-                $comment.find('.previous-revision').css({visibility: show_revision == 0 ? 'hidden' : ''});
-                $comment.find('.next-revision').css({visibility: show_revision == max_revision ? 'hidden' : ''});
-                var $content = $comment.find('.content').html(body);
+                $comment.attr("data-revision", show_revision);
+                $display.find('.previous-revision').css({visibility: show_revision == 0 ? 'hidden' : ''});
+                $display.find('.next-revision').css({visibility: show_revision == max_revision ? 'hidden' : ''});
+                var $content = $display.find('.content').html(body);
 
                 var edit_text = {{ _('edit {edits}')|htmltojs }}.replace("{edits}", show_revision);
 
@@ -91,7 +100,7 @@
                     edit_text = {{ _('edited')|htmltojs }};
                 }
 
-                $comment.find('.comment-edit-text').text(' ' + edit_text + ' ');
+                $display.find('.comment-edit-text').text(' ' + edit_text + ' ');
                 update_math($content);
                 if (window.add_code_copy_buttons)
                     window.add_code_copy_buttons($content);
@@ -162,7 +171,7 @@
 
         $comments.find('a.edit-link').featherlight({
             afterOpen: function () {
-                var $widget = $('.featherlight #comment-form-body');
+                var $widget = $('.featherlight .comment-form-body');
                 rename_martor_widget($widget, 'body', 'edit');
                 $('#comment-edit').submit(function (event) {
                     event.preventDefault();
@@ -192,13 +201,20 @@
             variant: 'featherlight-edit'
         });
 
-        $('votes-link').find('a[data-featherlight]').featherlight();
+        $('a.votes-link[data-featherlight]').featherlight();
 
         var $root = $('html, body');
         $comments.find('a.comment-link').click(function () {
             var href = $.attr(this, 'href');
+            if (!href || href.charAt(0) !== '#') {
+                return true;
+            }
+            var $target = $(document.getElementById(href.substring(1)));
+            if (!$target.length) {
+                return true;
+            }
             $root.animate({
-                scrollTop: $(href).offset().top
+                scrollTop: $target.offset().top
             }, 500, function () {
                 window.location.hash = href;
             });
@@ -208,17 +224,17 @@
         $('img.unveil').unveil(200);
 
         window.comment_show_content = function (comment_id) {
-            var $comment = $('#comment-' + comment_id);
-            $comment.find('.comment-body').show();
-            $comment.find('.bad-comment-body').hide();
+            var $display = $('#comment-' + comment_id).children('.comment-display');
+            $display.find('.comment-body').show();
+            $display.find('.bad-comment-body').hide();
         };
 
         var code_regex = [/#include\s*<.+>/, /using\s+namespace/, /int\s+main/, /print\s*\(.+\)/];
-        $(document).on('click', 'form.comment-submit-form .button[type=submit]', async function (e) {
-            var form = $(this).parents('form');
-            var text = form.find('#id_body').val();
+        $(document).on('click', 'form.comment-submit-form .button[type=submit]', function (e) {
+            var form = $(this).closest('form');
+            var text = form.find('textarea[name="body"]').val() || '';
             if (code_regex.some(regex => regex.test(text))) {
-                if (!confirm(`{{ _('Looks like you\'re trying to post a source code!\n\nThe comment section are not for posting source code.\nIf you want to submit your solution, please use the "Submit solution" button.\n\nAre you sure you want to post this?') }}`)) {
+                if (!confirm({{ _('Looks like you\'re trying to post a source code!\n\nThe comment section are not for posting source code.\nIf you want to submit your solution, please use the "Submit solution" button.\n\nAre you sure you want to post this?')|htmltojs }})) {
                     e.preventDefault();
                 }
             }

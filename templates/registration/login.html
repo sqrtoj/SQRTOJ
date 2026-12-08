@@ -17,10 +17,13 @@
 
             {% if form.errors %}
                 <div class="alert alert-danger" role="alert">
-                    <p>{{ _('Invalid username or password.') }}</p>
-                    {% for error in form.non_field_errors() %}
-                        <p>{{ error }}</p>
-                    {% endfor %}
+                    {% if form.non_field_errors() %}
+                        {% for error in form.non_field_errors() %}
+                            <p>{{ error }}</p>
+                        {% endfor %}
+                    {% else %}
+                        <p>{{ _('Invalid username or password.') }}</p>
+                    {% endif %}
                     {% if misc_config.discord_invite_link and misc_config.discord_invite_shieldio %}
                         <p>{{ _('If you have problems with your account, feel free to shoot us a message at: ') }}
                             <a href="{{ misc_config.discord_invite_link }}">

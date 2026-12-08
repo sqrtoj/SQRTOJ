@@ -21,29 +21,49 @@ def submission_layout(submission, profile_id, user, completed_problem_ids, edita
 
     problem_id = submission.problem_id
     submission_source_visibility = submission.problem.submission_source_visibility
-    can_view = False
-    can_edit = False
 
     if (user.has_perm('judge.edit_all_problem') or
             (user.has_perm('judge.edit_public_problem') and submission.problem.is_public) or
             # We try to avoid evaluating this as much as possible to keep it lazy.
             problem_id in editable_problem_ids):
-        can_view = True
-        can_edit = True
-    elif user.has_perm('judge.view_all_submission'):
-        can_view = True
-    elif profile_id == submission.user_id:
-        can_view = True
-    elif not submission.problem.is_public and user.has_perm('judge.suggest_new_problem') and \
-            submission.problem.is_suggesting:
-        can_view = True
-    elif submission_source_visibility == SubmissionSourceAccess.ALWAYS:
-        can_view = True
-    elif submission.contest_object is not None and profile_id in get_editor_ids(submission.contest_object):
-        can_view = True
-    elif submission.problem_id in completed_problem_ids:
-        can_view = submission.problem_id in tester_problem_ids
-        if submission_source_visibility == SubmissionSourceAccess.SOLVED:
-            can_view = can_view or submission.problem.is_public
+        return True, True
+    if user.has_perm('judge.view_all_submission'):
+        return True, False
+    if profile_id == submission.user_id:
+        return True, False
+    if (not submission.problem.is_public and user.has_perm('judge.suggest_new_problem') and
+            submission.problem.is_suggesting):
+        return True, False
 
-    return can_view, can_edit
+    if submission.contest_object is not None:
+        contest = submission.contest_object
+        if profile_id in get_editor_ids(contest) or user.has_perm('judge.edit_all_contest'):
+            return True, False
+        if (not contest.is_accessible_by(user) or
+                not contest.ended or
+                contest.is_frozen or
+                contest.scoreboard_visibility == contest.SCOREBOARD_HIDDEN):
+            return False, False
+
+    profile = getattr(user, 'profile', None)
+    if profile is not None and profile.current_contest is not None and not profile.current_contest.ended:
+        if not hasattr(profile.current_contest, '_problem_ids_cache'):
+            profile.current_contest._problem_ids_cache = set(
+                profile.current_contest.contest.problems.values_list('id', flat=True),
+            )
+        if problem_id in profile.current_contest._problem_ids_cache:
+            return False, False
+
+    if not submission.problem.is_accessible_by(user):
+        return False, False
+
+    can_view = False
+    if submission_source_visibility == SubmissionSourceAccess.ALWAYS:
+        can_view = True
+    elif submission_source_visibility == SubmissionSourceAccess.SOLVED:
+        if problem_id in completed_problem_ids:
+            can_view = submission.problem.is_public or problem_id in tester_problem_ids
+    elif submission_source_visibility == SubmissionSourceAccess.ONLY_OWN:
+        can_view = problem_id in tester_problem_ids
+
+    return can_view, False

@@ -1,22 +1,4 @@
 (function () {
-    function getDocHeight() {
-        var D = document;
-        return Math.max(
-            Math.max(D.body.scrollHeight, D.documentElement.scrollHeight),
-            Math.max(D.body.offsetHeight, D.documentElement.offsetHeight),
-            Math.max(D.body.clientHeight, D.documentElement.clientHeight)
-        );
-    }
-
-    function getDocWidth() {
-        var D = document;
-        return Math.max(
-            Math.max(D.body.scrollWidth, D.documentElement.scrollWidth),
-            Math.max(D.body.offsetWidth, D.documentElement.offsetWidth),
-            Math.max(D.body.clientWidth, D.documentElement.clientWidth)
-        );
-    }
-
     function next(elem) {
         // Credit to John Resig for this function
         // taken from Pro JavaScript techniques
@@ -35,39 +17,62 @@
         return elem;
     }
 
-    function redraw(element) {
-        element = $(element);
-        var n = document.createTextNode(' ');
-        element.appendChild(n);
-        (function () {
-            n.parentNode.removeChild(n)
-        }).defer();
-        return element;
+    function parseColorLuminance(color) {
+        if (!color) return null;
+        var trimmed = color.trim().toLowerCase();
+        var hexMatch = trimmed.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
+        if (hexMatch) {
+            var hex = hexMatch[1];
+            var r, g, b;
+            if (hex.length === 3) {
+                r = parseInt(hex[0] + hex[0], 16);
+                g = parseInt(hex[1] + hex[1], 16);
+                b = parseInt(hex[2] + hex[2], 16);
+            } else {
+                r = parseInt(hex.slice(0, 2), 16);
+                g = parseInt(hex.slice(2, 4), 16);
+                b = parseInt(hex.slice(4, 6), 16);
+            }
+            return 0.299 * r + 0.587 * g + 0.114 * b;
+        }
+        var rgbMatch = trimmed.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+        if (rgbMatch) {
+            return 0.299 * parseInt(rgbMatch[1], 10) +
+                0.587 * parseInt(rgbMatch[2], 10) +
+                0.114 * parseInt(rgbMatch[3], 10);
+        }
+        return null;
     }
 
-    function minimizeMaximize(widget, main_block, editor) {
-        if (window.fullscreen == true) {
-            main_block.className = 'django-ace-editor';
+    function checkSiteIsDark() {
+        var themeAttr = (
+            (document.body && document.body.getAttribute('data-theme')) ||
+            (document.documentElement && document.documentElement.getAttribute('data-theme')) ||
+            ''
+        ).toLowerCase();
+        if (themeAttr === 'dark') return true;
+        if (themeAttr === 'light') return false;
 
-            widget.style.width = window.ace_widget.width + 'px';
-            widget.style.height = window.ace_widget.height + 'px';
-            window.fullscreen = false;
+        var links = document.querySelectorAll('link[rel="stylesheet"][href]');
+        for (var i = 0; i < links.length; i++) {
+            var href = (links[i].getAttribute('href') || '').toLowerCase();
+            if (href.indexOf('dark/style') !== -1 || href.indexOf('/dark/') !== -1) {
+                var media = links[i].media || '';
+                if (!media || !window.matchMedia || window.matchMedia(media).matches) {
+                    return true;
+                }
+            }
         }
-        else {
-            window.ace_widget = {
-                'width': widget.offsetWidth,
-                'height': widget.offsetHeight
-            };
 
-            main_block.className = 'django-ace-editor-fullscreen';
-
-            widget.style.height = getDocHeight() + 'px';
-            widget.style.width = getDocWidth() + 'px';
-
-            window.scrollTo(0, 0);
-            window.fullscreen = true;
+        if (window.getComputedStyle) {
+            var canvas = window.getComputedStyle(document.documentElement).getPropertyValue('--color-canvas');
+            var lum = parseColorLuminance(canvas);
+            if (lum !== null) {
+                return lum < 128;
+            }
         }
-        editor.resize();
+
+        return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     }
 
     // iOS/iPadOS need special handling: iPadOS 13+ masquerades as "MacIntel",
@@ -90,10 +95,44 @@
             toolbar = prev(widget),
             main_block = toolbar.parentNode;
 
+        var isFullscreen = false;
+        var savedSize = null;
+
+        function minimizeMaximize() {
+            if (isFullscreen) {
+                main_block.className = 'django-ace-editor';
+
+                widget.style.width = savedSize ? savedSize.width : '';
+                widget.style.height = savedSize ? savedSize.height : '';
+                isFullscreen = false;
+            } else {
+                savedSize = {
+                    width: widget.style.width,
+                    height: widget.style.height
+                };
+
+                main_block.className = 'django-ace-editor-fullscreen';
+
+                widget.style.height = window.innerHeight + 'px';
+                widget.style.width = window.innerWidth + 'px';
+
+                isFullscreen = true;
+            }
+            editor.resize();
+        }
+
+        window.addEventListener('resize', function () {
+            if (isFullscreen) {
+                widget.style.height = window.innerHeight + 'px';
+                widget.style.width = window.innerWidth + 'px';
+                editor.resize();
+            }
+        });
+
         // Toolbar maximize/minimize button
         var min_max = toolbar.getElementsByClassName('django-ace-max_min');
         min_max[0].onclick = function () {
-            minimizeMaximize(widget, main_block, editor);
+            minimizeMaximize();
             return false;
         };
 
@@ -109,17 +148,8 @@
         if (theme) {
             editor.setTheme("ace/theme/" + theme);
         } else {
-            const checkIsDark = function () {
-                const darkLink = document.querySelector('link[href*="dark/style.css"]');
-                if (!darkLink) return false;
-                if (darkLink.media && darkLink.media.includes('prefers-color-scheme: dark')) {
-                    return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-                }
-                return true;
-            };
-
-            const setEditorTheme = function () {
-                if (checkIsDark()) {
+            var setEditorTheme = function () {
+                if (checkSiteIsDark()) {
                     editor.setTheme("ace/theme/" + default_dark_theme);
                     document.documentElement.classList.add('theme-dark');
                 } else {
@@ -131,12 +161,29 @@
             setEditorTheme();
 
             if (window.matchMedia) {
-                window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
-                    const darkLink = document.querySelector('link[href*="dark/style.css"]');
-                    if (darkLink && darkLink.media && darkLink.media.includes('prefers-color-scheme: dark')) {
-                        setEditorTheme();
+                window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', setEditorTheme);
+            }
+            if (typeof MutationObserver !== 'undefined') {
+                var themeObserver = new MutationObserver(function (mutations) {
+                    for (var m = 0; m < mutations.length; m++) {
+                        if (mutations[m].attributeName === 'data-theme') {
+                            setEditorTheme();
+                            break;
+                        }
                     }
                 });
+                if (document.documentElement) {
+                    themeObserver.observe(document.documentElement, {
+                        attributes: true,
+                        attributeFilter: ['data-theme']
+                    });
+                }
+                if (document.body) {
+                    themeObserver.observe(document.body, {
+                        attributes: true,
+                        attributeFilter: ['data-theme']
+                    });
+                }
             }
         }
         if (wordwrap == "true") {
@@ -152,7 +199,7 @@
                 name: 'Full screen',
                 bindKey: {win: 'Ctrl-F11', mac: 'Command-F11'},
                 exec: function (editor) {
-                    minimizeMaximize(widget, main_block, editor);
+                    minimizeMaximize();
                 },
                 readOnly: true // false if this command should not apply in readOnly mode
             },
@@ -160,7 +207,13 @@
                 name: 'submit',
                 bindKey: {win: 'Ctrl+Enter', mac: 'Command+Enter'},
                 exec: function (editor) {
-                    $('form#problem_submit').submit();
+                    if (textarea && textarea.form) {
+                        if (typeof $ === 'function') {
+                            $(textarea.form).submit();
+                        } else {
+                            textarea.form.submit();
+                        }
+                    }
                 },
                 readOnly: true
             },
@@ -187,7 +240,7 @@
                 bindKey: "Ctrl+-",
                 exec: function (editor) {
                     var size = parseInt(editor.getFontSize(), 10) || 12;
-                    editor.setFontSize(Math.max(size - 1 || 1));
+                    editor.setFontSize(Math.max(size - 1, 1));
                 }
             },
             {

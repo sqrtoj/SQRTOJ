@@ -8,6 +8,7 @@ import qrcode
 import webauthn
 from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import IntegrityError
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseRedirect, JsonResponse
 from django.urls import reverse
 from django.utils.translation import gettext as _, gettext_lazy
@@ -74,21 +75,27 @@ class TOTPEnableView(TOTPView):
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        kwargs['totp_key'] = self.request.session['totp_enable_key']
+        kwargs['totp_key'] = self.request.session.get('totp_enable_key')
         return kwargs
 
     def check_skip(self):
         return self.profile.is_totp_enabled
 
     def post(self, request, *args, **kwargs):
-        if not request.session['totp_enable_key']:
+        if not request.session.get('totp_enable_key'):
             return HttpResponseBadRequest('No TOTP key generated on server side?')
         return super(TOTPEnableView, self).post(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
         context = super(TOTPEnableView, self).get_context_data(**kwargs)
-        context['totp_key'] = self.request.session['totp_enable_key']
-        context['scratch_codes'] = [] if self.is_refresh else json.loads(self.profile.scratch_codes)
+        context['totp_key'] = self.request.session.get('totp_enable_key')
+        try:
+            scratch_codes = [] if self.is_refresh or not self.profile.scratch_codes else json.loads(
+                self.profile.scratch_codes,
+            )
+        except (ValueError, TypeError):
+            scratch_codes = []
+        context['scratch_codes'] = scratch_codes
         context['qr_code'] = self.render_qr_code(self.request.user.username, context['totp_key'])
         context['is_refresh'] = self.is_refresh
         context['is_hardcore'] = settings.DMOJ_2FA_HARDCORE
@@ -96,11 +103,10 @@ class TOTPEnableView(TOTPView):
 
     def form_valid(self, form):
         self.profile.is_totp_enabled = True
-        self.profile.totp_key = self.request.session['totp_enable_key']
+        self.profile.totp_key = self.request.session.pop('totp_enable_key', None)
         self.profile.save(update_fields=['is_totp_enabled', 'totp_key'])
         # Make sure users don't get prompted to enter code right after enabling
         self.request.session['2fa_passed'] = True
-        del self.request.session['totp_enable_key']
         return self.next_page()
 
     @classmethod
@@ -138,8 +144,9 @@ class TOTPDisableView(TOTPView):
     def form_valid(self, form):
         self.profile.is_totp_enabled = False
         self.profile.totp_key = None
-        self.profile.scratch_codes = None
-        self.profile.save()
+        if not self.profile.is_webauthn_enabled:
+            self.profile.scratch_codes = None
+        self.profile.save(update_fields=['is_totp_enabled', 'totp_key', 'scratch_codes'])
         return self.next_page()
 
 
@@ -172,22 +179,27 @@ class WebAuthnAttestationView(WebAuthnView):
         return JsonResponse(data, encoder=WebAuthnJSONEncoder)
 
     def post(self, request, *args, **kwargs):
-        if not request.session.get('webauthn_attest'):
+        challenge = request.session.pop('webauthn_attest', None)
+        if not challenge:
             return HttpResponseBadRequest()
 
         if 'credential' not in request.POST or len(request.POST['credential']) > 65536:
             return HttpResponseBadRequest(_('Invalid WebAuthn response'))
 
-        if 'name' not in request.POST or len(request.POST['name']) > 100:
+        if 'name' not in request.POST or not request.POST['name'] or len(request.POST['name']) > 100:
             return HttpResponseBadRequest(_('Invalid name'))
 
-        credential = json.loads(request.POST['credential'])
+        try:
+            credential_data = json.loads(request.POST['credential'])
+            registration_response = credential_data['response']
+        except (ValueError, KeyError, TypeError):
+            return HttpResponseBadRequest(_('Invalid WebAuthn response'))
 
         response = webauthn.WebAuthnRegistrationResponse(
             rp_id=settings.WEBAUTHN_RP_ID,
             origin='https://' + request.get_host(),
-            registration_response=credential['response'],
-            challenge=request.session['webauthn_attest'],
+            registration_response=registration_response,
+            challenge=challenge,
             none_attestation_permitted=True,
         )
 
@@ -202,11 +214,15 @@ class WebAuthnAttestationView(WebAuthnView):
             public_key=credential.public_key.decode('ascii'),
             counter=credential.sign_count,
         )
-        model.save()
+        try:
+            model.save()
+        except IntegrityError:
+            return HttpResponseBadRequest(_('Credential already registered'))
 
         if not request.profile.is_webauthn_enabled:
             request.profile.is_webauthn_enabled = True
             request.profile.save(update_fields=['is_webauthn_enabled'])
+        request.session['2fa_passed'] = True
         return HttpResponse('OK')
 
 
@@ -264,8 +280,14 @@ class TwoFactorLoginView(SuccessURLAllowedHostsMixin, TOTPView, ContextMixin):
         return HttpResponseRedirect((redirect_to if url_is_safe else '') or reverse('user_page'))
 
     def form_valid(self, form):
+        self.request.session.pop('webauthn_assert', None)
         self.request.session['2fa_passed'] = True
         return self.next_page()
+
+    def form_invalid(self, form):
+        if self.request.POST.get('webauthn_response'):
+            self.request.session.pop('webauthn_assert', None)
+        return super().form_invalid(form)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

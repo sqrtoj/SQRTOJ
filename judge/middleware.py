@@ -10,6 +10,7 @@ from django.contrib import auth
 from django.contrib.auth.models import User
 from django.contrib.sites.shortcuts import get_current_site
 from django.core.cache import cache
+from django.core.exceptions import ObjectDoesNotExist
 from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.urls import Resolver404, resolve, reverse
@@ -30,7 +31,8 @@ class MaintenanceModeMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        maintenance = os.path.exists('/tmp/maintenance_on')
+        maintenance_file = getattr(settings, 'MAINTENANCE_FILE', '/tmp/maintenance_on')
+        maintenance = bool(maintenance_file) and os.path.exists(maintenance_file)
 
         allowed_paths = [
             settings.STATIC_URL,
@@ -98,6 +100,7 @@ class DMOJLoginMiddleware(object):
             change_password_done_path = reverse('password_change_done')
             has_2fa = profile.is_totp_enabled or profile.is_webauthn_enabled
             if (has_2fa and not request.session.get('2fa_passed', False) and
+                    not getattr(request, 'is_api_auth', False) and
                     request.path not in (login_2fa_path, logout_path, webauthn_path) and
                     not request.path.startswith(settings.STATIC_URL)):
                 return HttpResponseRedirect(login_2fa_path + '?next=' + quote(request.get_full_path()))
@@ -129,12 +132,19 @@ class IPBasedAuthMiddleware:
             return
 
         if request.user.is_authenticated:
-            # Retain the session if the IP field matches
-            if ip == request.user.profile.ip_auth:
-                return
-
-            # The associated IP address doesn't match the header, logging out
-            self.logout(request)
+            # Do not touch sessions authenticated via non-IP backends
+            try:
+                backend = auth.load_backend(request.session.get(auth.BACKEND_SESSION_KEY, ''))
+            except ImportError:
+                auth.logout(request)
+            else:
+                if not isinstance(backend, IPBasedAuthBackend):
+                    return
+                # Retain the session if the IP field matches
+                if ip == request.user.profile.ip_auth:
+                    return
+                # The associated IP address doesn't match the header, logging out
+                auth.logout(request)
 
         # Switch to the user associated with the IP address
         user = auth.authenticate(request, ip_auth=ip)
@@ -202,22 +212,23 @@ class APIMiddleware(object):
             return HttpResponse('Admin inaccessible', status=403)
 
         try:
-            id, secret = struct.unpack('>I32s', base64.urlsafe_b64decode(token.group(1)))
-            request.user = User.objects.get(id=id)
+            user_id, secret = struct.unpack('>I32s', base64.urlsafe_b64decode(token.group(1)))
+            user = User.objects.select_related('profile').get(id=user_id)
 
-            # User hasn't generated a token
-            if not request.user.profile.api_token:
+            # Reject inactive/banned users and users without an API token
+            if not user.is_active or not user.profile.api_token:
                 raise HTTPError()
 
             # Token comparison
             digest = hmac.new(force_bytes(settings.SECRET_KEY), msg=secret, digestmod='sha256').hexdigest()
-            if not hmac.compare_digest(digest, request.user.profile.api_token):
+            if not hmac.compare_digest(digest, user.profile.api_token):
                 raise HTTPError()
 
-            request._cached_user = request.user
+            request.user = user
+            request._cached_user = user
             request.csrf_processing_done = True
-            request.session['2fa_passed'] = True
-        except (User.DoesNotExist, HTTPError):
+            request.is_api_auth = True
+        except (ObjectDoesNotExist, HTTPError):
             response = HttpResponse('Invalid token')
             response['WWW-Authenticate'] = 'Bearer realm="API"'
             response.status_code = 401
@@ -273,7 +284,7 @@ class OrganizationSubdomainMiddleware(object):
         self.get_response = get_response
 
     def __call__(self, request):
-        subdomain: str = request.get_host().split('.')[0]
+        subdomain: str = request.get_host().split(':', 1)[0].split('.')[0]
         if subdomain.isnumeric() or subdomain in settings.VNOJ_IGNORED_ORGANIZATION_SUBDOMAINS:
             return self.get_response(request)
 
@@ -285,7 +296,8 @@ class OrganizationSubdomainMiddleware(object):
         return self.get_response(request)
 
     def process_template_response(self, request, response):
-        if hasattr(request, 'organization') and 'logo_override_image' not in response.context_data:
+        if (hasattr(request, 'organization') and response.context_data is not None and
+                'logo_override_image' not in response.context_data):
             # inject the logo override image into the template context
             response.context_data['logo_override_image'] = request.organization.logo_override_image
         return response

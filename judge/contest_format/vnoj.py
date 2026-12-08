@@ -67,7 +67,8 @@ class VNOJContestFormat(DefaultContestFormat):
         for key, value in config.items():
             if key not in cls.config_defaults:
                 raise ValidationError('unknown config key "%s"' % key)
-            if not isinstance(value, type(cls.config_defaults[key])):
+            expected_type = type(cls.config_defaults[key])
+            if not isinstance(value, expected_type) or (expected_type is int and isinstance(value, bool)):
                 raise ValidationError('invalid type for config key "%s"' % key)
             if not cls.config_validators[key](value):
                 raise ValidationError('invalid value "%s" for config key "%s"' % (value, key))
@@ -109,7 +110,7 @@ class VNOJContestFormat(DefaultContestFormat):
                         subs = subs.filter(submission__date__lt=frozen_time)
 
                     if points:
-                        prev = subs.filter(submission__date__lte=time).count() - 1
+                        prev = max(subs.filter(submission__date__lte=time).count() - 1, 0)
                         penalty += prev * self.config['penalty'] * 60
                     else:
                         # We should always display the penalty, even if the user has a score of 0
@@ -123,7 +124,7 @@ class VNOJContestFormat(DefaultContestFormat):
 
                 format_data[str(prob)] = {'time': dt, 'points': points, 'penalty': prev}
 
-                if not frozen and participation.contest.frozen_last_minutes != 0:
+                if not frozen and participation.contest.frozen_last_minutes > 0 and participation.virtual == 0:
                     format_data[str(prob)]['pending'] = problem_subs \
                         .filter(submission__date__gte=frozen_time) \
                         .count()
@@ -145,7 +146,7 @@ class VNOJContestFormat(DefaultContestFormat):
         participation.tiebreaker = actual_info.tiebreaker
         format_data = actual_info.format_data
 
-        if participation.contest.frozen_last_minutes != 0:
+        if participation.contest.frozen_last_minutes > 0 and participation.virtual == 0:
             frozen_info = self.calculate_participation_info(participation, frozen=True)
             participation.frozen_cumtime = frozen_info.cumtime
             participation.frozen_score = frozen_info.score
@@ -160,6 +161,10 @@ class VNOJContestFormat(DefaultContestFormat):
                         new_prob_data['frozen_' + key] = frozen_data.get(key, 0)
 
                 format_data[prob] = new_prob_data
+        else:
+            participation.frozen_cumtime = actual_info.cumtime
+            participation.frozen_score = actual_info.score
+            participation.frozen_tiebreaker = actual_info.tiebreaker
 
         participation.format_data = format_data
         participation.save()
@@ -175,6 +180,8 @@ class VNOJContestFormat(DefaultContestFormat):
             total_ac[problem_id] = 0
 
             for participation in participations:
+                if participation.is_disqualified:
+                    continue
                 format_data = (participation.format_data or {}).get(problem_id)
                 if format_data:
                     has_pending = bool(format_data.get('pending', 0))

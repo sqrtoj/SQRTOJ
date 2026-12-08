@@ -1,5 +1,6 @@
 from random import randrange
 
+import requests
 from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import IntegrityError
@@ -11,7 +12,6 @@ from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _, gettext_lazy
 from django.views.generic import FormView, ListView, View
-from requests.exceptions import ReadTimeout
 from reversion import revisions
 
 from judge.comments import CommentedDetailView
@@ -27,7 +27,7 @@ class TagAllowingMixin(object):
     def dispatch(self, request, *args, **kwargs):
         if not request.user.is_authenticated or (not request.profile.can_tag_problems):
             return generic_message(request, _('Cannot tag'),
-                                   _('You are not allowed to tag problem.'))
+                                   _('You are not allowed to tag problem.'), status=403)
         return super(TagAllowingMixin, self).dispatch(request, *args, **kwargs)
 
 
@@ -164,10 +164,12 @@ class TagProblemCreate(LoginRequiredMixin, TagAllowingMixin, TitleMixin, FormVie
             # If cache is empty, request API then store the result
             try:
                 API = OJAPI()
-                api_method = API.__getattribute__(problem_data['judge'] + 'ProblemAPI')  # Get method based on judge
+                api_method = getattr(API, problem_data['judge'] + 'ProblemAPI')  # Get method based on judge
                 api_problem_data = api_method(problem_data['codename'])
-            except ReadTimeout:
+            except requests.Timeout:
                 raise APIError('Connection timeout')
+            except (requests.RequestException, ValueError, KeyError) as e:
+                raise APIError('Failed to fetch problem data: %s' % e)
 
             # No problem found
             if api_problem_data is None:

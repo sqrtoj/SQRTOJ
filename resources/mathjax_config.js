@@ -1,34 +1,47 @@
-window.MathJax = {
-    tex: {
-        inlineMath: [
-            ['~', '~'],
-            ['\\(', '\\)']
-        ]
-    },
-    options: {
-        enableMenu: false,
-        enableSpeech: false,
-        enableBraille: false
-    },
-    chtml: {
-        fontURL: '/static/mathjax/mathjax-newcm/woff2',
-        dynamicPrefix: '/static/mathjax/mathjax-newcm/dynamic'
-    },
-    loader: {
-        paths: {
-            'mathjax-newcm': '/static/mathjax/mathjax-newcm'
-        },
-        pathFilters: [
-            function (data) {
-                if (data.name.indexOf('[mathjax-newcm]/chtml/dynamic/') === 0) {
-                    data.name = data.name.replace('[mathjax-newcm]/chtml/dynamic/', '[mathjax-newcm]/dynamic/');
-                }
-                return true;
-            }
-        ]
-    },
-    output: {
-        font: 'mathjax-newcm'
+(function () {
+    var staticBase = window.__SQRTOJ_MATHJAX_STATIC_BASE || '/static/';
+    if (document.currentScript && document.currentScript.src) {
+        staticBase = document.currentScript.src.replace(/mathjax_config\.js(?:\?.*)?$/, '');
+    } else if (!window.__SQRTOJ_MATHJAX_STATIC_BASE && window.STATIC_URL) {
+        staticBase = window.STATIC_URL;
     }
-};
+    if (staticBase.charAt(staticBase.length - 1) !== '/') {
+        staticBase += '/';
+    }
+    var mathjaxBase = staticBase + 'mathjax';
+
+    window.MathJax = {
+        tex: {
+            inlineMath: [
+                ['~', '~'],
+                ['\\(', '\\)']
+            ]
+        },
+        options: {
+            enableMenu: false,
+            enableSpeech: false,
+            enableBraille: false
+        },
+        chtml: {
+            fontURL: mathjaxBase + '/mathjax-newcm/woff2',
+            dynamicPrefix: mathjaxBase + '/mathjax-newcm/dynamic'
+        },
+        loader: {
+            paths: {
+                'mathjax-newcm': mathjaxBase + '/mathjax-newcm'
+            },
+            pathFilters: [
+                function (data) {
+                    if (data.name.indexOf('[mathjax-newcm]/chtml/dynamic/') === 0) {
+                        data.name = data.name.replace('[mathjax-newcm]/chtml/dynamic/', '[mathjax-newcm]/dynamic/');
+                    }
+                    return true;
+                }
+            ]
+        },
+        output: {
+            font: 'mathjax-newcm'
+        }
+    };
+})();
 

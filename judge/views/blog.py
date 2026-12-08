@@ -60,6 +60,8 @@ def vote_blog(request, delta):
             # aggregate score consistent without using LOCK TABLES, which
             # cannot commit inside Django TestCase's outer atomic block.
             blog = BlogPost.objects.select_for_update().get(id=blog_id)
+            if not blog.can_see(request.user):
+                return HttpResponseNotFound(_('Blog post not found.'), content_type='text/plain')
 
             if blog.authors.filter(id=request.profile.id).exists():
                 return HttpResponseBadRequest(_('You cannot vote your own blog'), content_type='text/plain')
@@ -339,14 +341,15 @@ class BlogPostCreate(TitleMixin, CreateView):
         with revisions.create_revision(atomic=True):
             post = form.save()
             post.slug = remove_accents(self.request.user.username.lower())
-            post.publish_on = timezone.now()
+            if not post.publish_on:
+                post.publish_on = timezone.now()
             post.authors.add(self.request.user.profile)
             post.save()
 
             revisions.set_comment(_('Created on site'))
             revisions.set_user(self.request.user)
 
-        on_new_blogpost(post.id)
+        on_new_blogpost.delay(post.id)
 
         return HttpResponseRedirect(post.get_absolute_url())
 
@@ -354,12 +357,13 @@ class BlogPostCreate(TitleMixin, CreateView):
         if not request.user.is_authenticated:
             raise PermissionDenied()
         # hasattr(self, 'organization') -> admin org
-        if request.official_contest_mode or request.user.profile.problem_count < settings.VNOJ_BLOG_MIN_PROBLEM_COUNT \
-                and not request.user.is_superuser and not hasattr(self, 'organization'):
+        if (request.official_contest_mode or
+                request.user.profile.problem_count < settings.VNOJ_BLOG_MIN_PROBLEM_COUNT) and \
+                not request.user.is_superuser and not hasattr(self, 'organization'):
             return generic_message(request, _('Permission denied'),
                                    _('You cannot create blog post.\n'
                                      'Note: You need to solve at least %d problems to create new blog post.')
-                                   % settings.VNOJ_BLOG_MIN_PROBLEM_COUNT)
+                                   % settings.VNOJ_BLOG_MIN_PROBLEM_COUNT, status=403)
         return super().dispatch(request, *args, **kwargs)
 
 
@@ -395,7 +399,7 @@ class BlogPostEdit(BlogPostMixin, TitleMixin, UpdateView):
     def dispatch(self, request, *args, **kwargs):
         if request.official_contest_mode and not request.user.is_superuser:
             return generic_message(request, _('Permission denied'),
-                                   _('You cannot edit blog post.'))
+                                   _('You cannot edit blog post.'), status=403)
         return super().dispatch(request, *args, **kwargs)
 
 
@@ -411,5 +415,8 @@ class BlogPostDelete(BlogPostMixin, SingleObjectMixin, View):
             raise PermissionDenied()
 
         post = self.get_object()
+        authors = list(post.authors.all())
         post.delete()
+        for author in authors:
+            author.calculate_contribution_points()
         return HttpResponseRedirect('/')

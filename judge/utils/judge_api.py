@@ -32,38 +32,51 @@ class OJAPI:
         raise APIError('This link or online judge is not currently supported.')
 
     @staticmethod
-    def CodeforcesProblemAPI(codename):
-        contestset = cache.get('OJAPI_data_Codeforces', None)
-        prefix, contestid, index = codename.split('_')
+    def _get_json(url):
+        try:
+            response = requests.get(url, timeout=_TIMEOUT)
+            response.raise_for_status()
+            return response.json()
+        except requests.Timeout:
+            raise APIError('Connection timeout')
+        except (requests.RequestException, ValueError) as e:
+            raise APIError('External judge API error: %s' % e)
 
-        if contestset is None or contestid > max(contestset):
-            api_url_contestlist = 'https://codeforces.com/api/contest.list'
-            contestset_data = requests.get(api_url_contestlist, timeout=_TIMEOUT).json()
+    @classmethod
+    def _codeforces_problem_api(cls, codename, cache_key, contestlist_url, code_template):
+        parts = codename.split('_')
+        if len(parts) < 3:
+            return None
+        contestid = parts[1]
+        try:
+            contestid_int = int(contestid)
+        except ValueError:
+            return None
 
-            if contestset_data['status'] != 'OK':
+        contestset = cache.get(cache_key, None)
+        max_contest_id = max((int(cid) for cid in contestset), default=-1) if contestset else -1
+
+        if not contestset or contestid_int > max_contest_id:
+            contestset_data = cls._get_json(contestlist_url)
+            if not isinstance(contestset_data, dict) or contestset_data.get('status') != 'OK':
                 return None
 
-            contestset = []
+            contestset = [str(contest['id']) for contest in contestset_data.get('result', []) if 'id' in contest]
+            cache.set(cache_key, contestset, settings.OJAPI_CACHE_TIMEOUT)
 
-            for contest in contestset_data['result']:
-                contestset.append(str(contest['id']))
-            cache.set('OJAPI_data_Codeforces', contestset, settings.OJAPI_CACHE_TIMEOUT)
-
-        prefix, contestid, index = codename.split('_')
-
-        if contestid not in contestset:
+        if str(contestid_int) not in contestset:
             return None
 
         api_url = 'https://codeforces.com/api/contest.standings?contestId=%s'
-        problemset_data = requests.get(api_url % contestid, timeout=_TIMEOUT).json()
+        problemset_data = cls._get_json(api_url % contestid_int)
 
-        if problemset_data['status'] != 'OK':
+        if not isinstance(problemset_data, dict) or problemset_data.get('status') != 'OK':
             return None
 
-        code_template = 'CF_%s_%s'
-
         problemset = {}
-        for problem in problemset_data['result']['problems']:
+        for problem in problemset_data.get('result', {}).get('problems', []):
+            if 'contestId' not in problem or 'index' not in problem or 'name' not in problem:
+                continue
             code = code_template % (problem['contestId'], problem['index'])
             problemset[code] = {
                 'contestId': problem['contestId'],
@@ -73,15 +86,24 @@ class OJAPI:
 
         return problemset.get(codename, None)
 
-    @staticmethod
-    def AtcoderProblemAPI(codename):
+    @classmethod
+    def CodeforcesProblemAPI(cls, codename):
+        return cls._codeforces_problem_api(
+            codename,
+            cache_key='OJAPI_data_Codeforces',
+            contestlist_url='https://codeforces.com/api/contest.list',
+            code_template='CF_%s_%s',
+        )
+
+    @classmethod
+    def AtcoderProblemAPI(cls, codename):
         problemset = cache.get('OJAPI_data_Atcoder', None)
 
         if problemset is None:
             api_url = 'https://kenkoooo.com/atcoder/resources/problems.json'
-            problemset_data = requests.get(api_url, timeout=_TIMEOUT).json()
+            problemset_data = cls._get_json(api_url)
 
-            if problemset_data is None:
+            if not isinstance(problemset_data, list):
                 return None
 
             code_template = 'AC_%s'  # I.e.: index = abc064_c
@@ -89,13 +111,15 @@ class OJAPI:
             problemset = {}
 
             for problem in problemset_data:
+                if not isinstance(problem, dict) or 'id' not in problem:
+                    continue
                 code = code_template % (problem['id'])
                 if code in problemset:
-                    raise ValueError('Problem code %s appeared twice in the problemset.' % code)
+                    raise APIError('Problem code %s appeared twice in the problemset.' % code)
                 problemset[code] = {
-                    'contestId': problem['contest_id'],
+                    'contestId': problem.get('contest_id'),
                     'index': problem['id'],
-                    'title': problem['title'],
+                    'title': problem.get('title', ''),
                 }
 
             cache.set('OJAPI_data_Atcoder', problemset, settings.OJAPI_CACHE_TIMEOUT)
@@ -105,7 +129,8 @@ class OJAPI:
     @staticmethod
     def VNOJProblemAPI(codename):
         try:
-            codename = codename.replace('VNOJ_', '')
+            if codename.startswith('VNOJ_'):
+                codename = codename[len('VNOJ_'):]
             problem = Problem.objects.get(code=codename)
         except Problem.DoesNotExist:
             return None
@@ -118,8 +143,17 @@ class OJAPI:
 
     @staticmethod
     def KattisProblemAPI(codename):
-        codename = codename.replace('KATTIS_', '')
-        verification = requests.get(url='https://open.kattis.com/problems/%s' % codename, timeout=_TIMEOUT).status_code
+        if codename.startswith('KATTIS_'):
+            codename = codename[len('KATTIS_'):]
+        try:
+            verification = requests.get(
+                url='https://open.kattis.com/problems/%s' % codename,
+                timeout=_TIMEOUT,
+            ).status_code
+        except requests.Timeout:
+            raise APIError('Connection timeout')
+        except requests.RequestException as e:
+            raise APIError('External judge API error: %s' % e)
         if verification != 200:
             return None
 
@@ -131,46 +165,12 @@ class OJAPI:
         }
         return data
 
-    @staticmethod
-    def CodeforcesGymProblemAPI(codename):
+    @classmethod
+    def CodeforcesGymProblemAPI(cls, codename):
         # NOTE: Storing contest list instead of problemset for cache optimization
-
-        contestset = cache.get('OJAPI_data_CodeforcesGym', None)
-        prefix, contestid, index = codename.split('_')
-
-        if contestset is None or contestid > max(contestset):
-            api_url_contestlist = 'https://codeforces.com/api/contest.list?gym=true'
-            contestset_data = requests.get(api_url_contestlist, timeout=_TIMEOUT).json()
-
-            if contestset_data['status'] != 'OK':
-                return None
-
-            contestset = []
-
-            for contest in contestset_data['result']:
-                contestset.append(str(contest['id']))
-            cache.set('OJAPI_data_CodeforcesGym', contestset, settings.OJAPI_CACHE_TIMEOUT)
-
-        prefix, contestid, index = codename.split('_')
-
-        if contestid not in contestset:
-            return None
-
-        api_url = 'https://codeforces.com/api/contest.standings?contestId=%s'
-        problemset_data = requests.get(api_url % contestid, timeout=_TIMEOUT).json()
-
-        if problemset_data['status'] != 'OK':
-            return None
-
-        code_template = 'CFGYM_%s_%s'
-
-        problemset = {}
-        for problem in problemset_data['result']['problems']:
-            code = code_template % (problem['contestId'], problem['index'])
-            problemset[code] = {
-                'contestId': problem['contestId'],
-                'index': problem['index'],
-                'title': problem['name'],
-            }
-
-        return problemset.get(codename, None)
+        return cls._codeforces_problem_api(
+            codename,
+            cache_key='OJAPI_data_CodeforcesGym',
+            contestlist_url='https://codeforces.com/api/contest.list?gym=true',
+            code_template='CFGYM_%s_%s',
+        )

@@ -21,10 +21,14 @@ if settings.USE_I18N:
             # is given, instead of metadata, which is the default gettext behavior.
             result = ''
         else:
-            translation_object = translation(get_language())
-            result = getattr(translation_object, translation_function)(eol_message)
-            if not isinstance(result, str):
-                result = result.decode('utf-8')
+            language = get_language()
+            if language is None:
+                result = eol_message
+            else:
+                translation_object = translation(language)
+                result = getattr(translation_object, translation_function)(eol_message)
+                if not isinstance(result, str):
+                    result = result.decode('utf-8')
 
         if isinstance(message, SafeData):
             return mark_safe(result)

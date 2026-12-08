@@ -1,9 +1,17 @@
-from django.http import FileResponse, HttpResponse
+import os
+
+from django.http import FileResponse, HttpResponse, StreamingHttpResponse
 from django.shortcuts import render
 from django.views.generic import FormView
 from django.views.generic.detail import SingleObjectMixin
 
 from judge.utils.diggpaginator import DiggPaginator
+
+_FILE_STREAM_CHUNK_SIZE = 64 * 1024
+
+
+class _StreamingFileResponse(StreamingHttpResponse):
+    block_size = _FILE_STREAM_CHUNK_SIZE
 
 
 def generic_message(request, title, message, status=None):
@@ -27,11 +35,31 @@ def add_file_response(request, response, url_path, file_path, file_object=None):
         response['X-Accel-Redirect'] = url_path
     else:
         if file_object is None:
-            with open(file_path, 'rb') as f:
-                response.content = f.read()
+            file_handle = open(file_path, 'rb')
         else:
-            with file_object.open(file_path, 'rb') as f:
-                response.content = f.read()
+            file_handle = file_object.open(file_path, 'rb')
+
+        try:
+            if not response.has_header('Content-Length'):
+                size = getattr(file_handle, 'size', None)
+                if size is None and hasattr(file_handle, 'fileno'):
+                    try:
+                        size = os.fstat(file_handle.fileno()).st_size
+                    except OSError:
+                        size = None
+                if size is not None:
+                    response['Content-Length'] = str(size)
+
+            if isinstance(response, HttpResponse):
+                response._container = []
+                response.__class__ = _StreamingFileResponse
+            response.file_to_stream = file_handle
+            response._resource_closers.append(file_handle.close)
+            response.streaming_content = iter(lambda: file_handle.read(_FILE_STREAM_CHUNK_SIZE), b'')
+        except Exception:
+            file_handle.close()
+            raise
+    return response
 
 
 def paginate_query_context(request):

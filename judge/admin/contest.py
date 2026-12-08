@@ -1,7 +1,7 @@
 from adminsortable2.admin import SortableAdminBase, SortableInlineAdminMixin
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import Q, TextField
 from django.forms import ModelForm, ModelMultipleChoiceField, TextInput
 from django.http import Http404, HttpResponseRedirect
@@ -86,7 +86,7 @@ class ContestProblemInlineForm(ModelForm):
     class Meta:
         widgets = {
             'problem': AdminHeavySelect2Widget(data_view='problem_select2'),
-            'hidden_subtasks': TextInput(attrs={'size': '3'}),
+            'frozen_subtasks': TextInput(attrs={'size': '3'}),
         }
 
 
@@ -146,13 +146,12 @@ class ContestForm(ModelForm):
                     Profile.objects.filter(contest_history__contest=self.instance).distinct()
             else:
                 self.fields['rate_exclude'].queryset = Profile.objects.none()
-        self.fields['banned_users'].widget.can_add_related = False
-        self.fields['view_contest_scoreboard'].widget.can_add_related = False
-        self.fields['banned_judges'].widget.can_add_related = False
+        for field_name in ('banned_users', 'view_contest_scoreboard', 'banned_judges'):
+            if field_name in self.fields:
+                self.fields[field_name].widget.can_add_related = False
 
     def clean(self):
-        cleaned_data = super(ContestForm, self).clean()
-        cleaned_data['banned_users'].filter(current_contest__contest=self.instance).update(current_contest=None)
+        return super(ContestForm, self).clean()
 
     class Meta:
         widgets = {
@@ -224,7 +223,7 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
     def get_readonly_fields(self, request, obj=None):
         readonly = []
         if not request.user.has_perm('judge.contest_rating'):
-            readonly += ['is_rated', 'rate_all', 'rate_exclude']
+            readonly += ['is_rated', 'rate_all', 'rating_floor', 'rating_ceiling', 'rate_exclude']
         if not request.user.has_perm('judge.lock_contest'):
             readonly += ['locked_after']
         if not request.user.has_perm('judge.contest_access_code'):
@@ -246,22 +245,26 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
                 raise PermissionDenied
 
         super().save_model(request, obj, form, change)
-        # We need this flag because `save_related` deals with the inlines, but does not know if we have already rescored
-        self._rescored = False
+        # Store flag on request (not self) for thread safety between `save_model` and `save_related`.
+        request._contest_rescored = False
         if form.changed_data and any(
             f in form.changed_data for f in ('frozen_last_minutes', 'format_config', 'format_name')
         ):
             self._rescore(obj.key)
-            self._rescored = True
+            request._contest_rescored = True
 
         if form.changed_data and 'locked_after' in form.changed_data:
             self.set_locked_after(obj, form.cleaned_data['locked_after'])
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
-        # Only rescored if we did not already do so in `save_model`
-        if not self._rescored and any(formset.has_changed() for formset in formsets):
-            self._rescore(form.cleaned_data['key'])
+        if form.instance.pk:
+            form.instance.banned_users.filter(current_contest__contest=form.instance).update(current_contest=None)
+        # Only rescore if we did not already do so in `save_model` and ContestProblem inline changed
+        if not getattr(request, '_contest_rescored', False) and any(
+            formset.model is ContestProblem and formset.has_changed() for formset in formsets
+        ):
+            self._rescore(form.instance.key)
 
     def has_change_permission(self, request, obj=None):
         if not request.user.has_perm('judge.edit_own_contest'):
@@ -287,7 +290,7 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
     def make_hidden(self, request, queryset):
         if not request.user.has_perm('judge.change_contest_visibility'):
             queryset = queryset.filter(Q(is_private=True) | Q(is_organization_private=True))
-        count = queryset.update(is_visible=True)
+        count = queryset.update(is_visible=False)
         self.message_user(request, ngettext('%d contest successfully marked as hidden.',
                                             '%d contests successfully marked as hidden.',
                                             count) % count)
@@ -329,16 +332,23 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
     @method_decorator(require_POST)
     def rejudge_view(self, request, contest_id, problem_id):
         contest = get_object_or_404(Contest, id=contest_id)
-        if not request.user.is_staff or not self.has_change_permission(request, contest):
+        has_rejudge_perm = (
+            request.user.has_perm('judge.rejudge_submission') or
+            request.user.has_perm('judge.rejudge_submission_lot')
+        )
+        if not request.user.is_staff or not self.has_change_permission(request, contest) or not has_rejudge_perm:
             raise PermissionDenied()
         queryset = ContestSubmission.objects.filter(participation__contest_id=contest_id,
                                                     problem_id=problem_id).select_related('submission')
+        rejudged_count = 0
         for model in queryset:
-            model.submission.judge(rejudge=True, rejudge_user=request.user)
+            if not model.submission.is_locked:
+                model.submission.judge(rejudge=True, rejudge_user=request.user)
+                rejudged_count += 1
 
         self.message_user(request, ngettext('%d submission was successfully scheduled for rejudging.',
                                             '%d submissions were successfully scheduled for rejudging.',
-                                            len(queryset)) % len(queryset))
+                                            rejudged_count) % rejudged_count)
         return HttpResponseRedirect(reverse('admin:judge_contest_change', args=(contest_id,)))
 
     @method_decorator(require_POST)
@@ -346,14 +356,38 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
         contest = get_object_or_404(Contest, id=contest_id)
         if not request.user.is_staff or not self.has_change_permission(request, contest):
             raise PermissionDenied()
-        queryset = ContestSubmission.objects.filter(participation__contest_id=contest_id,
-                                                    problem_id=problem_id).select_related('submission')
-        for model in queryset:
-            model.submission.update_contest()
+        contest_submissions = list(
+            ContestSubmission.objects.filter(
+                participation__contest_id=contest_id,
+                problem_id=problem_id,
+            ).select_related('submission', 'problem__problem', 'participation__contest'),
+        )
+        updated_submissions = []
+        participations = {}
+        for contest_submission in contest_submissions:
+            submission = contest_submission.submission
+            contest_problem = contest_submission.problem
+            points = round(
+                submission.case_points / submission.case_total * contest_problem.points
+                if submission.case_total > 0 else 0,
+                3,
+            )
+            partial = contest_problem.partial and contest_problem.problem.partial
+            if not partial and points != contest_problem.points:
+                points = 0
+            if contest_submission.points != points:
+                contest_submission.points = points
+                updated_submissions.append(contest_submission)
+            participations[contest_submission.participation_id] = contest_submission.participation
+
+        if updated_submissions:
+            ContestSubmission.objects.bulk_update(updated_submissions, ['points'])
+        for participation in participations.values():
+            participation.recompute_results()
 
         self.message_user(request, ngettext('%d submission was successfully rescored.',
                                             '%d submissions were successfully rescored.',
-                                            len(queryset)) % len(queryset))
+                                            len(contest_submissions)) % len(contest_submissions))
         return HttpResponseRedirect(reverse('admin:judge_contest_change', args=(contest_id,)))
 
     @method_decorator(require_POST)
@@ -361,7 +395,7 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
         contest = get_object_or_404(Contest, id=contest_id)
         if not request.user.is_staff or not self.has_change_permission(request, contest):
             raise PermissionDenied()
-        announcement = get_object_or_404(ContestAnnouncement, id=announcement_id)
+        announcement = get_object_or_404(ContestAnnouncement, id=announcement_id, contest=contest)
         announcement.send()
         return HttpResponseRedirect(reverse('admin:judge_contest_change', args=(contest_id,)))
 
@@ -370,8 +404,7 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
         if not request.user.has_perm('judge.contest_rating'):
             raise PermissionDenied()
         with transaction.atomic():
-            with connection.cursor() as cursor:
-                cursor.execute('TRUNCATE TABLE `%s`' % Rating._meta.db_table)
+            Rating.objects.all().delete()
             Profile.objects.update(rating=None)
             for contest in Contest.objects.filter(is_rated=True, end_time__lte=timezone.now()).order_by('end_time'):
                 rate_contest(contest)
@@ -397,12 +430,13 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
                 mode='lua', theme=request.profile.resolved_ace_theme,
             )
 
-        perms = ('edit_own_contest', 'edit_all_contest')
-        form.base_fields['curators'].queryset = Profile.objects.filter(
-            Q(user__is_superuser=True) |
-            Q(user__groups__permissions__codename__in=perms) |
-            Q(user__user_permissions__codename__in=perms),
-        ).distinct()
+        if 'curators' in form.base_fields:
+            perms = ('edit_own_contest', 'edit_all_contest')
+            form.base_fields['curators'].queryset = Profile.objects.filter(
+                Q(user__is_superuser=True) |
+                Q(user__groups__permissions__codename__in=perms) |
+                Q(user__user_permissions__codename__in=perms),
+            ).distinct()
         return form
 
 
@@ -423,9 +457,10 @@ class ContestParticipationAdmin(admin.ModelAdmin):
     form = ContestParticipationForm
 
     def get_queryset(self, request):
-        return super(ContestParticipationAdmin, self).get_queryset(request).only(
-            'contest__name', 'contest__format_name', 'contest__format_config',
-            'user__user__username', 'real_start', 'score', 'cumtime', 'tiebreaker', 'virtual',
+        return (
+            super(ContestParticipationAdmin, self).get_queryset(request)
+            .select_related('contest', 'user__user')
+            .defer('contest__description', 'user__about')
         )
 
     def save_model(self, request, obj, form, change):

@@ -117,15 +117,15 @@
                     if ($checker.val().startsWith('floats')) {
                         $args.val(JSON.stringify({precision: parseInt($precision.val())}));
                     } else if ($checker.val() === 'bridged') {
-                        $file_name = $custom_checker_file.val().split('\\').pop();
+                        var $file_name = $custom_checker_file.val().split('\\').pop();
                         // Handle case that the current file is null but we have a file in database
-                        $old_file = $custom_checker_file.parent().find('a')[0];
+                        var $old_file = $custom_checker_file.parent().find('a')[0];
                         if ($old_file && $file_name == '') {
                             $file_name = $old_file.innerText;
                         }
                         if (!($file_name == '')) {
-                            $file_name = $file_name.split('/').pop()
-                            $file_ext = $file_name.split('.').pop()
+                            $file_name = $file_name.split('/').pop();
+                            var $file_ext = $file_name.split('.').pop();
                             if (!(['cpp', 'pas', 'java'].includes($file_ext))) {
                                 alert({{ _('Expected checker\'s extension must be in [cpp, pas, java], found ')|htmltojs }} + "'" + $file_ext + "'");
                             } else {
@@ -258,7 +258,7 @@
                 value: {{ _('Please press this button if you have just updated the zip data')|htmltojs }},
                 class: "button",
                 style: "display: inherit",
-                id: "submit-button",
+                id: "zip-submit-button",
             }).appendTo($file_test.parent());
 
             function swap_row($a, $b) {
@@ -357,7 +357,7 @@
                 // so the corresponding files are cleaned up automatically by django-cleanup
                 $(':checkbox').filter(function() { return this.id.endsWith('clear_id') }).each(function () {
                     if ($(this).parent().is(':hidden')) {
-                        $(this).attr('checked', true);
+                        $(this).prop('checked', true);
                     }
                 });
             });
@@ -366,26 +366,27 @@
             var alerted = false;
 
             $('a#add-case-row').click(function () {
-                total = parseInt($total.val());
+                var total = parseInt($total.val());
                 if (total >= window.testcase_soft_limit) {
                     if (!alerted) {
-                        s = `{{_('You are about to create more than ${testcase_soft_limit} testcases.')}}`;
-                        s += "\n{{_('Please do not create too many testcases if not really necessary.')}}";
-                        alert(s);
+                        var softWarn = {{ _('You are about to create more than %(limit)s testcases.', limit='%(limit)s')|htmltojs }}
+                            .replace('%(limit)s', window.testcase_soft_limit) + '\n' +
+                            {{ _('Please do not create too many testcases if not really necessary.')|htmltojs }};
+                        alert(softWarn);
                         alerted = true;
                     }
                 }
                 if (total >= window.testcase_limit) {
-                    s = `{{_('Too many testcases')}}: ${total}`;
-                    s += '\n';
-                    s += `{{_('Number of testcases must not exceed ${window.testcase_limit}')}}`;
-                    alert(s);
+                    var hardWarn = {{ _('Too many testcases')|htmltojs }} + ': ' + total + '\n' +
+                        {{ _('Number of testcases must not exceed %(limit)s', limit='%(limit)s')|htmltojs }}
+                            .replace('%(limit)s', window.testcase_limit);
+                    alert(hardWarn);
                     return true;
                 }
                 var $tr;
                 $table.find('tbody:first').append($tr = $($table.find('.extra-row-body').html()
                     .replace(/__prefix__/g, $total.val())));
-                $tr.find('.type-column select option[value="C"]').attr('selected', true);
+                $tr.find('.type-column select option[value="C"]').prop('selected', true);
                 $total.val(parseInt($total.val()) + 1);
                 $table.trigger('add-row', [$tr]);
                 return false;
@@ -416,7 +417,7 @@
                     return false;
                 var newIndex = -1;
                 var oldIndex = parseInt($total.val()) - 1;
-                $item = $($table.find('tbody:first').children()[oldIndex]);
+                var $item = $($table.find('tbody:first').children()[oldIndex]);
                 reordering_row(oldIndex, newIndex, $item);
                 return false;
             });
@@ -429,16 +430,13 @@
                 var $current_row = $(this).parent().parent();
                 var newIndex = parseInt($current_row.find('input[id$=order]').val()) - 1;
                 var oldIndex = parseInt($total.val()) - 1;
-                $item = $($current_row.parent().children()[oldIndex]);
+                var $item = $($current_row.parent().children()[oldIndex]);
                 reordering_row(oldIndex, newIndex, $item);
                 return false;
             });
 
             function fill_testcases() {
-                console.log("Filling testcase...");
                 var inFiles = [], outFiles = [];
-
-                var format = ["Themis", "CMS", "Polygon", "DMOJ"];
 
                 var in_re = [
                     new RegExp(/^(.+\.inp|.+\.in|inp|in)$/),
@@ -463,43 +461,40 @@
                     for (var type = 0; type < 3; type++) {
                         if (in_re[type].test(tested_filename)) {
                             if (test_type != -1 && test_type != type) {
-                                alert("{{_('Files are not in the same format!')}}");
+                                alert({{ _('Files are not in the same format!')|htmltojs }});
                                 return false;
                             }
 
                             test_type = type;
                             inFiles.push(window.valid_files[i]);
-                            console.log(`Found input file: ${window.valid_files[i]}`);
-                            console.log(`type: ${format[type]}`);
                             break;
                         }
 
                         if (out_re[type].test(tested_filename)) {
                             if (test_type != -1 && test_type != type) {
-                                alert("{{_('Files are not in the same format!')}}");
+                                alert({{ _('Files are not in the same format!')|htmltojs }});
                                 return false;
                             }
 
                             test_type = type;
                             outFiles.push(window.valid_files[i]);
-                            console.log(`Found output file: ${window.valid_files[i]}`);
-                            console.log(`type: ${format[type]}`);
                             break;
                         }
                     }
                 }
                 if (inFiles.length == 0) {
-                    alert("{{_('No input/output files. Make sure your files are following themis/polygon/cms test format')}}");
+                    alert({{ _('No input/output files. Make sure your files are following themis/polygon/cms test format')|htmltojs }});
                     return false;
                 }
                 if (inFiles.length != outFiles.length) {
-                    s = `{{_('The number of input files (${inFiles.length}) do not match the number of output files (${outFiles.length})!')}}`
-                    s = s + `Input: ${inFiles}\n=====================\n`
-                    s = s + `Output: ${outFiles}\n`
-                    alert(s);
+                    var mismatchMsg = {{ _('The number of input files (%(inputs)s) do not match the number of output files (%(outputs)s)!', inputs='%(inputs)s', outputs='%(outputs)s')|htmltojs }}
+                        .replace('%(inputs)s', inFiles.length)
+                        .replace('%(outputs)s', outFiles.length);
+                    mismatchMsg += '\nInput: ' + inFiles + '\n=====================\nOutput: ' + outFiles + '\n';
+                    alert(mismatchMsg);
                     return false;
                 }
-                n_test = Math.min(inFiles.length, window.testcase_limit);
+                var n_test = Math.min(inFiles.length, window.testcase_limit);
                 // add boxes
                 while ($total.val() < n_test) {
                     $('a#add-case-row').click();
@@ -509,22 +504,22 @@
                 inFiles.sort(collator.compare);
                 outFiles.sort(collator.compare);
                 // fill cases
-                for (var i = 0; i < n_test; i++) {
-                    $("#id_cases-" + i + "-input_file").append(new Option(inFiles[i], inFiles[i], true, true)).change();
-                    $("#id_cases-" + i + "-output_file").append(new Option(outFiles[i], outFiles[i], true, true)).change();
-                    $("#id_cases-" + i + "-points").val("1").change();
+                for (var j = 0; j < n_test; j++) {
+                    $("#id_cases-" + j + "-input_file").append(new Option(inFiles[j], inFiles[j], true, true)).change();
+                    $("#id_cases-" + j + "-output_file").append(new Option(outFiles[j], outFiles[j], true, true)).change();
+                    $("#id_cases-" + j + "-points").val("1").change();
                 }
                 $("#fill-test-case-noti").show();
                 if (inFiles.length > window.testcase_limit) {
-                    s = `{{_('Too many testcases')}}: ${inFiles.length}`;
-                    s += '\n';
-                    s += `{{_('Number of testcases must not exceed ${window.testcase_limit}')}}`;
-                    s += '\n';
-                    s += `{{_('Because of that, only the first ${window.testcase_limit} testcases will be saved!')}}`
-                    alert(s);
+                    var limitMsg = {{ _('Too many testcases')|htmltojs }} + ': ' + inFiles.length + '\n' +
+                        {{ _('Number of testcases must not exceed %(limit)s', limit='%(limit)s')|htmltojs }}
+                            .replace('%(limit)s', window.testcase_limit) + '\n' +
+                        {{ _('Because of that, only the first %(limit)s testcases will be saved!', limit='%(limit)s')|htmltojs }}
+                            .replace('%(limit)s', window.testcase_limit);
+                    alert(limitMsg);
                 }
                 return false;
-            };
+            }
 
             var oldIndex;
             $table.find('tbody:first').sortable({
@@ -541,44 +536,35 @@
             });
 
             $('input#delete-all').change(function() {
-                if (this.checked) {
-                    $("input[name$='DELETE']").attr('checked', true);
-                }
-                else {
-                    $("input[name$='DELETE']").attr('checked', false);
-                }
+                $("input[name$='DELETE']").prop('checked', this.checked);
             });
             $('#problem-data-zipfile-clear_id').change(function(){
-                if (this.checked) {
-                    $('input#delete-all').attr('checked', true);
-                }
-                else {
-                    $('input#delete-all').attr('checked', false);
-                }
-                $('input#delete-all').change();
+                $('input#delete-all').prop('checked', this.checked).change();
             });
             if (parseInt($total.val()) == 0 && window.valid_files.length) {
                 fill_testcases();
             }
 
-            $("#id_problem-data-zipfile").change((event) => {
-                let fileInput = event.target.files[0];
+            $("#id_problem-data-zipfile").change(function (event) {
+                if (!this.files || !this.files.length) {
+                    return;
+                }
+                var fileInput = this.files[0];
                 var reader = new FileReader();
                 reader.onload = function(ev) {
                     JSZip.loadAsync(ev.target.result).then(function(zip) {
                         window.valid_files = Object.keys(zip.files).sort();
                         fill_testcases();
                     }).catch(function(err) {
-                        console.log(err);
-                        console.error("Failed to open as ZIP file");
+                        console.error("Failed to open as ZIP file", err);
                         alert({{ _('Test file must be a ZIP file')|htmltojs }});
                         event.target.value = "";
-                    })
+                    });
                 };
                 reader.readAsArrayBuffer(fileInput);
-            })
+            });
             $('form').dirty('setAsClean');
-        }).change();
+        });
     </script>
 {% endblock %}
 
@@ -648,7 +634,7 @@
             height: 8em;
         }
 
-        .generator-args-editor #submit-button {
+        .generator-args-editor .button {
             display: block;
             float: right;
         }
@@ -662,11 +648,20 @@
         }
 
         ul.errorlist {
-            border: 3px red solid;
-            border-radius: 5px;
-            padding-top: 1em;
-            padding-bottom: 1em;
-            background: #e99;
+            border: 1px solid var(--color-danger-fg);
+            border-radius: var(--radius-md);
+            padding: 0.75em 1.5em;
+            background: var(--color-danger-bg);
+            color: var(--color-danger-fg);
+        }
+
+        button.close {
+            background: transparent;
+            border: 0;
+            padding: 0;
+            box-shadow: none;
+            min-width: 0;
+            min-height: 0;
         }
     </style>
 {% endblock %}
@@ -703,12 +698,12 @@
             {{ data_form.as_table() }}
         </table>
         <div class="alert alert-warning alert-dismissable" id="fill-test-case-noti" style="display: none;">
-            <a class="close">x</a>
+            <button type="button" class="close" aria-label="{{ _('Close') }}">&times;</button>
             <b>{{ _('Test cases have been filled automatically!') }}</b>
             <br>
             {{ (_('Test cases have been filled automatically and **not saved yet**!'))|markdown('default', strip_paragraphs=True) }}
             <br>
-            {{ _('Please modify the table below if needed and press the `Apply` button to save!') }}
+            {{ _('Please modify the table below if needed and press the `Apply` button to save!')|markdown('default', strip_paragraphs=True) }}
         </div>
         {% if cases_formset._non_form_errors %}
             {{ cases_formset._non_form_errors }}
@@ -717,7 +712,7 @@
         <table id="case-table" class="table">
             <thead>
             <tr>
-                <th><a id="add-case-first-row" href="#"><i class="fa fa-plus"></i></a></th>
+                <th><a id="add-case-first-row" href="#" aria-label="{{ _('Add test case at top') }}"><i class="fa fa-plus" aria-hidden="true"></i></a></th>
                 <th class="order-column"></th>
                 <th class="type-column">{{ _('Type') }}</th>
                 <th>{{ _('Input file') }}</th>
@@ -728,7 +723,7 @@
                 {% if cases_formset.can_delete %}
                     <th>{{ _('Delete?') }}
                         <br>
-                        <input type="checkbox" name="delete-all" id="delete-all">
+                        <input type="checkbox" name="delete-all" id="delete-all" aria-label="{{ _('Delete all test cases') }}">
                     </th>
                 {% endif %}
             </tr>
@@ -737,7 +732,7 @@
             {% for form in all_case_forms %}
                 {% if form.non_field_errors() %}
                     <tr>
-                        <td colspan="{{ 9 + cases_formset.can_delete }}">{{ form.non_field_errors() }}</td>
+                        <td colspan="{{ 7 + (1 if cases_formset.can_delete else 0) }}">{{ form.non_field_errors() }}</td>
                     </tr>
                 {% endif %}
                 {% if form.prefix and '__prefix__' in form.prefix %}
@@ -745,7 +740,7 @@
                     <tbody class="extra-row-body" style="display: none">
                 {% endif %}
                 <tr data-type="{{ form['type'].value() }}">
-                    <td><a class="add-case-row-below" href="#"><i class="fa fa-plus"></i></a></td>
+                    <td><a class="add-case-row-below" href="#" aria-label="{{ _('Add test case below') }}"><i class="fa fa-plus" aria-hidden="true"></i></a></td>
                     <td>{{ form.id }}{{ form.order.errors }}{{ form.order }}</td>
                     <td class="type-column">{{ form.type.errors }}{{ form.type }}</td>
                     <td{% if not (form.empty_permitted or form['type'].value() != 'C' or
@@ -773,7 +768,7 @@
         </table>
         </div>
         <input type="submit" value="{{ _('Apply!') }}" class="button" id="submit-button">
-        <a id="add-case-row" href="#" style="display: None;"><i class="fa fa-plus"></i> {{ _('Add new case') }}</a>
+        <a id="add-case-row" href="#" style="display: none;"><i class="fa fa-plus" aria-hidden="true"></i> {{ _('Add new case') }}</a>
     </form>
     <div style="display: none" class="generator-args-editor"><textarea></textarea><a class="button">{{ _('Save') }}</a></div>
 {% endblock %}

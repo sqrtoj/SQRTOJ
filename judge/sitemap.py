@@ -11,7 +11,7 @@ class ProblemSitemap(Sitemap):
     priority = 0.8
 
     def items(self):
-        return Problem.get_public_problems().values_list('code')
+        return Problem.get_public_problems().order_by('pk').values_list('code')
 
     def location(self, obj):
         return reverse('problem_detail', args=obj)
@@ -22,7 +22,7 @@ class UserSitemap(Sitemap):
     priority = 0.5
 
     def items(self):
-        return User.objects.values_list('username')
+        return User.objects.filter(is_active=True, profile__is_unlisted=False).order_by('pk').values_list('username')
 
     def location(self, obj):
         return reverse('user_page', args=obj)
@@ -33,8 +33,9 @@ class ContestSitemap(Sitemap):
     priority = 0.7
 
     def items(self):
-        return Contest.objects.filter(is_visible=True, is_private=False,
-                                      is_organization_private=False).values_list('key')
+        return Contest.objects.filter(
+            is_visible=True, is_private=False, is_organization_private=False,
+        ).order_by('pk').values_list('key')
 
     def location(self, obj):
         return reverse('contest_view', args=obj)
@@ -45,7 +46,7 @@ class OrganizationSitemap(Sitemap):
     priority = 0.5
 
     def items(self):
-        return Organization.objects.values_list('slug')
+        return Organization.objects.filter(is_unlisted=False).order_by('pk').values_list('slug')
 
     def location(self, obj):
         return reverse('organization_home', args=obj)
@@ -56,7 +57,9 @@ class BlogPostSitemap(Sitemap):
     priority = 0.7
 
     def items(self):
-        return BlogPost.objects.filter(visible=True, publish_on__lte=timezone.now()).values_list('id', 'slug')
+        return BlogPost.objects.filter(
+            visible=True, organization__isnull=True, publish_on__lte=timezone.now(),
+        ).order_by('pk').values_list('id', 'slug')
 
     def location(self, obj):
         return reverse('blog_post', args=obj)
@@ -68,7 +71,8 @@ class SolutionSitemap(Sitemap):
 
     def items(self):
         return (Solution.objects.filter(is_public=True, publish_on__lte=timezone.now(),
-                                        problem__in=Problem.get_public_problems()).values_list('problem__code'))
+                                        problem__in=Problem.get_public_problems())
+                                .order_by('pk').values_list('problem__code'))
 
     def location(self, obj):
         return reverse('problem_editorial', args=obj)

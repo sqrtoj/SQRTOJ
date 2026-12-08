@@ -1,4 +1,5 @@
 from functools import cached_property
+from operator import attrgetter
 
 from django import forms
 from django.conf import settings
@@ -82,10 +83,10 @@ class OrganizationMixin(object):
             slug = kwargs.get('slug', None)
             if slug:
                 return generic_message(request, _('No such organization'),
-                                       _('Could not find an organization with the key "%s".') % slug)
+                                       _('Could not find an organization with the key "%s".') % slug, status=404)
             else:
                 return generic_message(request, _('No such organization'),
-                                       _('Could not find such organization.'))
+                                       _('Could not find such organization.'), status=404)
 
     def can_edit_organization(self, org=None):
         if org is None:
@@ -121,7 +122,7 @@ class PrivateOrganizationMixin(OrganizationMixin):
     def generate_error_message(self, request):
         return generic_message(request,
                                _("Cannot view organization's private data"),
-                               _('You must join the organization to view its private data.'))
+                               _('You must join the organization to view its private data.'), status=403)
 
     def dispatch(self, request, *args, **kwargs):
         if not self.can_access_this_view():
@@ -169,7 +170,7 @@ class OrganizationUsers(QueryStringSortMixin, DiggPaginatorMixin, BaseOrganizati
     context_object_name = 'users'
 
     def get_queryset(self):
-        return self.object.members.filter(is_unlisted=False).order_by(self.order) \
+        return self.object.members.filter(is_unlisted=False).order_by(self.order, 'id') \
             .select_related('user', 'display_badge').defer('about', 'user_script', 'notes') \
             .prefetch_related(Prefetch(
                 'organizations',
@@ -182,7 +183,11 @@ class OrganizationUsers(QueryStringSortMixin, DiggPaginatorMixin, BaseOrganizati
             context['title'] = self.organization.name
         else:
             context['title'] = _('Members')
-        context['users'] = ranker(context['users'])
+        context['users'] = ranker(
+            context['users'],
+            key=attrgetter(self.order.lstrip('-')),
+            rank=self.paginate_by * (context['page_obj'].number - 1),
+        )
         context['partial'] = True
         context['is_admin'] = self.can_edit_organization()
         context['kick_url'] = reverse('organization_user_kick', args=[self.object.slug])
@@ -244,7 +249,14 @@ class RequestJoinOrganization(LoginRequiredMixin, SingleObjectMixin, FormView):
     form_class = OrganizationRequestForm
 
     def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
         self.object = self.get_object()
+        if self.object.is_open:
+            raise Http404()
+        if self.request.profile in self.object:
+            return generic_message(self.request, _("Can't request to join %s") % self.object.name,
+                                   _('You are already in %s.') % self.object.name)
         if self.object.requests.filter(user=self.request.profile, state='P').exists():
             return generic_message(self.request, _("Can't request to join %s") % self.object.name,
                                    _('You already have a pending request to join %s.') % self.object.name)
@@ -252,8 +264,6 @@ class RequestJoinOrganization(LoginRequiredMixin, SingleObjectMixin, FormView):
 
     def get_context_data(self, **kwargs):
         context = super(RequestJoinOrganization, self).get_context_data(**kwargs)
-        if self.object.is_open:
-            raise Http404()
         context['title'] = _('Request to join %s') % self.object.name
         return context
 
@@ -274,6 +284,11 @@ class OrganizationRequestDetail(LoginRequiredMixin, TitleMixin, DetailView):
     template_name = 'organization/requests/detail.html'
     title = gettext_lazy('Join request detail')
     pk_url_kwarg = 'rpk'
+
+    def get_queryset(self):
+        return super(OrganizationRequestDetail, self).get_queryset().filter(
+            organization__slug=self.kwargs['slug'],
+        )
 
     def get_object(self, queryset=None):
         object = super(OrganizationRequestDetail, self).get_object(queryset)
@@ -387,6 +402,11 @@ class CreateOrganization(PermissionRequiredMixin, TitleMixin, CreateView):
     def get_title(self):
         return _('Create new organization')
 
+    def get_form_kwargs(self):
+        kwargs = super(CreateOrganization, self).get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
+
     def form_valid(self, form):
         with revisions.create_revision(atomic=True):
             revisions.set_comment(_('Created on site'))
@@ -397,6 +417,7 @@ class CreateOrganization(PermissionRequiredMixin, TitleMixin, CreateView):
             # short_name is show in ranking
             org.short_name = org.slug[:20]
             org.save()
+            org.admins.add(self.request.profile)
             all_admins = org.admins.all()
             g = get_organization_admin_group()
             for admin in all_admins:
@@ -407,7 +428,7 @@ class CreateOrganization(PermissionRequiredMixin, TitleMixin, CreateView):
     def dispatch(self, request, *args, **kwargs):
         if self.has_permission():
             if self.request.user.profile.admin_of.count() >= settings.VNOJ_ORGANIZATION_ADMIN_LIMIT and \
-               not self.request.user.has_perm('spam_organization'):
+               not self.request.user.has_perm('judge.spam_organization'):
                 return render(request, 'organization/create-limit-error.html', {
                     'admin_of': self.request.user.profile.admin_of.all(),
                     'admin_limit': settings.VNOJ_ORGANIZATION_ADMIN_LIMIT,
@@ -427,6 +448,11 @@ class EditOrganization(LoginRequiredMixin, TitleMixin, AdminOrganizationMixin, U
     def get_title(self):
         return _('Editing %s') % self.object.name
 
+    def get_form_kwargs(self):
+        kwargs = super(EditOrganization, self).get_form_kwargs()
+        kwargs['user'] = self.request.user
+        return kwargs
+
     def get_object(self, queryset=None):
         object = super(EditOrganization, self).get_object()
         if not self.can_edit_organization(object):
@@ -435,9 +461,19 @@ class EditOrganization(LoginRequiredMixin, TitleMixin, AdminOrganizationMixin, U
 
     def form_valid(self, form):
         with revisions.create_revision(atomic=True):
+            old_admins = list(self.object.admins.select_related('user'))
             revisions.set_comment(_('Edited from site'))
             revisions.set_user(self.request.user)
-            return super(EditOrganization, self).form_valid(form)
+            response = super(EditOrganization, self).form_valid(form)
+            group = get_organization_admin_group()
+            new_admins = list(self.object.admins.select_related('user'))
+            for admin in new_admins:
+                admin.user.groups.add(group)
+            new_admin_ids = {admin.id for admin in new_admins}
+            for old_admin in old_admins:
+                if old_admin.id not in new_admin_ids and not old_admin.admin_of.exists():
+                    old_admin.user.groups.remove(group)
+            return response
 
 
 class KickUserWidgetView(LoginRequiredMixin, AdminOrganizationMixin, SingleObjectMixin, View):
@@ -446,7 +482,7 @@ class KickUserWidgetView(LoginRequiredMixin, AdminOrganizationMixin, SingleObjec
 
         try:
             user = Profile.objects.get(id=request.POST.get('user', None))
-        except Profile.DoesNotExist:
+        except (Profile.DoesNotExist, ValueError, TypeError):
             return generic_message(request, _("Can't kick user"),
                                    _('The user you are trying to kick does not exist!'), status=400)
 
@@ -485,7 +521,7 @@ class OrganizationHome(TitleMixin, PublicOrganizationMixin, PostListBase):
                     return BlogPost.objects.none()
             else:
                 # Org admin can view public posts & their own posts
-                queryset = queryset.filter(Q(visible=True) | Q(authors=self.request.profile))
+                queryset = queryset.filter(Q(visible=True) | Q(authors=self.request.profile)).distinct()
 
         if self.request.user.is_authenticated:
             profile = self.request.profile
@@ -535,7 +571,7 @@ class OrganizationHome(TitleMixin, PublicOrganizationMixin, PostListBase):
                 _filter = Q(is_private=False)
                 if user.is_authenticated:
                     _filter |= Q(private_contestants=user.profile)
-                new_contests = new_contests.filter(_filter)
+                new_contests = new_contests.filter(_filter).distinct()
 
             context['new_contests'] = new_contests[:settings.DMOJ_BLOG_NEW_PROBLEM_COUNT]
 
@@ -582,7 +618,7 @@ class ProblemListOrganization(PrivateOrganizationMixin, ProblemList):
         return _filter & Q(organizations=self.organization)
 
 
-class MonthlyCreditUsageOrganization(TitleMixin, PublicOrganizationMixin, ListView):
+class MonthlyCreditUsageOrganization(TitleMixin, AdminOrganizationMixin, ListView):
     model = OrganizationMonthlyUsage
     template_name = 'organization/usage.html'
     context_object_name = 'usages'
@@ -680,6 +716,12 @@ class SubmissionListOrganization(InfinitePaginationMixin, PrivateOrganizationMix
 
 class ProblemCreateOrganization(AdminOrganizationMixin, ProblemCreate):
     permission_required = 'judge.create_organization_problem'
+    tab = 'create_problem'
+
+    def get_context_data(self, **kwargs):
+        context = super(ProblemCreateOrganization, self).get_context_data(**kwargs)
+        context['tab'] = self.tab
+        return context
 
     def get_initial(self):
         initial = super(ProblemCreateOrganization, self).get_initial()
@@ -736,6 +778,12 @@ class BlogPostCreateOrganization(AdminOrganizationMixin, PermissionRequiredMixin
 
 class ContestCreateOrganization(AdminOrganizationMixin, CreateContest):
     permission_required = 'judge.create_private_contest'
+    tab = 'create_contest'
+
+    def get_context_data(self, **kwargs):
+        context = super(ContestCreateOrganization, self).get_context_data(**kwargs)
+        context['tab'] = self.tab
+        return context
 
     def get_initial(self):
         initial = super(ContestCreateOrganization, self).get_initial()

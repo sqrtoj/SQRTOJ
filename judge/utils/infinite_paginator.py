@@ -57,10 +57,14 @@ class InfinitePage(collections.abc.Sequence):
         return self.number - 1
 
     def start_index(self):
+        if not self.object_list:
+            return 0
         return (self.page_size * (self.number - 1)) + 1
 
     def end_index(self):
-        return self.start_index() + len(self.object_list)
+        if not self.object_list:
+            return 0
+        return self.start_index() + len(self.object_list) - 1
 
     @cached_property
     def main_range(self):

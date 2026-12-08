@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% macro make_tag_url(tag) -%}
-<a href="{{ url('tagproblem_list') }}?tag_id={{ tag.code }}" tag_id={{ tag.code }}>{{ tag.name }}</a>
+<a href="{{ url('tagproblem_list') }}?tag_id={{ tag.code }}" tag_id="{{ tag.code }}">{{ tag.name }}</a>
 {%- endmacro -%}
 
 {% block media %}
@@ -43,8 +43,8 @@
         <table id="tag-table" class="table striped">
             <thead>
                 <tr>
-                    <th>Tag</th>
-                    <th>Assigner</th>
+                    <th>{{ _('Tag') }}</th>
+                    <th>{{ _('Assigner') }}</th>
                 </tr>
             </thead>
             <tbody>

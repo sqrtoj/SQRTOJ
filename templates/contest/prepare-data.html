@@ -59,6 +59,7 @@
             $('#id_submission_download').change(function() {
                 check($(this), 300);
             });
+            check($('#id_submission_download'), 0);
             $('#prepare-download').click(function() {
                 return confirm({{ _('Are you sure you want to prepare a download?')|htmltojs }});
             });

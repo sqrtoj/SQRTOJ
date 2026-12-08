@@ -4,6 +4,7 @@
 {% set profile = request.profile if logged_in else None %}
 
 {% block js_media %}
+    {% set skip_blog_featherlight = true %}
     {% include "blog/media-js.html" %}
     {% include "comments/media-js.html" %}
 {% endblock %}
@@ -39,7 +40,7 @@
                     <a href="javascript:alert({{ _('Please log in to vote')|htmltojs }})" title="{{ _('Please log in to vote') }}"
                     class="upvote-link fa fa-chevron-up fa-fw"></a>
                 {% endif %}
-                <div id="post-score" class="comment-score">{{ post.score }}</div>
+                <div class="post-score comment-score">{{ post.score }}</div>
                 {% if logged_in %}
                     <a href="javascript:blog_downvote({{ post.id }})"
                     class="downvote-link fa fa-chevron-down fa-fw{% if post.vote_score == -1 %} voted{% endif %}"></a>
@@ -73,8 +74,8 @@
     </div>
     <hr>
     <span class="social">
-        {{ post_to_facebook(request, post, '<i class="fa fa-facebook-official"></i>') }}
-        {{ post_to_twitter(request, SITE_NAME + ':', post, '<i class="fa fa-twitter"></i>') }}
+        {{ post_to_facebook(request, post, '<i class="fa fa-facebook-official"></i>')|replace('target="_blank"', 'target="_blank" rel="noopener noreferrer"')|safe }}
+        {{ post_to_twitter(request, SITE_NAME + ':', post, '<i class="fa fa-twitter"></i>')|replace('target="_blank"', 'target="_blank" rel="noopener noreferrer"')|safe }}
     </span>
     {% include "comments/list.html" %}
     <div style="clear: both;"></div>

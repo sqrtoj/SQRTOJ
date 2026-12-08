@@ -24,21 +24,29 @@ def render_pdf(*, title: str, html: str, footer: bool = False) -> bytes:
     else:
         footer_template = None
 
-    response = requests.post(
-        PDFOID_URL,
-        data={
-            'html': html,
-            'title': title,
-            'footer-template': footer_template,
-            'wait-for-class': 'math-loaded',
-            'wait-for-duration-secs': 15,
-        },
-    )
+    try:
+        response = requests.post(
+            PDFOID_URL,
+            data={
+                'html': html,
+                'title': title,
+                'footer-template': footer_template,
+                'wait-for-class': 'math-loaded',
+                'wait-for-duration-secs': 15,
+            },
+            timeout=getattr(settings, 'DMOJ_PDF_PDFOID_TIMEOUT', 30),
+        )
+        response.raise_for_status()
+        data = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        logger.exception('Failed to render PDF via pdfoid')
+        raise RuntimeError('Failed to render PDF via pdfoid') from exc
 
-    response.raise_for_status()
-    data = response.json()
+    if not isinstance(data, dict) or not data.get('success'):
+        error = data.get('error', 'Unknown pdfoid error') if isinstance(data, dict) else 'Invalid pdfoid response'
+        raise RuntimeError(error)
 
-    if not data['success']:
-        raise RuntimeError(data['error'])
-
-    return base64.b64decode(data['pdf'])
+    try:
+        return base64.b64decode(data['pdf'])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError('Invalid PDF data in pdfoid response') from exc

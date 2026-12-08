@@ -92,11 +92,43 @@
   const ThemeManager = {
     getThemePreference() {
       const theme = (
-        $("body").attr("data-theme") ||
-        $("html").attr("data-theme") ||
+        (document.body && document.body.getAttribute("data-theme")) ||
+        (document.documentElement && document.documentElement.getAttribute("data-theme")) ||
         ""
       ).toLowerCase();
       return ["dark", "light", "auto"].includes(theme) ? theme : "";
+    },
+
+    parseColorLuminance(color) {
+      if (!color) {
+        return null;
+      }
+      const trimmed = color.trim().toLowerCase();
+      let r;
+      let g;
+      let b;
+      const hexMatch = trimmed.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/);
+      if (hexMatch) {
+        const hex = hexMatch[1];
+        if (hex.length === 3) {
+          r = parseInt(hex[0] + hex[0], 16);
+          g = parseInt(hex[1] + hex[1], 16);
+          b = parseInt(hex[2] + hex[2], 16);
+        } else {
+          r = parseInt(hex.slice(0, 2), 16);
+          g = parseInt(hex.slice(2, 4), 16);
+          b = parseInt(hex.slice(4, 6), 16);
+        }
+        return 0.299 * r + 0.587 * g + 0.114 * b;
+      }
+      const rgbMatch = trimmed.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+      if (rgbMatch) {
+        r = parseInt(rgbMatch[1], 10);
+        g = parseInt(rgbMatch[2], 10);
+        b = parseInt(rgbMatch[3], 10);
+        return 0.299 * r + 0.587 * g + 0.114 * b;
+      }
+      return null;
     },
 
     hasDarkStylesheet() {
@@ -133,16 +165,12 @@
       if (typeof window !== "undefined" && window.getComputedStyle) {
         const root = window.getComputedStyle(document.documentElement);
         const canvas = (root.getPropertyValue("--color-canvas") || "").trim().toLowerCase();
-        if (
-          canvas === "#140f0a" ||
-          canvas === "#222222" ||
-          canvas === "#111111" ||
-          canvas === "#211812"
-        ) {
-          return true;
+        const canvasLum = this.parseColorLuminance(canvas);
+        if (canvasLum !== null) {
+          return canvasLum < 128;
         }
         const text = (root.getPropertyValue("--color-text") || "").trim().toLowerCase();
-        if (text === "#f4ebdd" || text === "#f8f8f8") {
+        if (text === "#f7efe4" || text === "#f4ebdd" || text === "#f8f8f8") {
           return true;
         }
       }
@@ -502,7 +530,7 @@
     },
     {
       name: "markdownToInlineMath",
-      bindKey: { win: "Ctrl-Alt-I", mac: "Command-Option-I" },
+      bindKey: { win: "Ctrl-Alt-I", mac: "Command-Option-M" },
       selector: ".markdown-inline-math",
       action: (editor) => MarkdownFormatter.inlineMath(editor),
     },
@@ -532,7 +560,7 @@
     },
     {
       name: "markdownToOrderedList",
-      bindKey: { win: "Ctrl-Shift+O", mac: "Command-Option-O" },
+      bindKey: { win: "Ctrl-Shift-O", mac: "Command-Option-O" },
       selector: ".markdown-ordered-list",
       action: (editor) => MarkdownFormatter.orderedList(editor),
     },
@@ -561,15 +589,22 @@
     constructor($container) {
       this.$container = $container;
       this.fieldName = $container.data("field-name");
-      this.$textarea = $("#id_" + this.fieldName);
+      const $scopedTextarea = $container.find("#id_" + this.fieldName);
+      this.$textarea = $scopedTextarea.length
+        ? $scopedTextarea
+        : $container.find("textarea").first();
+      if (!this.$textarea.length) {
+        this.$textarea = $("#id_" + this.fieldName);
+      }
       this.editorId = "martor-" + this.fieldName;
 
-      if (!$("#" + this.editorId).length) {
+      const $editorEl = $container.find("#" + this.editorId);
+      if (!$editorEl.length) {
         MartorLogger.warn(this.fieldName, `Editor container #${this.editorId} not found.`);
         return;
       }
 
-      this.editor = ace.edit(this.editorId);
+      this.editor = ace.edit($editorEl.get(0));
       this.config = ConfigParser.parse(this.$textarea);
 
       this.init();
@@ -586,6 +621,7 @@
       this.initCommandsAndToolbar();
       this.initUploads();
       this.initFullscreen();
+      this.initHelpGuide();
 
       const initialValue = this.$textarea.val();
       if (initialValue) {
@@ -629,7 +665,7 @@
       const searchUrl = this.$textarea.data("search-users-url");
       const mentionWordCompleter = {
         getCompletions: (editor, session, pos, prefix, callback) => {
-          const token = session.getTokenAt(pos.row, pos.column.count);
+          const token = session.getTokenAt(pos.row, pos.column);
           if (!token || !token.value) {
             callback(null, []);
             return;
@@ -650,7 +686,6 @@
               url: searchUrl,
               data: {
                 username: usernameQuery,
-                csrfmiddlewaretoken: CookieHelper.getCsrfToken(),
               },
               success: (response) => {
                 if (response && response.status === 200 && Array.isArray(response.data)) {
@@ -685,17 +720,32 @@
         .attr({ "data-field-name": this.fieldName });
       this.$container.find(".upload-progress").attr({ "data-field-name": this.fieldName });
       this.$container.find(".modal-help-guide").attr({ "data-field-name": this.fieldName });
+      this.$container
+        .find(".markdown-help")
+        .attr("data-featherlight", `.modal-help-guide[data-field-name='${this.fieldName}']`);
     }
 
     initResize() {
+      const $editorEl = this.$container.find("#" + this.editorId);
       if ($.fn.resizable) {
-        $("#" + this.editorId).resizable({
+        $editorEl.resizable({
           direction: "bottom",
           stop: () => {
             this.editor.resize();
           },
         });
       }
+
+      const $expandBtn = this.$container.find(".expand-editor");
+      $expandBtn.on("click keydown", (e) => {
+        if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") {
+          return;
+        }
+        e.preventDefault();
+        const currentHeight = $editorEl.height() || 200;
+        $editorEl.css("height", currentHeight + 150 + "px");
+        this.editor.resize();
+      });
     }
 
     initContentSync() {
@@ -940,6 +990,13 @@
       const $field = this.$container.find(".martor-field-" + this.fieldName);
       const $preview = this.$container.find(".martor-preview");
 
+      const applyFullscreenSize = () => {
+        const viewportHeight = Math.max(window.innerHeight - 90, 200);
+        $field.attr("style", "height:" + viewportHeight + "px");
+        $preview.attr("style", "overflow-y: auto;height:" + viewportHeight + "px");
+        this.editor.resize();
+      };
+
       const toggleFullscreen = (enable) => {
         const willBeFullscreen =
           enable !== undefined ? enable : !this.$container.hasClass("main-martor-fullscreen");
@@ -950,9 +1007,7 @@
           $btnToggle.attr("title", "Minimize");
           $btnToggle.find(".maximize.icon").removeClass("maximize").addClass("minimize");
 
-          const clientHeight = document.body.clientHeight - 90;
-          $field.attr("style", "height:" + clientHeight + "px");
-          $preview.attr("style", "overflow-y: auto;height:" + clientHeight + "px");
+          applyFullscreenSize();
         } else {
           $(document.body).removeClass("overflow");
           this.$container.removeClass("main-martor-fullscreen");
@@ -961,17 +1016,106 @@
 
           $field.removeAttr("style");
           $preview.removeAttr("style");
+          this.editor.resize();
         }
-        this.editor.resize();
       };
 
       $btnToggle.on("click", () => toggleFullscreen());
+
+      $(window).on("resize.martor", () => {
+        if (this.$container.hasClass("main-martor-fullscreen")) {
+          applyFullscreenSize();
+        }
+      });
 
       // esc closes fullscreen
       $(document).on("keyup.martor", (e) => {
         if (e.keyCode === 27 && this.$container.hasClass("main-martor-fullscreen")) {
           toggleFullscreen(false);
         }
+      });
+    }
+
+    initHelpGuide() {
+      const $helpBtn = this.$container.find(".markdown-help");
+      $helpBtn.on("click", (e) => {
+        if (typeof $.featherlight !== "undefined") {
+          return;
+        }
+        e.preventDefault();
+        const $guide = this.$container.find(".modal-help-guide").first();
+        if (!$guide.length) {
+          return;
+        }
+
+        const $overlay = $("<div>", {
+          "class": "martor-help-modal-overlay",
+          role: "dialog",
+          "aria-modal": "true",
+        }).css({
+          position: "fixed",
+          inset: "0",
+          zIndex: "100000",
+          background: "rgba(0, 0, 0, 0.6)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "20px",
+          boxSizing: "border-box",
+        });
+
+        const $dialog = $("<div>", { "class": "martor-help-modal-dialog" }).css({
+          position: "relative",
+          maxWidth: "820px",
+          width: "100%",
+          maxHeight: "85vh",
+          overflowY: "auto",
+          background: "var(--color-surface, #ffffff)",
+          color: "var(--color-text, #111111)",
+          border: "1px solid var(--color-border, #cccccc)",
+          borderRadius: "8px",
+          padding: "20px 24px",
+          boxSizing: "border-box",
+        });
+
+        const $closeBtn = $("<button>", {
+          type: "button",
+          "aria-label": "Close",
+        })
+          .text("\u00d7")
+          .css({
+            position: "absolute",
+            top: "10px",
+            right: "12px",
+            background: "transparent",
+            border: "none",
+            fontSize: "24px",
+            lineHeight: "1",
+            cursor: "pointer",
+            color: "var(--color-text, #111111)",
+          });
+
+        const closeModal = () => {
+          $overlay.remove();
+          $(document).off("keyup.martorHelpModal");
+        };
+
+        $closeBtn.on("click", closeModal);
+        $overlay.on("click", (evt) => {
+          if (evt.target === $overlay.get(0)) {
+            closeModal();
+          }
+        });
+        $(document).on("keyup.martorHelpModal", (evt) => {
+          if (evt.keyCode === 27) {
+            closeModal();
+          }
+        });
+
+        $dialog.append($closeBtn, $guide.clone());
+        $overlay.append($dialog);
+        $(document.body).append($overlay);
+        $closeBtn.focus();
       });
     }
   }
