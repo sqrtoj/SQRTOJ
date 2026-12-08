@@ -1139,7 +1139,7 @@ class ContestRanking(ContestRankingBase):
 
     @cached_property
     def is_frozen(self):
-        return self.object.is_frozen and not self.object.can_see_full_submission_list(self.request.user)
+        return self.object.scoreboard_is_frozen_for(self.request.user)
 
     @property
     def cache_key(self):
@@ -1298,7 +1298,12 @@ class CombinedContestRankingView(TitleMixin, DetailView):
         return ranking
 
     def get_ranking_data(self):
-        contests = list(self.object.contests.order_by('start_time', 'key'))
+        viewer = self.request.user
+        contests = [
+            contest for contest in self.object.contests.order_by('start_time', 'key')
+            if contest.is_accessible_by(viewer) and contest.can_see_full_scoreboard(viewer)
+        ]
+        frozen_ids = {contest.pk for contest in contests if contest.scoreboard_is_frozen_for(viewer)}
         show_penalty = bool(contests) and all(contest.format.name == ICPCContestFormat.name for contest in contests)
         contest_ids = [contest.id for contest in contests]
         contest_problems = list(
@@ -1330,13 +1335,14 @@ class CombinedContestRankingView(TitleMixin, DetailView):
         for participation in participations:
             profile = participation.user
             profiles[profile.id] = profile
-            scores[profile.id] += participation.score
+            frozen = participation.contest_id in frozen_ids
+            scores[profile.id] += participation.scoreboard_value('score', frozen)
             for contest_problem in problems_by_contest[participation.contest_id]:
-                format_data = (participation.format_data or {}).get(str(contest_problem.id))
-                if format_data is not None:
+                format_data = participation.scoreboard_problem(contest_problem.id, frozen)
+                if format_data:
                     problem_scores[profile.id][contest_problem.id] = format_data.get('points', 0)
-            cumtimes[profile.id] += participation.cumtime
-            tiebreakers[profile.id] += participation.tiebreaker
+            cumtimes[profile.id] += participation.scoreboard_value('cumtime', frozen)
+            tiebreakers[profile.id] += participation.scoreboard_value('tiebreaker', frozen)
 
         rows = []
         for profile_id, profile in profiles.items():

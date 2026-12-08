@@ -361,14 +361,6 @@ def _get_cached_visible_problem_ids(user_id, time_block):
     return list(Problem.objects.filter(q).values_list('id', flat=True).distinct())
 
 
-@functools.lru_cache(maxsize=256)
-def _get_cached_visible_contest_ids(user_id, time_block):
-    contest_filter = Q(scoreboard_visibility=Contest.SCOREBOARD_VISIBLE) | Q(end_time__lt=timezone.now())
-    if user_id is not None:
-        contest_filter |= Q(authors__user_id=user_id) | Q(curators__user_id=user_id)
-    return list(Contest.objects.filter(contest_filter).values_list('id', flat=True).distinct())
-
-
 def _get_visible_problem_filter(user):
     """Return a Q filter for visible problems, used in the fast two-step query."""
     if user.is_superuser:
@@ -473,17 +465,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         else:
             queryset = self._apply_visible_problem_filter(queryset)
 
-            if not self.request.user.has_perm('judge.see_private_contest'):
-                time_block = int(time.time()) // 300
-                user_id = self.request.user.id if self.request.user.is_authenticated else None
-                visible_contest_ids = _get_cached_visible_contest_ids(user_id, time_block)
-                if self.request.user.is_authenticated:
-                    queryset = queryset.filter(Q(user=self.request.profile) |
-                                               Q(contest_object_id__in=visible_contest_ids) |
-                                               Q(contest_object__isnull=True))
-                else:
-                    queryset = queryset.filter(Q(contest_object_id__in=visible_contest_ids) |
-                                               Q(contest_object__isnull=True))
+            queryset = queryset.filter(Contest.submission_list_filter(self.request.user))
 
         if self.selected_languages:
             queryset = queryset.filter(language__in=list(

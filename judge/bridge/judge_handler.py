@@ -8,12 +8,13 @@ from operator import itemgetter
 
 from django import db
 from django.conf import settings
+from django.contrib.auth.models import AnonymousUser
 from django.utils import timezone
 
 from judge import event_poster as event
 from judge.bridge.base_handler import ZlibPacketHandler, proxy_list
 from judge.caching import finished_submission
-from judge.models import Judge, Language, LanguageLimit, Problem, Profile, \
+from judge.models import Contest, Judge, Language, LanguageLimit, Problem, Profile, \
     RuntimeVersion, Submission, SubmissionTestCase
 from judge.models.problem import ProblemTestcaseResultAccess
 from judge.utils.url import get_absolute_submission_file_url
@@ -150,16 +151,18 @@ class JudgeHandler(ZlibPacketHandler):
         if hasattr(submission, 'contest'):
             submission.update_contest()
             participation = submission.contest.participation
-            participation.refresh_from_db()
-            event.post('contest_%d' % participation.contest_id, {
-                'type': 'update',
-                'user': submission.user.user.username,
-                'user_id': submission.user.user_id,
-                'problem': submission.problem.code,
-                'result': submission.result,
-                'points': submission.points,
-                'score': participation.score,
-            })
+            viewer = AnonymousUser()
+            contest = participation.contest
+            payload = {'type': 'update'}
+            if (contest.is_accessible_by(viewer) and contest.can_see_full_submission_list(viewer) and
+                    submission.problem.is_accessible_by(viewer)):
+                participation.refresh_from_db()
+                payload.update(
+                    user=submission.user.user.username, user_id=submission.user.user_id,
+                    problem=submission.problem.code, result=submission.result, points=submission.points,
+                    score=participation.score,
+                )
+            event.post('contest_%d' % participation.contest_id, payload)
 
     def _post_contest_update_by_id(self, submission_id):
         try:
@@ -677,7 +680,8 @@ class JudgeHandler(ZlibPacketHandler):
     def _get_submission_cache(self, id):
         if self._submission_cache_id != id:
             self._submission_cache = Submission.objects.filter(id=id).values(
-                'problem__is_public', 'problem__testcase_result_visibility_mode', 'contest_object_id',
+                'problem__is_public', 'problem__is_organization_private', 'problem__testcase_result_visibility_mode',
+                'contest_object_id',
                 'user_id', 'problem_id', 'status', 'language__key',
             ).get()
             self._submission_cache_id = id
@@ -688,7 +692,12 @@ class JudgeHandler(ZlibPacketHandler):
         data = self._get_submission_cache(id)
         if done:
             self._submission_cache_id = None
-        if data['problem__is_public']:
+        if data['contest_object_id']:
+            contest = Contest.objects.get(pk=data['contest_object_id'])
+            viewer = AnonymousUser()
+            if not contest.is_accessible_by(viewer) or not contest.can_see_full_submission_list(viewer):
+                return
+        if data['problem__is_public'] and not data['problem__is_organization_private']:
             event.post('submissions', {
                 'type': 'done-submission' if done else 'update-submission',
                 'state': state, 'id': id,

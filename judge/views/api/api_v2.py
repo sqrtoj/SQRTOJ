@@ -249,6 +249,7 @@ class APIContestDetail(APIDetailView):
     def get_object_data(self, contest):
         in_contest = contest.is_in_contest(self.request.user)
         can_see_rankings = contest.can_see_full_scoreboard(self.request.user)
+        frozen = can_see_rankings and contest.scoreboard_is_frozen_for(self.request.user)
         can_see_problems = (in_contest or contest.ended or contest.is_editable_by(self.request.user))
 
         problems = list(
@@ -274,6 +275,11 @@ class APIContestDetail(APIDetailView):
             )
             .order_by('-score', 'cumtime', 'tiebreaker')
         )
+
+        if not can_see_rankings:
+            participations = participations.none()
+        elif frozen:
+            participations = participations.order_by('-frozen_score', 'frozen_cumtime', 'frozen_tiebreaker')
 
         # Setting contest attribute to reduce db queries in .start and .end_time
         for participation in participations:
@@ -320,13 +326,14 @@ class APIContestDetail(APIDetailView):
                     'user': participation.username,
                     'start_time': participation.start.isoformat(),
                     'end_time': participation.end_time.isoformat(),
-                    'score': participation.score,
-                    'cumulative_time': participation.cumtime,
-                    'tiebreaker': participation.tiebreaker,
+                    'score': participation.scoreboard_value('score', frozen),
+                    'cumulative_time': participation.scoreboard_value('cumtime', frozen),
+                    'tiebreaker': participation.scoreboard_value('tiebreaker', frozen),
                     'old_rating': participation.old_rating,
-                    'new_rating': participation.new_rating,
+                    'new_rating': None if frozen else participation.new_rating,
                     'is_disqualified': participation.is_disqualified,
-                    'solutions': contest.format.get_problem_breakdown(participation, problems),
+                    'solutions': [participation.scoreboard_problem(problem.pk, True) for problem in problems]
+                    if frozen else contest.format.get_problem_breakdown(participation, problems),
                 } for participation in participations
             ] if can_see_rankings else [],
         }
@@ -369,6 +376,14 @@ class APIContestParticipationList(APIListView):
             .only(
                 'user__user__username',
                 'contest__key',
+                'contest__format_name',
+                'contest__format_config',
+                'contest__frozen_last_minutes',
+                'contest__scoreboard_visibility',
+                'contest__show_submission_list',
+                'frozen_score',
+                'frozen_cumtime',
+                'frozen_tiebreaker',
                 'contest__start_time',
                 'contest__end_time',
                 'contest__time_limit',
@@ -382,14 +397,21 @@ class APIContestParticipationList(APIListView):
         )
 
     def get_object_data(self, participation):
+        if not hasattr(self, '_frozen_contests'):
+            self._frozen_contests = {}
+        if participation.contest_id not in self._frozen_contests:
+            self._frozen_contests[participation.contest_id] = participation.contest.scoreboard_is_frozen_for(
+                self.request.user,
+            )
+        frozen = self._frozen_contests[participation.contest_id]
         return {
             'user': participation.user.username,
             'contest': participation.contest.key,
             'start_time': participation.start.isoformat(),
             'end_time': participation.end_time.isoformat(),
-            'score': participation.score,
-            'cumulative_time': participation.cumtime,
-            'tiebreaker': participation.tiebreaker,
+            'score': participation.scoreboard_value('score', frozen),
+            'cumulative_time': participation.scoreboard_value('cumtime', frozen),
+            'tiebreaker': participation.scoreboard_value('tiebreaker', frozen),
             'is_disqualified': participation.is_disqualified,
             'virtual_participation_number': participation.virtual,
         }
@@ -600,23 +622,8 @@ class APISubmissionList(APIListView):
                     queryset = queryset.filter(user=self.request.profile)
                 else:
                     return queryset.none()
-        elif not self.request.user.has_perm('judge.see_private_contest'):
-            contest_filter = Q(scoreboard_visibility=Contest.SCOREBOARD_VISIBLE) | Q(end_time__lt=timezone.now())
-            if self.request.user.is_authenticated:
-                user_id = self.request.user.id
-                contest_filter |= Q(authors__user_id=user_id) | Q(curators__user_id=user_id)
-                visible_contests = Contest.get_visible_contests(self.request.user).filter(contest_filter)
-                queryset = queryset.filter(
-                    Q(user=self.request.profile) |
-                    Q(contest_object__in=visible_contests) |
-                    Q(contest_object__isnull=True),
-                )
-            else:
-                visible_contests = Contest.get_visible_contests(self.request.user).filter(contest_filter)
-                queryset = queryset.filter(
-                    Q(contest_object__in=visible_contests) |
-                    Q(contest_object__isnull=True),
-                )
+        else:
+            queryset = queryset.filter(Contest.submission_list_filter(self.request.user))
         return queryset
 
     def get_unfiltered_queryset(self):
@@ -783,5 +790,5 @@ class APIJudgeList(APIListView):
             'start_time': judge.start_time.isoformat(),
             'ping': judge.ping_ms,
             'load': judge.load,
-            'languages': list(judge.runtimes.values_list('key', flat=True)),
+            'languages': [language.key for language in judge.runtimes.all()],
         }
