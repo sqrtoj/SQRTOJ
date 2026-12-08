@@ -1,6 +1,6 @@
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
-from django.utils import timezone
+from django.utils import timezone, translation
 
 from judge.models import ContestParticipation, Language, LanguageLimit, Problem
 from judge.models.problem import ProblemTestcaseAccess, disallowed_characters_validator
@@ -565,7 +565,8 @@ class DisallowedCharactersValidatorTestCase(SimpleTestCase):
             self.assertIsNone(disallowed_characters_validator('“”‘’'))
 
     def test_invalid(self):
-        with self.settings(DMOJ_PROBLEM_STATEMENT_DISALLOWED_CHARACTERS={'“', '”', '‘', '’'}):
+        with translation.override('en'), \
+                self.settings(DMOJ_PROBLEM_STATEMENT_DISALLOWED_CHARACTERS={'“', '”', '‘', '’'}):
             with self.assertRaises(ValidationError, msg='Disallowed characters: “'):
                 disallowed_characters_validator('“')
             with self.assertRaisesRegex(ValidationError, 'Disallowed characters: (?=.*‘)(?=.*’)'):

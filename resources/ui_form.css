@@ -15,7 +15,7 @@
 .django-as-table {
     border-collapse:collapse;
 }
-.django-as-table th, td {
+.django-as-table th, .django-as-table td {
     padding-bottom: 10px;
 }
 .django-as-table th {
@@ -23,8 +23,8 @@
     width: 10em;
 }
 
-.django-as-table input:not([type='checkbox']) {
-    width: 30em;
+.django-as-table input:not([type='checkbox']):not([type='radio']):not([type='submit']):not([type='button']) {
+    width: min(30em, 100%);
 }
 
 .errorlist {

@@ -1,8 +1,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Ubuntu+Mono:wght@700&display=swap');
 
-*,
-html {
-    scroll-behavior: smooth !important;
+@media (prefers-reduced-motion: no-preference) {
+    *,
+    html {
+        scroll-behavior: smooth;
+    }
 }
 
 body {

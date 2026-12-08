@@ -12,7 +12,7 @@ from django.contrib.auth.context_processors import PermWrapper
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, PermissionDenied
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import BooleanField, Case, Count, F, FloatField, IntegerField, Max, Min, Q, Sum, Value, When
 from django.db.models.expressions import CombinedExpression
 from django.db.models.query import Prefetch
@@ -22,6 +22,7 @@ from django.template.defaultfilters import date as date_filter, floatformat
 from django.template.loader import get_template
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.utils.functional import cached_property
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
@@ -40,8 +41,8 @@ from judge.contest_format import IOIContestFormat
 from judge.forms import ContestAnnouncementForm, ContestCloneForm, ContestDownloadDataForm, ContestForm, \
     ProposeContestProblemFormSet
 from judge.models import CombinedContestRanking, Contest, ContestAnnouncement, ContestMoss, ContestParticipation, \
-    ContestProblem, ContestTag, Language, Organization, Problem, ProblemClarification, Submission
-from judge.tasks import on_new_contest, prepare_contest_data, run_moss
+    ContestProblem, ContestTag, Language, Organization, Problem, ProblemClarification, ProblemTranslation, Submission
+from judge.tasks import on_new_contest, prepare_contest_data, rescore_contest, run_moss
 from judge.utils.celery import redirect_to_task_status, task_status_by_id, task_status_url_by_id
 from judge.utils.cms import parse_csv_ranking
 from judge.utils.opengraph import generate_opengraph
@@ -147,6 +148,8 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
                     .prefetch_related('contest__authors', 'contest__curators', 'contest__testers',
                                       'contest__tags', 'contest__organizations') \
                     .annotate(key=F('contest__key')):
+                if participation.pre_registered:
+                    continue
                 if participation.ended:
                     finished.add(participation.contest.key)
                 else:
@@ -220,8 +223,19 @@ class ContestMixin(object):
 
     @cached_property
     def can_view_all_problems(self):
-        return self.is_in_contest or self.is_editor or self.is_tester or self.request.user.is_superuser or \
-            not Problem.objects.filter(contests__contest=self.object, is_public=False).exists()
+        if self.is_editor or self.is_tester or self.request.user.is_superuser:
+            return True
+        if self.is_in_contest:
+            return True
+        if not self.object.ended:
+            return False
+        problems = Problem.objects.filter(contests__contest=self.object).prefetch_related(
+            'organizations', 'authors', 'curators', 'testers',
+        )
+        return all(
+            problem.is_accessible_by(self.request.user, skip_contest_problem_check=True)
+            for problem in problems
+        )
 
     def get_context_data(self, **kwargs):
         context = super(ContestMixin, self).get_context_data(**kwargs)
@@ -278,12 +292,17 @@ class ContestMixin(object):
 
     def has_valid_ranking_access_code(self):
         ranking_access_code = self.object.ranking_access_code
-        return bool(ranking_access_code and ranking_access_code == self.request.GET.get('code'))
+        return bool(
+            ranking_access_code and
+            constant_time_compare(self.request.GET.get('code', ''), ranking_access_code),
+        )
 
     def can_access_resolver(self):
-        return self.resolver_enabled() and (
-            self.request.user.is_staff or self.request.user.is_superuser
-        )
+        if self.object.csv_ranking or not supports_resolver(self.object):
+            return False
+        if self.can_edit:
+            return True
+        return self.object.ended and (self.request.user.is_staff or self.request.user.is_superuser)
 
     def get_object(self, queryset=None):
         contest = super(ContestMixin, self).get_object(queryset)
@@ -310,16 +329,16 @@ class ContestMixin(object):
             key = kwargs.get(self.slug_url_kwarg, None)
             if key:
                 return generic_message(request, _('No such contest'),
-                                       _('Could not find a contest with the key "%s".') % key)
+                                       _('Could not find a contest with the key "%s".') % key, status=404)
             else:
                 return generic_message(request, _('No such contest'),
-                                       _('Could not find such contest.'))
+                                       _('Could not find such contest.'), status=404)
         except PrivateContestError as e:
             return render(request, 'contest/private.html', {
                 'error': e, 'title': _('Access to contest "%s" denied') % e.name,
             }, status=403)
         except PermissionDenied as e:
-            return generic_message(request, _('Permission denied'), e)
+            return generic_message(request, _('Permission denied'), e, status=403)
 
 
 class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
@@ -407,15 +426,27 @@ class ContestAllProblems(ContestMixin, TitleMixin, DetailView):
         if not self.can_view_all_problems:
             raise Http404()
 
-        context['contest_problems'] = Problem.objects.filter(contests__contest=self.object) \
-            .order_by('contests__order') \
-            .add_i18n_name(self.request.LANGUAGE_CODE) \
-            .add_i18n_description(self.request.LANGUAGE_CODE)
-
-        # convert to problem points in contest instead of actual points
-        points_list = list(self.object.contest_problems.values_list('points').order_by('order'))
-        for idx, p in enumerate(context['contest_problems']):
-            p.points = points_list[idx][0]
+        contest_problems_qs = (
+            ContestProblem.objects.filter(contest=self.object)
+            .select_related('problem', 'problem__license')
+            .order_by('order', 'id')
+        )
+        translations = {
+            trans.problem_id: trans
+            for trans in ProblemTranslation.objects.filter(
+                problem__contests__contest=self.object,
+                language=self.request.LANGUAGE_CODE,
+            )
+        }
+        contest_problems = []
+        for contest_problem in contest_problems_qs:
+            problem = contest_problem.problem
+            trans = translations.get(problem.id)
+            problem.i18n_name = trans.name if trans is not None else problem.name
+            problem.i18n_description = trans.description if trans is not None else problem.description
+            problem.points = contest_problem.points
+            contest_problems.append(problem)
+        context['contest_problems'] = contest_problems
 
         authenticated = self.request.user.is_authenticated
         context['completed_problem_ids'] = user_completed_ids(self.request.profile) if authenticated else []
@@ -453,6 +484,8 @@ class ContestClone(ContestMixin, PermissionRequiredMixin, TitleMixin, SingleObje
         contest.user_count = 0
         contest.virtual_count = 0
         contest.locked_after = None
+        contest.csv_ranking = ''
+        contest.data_last_downloaded = None
         contest.key = form.cleaned_data['key']
         with revisions.create_revision(atomic=True):
             contest.save()
@@ -490,7 +523,6 @@ class ContestAnnounce(ContestMixin, TitleMixin, SingleObjectFormView):
         announcement = form.save(commit=False)
         announcement.contest = contest
         announcement.save()
-        announcement.send()
 
         return HttpResponseRedirect(reverse('contest_view', args=(contest.key,)))
 
@@ -510,6 +542,8 @@ class ContestAccessCodeForm(forms.Form):
 class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
+        if not self.object.access_code:
+            return HttpResponseRedirect(reverse('contest_view', args=(self.object.key,)))
         return self.ask_for_access_code()
 
     def post(self, request, *args, **kwargs):
@@ -543,28 +577,28 @@ class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View)
             return generic_message(request, _('Cannot register'),
                                    _('You cannot register for this contest now.'))
 
-        requires_access_code = (not self.can_edit and contest.access_code and access_code != contest.access_code)
+        requires_access_code = bool(
+            not self.can_edit and
+            contest.access_code and
+            not constant_time_compare(access_code or '', contest.access_code),
+        )
         if contest.ended:
             return generic_message(request, _('Contest has ended'),
                                    _('"%s" has ended.') % contest.name)
         else:
-            if self.is_editor or self.is_tester:
-                return generic_message(request, _('Cannot register'),
-                                       _('You cannot register for this contest.'))
+            if ContestParticipation.objects.filter(contest=contest, user=profile, virtual=0).exists():
+                return generic_message(request, _('Already registered'),
+                                       _('You have already registered for this contest.'))
+
+            if requires_access_code:
+                raise ContestAccessDenied()
 
             try:
-                ContestParticipation.objects.get(
-                    contest=contest, user=profile, virtual=0,
-                )
-            except ContestParticipation.DoesNotExist:
-                if requires_access_code:
-                    raise ContestAccessDenied()
-
                 ContestParticipation.objects.create(
                     contest=contest, user=profile, virtual=0,
                     real_start=datetime(1970, 1, 1, tzinfo=timezone.utc),
                 )
-            else:
+            except IntegrityError:
                 return generic_message(request, _('Already registered'),
                                        _('You have already registered for this contest.'))
 
@@ -577,7 +611,7 @@ class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View)
         wrong_code = False
         if form:
             if form.is_valid():
-                if form.cleaned_data['access_code'] == contest.access_code:
+                if constant_time_compare(form.cleaned_data['access_code'], contest.access_code):
                     return self.register_contest(self.request, form.cleaned_data['access_code'])
                 wrong_code = True
         else:
@@ -591,6 +625,8 @@ class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View)
 class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
+        if not self.object.access_code:
+            return HttpResponseRedirect(reverse('contest_view', args=(self.object.key,)))
         return self.ask_for_access_code()
 
     def post(self, request, *args, **kwargs):
@@ -627,7 +663,11 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
         #       - requires_access_code is False
         #   - Editors/Testers can only spectate live contests and only when requires_access_code is False.
 
-        requires_access_code = (not self.can_edit and contest.access_code and access_code != contest.access_code)
+        requires_access_code = bool(
+            not self.can_edit and
+            contest.access_code and
+            not constant_time_compare(access_code or '', contest.access_code),
+        )
         if contest.ended:
             if contest.disallow_virtual:
                 return generic_message(request, _('Virtual joining not allowed'),
@@ -653,9 +693,10 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
             SPECTATE = ContestParticipation.SPECTATE
             LIVE = ContestParticipation.LIVE
             can_only_spectate = self.is_editor or self.is_tester
+            virtual_type = SPECTATE if can_only_spectate else LIVE
             try:
                 participation = ContestParticipation.objects.get(
-                    contest=contest, user=profile, virtual=(SPECTATE if can_only_spectate else LIVE),
+                    contest=contest, user=profile, virtual=virtual_type,
                 )
             except ContestParticipation.DoesNotExist:
                 if contest.require_registration and not contest.can_register and not can_only_spectate:
@@ -665,15 +706,23 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
                 if requires_access_code:
                     raise ContestAccessDenied()
 
-                participation = ContestParticipation.objects.create(
-                    contest=contest, user=profile, virtual=(SPECTATE if can_only_spectate else LIVE),
-                    real_start=timezone.now(),
-                )
+                try:
+                    participation = ContestParticipation.objects.create(
+                        contest=contest, user=profile, virtual=virtual_type,
+                        real_start=timezone.now(),
+                    )
+                except IntegrityError:
+                    participation = ContestParticipation.objects.get(
+                        contest=contest, user=profile, virtual=virtual_type,
+                    )
+                    if participation.pre_registered:
+                        participation.real_start = timezone.now()
+                        participation.save(update_fields=['real_start'])
             else:
                 if participation.pre_registered:
                     # Pre-registered. First time joining.
                     participation.real_start = timezone.now()
-                    participation.save()
+                    participation.save(update_fields=['real_start'])
 
                 if participation.ended:
                     participation = ContestParticipation.objects.get_or_create(
@@ -692,7 +741,7 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
         wrong_code = False
         if form:
             if form.is_valid():
-                if form.cleaned_data['access_code'] == contest.access_code:
+                if constant_time_compare(form.cleaned_data['access_code'], contest.access_code):
                     return self.join_contest(self.request, form.cleaned_data['access_code'])
                 wrong_code = True
         else:
@@ -735,7 +784,7 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
             self.month = int(kwargs['month'])
         except (KeyError, ValueError):
             raise ImproperlyConfigured('ContestCalendar requires integer year and month')
-        self.today = timezone.now().date()
+        self.today = timezone.localdate()
         return self.render()
 
     def render(self):
@@ -779,10 +828,12 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
         dates = Contest.objects.aggregate(min=Min('start_time'), max=Max('end_time'))
         min_month = (self.today.year, self.today.month)
         if dates['min'] is not None:
-            min_month = dates['min'].year, dates['min'].month
+            min_date = timezone.localtime(dates['min'])
+            min_month = min((min_date.year, min_date.month), (self.today.year, self.today.month))
         max_month = (self.today.year, self.today.month)
         if dates['max'] is not None:
-            max_month = max((dates['max'].year, dates['max'].month), (self.today.year, self.today.month))
+            max_date = timezone.localtime(dates['max'])
+            max_month = max((max_date.year, max_date.month), (self.today.year, self.today.month))
 
         month = (self.year, self.month)
         if month < min_month or month > max_month:
@@ -840,7 +891,7 @@ class ContestStats(TitleMixin, ContestMixin, DetailView):
         if not self.object.can_see_full_submission_list(self.request.user):
             raise Http404()
 
-        queryset = Submission.objects.filter(contest_object=self.object, date__gt=self.object.start_time)
+        queryset = Submission.objects.filter(contest_object=self.object, date__gte=self.object.start_time)
 
         ac_count = Count(Case(When(result='AC', then=Value(1)), output_field=IntegerField()))
         ac_rate = CombinedExpression(ac_count / Count('problem'), '*', Value(100.0), output_field=FloatField())
@@ -905,7 +956,9 @@ def make_contest_ranking_profile(contest, participation, contest_problems, first
                                  frozen=False, result_hidden=False, can_see_submissions=False):
     def display_user_problem(contest_problem):
         if result_hidden:
-            return contest.format.display_hidden_problem_cell(participation, contest_problem)
+            if hasattr(contest.format, 'display_hidden_problem_cell'):
+                return contest.format.display_hidden_problem_cell(participation, contest_problem)
+            return mark_safe('<td class="hidden-score">?</td>')
         # When the contest format is changed, `format_data` might be invalid.
         # This will cause `display_user_problem` to error, so we display '???' instead.
         try:
@@ -919,10 +972,10 @@ def make_contest_ranking_profile(contest, participation, contest_problems, first
 
         format_data = (participation.format_data or {}).get(str(contest_problem.id))
         is_pending = False
-        if format_data:
-            if format_data.get('pending', 0) > 0:
-                is_pending = True
-            elif frozen and format_data.get('is_frozen'):
+        if frozen and format_data:
+            frozen_points = format_data.get('frozen_points', format_data.get('points', 0))
+            already_ac = frozen_points == contest_problem.points
+            if not already_ac and (format_data.get('pending', 0) > 0 or format_data.get('is_frozen')):
                 is_pending = True
 
         if is_pending:
@@ -974,8 +1027,13 @@ def make_contest_ranking_profile(contest, participation, contest_problems, first
         organization=user.organization,
         participation_rating=participation.rating.rating if hasattr(participation, 'rating') else None,
         problem_cells=[display_user_problem(contest_problem) for contest_problem in contest_problems],
-        result_cell=(contest.format.display_hidden_result_cell(participation) if result_hidden
-                     else contest.format.display_participation_result(participation, frozen)),
+        result_cell=(
+            (contest.format.display_hidden_result_cell(participation)
+             if hasattr(contest.format, 'display_hidden_result_cell')
+             else mark_safe('<td class="user-points">?</td>'))
+            if result_hidden
+            else contest.format.display_participation_result(participation, frozen)
+        ),
         participation=participation,
         virtual=participation.virtual,
         display_name=user.display_name,
@@ -1132,10 +1190,17 @@ class ContestRankingBase(ContestMixin, TitleMixin, DetailView):
 
 class ContestRanking(ContestRankingBase):
     tab = 'ranking'
-    show_virtual = False
 
     def get_title(self):
         return _('%s Rankings') % self.object.name
+
+    @cached_property
+    def show_virtual(self):
+        if 'show_virtual' in self.request.GET:
+            value = self.request.GET.get('show_virtual').lower() == 'true'
+            self.request.session['show_virtual'] = value
+            return value
+        return self.request.session.get('show_virtual', False)
 
     @cached_property
     def is_frozen(self):
@@ -1162,12 +1227,6 @@ class ContestRanking(ContestRankingBase):
         return queryset
 
     def get_full_ranking_list(self):
-        if 'show_virtual' in self.request.GET:
-            self.show_virtual = self.request.session['show_virtual'] \
-                              = self.request.GET.get('show_virtual').lower() == 'true'
-        else:
-            self.show_virtual = self.request.session.get('show_virtual', False)
-
         queryset = self.get_ranking_queryset()
         return get_contest_ranking_list(
             self.request, self.object,
@@ -1176,7 +1235,10 @@ class ContestRanking(ContestRankingBase):
 
     def get_ranking_list(self):
         if not self.object.can_see_full_scoreboard(self.request.user):
-            queryset = self.object.users.filter(user=self.request.profile, virtual=ContestParticipation.LIVE)
+            queryset = self.object.users.filter(
+                user=self.request.profile,
+                virtual__gte=ContestParticipation.LIVE,
+            ).order_by('virtual')
             return get_contest_ranking_list(
                 self.request, self.object,
                 ranking_list=partial(base_contest_ranking_list, queryset=queryset),
@@ -1208,12 +1270,22 @@ class ContestRanking(ContestRankingBase):
 class ContestFinalRanking(LoginRequiredMixin, ContestRanking):
     page_type = 'final_ranking'
 
+    @cached_property
+    def is_frozen(self):
+        return False
+
     def get_ranking_list(self):
         if not self.object.is_editable_by(self.request.user):
             raise Http404()
         if not self.object.format.has_hidden_subtasks:
             raise Http404()
-        return get_contest_ranking_list(self.request, self.object, show_final=True)
+        queryset = base_contest_ranking_queryset(self.object)
+        if not self.show_virtual:
+            queryset = queryset.filter(virtual=ContestParticipation.LIVE)
+        return get_contest_ranking_list(
+            self.request, self.object,
+            ranking_list=partial(base_contest_ranking_list, queryset=queryset, frozen=False),
+        )
 
 
 class ContestPublicRanking(ContestRanking):
@@ -1228,9 +1300,12 @@ class ContestPublicRanking(ContestRanking):
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
         ranking_access_code = self.object.ranking_access_code
-        if not ranking_access_code or ranking_access_code != request.GET.get('code'):
-            return generic_message(request, _('Ranking access code required'),
-                                   _('You need to provide a valid ranking access code to access this page.'))
+        if not ranking_access_code or not constant_time_compare(request.GET.get('code', ''), ranking_access_code):
+            return generic_message(
+                request, _('Ranking access code required'),
+                _('You need to provide a valid ranking access code to access this page.'),
+                status=403,
+            )
 
         return super().get(request, *args, **kwargs)
 
@@ -1256,7 +1331,7 @@ class ContestOfficialRanking(ContestRankingBase):
             user['result_cell'] = display_points(user['total_score'])
             user['problem_cells'] = [display_points(points) for points in user['scores']]
 
-        users = list(zip(range(1, len(users) + 1), users))
+        users = list(ranker(users, key=itemgetter('total_score')))
 
         return users, problems, {}
 
@@ -1297,14 +1372,32 @@ class CombinedContestRankingView(TitleMixin, DetailView):
             raise Http404()
         return ranking
 
+    @staticmethod
+    def _contest_uses_cumtime(contest):
+        if contest.format_name in ('default', 'icpc', 'vnoj', 'voi', 'atcoder'):
+            return True
+        config = getattr(contest.format, 'config', None) or {}
+        return bool(config.get('cumtime') or config.get('last_score_altering'))
+
     def get_ranking_data(self):
-        viewer = self.request.user
+        user = self.request.user
+        all_contests = list(
+            self.object.contests.prefetch_related(
+                'organizations', 'authors', 'curators', 'testers',
+                'private_contestants', 'view_contest_scoreboard',
+            ).order_by('start_time', 'key'),
+        )
         contests = [
-            contest for contest in self.object.contests.order_by('start_time', 'key')
-            if contest.is_accessible_by(viewer) and contest.can_see_full_scoreboard(viewer)
+            contest for contest in all_contests
+            if contest.is_accessible_by(user) and contest.can_see_full_scoreboard(user)
         ]
-        frozen_ids = {contest.pk for contest in contests if contest.scoreboard_is_frozen_for(viewer)}
         show_penalty = bool(contests) and all(contest.format.name == ICPCContestFormat.name for contest in contests)
+        use_cumtime = any(self._contest_uses_cumtime(contest) for contest in contests)
+        precision = max((contest.points_precision for contest in contests), default=3)
+        contest_is_frozen = {
+            contest.id: contest.scoreboard_is_frozen_for(user)
+            for contest in contests
+        }
         contest_ids = [contest.id for contest in contests]
         contest_problems = list(
             ContestProblem.objects
@@ -1335,24 +1428,24 @@ class CombinedContestRankingView(TitleMixin, DetailView):
         for participation in participations:
             profile = participation.user
             profiles[profile.id] = profile
-            frozen = participation.contest_id in frozen_ids
+            frozen = contest_is_frozen[participation.contest_id]
             scores[profile.id] += participation.scoreboard_value('score', frozen)
             for contest_problem in problems_by_contest[participation.contest_id]:
                 format_data = participation.scoreboard_problem(contest_problem.id, frozen)
                 if format_data:
-                    problem_scores[profile.id][contest_problem.id] = format_data.get('points', 0)
+                    problem_scores[profile.id][contest_problem.id] = round(format_data.get('points', 0), precision)
             cumtimes[profile.id] += participation.scoreboard_value('cumtime', frozen)
             tiebreakers[profile.id] += participation.scoreboard_value('tiebreaker', frozen)
 
         rows = []
         for profile_id, profile in profiles.items():
             profile.problem_scores = problem_scores[profile_id]
-            profile.total_score = scores[profile_id]
+            profile.total_score = round(scores[profile_id], precision)
             profile.total_cumtime = cumtimes[profile_id]
-            profile.total_tiebreaker = tiebreakers[profile_id]
+            profile.total_tiebreaker = round(tiebreakers[profile_id], 6)
             rows.append(profile)
 
-        if show_penalty:
+        if use_cumtime:
             rank_key = attrgetter('total_score', 'total_cumtime', 'total_tiebreaker')
             rows.sort(key=lambda profile: (
                 -profile.total_score, profile.total_cumtime, profile.total_tiebreaker, profile.user.username,
@@ -1391,7 +1484,10 @@ class ContestResolverMixin(ContestMixin):
         )
 
     def validate_resolver_access(self):
-        if not self.object.ended and not self.can_edit and not self.object.frozen_last_minutes:
+        is_authorized = self.can_edit or self.request.user.is_staff or self.request.user.is_superuser
+        if not is_authorized:
+            return self.get_access_denied_response()
+        if not self.object.ended and not self.can_edit:
             return generic_message(
                 self.request,
                 _('Resolver unavailable'),
@@ -1412,9 +1508,7 @@ class ContestResolverMixin(ContestMixin):
                 _('Resolver replay is currently only supported for ICPC and VNOJ contests.'),
                 status=404,
             )
-        if self.request.user.is_staff or self.request.user.is_superuser:
-            return None
-        return self.get_access_denied_response()
+        return None
 
 
 class ContestResolverView(ContestResolverMixin, TitleMixin, DetailView):
@@ -1440,13 +1534,26 @@ class ContestResolverView(ContestResolverMixin, TitleMixin, DetailView):
 
 
 class ContestResolverDataView(ContestResolverMixin, SingleObjectMixin, View):
+    def dispatch(self, request, *args, **kwargs):
+        try:
+            return super(ContestMixin, self).dispatch(request, *args, **kwargs)
+        except Http404:
+            return JsonResponse({'error': _('No such contest.')}, status=404)
+        except PrivateContestError:
+            return JsonResponse({'error': _('Access to this contest is denied.')}, status=403)
+        except PermissionDenied as e:
+            return JsonResponse({'error': str(e) or _('Permission denied.')}, status=403)
+
     def get_access_denied_response(self):
         return JsonResponse({
             'error': _('You do not have permission to access the resolver for this contest.'),
         }, status=403)
 
     def validate_resolver_access(self):
-        if not self.object.ended and not self.can_edit and not self.object.frozen_last_minutes:
+        is_authorized = self.can_edit or self.request.user.is_staff or self.request.user.is_superuser
+        if not is_authorized:
+            return self.get_access_denied_response()
+        if not self.object.ended and not self.can_edit:
             return JsonResponse({
                 'error': _('The resolver is only available after the contest ends.'),
             }, status=403)
@@ -1458,9 +1565,7 @@ class ContestResolverDataView(ContestResolverMixin, SingleObjectMixin, View):
             return JsonResponse({
                 'error': _('Resolver replay is currently only supported for ICPC and VNOJ contests.'),
             }, status=404)
-        if self.request.user.is_staff or self.request.user.is_superuser:
-            return None
-        return self.get_access_denied_response()
+        return None
 
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
@@ -1513,7 +1618,7 @@ class ContestMossView(ContestMossMixin, TitleMixin, DetailView):
                                                               .select_related('problem')))
         languages = list(map(itemgetter(0), ContestMoss.LANG_MAPPING))
 
-        results = ContestMoss.objects.filter(contest=self.object)
+        results = list(ContestMoss.objects.filter(contest=self.object).select_related('problem'))
         moss_results = defaultdict(list)
         for result in results:
             moss_results[result.problem].append(result)
@@ -1522,7 +1627,7 @@ class ContestMossView(ContestMossMixin, TitleMixin, DetailView):
             result_list.sort(key=lambda x: languages.index(x.language))
 
         context['languages'] = languages
-        context['has_results'] = results.exists()
+        context['has_results'] = bool(results)
         context['moss_results'] = [(problem, moss_results[problem]) for problem in problems]
 
         return context
@@ -1582,7 +1687,8 @@ class CreateContest(PermissionRequiredMixin, TitleMixin, CreateView):
 
     def get_context_data(self, **kwargs):
         data = super().get_context_data(**kwargs)
-        data['contest_problem_formset'] = self.get_contest_problem_formset()
+        if 'contest_problem_formset' not in kwargs:
+            data['contest_problem_formset'] = self.get_contest_problem_formset()
         return data
 
     def save_contest_form(self, form):
@@ -1592,7 +1698,7 @@ class CreateContest(PermissionRequiredMixin, TitleMixin, CreateView):
 
     def post(self, request, *args, **kwargs):
         self.object = None
-        form = ContestForm(request.POST or None)
+        form = self.get_form()
         form_set = self.get_contest_problem_formset()
         if form.is_valid() and form_set.is_valid():
             with revisions.create_revision(atomic=True):
@@ -1606,13 +1712,15 @@ class CreateContest(PermissionRequiredMixin, TitleMixin, CreateView):
             on_new_contest.delay(self.object.key)
             return HttpResponseRedirect(self.get_success_url())
         else:
-            return self.render_to_response(self.get_context_data(*args, **kwargs))
+            return self.render_to_response(
+                self.get_context_data(form=form, contest_problem_formset=form_set),
+            )
 
     def dispatch(self, request, *args, **kwargs):
         try:
             return super().dispatch(request, *args, **kwargs)
         except PermissionDenied as e:
-            return generic_message(request, _('Permission denied'), e)
+            return generic_message(request, _('Permission denied'), e, status=403)
 
 
 class EditContest(ContestMixin, LoginRequiredMixin, TitleMixin, UpdateView):
@@ -1631,7 +1739,7 @@ class EditContest(ContestMixin, LoginRequiredMixin, TitleMixin, UpdateView):
         # Due to some limitation with query set in select2
         # We only support this if the contest is private for only
         # 1 organization
-        if self.object.organizations.count() == 1:
+        if self.object.is_organization_private and self.object.organizations.count() == 1:
             kwargs['org_pk'] = self.object.organizations.values_list('pk', flat=True)[0]
 
         kwargs['user'] = self.request.user
@@ -1646,14 +1754,16 @@ class EditContest(ContestMixin, LoginRequiredMixin, TitleMixin, UpdateView):
                         reverse('contest_view', args=[self.object.key]))))
 
     def get_contest_problem_formset(self):
+        instance = getattr(self, 'object', None) or self.get_object()
         if self.request.POST:
-            return ProposeContestProblemFormSet(self.request.POST, instance=self.get_object(),
+            return ProposeContestProblemFormSet(self.request.POST, instance=instance,
                                                 form_kwargs={'user': self.request.user})
-        return ProposeContestProblemFormSet(instance=self.get_object(), form_kwargs={'user': self.request.user})
+        return ProposeContestProblemFormSet(instance=instance, form_kwargs={'user': self.request.user})
 
     def get_context_data(self, **kwargs):
         data = super().get_context_data(**kwargs)
-        data['contest_problem_formset'] = self.get_contest_problem_formset()
+        if 'contest_problem_formset' not in kwargs:
+            data['contest_problem_formset'] = self.get_contest_problem_formset()
         return data
 
     def post(self, request, *args, **kwargs):
@@ -1662,6 +1772,11 @@ class EditContest(ContestMixin, LoginRequiredMixin, TitleMixin, UpdateView):
         form_set = self.get_contest_problem_formset()
 
         if form.is_valid() and form_set.is_valid():
+            scoring_fields = (
+                'format_name', 'format_config', 'frozen_last_minutes',
+                'start_time', 'end_time', 'points_precision',
+            )
+            needs_rescore = any(field in form.changed_data for field in scoring_fields) or form_set.has_changed()
             with revisions.create_revision(atomic=True):
                 form.save()
                 problems = form_set.save(commit=False)
@@ -1676,9 +1791,15 @@ class EditContest(ContestMixin, LoginRequiredMixin, TitleMixin, UpdateView):
                 revisions.set_comment(_('Edited from site'))
                 revisions.set_user(self.request.user)
 
+                if needs_rescore:
+                    contest_key = self.object.key
+                    transaction.on_commit(lambda: rescore_contest.delay(contest_key))
+
             return HttpResponseRedirect(self.get_success_url())
         else:
-            return self.render_to_response(self.get_context_data(object=self.object))
+            return self.render_to_response(
+                self.get_context_data(object=self.object, form=form, contest_problem_formset=form_set),
+            )
 
 
 class ContestDataMixin(ContestMixin, LoginRequiredMixin):
@@ -1737,7 +1858,7 @@ class ContestPrepareData(ContestDataMixin, TitleMixin, SingleObjectMixin, FormVi
 
     def form_valid(self, form):
         self.object.data_last_downloaded = self._now
-        self.object.save()
+        self.object.save(update_fields=['data_last_downloaded'])
         status = prepare_contest_data.delay(self.object.id, json.dumps(form.cleaned_data))
         cache.set(self.data_cache_key, status.id)
         return HttpResponseRedirect(self.build_task_url(status.id))
@@ -1775,8 +1896,9 @@ class ContestDownloadData(ContestDataMixin, SingleObjectMixin, View):
 
         response = HttpResponse()
 
-        if hasattr(settings, 'DMOJ_CONTEST_DATA_INTERNAL'):
-            url_path = '%s/%s.zip' % (settings.DMOJ_CONTEST_DATA_INTERNAL, self.object.id)
+        internal_prefix = getattr(settings, 'DMOJ_CONTEST_DATA_INTERNAL', '')
+        if internal_prefix:
+            url_path = '%s/%s.zip' % (internal_prefix, self.object.id)
         else:
             url_path = None
         add_file_response(request, response, url_path, self.data_path)

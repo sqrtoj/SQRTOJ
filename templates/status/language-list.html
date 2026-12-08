@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block media %}
     <style>
-        .table td.language {
+        .table td.language,
+        .table td.runtime-id {
             white-space: nowrap;
         }
 
@@ -41,7 +42,7 @@
                 {# All online languages have runtime_versions, even if we're not going to display them #}
                 {% if language.runtime_versions %}
                     <tr>
-                        <td>{{ language.short_display_name }}</td>
+                        <td class="runtime-id">{{ language.short_display_name }}</td>
                         <td class="language">{{ language.name }}</td>
                         <td class="info">
                             <code>{{ runtime_versions(language.runtime_versions()) }}</code>

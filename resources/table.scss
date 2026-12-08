@@ -34,9 +34,10 @@ $is_light_theme: true !default;
     margin-right: auto;
     margin-bottom: 0.5em;
     background: var(--color-surface);
-    // Rounded, clipped corners give the table a modern card-like frame.
+    // Rounded, clipped corners give the table a modern card-like frame without
+    // creating a scroll container that would break position: sticky headers.
     border-radius: var(--radius-md);
-    overflow: hidden;
+    overflow: clip;
     box-shadow: var(--shadow-1);
     border: 1px solid var(--color-border);
 

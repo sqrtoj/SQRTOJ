@@ -62,15 +62,32 @@
     {% endif %}
     <script type="text/javascript">
         $(function() {
+            var isPrinting = false;
             $('#pdf_button').click(async function(e) {
                 e.preventDefault();
-                if (!$('#raw_problem').attr("src"))
-                    $('#raw_problem').attr("src", "{{problem.code}}/raw");
+                if (isPrinting) return;
+                isPrinting = true;
+                try {
+                    if (!$('#raw_problem').attr('src')) {
+                        $('#raw_problem').attr('src', {{ url('problem_raw', problem.code)|htmltojs }});
+                    }
 
-                while(!$('.math-loaded', frames['raw_problem'].document).length) {
-                    await new Promise(r => setTimeout(r, 200));
+                    var maxWaitMs = 15000;
+                    var waitedMs = 0;
+                    while (waitedMs < maxWaitMs) {
+                        var rawFrame = frames['raw_problem'];
+                        if (rawFrame && rawFrame.document && $('.math-loaded', rawFrame.document).length) {
+                            break;
+                        }
+                        await new Promise(function (resolve) { setTimeout(resolve, 200); });
+                        waitedMs += 200;
+                    }
+                    if (frames['raw_problem']) {
+                        frames['raw_problem'].print();
+                    }
+                } finally {
+                    isPrinting = false;
                 }
-                frames['raw_problem'].print();
             });
         });
     </script>
@@ -353,7 +370,7 @@
 {% endblock %}
 
 {% block description %}
-    <iframe name="raw_problem" id="raw_problem"></iframe>
+    <iframe name="raw_problem" id="raw_problem" title="{{ _('Printable problem statement') }}"></iframe>
     {% if problem.is_suggesting %}
         <div class="alert alert-warning alert-dismissable">
             <a class="close">x</a>

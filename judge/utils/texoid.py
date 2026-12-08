@@ -27,17 +27,20 @@ class TexoidRenderer(object):
         self.cache.create(hash)
 
         try:
-            response = requests.post(settings.TEXOID_URL, data=utf8bytes(document), headers={
-                'Content-Type': 'application/x-tex',
-            })
+            response = requests.post(
+                settings.TEXOID_URL,
+                data=utf8bytes(document),
+                headers={'Content-Type': 'application/x-tex'},
+                timeout=getattr(settings, 'TEXOID_TIMEOUT', 15),
+            )
             response.raise_for_status()
         except requests.HTTPError as e:
-            if e.response.status_code == 400:
+            if e.response is not None and e.response.status_code == 400:
                 logger.error('Texoid failed to render: %s\n%s', document, e.response.text)
             else:
                 logger.exception('Failed to connect to texoid for: %s', document)
             return
-        except Exception:
+        except requests.RequestException:
             logger.exception('Failed to connect to texoid for: %s', document)
             return
 
@@ -47,16 +50,31 @@ class TexoidRenderer(object):
             logger.exception('Invalid texoid response for: %s\n%s', document, response.text)
             return
 
-        if not data['success']:
-            logger.error('Texoid failure for: %s\n%s', document, data)
-            return {'error': data['error']}
+        if not isinstance(data, dict):
+            logger.error('Invalid texoid payload for: %s\n%s', document, data)
+            return
 
-        meta = data['meta']
+        if not data.get('success'):
+            logger.error('Texoid failure for: %s\n%s', document, data)
+            return {'error': data.get('error', 'Unknown error')}
+
+        if any(key not in data for key in ('meta', 'png', 'svg')):
+            logger.error('Texoid missing required fields for: %s\n%s', document, data)
+            return
+
+        try:
+            png_bytes = b64decode(data['png'])
+            svg_bytes = data['svg'].encode('utf-8')
+            meta = data['meta']
+        except (ValueError, TypeError, AttributeError):
+            logger.exception('Malformed texoid output for: %s', document)
+            return
+
         self.cache.cache_data(hash, 'meta', utf8bytes(json.dumps(meta)), url=False, gzip=False)
 
         result = {
-            'png': self.cache.cache_data(hash, 'png', b64decode(data['png'])),
-            'svg': self.cache.cache_data(hash, 'svg', data['svg'].encode('utf-8')),
+            'png': self.cache.cache_data(hash, 'png', png_bytes),
+            'svg': self.cache.cache_data(hash, 'svg', svg_bytes),
             'meta': meta,
         }
         return result

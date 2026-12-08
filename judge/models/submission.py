@@ -158,15 +158,20 @@ class Submission(models.Model):
 
         # If submission was made in a contest, only allow viewing if contest has ended or user is contest editor
         if self.contest_object is not None:
-            if profile.id in self.contest_object.editor_ids:
+            if profile.id in self.contest_object.editor_ids or user.has_perm('judge.edit_all_contest'):
                 return True
-            if not self.contest_object.is_accessible_by(user) or not self.contest_object.ended:
+            if (not self.contest_object.is_accessible_by(user) or not self.contest_object.ended or
+                    self.contest_object.is_frozen or
+                    self.contest_object.scoreboard_visibility == self.contest_object.SCOREBOARD_HIDDEN):
                 return False
 
         # If user is currently in a contest that contains this problem, do not allow viewing other users' solutions
         if profile.current_contest is not None and not profile.current_contest.ended:
             if profile.current_contest.contest.problems.filter(id=self.problem_id).exists():
                 return False
+
+        if not self.problem.is_accessible_by(user):
+            return False
 
         source_visibility = self.problem.submission_source_visibility
         if source_visibility == SubmissionSourceAccess.ALWAYS:
@@ -189,12 +194,15 @@ class Submission(models.Model):
             return
 
         contest_problem = contest.problem
-        contest.points = round(self.case_points / self.case_total * contest_problem.points
-                               if self.case_total > 0 else 0, 3)
-
-        partial = (contest_problem.partial and contest_problem.problem.partial)
-        if not partial and contest.points != contest_problem.points:
+        if self.result in ('CE', 'IE') or self.status != 'D':
             contest.points = 0
+        else:
+            contest.points = round(self.case_points / self.case_total * contest_problem.points
+                                   if self.case_total > 0 else 0, 3)
+
+            partial = (contest_problem.partial and contest_problem.problem.partial)
+            if not partial and contest.points != contest_problem.points:
+                contest.points = 0
 
         contest.save()
         contest.participation.recompute_results()

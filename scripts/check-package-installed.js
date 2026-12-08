@@ -15,7 +15,7 @@ const failedPackages = [];
 for (let i = 2; i < process.argv.length; ++i) {
   const packageName = process.argv[i];
   try {
-    require(packageName);
+    require.resolve(packageName);
   } catch {
     failedPackages.push(packageName);
   }

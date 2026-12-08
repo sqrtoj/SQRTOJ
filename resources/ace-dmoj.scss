@@ -1,4 +1,4 @@
-@use "vars" as *;
+@use "vars";
 
 .django-ace-widget {
     display: inline-block;
@@ -62,11 +62,12 @@
     height: 26px;
     padding: 0;
     border-radius: var(--radius-sm);
-    background: url($path_to_root + '/django_ace/img/expand.png') center / 16px 16px no-repeat;
-    @include vars-img;
+    background: url(vars.$path_to_root + '/django_ace/img/expand.png') center / 16px 16px no-repeat;
+    @include vars.vars-img;
+    transition: opacity var(--motion-fast) var(--ease-standard);
 
     &:hover {
-        background-color: var(--color-surface);
+        opacity: 0.75;
     }
 }
 
@@ -92,10 +93,10 @@
     left: 0;
     bottom: 0;
     right: 0;
-    z-index: 1000;
+    z-index: var(--z-modal, 1110);
 
     .django-ace-max_min {
-        background-image: url($path_to_root + '/django_ace/img/contract.png');
-        @include vars-img;
+        background-image: url(vars.$path_to_root + '/django_ace/img/contract.png');
+        @include vars.vars-img;
     }
 }

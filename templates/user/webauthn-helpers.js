@@ -10,22 +10,32 @@ function urlSafeBase64Encode(buffer) {
 }
 
 function decodeJSONBytes(object) {
+    if (object === null || typeof object !== 'object') {
+        return object;
+    }
     for (const key in object) {
-        if (object.hasOwnProperty(key)) {
+        if (Object.prototype.hasOwnProperty.call(object, key)) {
             const value = object[key];
+            if (value === null || typeof value !== 'object') {
+                continue;
+            }
             if (Array.isArray(value)) {
                 value.forEach((element, index, array) => {
+                    if (element === null || typeof element !== 'object') {
+                        return;
+                    }
                     if (element._bytes) {
                         array[index] = urlSafeBase64Decode(element._bytes);
-                    } else if (typeof value === 'object') {
-                        decodeJSONBytes(value);
+                    } else {
+                        decodeJSONBytes(element);
                     }
                 });
             } else if (value._bytes) {
                 object[key] = urlSafeBase64Decode(value._bytes);
-            } else if (typeof value === 'object') {
+            } else {
                 decodeJSONBytes(value);
             }
         }
     }
+    return object;
 }

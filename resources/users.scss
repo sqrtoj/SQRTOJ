@@ -606,7 +606,7 @@ img.user-gravatar {
                     margin: 0;
                     border: 0 !important;
                     background: transparent !important;
-                    font-weight: var(--weight-normal, 400);
+                    font-weight: var(--weight-regular, 400);
                     color: var(--color-text-muted, var(--color-text));
                     line-height: 1;
                 }
@@ -714,7 +714,7 @@ img.user-gravatar {
                 background: transparent !important;
                 box-shadow: none !important;
                 color: var(--color-text-muted) !important;
-                font-weight: var(--weight-normal, 400);
+                font-weight: var(--weight-regular, 400);
 
                 @media (max-width: 1000px) {
                     font-size: 0.65em;

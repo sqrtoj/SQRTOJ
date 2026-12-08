@@ -34,10 +34,11 @@
             $(window).on('hashchange', function () {
                 var hash = window.location.hash;
                 if (hash.startsWith('#!')) {
-                    var $user = $('#user-' + hash.substring(2)).addClass('highlight');
-                    if ($user) {
-                        $(document).scrollTop($user.position().top - 50);
+                    var $user = $(document.getElementById('user-' + hash.substring(2)));
+                    if ($user.length) {
                         if ($last !== null) $last.removeClass('highlight');
+                        $user.addClass('highlight');
+                        $(document).scrollTop($user.position().top - 50);
                         $last = $user;
                     }
                 }

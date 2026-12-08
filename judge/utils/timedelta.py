@@ -18,39 +18,43 @@ def nice_repr(timedelta, display='long', sep=', '):
 
     assert isinstance(timedelta, datetime.timedelta), 'First argument must be a timedelta.'
 
+    negative = timedelta < datetime.timedelta(0)
+    prefix = '-' if negative else ''
+    abs_td = -timedelta if negative else timedelta
+
     result = []
 
-    weeks = timedelta.days // 7
-    days = timedelta.days % 7
-    hours = timedelta.seconds // 3600
-    minutes = (timedelta.seconds % 3600) // 60
-    seconds = timedelta.seconds % 60
+    weeks = abs_td.days // 7
+    days = abs_td.days % 7
+    hours = abs_td.seconds // 3600
+    minutes = (abs_td.seconds % 3600) // 60
+    seconds = abs_td.seconds % 60
 
     if display == 'simple-no-seconds':
         days += weeks * 7
         if days:
             if hours or minutes:
-                return '%d day%s %d:%02d' % (days, 's'[days == 1:], hours, minutes)
-            return '%d day%s' % (days, 's'[days == 1:])
+                return prefix + '%d day%s %d:%02d' % (days, 's'[days == 1:], hours, minutes)
+            return prefix + '%d day%s' % (days, 's'[days == 1:])
         else:
-            return '%d:%02d' % (hours, minutes)
+            return prefix + '%d:%02d' % (hours, minutes)
     elif display == 'sql':
         days += weeks * 7
-        return '%d %02d:%02d:%02d' % (days, hours, minutes, seconds)
+        return prefix + '%d %02d:%02d:%02d' % (days, hours, minutes, seconds)
     elif display == 'simple':
         days += weeks * 7
         if days:
-            return '%d day%s %02d:%02d:%02d' % (days, 's'[days == 1:], hours, minutes, seconds)
+            return prefix + '%d day%s %02d:%02d:%02d' % (days, 's'[days == 1:], hours, minutes, seconds)
         else:
-            return '%02d:%02d:%02d' % (hours, minutes, seconds)
+            return prefix + '%02d:%02d:%02d' % (hours, minutes, seconds)
     elif display == 'localized':
         days += weeks * 7
         if days:
-            return npgettext('time format with day', '%d day %h:%m:%s', '%d days %h:%m:%s', days) \
+            return prefix + npgettext('time format with day', '%d day %h:%m:%s', '%d days %h:%m:%s', days) \
                 .replace('%d', str(days)).replace('%h', '%02d' % hours).replace('%m', '%02d' % minutes) \
                 .replace('%s', '%02d' % seconds)
         else:
-            return pgettext('time format without day', '%h:%m:%s') \
+            return prefix + pgettext('time format without day', '%h:%m:%s') \
                 .replace('%h', '%02d' % hours).replace('%m', '%02d' % minutes).replace('%s', '%02d' % seconds)
     elif display == 'localized-countdown':
         days += weeks * 7
@@ -62,26 +66,27 @@ def nice_repr(timedelta, display='long', sep=', '):
             ngettext('%d minute', '%d minutes', minutes) % minutes,
             ngettext('%d second', '%d seconds', seconds) % seconds,
         ))
-        return ', '.join(result)
+        return prefix + ', '.join(result)
     elif display == 'localized-no-seconds':
         days += weeks * 7
         if days:
             if hours or minutes:
-                return npgettext('time format no seconds with day', '%d day %h:%m', '%d days %h:%m', days) \
+                return prefix + npgettext('time format no seconds with day', '%d day %h:%m', '%d days %h:%m', days) \
                     .replace('%d', str(days)).replace('%h', '%02d' % hours).replace('%m', '%02d' % minutes)
-            return ngettext('%d day', '%d days', days) % days
+            return prefix + ngettext('%d day', '%d days', days) % days
         else:
-            return pgettext('hours and minutes', '%h:%m').replace('%h', '%02d' % hours).replace('%m', '%02d' % minutes)
+            return prefix + pgettext('hours and minutes', '%h:%m') \
+                .replace('%h', '%02d' % hours).replace('%m', '%02d' % minutes)
     elif display == 'concise':
         days += weeks * 7
         if days:
-            return '%dd %02d:%02d:%02d' % (days, hours, minutes, seconds)
+            return prefix + '%dd %02d:%02d:%02d' % (days, hours, minutes, seconds)
         else:
-            return '%02d:%02d:%02d' % (hours, minutes, seconds)
+            return prefix + '%02d:%02d:%02d' % (hours, minutes, seconds)
     elif display == 'noday':
         days += weeks * 7
         hours += days * 24
-        return '%02d:%02d:%02d' % (hours, minutes, seconds)
+        return prefix + '%02d:%02d:%02d' % (hours, minutes, seconds)
     elif display == 'minimal':
         words = ['w', 'd', 'h', 'm', 's']
     elif display == 'short':
@@ -98,4 +103,7 @@ def nice_repr(timedelta, display='long', sep=', '):
             else:
                 result.append('%i%s' % (values[i], words[i]))
 
-    return sep.join(result)
+    if not result:
+        result.append('0%s' % words[-1])
+
+    return prefix + sep.join(result)

@@ -1,9 +1,8 @@
-import logging
 import re
 from operator import itemgetter
-from urllib.parse import quote
 
 from django import forms
+from django.contrib import messages
 from django.contrib.auth import password_validation
 from django.contrib.auth.models import User
 from django.http import HttpResponseRedirect
@@ -18,8 +17,6 @@ from social_django.middleware import SocialAuthExceptionMiddleware as OldSocialA
 
 from judge.forms import ProfileForm
 from judge.models import Language, Profile
-
-logger = logging.getLogger('judge.social_auth')
 
 
 class GitHubSecureEmailOAuth2(GithubOAuth2):
@@ -99,23 +96,23 @@ def add_password(user, password=None, *args, **kwargs):
 @partial
 def make_profile(backend, user, response, is_new=False, *args, **kwargs):
     if is_new:
+        request = backend.strategy.request
         if not hasattr(user, 'profile'):
             profile = Profile(user=user)
             profile.language = Language.get_default_language()
-            logger.info('Info from %s: %s', backend.name, response)
             profile.save()
             form = ProfileForm(instance=profile, user=user)
-        else:
-            data = backend.strategy.request_data()
-            logger.info(data)
-            form = ProfileForm(data, instance=user.profile, user=user)
+        elif request.method == 'POST':
+            form = ProfileForm(backend.strategy.request_data(), instance=user.profile, user=user)
             if form.is_valid():
                 with revisions.create_revision(atomic=True):
                     form.save()
                     revisions.set_user(user)
                     revisions.set_comment('Updated on registration')
                     return
-        return render(backend.strategy.request, 'registration/profile_creation.html', {
+        else:
+            form = ProfileForm(instance=user.profile, user=user)
+        return render(request, 'registration/profile_creation.html', {
             'title': 'Create your profile', 'form': form,
         })
 
@@ -123,5 +120,5 @@ def make_profile(backend, user, response, is_new=False, *args, **kwargs):
 class SocialAuthExceptionMiddleware(OldSocialAuthExceptionMiddleware):
     def process_exception(self, request, exception):
         if isinstance(exception, SocialAuthBaseException):
-            return HttpResponseRedirect('%s?message=%s' % (reverse('social_auth_error'),
-                                                           quote(self.get_message(request, exception))))
+            messages.error(request, self.get_message(request, exception))
+            return HttpResponseRedirect(reverse('social_auth_error'))

@@ -75,7 +75,11 @@
 
                 var hash = window.location.hash;
                 if (hash.indexOf('#line-') === 0) {
-                    highlightLine($(LINE_LINK_SELECTOR).filter('[name="' + hash.slice(1) + '"]'), true);
+                    var targetName = hash.slice(1);
+                    var matchedLinks = $(document.getElementsByName(targetName)).filter(LINE_LINK_SELECTOR);
+                    if (matchedLinks.length) {
+                        highlightLine(matchedLinks.first(), true);
+                    }
                 }
             });
         </script>
@@ -95,7 +99,7 @@
         <div>
             <form action="{{ url('submission_rejudge') }}" method="post">
                 {% csrf_token %}
-                <a href="#" onclick="parentNode.submit()">{{ _('Rejudge') }}</a>
+                <a href="#" onclick="if (confirm({{ _('Are you sure you want to rejudge?')|htmltojs }})) { this.parentNode.submit(); } return false;">{{ _('Rejudge') }}</a>
                 <input type="hidden" name="id" value="{{ submission.id }}">
                 <input type="hidden" name="path" value="{{ url('submission_status', submission.id) }}">
             </form>

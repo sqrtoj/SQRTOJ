@@ -149,7 +149,7 @@
                 var table = $('#submissions-table');
                 var statistics = $("#statistics-table");
                 var doing_ajax = false;
-                let firstId = table.find('>div:first-child').attr('id');
+                let firstId = table.find('>div.submission-row:first-child').attr('id');
                 let first = firstId ? parseInt(firstId, 10) : 0;
 
                 var update_submission = function (message, force) {
@@ -168,9 +168,10 @@
                         if (id < first)
                             return;
                         first = id;
+                        table.find('.empty-state').remove();
                         row = $('<div>', {id: id, 'class': 'submission-row'}).hide().prependTo(table);
-                        if (table.find('>div').length >= {{ paginator.per_page }})
-                            table.find('>div:last-child').slideUp('slow', function () {
+                        if (table.find('>div.submission-row').length > {{ paginator.per_page }})
+                            table.find('>div.submission-row:last-child').slideUp('slow', function () {
                                 $(this).remove();
                             });
                     }
@@ -210,7 +211,7 @@
                         last_stat_update = Date.now();
                         stats_graph(data);
                     }).fail(function () {
-                        console.log('Failed to update statistics table!' + id);
+                        console.log('Failed to update statistics table!');
                     }).always(function () {
                         stats_outdated = false;
                     });
@@ -348,7 +349,7 @@
                                 </div>
                             {% endif %}
                             <div class="form-submit-group">
-                                <a id="go" onclick="form.submit()" class="button">{{ _('Go') }}</a>
+                                <button id="go" type="submit" class="button">{{ _('Go') }}</button>
                             </div>
                         </form>
                     </div>

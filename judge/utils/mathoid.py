@@ -59,23 +59,24 @@ class MathoidMathParser(object):
         self.cache.create(hash)
 
         try:
-            response = requests.post(self.mathoid_url, data={
-                'q': reescape.sub(lambda m: '\\' + m.group(0), formula).encode('utf-8'),
-                'type': 'tex' if formula.startswith(r'\displaystyle') else 'inline-tex',
-            })
+            response = requests.post(
+                self.mathoid_url,
+                data={
+                    'q': reescape.sub(lambda m: '\\' + m.group(0), formula).encode('utf-8'),
+                    'type': 'tex' if formula.startswith(r'\displaystyle') else 'inline-tex',
+                },
+                timeout=getattr(settings, 'MATHOID_TIMEOUT', 10),
+            )
             response.raise_for_status()
             data = response.json()
-        except requests.ConnectionError:
-            logger.exception('Failed to connect to mathoid for: %s', formula)
-            return
         except requests.HTTPError as e:
-            logger.error('Mathoid failed to render: %s\n%s', formula, e.response.text)
+            logger.error('Mathoid failed to render: %s\n%s', formula, e.response.text if e.response is not None else '')
             return
-        except Exception:
+        except (requests.RequestException, ValueError):
             logger.exception('Failed to connect to mathoid for: %s', formula)
             return
 
-        if not data['success']:
+        if not isinstance(data, dict) or not data.get('success'):
             logger.error('Mathoid failure for: %s\n%s', formula, data)
             return
 

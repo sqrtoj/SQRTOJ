@@ -19,9 +19,7 @@ __all__ = ('on_new_ticket', 'on_new_comment', 'on_new_problem', 'on_new_tag_prob
 
 
 def get_webhook_url(event_name):
-    default = settings.DISCORD_WEBHOOK.get('default', None)
-    webhook = settings.DISCORD_WEBHOOK.get(event_name, default)
-    return webhook
+    return settings.DISCORD_WEBHOOK.get(event_name) or settings.DISCORD_WEBHOOK.get('default')
 
 
 def send_webhook(webhook, title, description, author, color='03b2f8', **kwargs):
@@ -226,14 +224,14 @@ def queue_time_stats():
                 .replace(hour=0, minute=0, second=0, microsecond=0))
     start_time = end_time - timedelta(days=1)
 
-    queue_time = (Submission.objects.filter(date__gte=start_time, date__lte=end_time)
+    queue_time = (Submission.objects.filter(date__gte=start_time, date__lt=end_time)
                                     .filter(judged_date__isnull=False, rejudged_date__isnull=True)
                                     .annotate(queue_time=Cast(F('judged_date') - F('date'), FloatField()) / 1000000.0)
                                     .order_by('queue_time').values_list('queue_time', flat=True))
 
     queue_time_ranges = [0, 1, 2, 5, 10, 30, 60, 120, 300, 600]
     queue_time_labels = [
-        '',
+        '<= 0s',
         '0s - 1s',
         '1s - 2s',
         '2s - 5s',
@@ -257,20 +255,23 @@ def queue_time_stats():
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots()
-    y_pos = range(len(queue_time_labels) - 1)
-    bar = ax.barh(y_pos, queue_time_count[1:])
-    ax.bar_label(bar, labels=[x if x > 0 else '' for x in queue_time_count[1:]], padding=2)
-    ax.margins(x=0.2)
-    ax.set_yticks(y_pos, labels=queue_time_labels[1:])
-    ax.invert_yaxis()
-    ax.set_xlabel('Number of submissions')
-    fig.tight_layout()
+    try:
+        fig, ax = plt.subplots()
+        y_pos = range(len(queue_time_labels))
+        bar = ax.barh(y_pos, queue_time_count)
+        ax.bar_label(bar, labels=[x if x > 0 else '' for x in queue_time_count], padding=2)
+        ax.margins(x=0.2)
+        ax.set_yticks(y_pos, labels=queue_time_labels)
+        ax.invert_yaxis()
+        ax.set_xlabel('Number of submissions')
+        fig.tight_layout()
 
-    with BytesIO() as f:
-        plt.savefig(f, format='png')
-        f.seek(0)
-        chart_bytes = f.read()
+        with BytesIO() as f:
+            plt.savefig(f, format='png')
+            f.seek(0)
+            chart_bytes = f.read()
+    finally:
+        plt.close('all')
 
     embed = DiscordEmbed(title=f'Queue time, {start_time:%Y-%m-%d}', color='03b2f8')
     embed.set_image('attachment://chart.png')
