@@ -202,6 +202,19 @@ class GradingTests(SimpleTestCase):
         submission.case_total = 0
         self.assertEqual(submission.calculate_problem_points(Mock(partial=True, points=100)), 0)
 
+    def test_missing_submission_releases_judge_for_next_queued_item(self):
+        queue = JudgeList()
+        worker = Mock(tier=1, is_disabled=False, working=False)
+        worker.submit.side_effect = [False, True]
+        for submission_id in (1, 2):
+            queue.judge(submission_id, 'sum', 'PY3', 'source', None, 0)
+
+        queue.register(worker)
+
+        self.assertEqual(queue.submission_map, {2: worker})
+        self.assertFalse(queue.node_map)
+        worker.release_failed_assignment.assert_not_called()
+
     def test_dispatch_retries_on_other_judge(self):
         queue = JudgeList()
         first, second = Mock(), Mock()

@@ -4,6 +4,7 @@ from functools import partial
 from django.conf import settings
 from django.contrib.auth.context_processors import PermWrapper
 from django.contrib.sites.shortcuts import get_current_site
+from django.db.models.signals import post_delete, post_save
 from django.utils.functional import SimpleLazyObject, new_method_proxy
 
 from judge import event_poster as event
@@ -64,6 +65,15 @@ def _get_cached_nav_bar():
     return list(NavigationBar.objects.all())
 
 
+def clear_nav_bar_cache(**kwargs):
+    _get_cached_nav_bar.cache_clear()
+    __nav_tab.cache_clear()
+
+
+post_save.connect(clear_nav_bar_cache, sender=NavigationBar)
+post_delete.connect(clear_nav_bar_cache, sender=NavigationBar)
+
+
 def general_info(request):
     path = request.get_full_path()
     return {
@@ -79,8 +89,16 @@ def site(request):
     return {'site': get_current_site(request)}
 
 
+def _get_request_profile(request):
+    profile = getattr(request, 'profile', None)
+    if profile is not None:
+        return profile
+    user = getattr(request, 'user', None)
+    return getattr(user, 'profile', None) if user is not None else None
+
+
 def misc_config(request):
-    return {'misc_config': request.misc_config}
+    return {'misc_config': getattr(request, 'misc_config', None)}
 
 
 def site_name(request):
@@ -92,14 +110,12 @@ def site_name(request):
 def site_theme(request):
     # Middleware populating `profile` may not have loaded at this point if we're called from an error context.
     # `site_palette` selects the color palette (warm/summer); `site_theme` selects light/dark/auto within it.
-    palette = getattr(getattr(request.user, 'profile', None), 'site_palette', None)
+    profile = _get_request_profile(request)
+    palette = getattr(profile, 'site_palette', None)
     if palette not in settings.DMOJ_THEME_PALETTE_CSS:
         palette = settings.DMOJ_DEFAULT_SITE_PALETTE
     theme_css = settings.DMOJ_THEME_PALETTE_CSS.get(palette, settings.DMOJ_THEME_CSS)
-    if hasattr(request.user, 'profile'):
-        preferred_css = theme_css.get(request.profile.site_theme)
-    else:
-        preferred_css = None
+    preferred_css = theme_css.get(profile.site_theme) if profile is not None else None
     return {
         'DARK_STYLE_CSS': theme_css['dark'],
         'LIGHT_STYLE_CSS': theme_css['light'],
@@ -117,8 +133,9 @@ def math_setting(request):
     caniuse = get_caniuse(request.META.get('HTTP_USER_AGENT', ''))
 
     # Middleware populating `profile` may not have loaded at this point if we're called from an error context.
-    if hasattr(request.user, 'profile'):
-        engine = request.profile.math_engine
+    profile = _get_request_profile(request)
+    if profile is not None:
+        engine = profile.math_engine
     else:
         engine = settings.MATHOID_DEFAULT_TYPE
     if engine == 'auto':

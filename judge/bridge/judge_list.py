@@ -34,12 +34,13 @@ class JudgeList(object):
 
     def _handle_free_judge(self, judge):
         with self.lock:
-            if judge.is_disabled or judge.tier != self.min_tier:
+            if self.min_tier is None or judge.is_disabled or judge.tier != self.min_tier:
                 return
 
             node = self.queue.first
             priority = 0
             while node:
+                next_node = node.next
                 if isinstance(node.value, PriorityMarker):
                     priority = node.value.priority + 1
                 elif priority >= REJUDGE_PRIORITY and self.should_reserve_judge():
@@ -47,16 +48,20 @@ class JudgeList(object):
                 else:
                     id, problem, language, source, judge_id, banned_judges = node.value
                     if judge.name not in banned_judges and judge.can_judge(problem, language, judge_id):
-                        if not self._dispatch(judge, id, problem, language, source):
+                        submitted = self._dispatch(judge, id, problem, language, source)
+                        if submitted is None:
                             for candidate in self.current_tier_judges():
                                 if not candidate.working:
                                     self._handle_free_judge(candidate)
                             return
-                        logger.info('Dispatched queued submission %d: %s', id, judge.name)
                         self.queue.remove(node)
                         del self.node_map[id]
+                        if not submitted:
+                            node = next_node
+                            continue
+                        logger.info('Dispatched queued submission %d: %s', id, judge.name)
                         break
-                node = node.next
+                node = next_node
 
     def _update_min_tier(self):
         with self.lock:
@@ -124,10 +129,22 @@ class JudgeList(object):
 
     def update_disable_judge(self, judge_id, is_disabled):
         with self.lock:
+            re_enabled = []
             for judge in self.judges:
                 if judge.name == judge_id:
+                    was_disabled = judge.is_disabled
                     judge.is_disabled = is_disabled
+                    if was_disabled and not is_disabled:
+                        re_enabled.append(judge)
             self._update_min_tier()
+            for judge in re_enabled:
+                if not judge.working:
+                    self._handle_free_judge(judge)
+            current_tier = self.current_tier_judges()
+            if len(current_tier) == 1:
+                remaining = next(iter(current_tier))
+                if not remaining.working:
+                    self._handle_free_judge(remaining)
 
     def remove(self, judge):
         with self.lock:
@@ -151,7 +168,7 @@ class JudgeList(object):
     def on_judge_free(self, judge, submission):
         logger.info('Judge available after grading %d: %s', submission, judge.name)
         with self.lock:
-            del self.submission_map[submission]
+            self.submission_map.pop(submission, None)
             judge._working = False
             self._handle_free_judge(judge)
 
@@ -174,20 +191,23 @@ class JudgeList(object):
     def _dispatch(self, judge, id, problem, language, source):
         self.submission_map[id] = judge
         try:
-            judge.submit(id, problem, language, source)
+            submitted = judge.submit(id, problem, language, source)
         except Exception:
             logger.exception('Failed to dispatch %d (%s, %s) to %s', id, problem, language, judge.name)
             del self.submission_map[id]
             self.judges.discard(judge)
             judge.release_failed_assignment()
             self._update_min_tier()
+            return None  # Retry this submission on another judge.
+        if submitted is False:  # A submission deleted from the database can leave the queue.
+            self.submission_map.pop(id, None)
             return False
         return True
 
     def check_priority(self, priority):
         return 0 <= priority < self.priorities
 
-    def judge(self, id, problem, language, source, judge_id, priority, banned_judges=[]):
+    def judge(self, id, problem, language, source, judge_id, priority, banned_judges=()):
         with self.lock:
             if id in self.submission_map or id in self.node_map:
                 # Already judging, don't queue again. This can happen during batch rejudges, rejudges should be
@@ -212,7 +232,7 @@ class JudgeList(object):
                 # Schedule the submission on the judge reporting least load.
                 judge = min(available, key=lambda judge: (judge.load, random()))
                 logger.info('Dispatched submission %d to: %s', id, judge.name)
-                if not self._dispatch(judge, id, problem, language, source):
+                if self._dispatch(judge, id, problem, language, source) is None:
                     return self.judge(id, problem, language, source, judge_id, priority, banned_judges)
             else:
                 self.node_map[id] = self.queue.insert(

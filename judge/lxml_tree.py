@@ -25,7 +25,8 @@ class HTMLTreeString(SafeData):
     def __setattr__(self, key, value):
         if key[0] == '_':
             super(HTMLTreeString, self).__setattr__(key, value)
-        setattr(self._tree, key, value)
+        else:
+            setattr(self._tree, key, value)
 
     def __repr__(self):
         return '<HTMLTreeString %r>' % str(self)

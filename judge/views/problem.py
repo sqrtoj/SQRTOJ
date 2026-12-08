@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+import tempfile
 import time
 from datetime import timedelta
 from hashlib import sha256
@@ -36,9 +37,10 @@ from reversion import revisions
 from judge.comments import CommentedDetailView
 from judge.forms import LanguageLimitFormSet, ProblemCloneForm, ProblemEditForm, ProblemImportPolygonForm, \
     ProblemImportPolygonStatementFormSet, ProblemSubmitForm, ProposeProblemSolutionFormSet
-from judge.models import ContestSubmission, EFFECTIVE_MATH_ENGINES, Judge, Language, Problem, ProblemGroup, \
-    ProblemTranslation, ProblemType, Profile, RuntimeVersion, Solution, Submission, SubmissionSource
-from judge.tasks import on_new_problem
+from judge.models import ContestParticipation, ContestSubmission, EFFECTIVE_MATH_ENGINES, Judge, Language, \
+    LanguageLimit, Problem, ProblemGroup, ProblemTranslation, ProblemType, Profile, RuntimeVersion, Solution, \
+    Submission, SubmissionSource
+from judge.tasks import on_new_problem, rescore_problem
 from judge.template_context import misc_config
 from judge.utils.codeforces_polygon import ImportPolygonError, PolygonImporter
 from judge.utils.diggpaginator import DiggPaginator
@@ -50,7 +52,7 @@ from judge.utils.strings import safe_float_or_none, safe_int_or_none
 from judge.utils.tickets import own_ticket_filter
 from judge.utils.views import QueryStringSortMixin, SingleObjectFormView, TitleMixin, add_file_response, generic_message
 from judge.views.widgets import pdf_statement_uploader, submission_uploader
-from judge.widgets import AdminMartorWidget
+from judge.widgets import MartorWidget
 
 recjk = re.compile(r'[\u2E80-\u2E99\u2E9B-\u2EF3\u2F00-\u2FD5\u3005\u3007\u3021-\u3029\u3038-\u303A\u303B\u3400-\u4DB5'
                    r'\u4E00-\u9FC3\uF900-\uFA2D\uFA30-\uFA6A\uFA70-\uFAD9\U00020000-\U0002A6D6\U0002F800-\U0002FA1D]')
@@ -318,8 +320,20 @@ class ProblemPdfView(ProblemMixin, SingleObjectMixin, View):
         if settings.DMOJ_PDF_PROBLEM_CACHE:
             pdf_filename = os.path.join(settings.DMOJ_PDF_PROBLEM_CACHE, pdf_basename)
             if not os.path.exists(pdf_filename):
-                with open(pdf_filename, 'wb') as f:
-                    f.write(render_problem_pdf())
+                pdf_content = render_problem_pdf()
+                os.makedirs(settings.DMOJ_PDF_PROBLEM_CACHE, exist_ok=True)
+                tmp_path = None
+                try:
+                    with tempfile.NamedTemporaryFile(
+                        dir=settings.DMOJ_PDF_PROBLEM_CACHE, prefix='.tmp_', suffix='.pdf', delete=False,
+                    ) as f:
+                        tmp_path = f.name
+                        f.write(pdf_content)
+                    os.replace(tmp_path, pdf_filename)
+                except Exception:
+                    if tmp_path and os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
+                    raise
 
             if settings.DMOJ_PDF_PROBLEM_INTERNAL:
                 url_path = f'{settings.DMOJ_PDF_PROBLEM_INTERNAL}/{pdf_basename}'
@@ -356,7 +370,8 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
         if sort_key in self.sql_sort:
             queryset = queryset.order_by(self.order, 'id')
         elif sort_key == 'name':
-            queryset = queryset.order_by('i18n_name', self.order, 'name', 'id')
+            prefix = '-' if self.order.startswith('-') else ''
+            queryset = queryset.order_by(prefix + 'i18n_name', self.order, 'id')
         elif sort_key == 'group':
             queryset = queryset.order_by(self.order + '__name', 'name', 'id')
         elif sort_key == 'editorial':
@@ -722,16 +737,24 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
 
         contest_problem = self.contest_problem
         if contest_problem is not None:
+            participation = ContestParticipation.objects.select_for_update().get(
+                pk=self.request.profile.current_contest_id,
+            )
+            if contest_problem.max_submissions is not None and get_contest_submission_count(
+                self.object, self.request.profile, participation.virtual,
+            ) >= contest_problem.max_submissions:
+                return generic_message(self.request, _('Too many submissions'),
+                                       _('You have exceeded the submission limit for this problem.'))
             # Use the contest object from current_contest.contest because we already use it
             # in profile.update_contest().
             self.new_submission.contest_object = self.request.profile.current_contest.contest
-            if self.request.profile.current_contest.live:
+            if participation.live:
                 self.new_submission.locked_after = self.new_submission.contest_object.locked_after
             self.new_submission.save()
             ContestSubmission(
                 submission=self.new_submission,
                 problem=contest_problem,
-                participation=self.request.profile.current_contest,
+                participation=participation,
             ).save()
         else:
             self.new_submission.save()
@@ -795,11 +818,14 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
             )
 
     def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
         submission_id = kwargs.get('submission')
         if submission_id is not None:
             self.old_submission = get_object_or_404(
                 Submission.objects.select_related('source', 'language'),
                 id=submission_id,
+                problem__code=kwargs['problem'],
             )
             if self.old_submission.language.file_only:
                 raise Http404()
@@ -820,23 +846,27 @@ class ProblemClone(ProblemMixin, PermissionRequiredMixin, TitleMixin, SingleObje
     def form_valid(self, form):
         problem = self.object
 
-        languages = problem.allowed_languages.all()
-        language_limits = problem.language_limits.all()
-        organizations = problem.organizations.all()
-        types = problem.types.all()
+        languages = list(problem.allowed_languages.all())
+        language_limits = list(problem.language_limits.all())
+        organizations = list(problem.organizations.all())
+        types = list(problem.types.all())
         old_code = problem.code
 
         problem.pk = None
         problem.is_public = False
         problem.ac_rate = 0
         problem.user_count = 0
+        problem.suggester = None
         problem.code = form.cleaned_data['code']
         problem.date = timezone.now()
         with revisions.create_revision(atomic=True):
             problem.save(is_clone=True)
             problem.curators.add(self.request.profile)
             problem.allowed_languages.set(languages)
-            problem.language_limits.set(language_limits)
+            for limit in language_limits:
+                limit.pk = None
+                limit.problem = problem
+            LanguageLimit.objects.bulk_create(language_limits)
             problem.organizations.set(organizations)
             problem.types.set(types)
             revisions.set_user(self.request.user)
@@ -896,11 +926,15 @@ class ProblemCreate(PermissionRequiredMixin, TitleMixin, CreateView):
         try:
             initial['group'] = ProblemGroup.objects.get(name='Uncategorized').pk
         except ProblemGroup.DoesNotExist:
-            initial['group'] = ProblemGroup.objects.order_by('id').first().pk
+            first_group = ProblemGroup.objects.order_by('id').first()
+            if first_group is not None:
+                initial['group'] = first_group.pk
         try:
             initial['types'] = ProblemType.objects.get(name='uncategorized').pk
         except ProblemType.DoesNotExist:
-            initial['types'] = ProblemType.objects.order_by('id').first().pk
+            first_type = ProblemType.objects.order_by('id').first()
+            if first_type is not None:
+                initial['types'] = first_type.pk
         return initial
 
 
@@ -944,7 +978,8 @@ class ProblemImportPolygon(PermissionRequiredMixin, TitleMixin, FormView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['formset'] = self.get_formset()
+        if 'formset' not in kwargs:
+            context['formset'] = self.get_formset()
         context['site_languages_json'] = mark_safe(json.dumps({code: str(name) for code, name in settings.LANGUAGES}))
         return context
 
@@ -963,15 +998,16 @@ class ProblemImportPolygon(PermissionRequiredMixin, TitleMixin, FormView):
                 'main_statement_language': None,
                 'polygon_to_site_language_map': {},
             }
-            if len(formset) > 1:
-                for statement in formset:
-                    polygon_language = statement.cleaned_data['polygon_language']
-                    site_language = statement.cleaned_data['site_language']
+            for statement in formset:
+                if not statement.cleaned_data:
+                    continue
+                polygon_language = statement.cleaned_data['polygon_language']
+                site_language = statement.cleaned_data['site_language']
 
-                    if site_language == settings.LANGUAGE_CODE:
-                        config['main_statement_language'] = polygon_language
-                    else:
-                        config['polygon_to_site_language_map'][polygon_language] = site_language
+                if site_language == settings.LANGUAGE_CODE:
+                    config['main_statement_language'] = polygon_language
+                else:
+                    config['polygon_to_site_language_map'][polygon_language] = site_language
 
             try:
                 importer = PolygonImporter(
@@ -989,7 +1025,7 @@ class ProblemImportPolygon(PermissionRequiredMixin, TitleMixin, FormView):
 
             return HttpResponseRedirect(reverse('problem_detail', args=[code]))
 
-        return self.render_to_response(self.get_context_data())
+        return self.render_to_response(self.get_context_data(form=form, formset=formset))
 
 
 class ProblemUpdatePolygon(ProblemImportPolygon, ProblemMixin, SingleObjectMixin):
@@ -1028,26 +1064,46 @@ class ProblemEdit(ProblemMixin, TitleMixin, UpdateView):
         problem = super(ProblemEdit, self).get_object(queryset)
         if not problem.is_editable_by(self.request.user):
             raise PermissionDenied()
+        if problem.is_full_markup and not self.request.user.has_perm('judge.problem_full_markup'):
+            raise PermissionDenied()
         return problem
 
     def get_solution_formset(self):
+        instance = getattr(self, 'object', None) or self.get_object()
         if self.request.POST:
-            return ProposeProblemSolutionFormSet(self.request.POST, instance=self.get_object())
-        return ProposeProblemSolutionFormSet(instance=self.get_object())
+            return ProposeProblemSolutionFormSet(self.request.POST, instance=instance)
+        return ProposeProblemSolutionFormSet(instance=instance)
 
     def get_language_limit_formset(self):
+        instance = getattr(self, 'object', None) or self.get_object()
         if self.request.POST:
-            return LanguageLimitFormSet(self.request.POST, instance=self.get_object(),
+            return LanguageLimitFormSet(self.request.POST, instance=instance,
                                         form_kwargs={'user': self.request.user})
-        return LanguageLimitFormSet(instance=self.get_object(), form_kwargs={'user': self.request.user})
+        return LanguageLimitFormSet(instance=instance, form_kwargs={'user': self.request.user})
 
     def get_context_data(self, **kwargs):
         data = super().get_context_data(**kwargs)
-        data['lang_limit_formset'] = self.get_language_limit_formset()
-        data['solution_formset'] = self.get_solution_formset()
-        # Check if AI reformat API is configured
-        has_ai_api = bool(getattr(settings, 'AI_REFORMAT_API_KEY', None) or
-                          getattr(settings, 'GEMINI_API_KEY', None))
+        if 'lang_limit_formset' not in kwargs:
+            data['lang_limit_formset'] = self.get_language_limit_formset()
+        if 'solution_formset' not in kwargs:
+            data['solution_formset'] = self.get_solution_formset()
+        # Check if AI reformat API is properly configured (matching ai_reformat_description)
+        provider = getattr(settings, 'AI_REFORMAT_PROVIDER', None)
+        api_key = getattr(settings, 'AI_REFORMAT_API_KEY', None)
+        if not provider and not api_key:
+            gemini_key = getattr(settings, 'GEMINI_API_KEY', None)
+            if gemini_key:
+                provider = 'gemini'
+                api_key = gemini_key
+        if provider == 'openai_compatible':
+            has_ai_api = bool(
+                api_key and getattr(settings, 'AI_REFORMAT_API_URL', None) and
+                getattr(settings, 'AI_REFORMAT_MODEL', None),
+            )
+        elif provider == 'gemini':
+            has_ai_api = bool(api_key)
+        else:
+            has_ai_api = False
         data['has_ai_reformat_api'] = has_ai_api
         return data
 
@@ -1056,11 +1112,22 @@ class ProblemEdit(ProblemMixin, TitleMixin, UpdateView):
         # Due to some limitation with query set in select2
         # We only support this if the problem is private for only
         # 1 organization
-        if self.object.organizations.count() == 1:
+        if self.object.is_organization_private and self.object.organizations.count() == 1:
             kwargs['org_pk'] = self.object.organizations.values_list('pk', flat=True)[0]
 
         kwargs['user'] = self.request.user
         return kwargs
+
+    def get_form(self, form_class=None):
+        form = super(ProblemEdit, self).get_form(form_class)
+        if 'is_public' in form.fields and not self.request.user.has_perm('judge.change_public_visibility'):
+            can_toggle_org_public = (
+                self.object.is_organization_private and
+                self.object.organizations.filter(admins=self.request.profile).exists()
+            )
+            if not can_toggle_org_public:
+                form.fields.pop('is_public')
+        return form
 
     def save_statement(self, form, problem):
         statement_file = form.files.get('statement_file', None)
@@ -1073,6 +1140,10 @@ class ProblemEdit(ProblemMixin, TitleMixin, UpdateView):
         form_lang_limit = self.get_language_limit_formset()
         form_edit = self.get_solution_formset()
         if form.is_valid() and form_edit.is_valid() and form_lang_limit.is_valid():
+            needs_rescore = any(
+                field in form.changed_data for field in ('is_public', 'is_organization_private', 'partial')
+            )
+            publicity_changed = 'is_public' in form.changed_data
             with revisions.create_revision(atomic=True):
                 problem = form.save()
                 self.save_statement(form, problem)
@@ -1083,9 +1154,18 @@ class ProblemEdit(ProblemMixin, TitleMixin, UpdateView):
                 revisions.set_comment(_('Edited from site'))
                 revisions.set_user(self.request.user)
 
+                if needs_rescore:
+                    problem_id = problem.id
+                    transaction.on_commit(lambda: rescore_problem.delay(problem_id, publicity_changed))
+
             return HttpResponseRedirect(reverse('problem_detail', args=[self.object.code]))
 
-        return self.render_to_response(self.get_context_data(object=self.object))
+        return self.render_to_response(self.get_context_data(
+            object=self.object,
+            form=form,
+            lang_limit_formset=form_lang_limit,
+            solution_formset=form_edit,
+        ))
 
     def dispatch(self, request, *args, **kwargs):
         try:
@@ -1100,11 +1180,11 @@ class ProblemTranslationEditForm(forms.ModelForm):
         model = ProblemTranslation
         fields = ('name', 'description')
         widgets = {
-            'description': AdminMartorWidget(attrs={'data-markdownfy-url': reverse_lazy('problem_preview')}),
+            'description': MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('problem_preview')}),
         }
 
 
-class ProblemTranslationEdit(TitleMixin, UpdateView):
+class ProblemTranslationEdit(LoginRequiredMixin, TitleMixin, UpdateView):
     template_name = 'problem/translate.html'
     model = ProblemTranslation
     form_class = ProblemTranslationEditForm
@@ -1113,25 +1193,26 @@ class ProblemTranslationEdit(TitleMixin, UpdateView):
         return _('Translating problem {0}').format(self.get_problem().name)
 
     def get_problem(self):
-        return get_object_or_404(Problem, code=self.kwargs['problem'])
+        if not hasattr(self, '_problem'):
+            self._problem = get_object_or_404(Problem, code=self.kwargs['problem'])
+        return self._problem
 
     def get_object(self, queryset=None):
         problem = self.get_problem()
         language = self.kwargs.get('language')
-        translation, created = ProblemTranslation.objects.get_or_create(
-            problem=problem, language=language,
-            defaults={
-                'name': problem.name,
-                'description': problem.description,
-                'sample_input': problem.sample_input,
-                'sample_output': problem.sample_output,
-            },
-        )
-        return translation
-
-    def get_form_kwargs(self):
-        kwargs = super().get_form_kwargs()
-        return kwargs
+        if language not in dict(settings.LANGUAGES):
+            raise Http404()
+        try:
+            return ProblemTranslation.objects.get(problem=problem, language=language)
+        except ProblemTranslation.DoesNotExist:
+            return ProblemTranslation(
+                problem=problem,
+                language=language,
+                name=problem.name,
+                description=problem.description,
+                sample_input=problem.sample_input,
+                sample_output=problem.sample_output,
+            )
 
     def form_valid(self, form):
         translation = form.save()
@@ -1143,9 +1224,15 @@ class ProblemTranslationEdit(TitleMixin, UpdateView):
         return HttpResponseRedirect(reverse('problem_detail', args=[self.get_problem().code]))
 
     def dispatch(self, request, *args, **kwargs):
-        if not request.user.is_staff and not request.user.is_superuser:
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        problem = self.get_problem()
+        if not problem.is_editable_by(request.user):
             return generic_message(request, _('Permission denied'),
-                                   _('Only staff members can translate problems.'), status=403)
+                                   _('You are not allowed to translate this problem.'), status=403)
+        if problem.is_full_markup and not request.user.has_perm('judge.problem_full_markup'):
+            return generic_message(request, _('Permission denied'),
+                                   _('You are not allowed to edit full markup problems.'), status=403)
         return super().dispatch(request, *args, **kwargs)
 
 
@@ -1183,8 +1270,16 @@ def regex_reformat_description(description):
     # Step 4: Convert LaTeX inline math \(...\) to ~...~
     text = re.sub(r'\\\((.+?)\\\)', r'~\1~', text, flags=re.DOTALL)
 
-    # Step 5: Convert $...$ to ~...~ (but NOT 237657...237657)
-    text = re.sub(r'(?<!$)$(?!$)(.+?)(?<!$)$(?!$)', r'~\1~', text, flags=re.DOTALL)
+    # Step 5: Convert $...$ to ~...~ (but NOT $$...$$ or inside code blocks)
+    code_parts = re.split(r'(```[\s\S]*?```|`[^`\n]+`)', text)
+    for idx in range(0, len(code_parts), 2):
+        code_parts[idx] = re.sub(
+            r'(?<!\$)(?<!\\)\$(?!\$)(.+?)(?<!\$)(?<!\\)\$(?!\$)',
+            r'~\1~',
+            code_parts[idx],
+            flags=re.DOTALL,
+        )
+    text = ''.join(code_parts)
 
     # Step 6: Fix markdown headers without space: ###Text -> ### Text
     text = re.sub(r'^(#{1,6})([^ #\n])', r'\1 \2', text, flags=re.MULTILINE)
@@ -1252,7 +1347,7 @@ def regex_reformat_description(description):
             return True
         if any(ch in content for ch in ('≤', '≥', '≠', '≈', '×', '·')):
             return True
-        if '\\' in content and re.search(r'\[a-zA-Z]+', content):
+        if '\\' in content and re.search(r'\\[a-zA-Z]+', content):
             return True
         return False
 
@@ -1389,11 +1484,10 @@ def regex_reformat_description(description):
         content = re.sub(r'\s+', ' ', content).strip()
         return '~' + content + '~'
 
-    text = re.sub(r'~([^~]+)~', _fix_math_symbols, text)
+    text = re.sub(r'(?<!~)~([^~]+)~(?!~)', _fix_math_symbols, text)
 
     # Step 11: Clean up
     text = re.sub(r'\n{3,}', '\n\n', text)
-    text = re.sub(r'~~+', '~', text)
 
     # Step 12: Remove trailing blank lines inside code blocks (```...```)
     def _clean_code_block(match):
@@ -1423,6 +1517,8 @@ def basic_reformat_description(request, problem):
 
     if not problem_obj.is_editable_by(request.user):
         return JsonResponse({'error': _('You are not allowed to edit this problem.')}, status=403)
+    if problem_obj.is_full_markup and not request.user.has_perm('judge.problem_full_markup'):
+        return JsonResponse({'error': _('You are not allowed to edit full markup problems.')}, status=403)
 
     try:
         data = json.loads(request.body)
@@ -1435,8 +1531,11 @@ def basic_reformat_description(request, problem):
 
     try:
         reformatted = regex_reformat_description(description)
-        problem_obj.description = reformatted
-        problem_obj.save()
+        with revisions.create_revision(atomic=True):
+            problem_obj.description = reformatted
+            problem_obj.save(update_fields=['description'])
+            revisions.set_user(request.user)
+            revisions.set_comment(_('Reformatted description'))
         return JsonResponse({'job': True})
     except Exception as e:
         logger.exception('Error in regex reformat for problem %s', problem)
@@ -1457,6 +1556,8 @@ def ai_reformat_description(request, problem):
 
     if not problem_obj.is_editable_by(request.user):
         return JsonResponse({'error': _('You are not allowed to edit this problem.')}, status=403)
+    if problem_obj.is_full_markup and not request.user.has_perm('judge.problem_full_markup'):
+        return JsonResponse({'error': _('You are not allowed to edit full markup problems.')}, status=403)
 
     try:
         data = json.loads(request.body)
@@ -1585,15 +1686,19 @@ def _call_gemini_api(prompt, api_key, logger, problem, request):
     import requests as http_requests
 
     model = getattr(settings, 'AI_REFORMAT_GEMINI_MODEL', 'gemini-2.0-flash')
-    url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}'
+    url = f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
+    headers = {'x-goog-api-key': api_key}
     max_retries = max(0, int(getattr(settings, 'AI_REFORMAT_GEMINI_MAX_RETRIES', 2)))
     base_backoff = max(1, int(getattr(settings, 'AI_REFORMAT_GEMINI_BACKOFF_SECONDS', 2)))
     response = None
 
     for attempt in range(max_retries + 1):
-        response = http_requests.post(url, json={
-            'contents': [{'parts': [{'text': prompt}]}],
-        }, timeout=30)
+        response = http_requests.post(
+            url,
+            headers=headers,
+            json={'contents': [{'parts': [{'text': prompt}]}]},
+            timeout=30,
+        )
 
         if response.status_code != 429:
             break
@@ -1637,7 +1742,8 @@ def _call_gemini_api(prompt, api_key, logger, problem, request):
         logger.warning('Gemini API returned no candidates for problem %s', problem)
         raise _AIReformatError(_('Gemini API returned no results.'))
 
-    reformatted = candidates[0].get('content', {}).get('parts', [{}])[0].get('text', '')
+    parts = candidates[0].get('content', {}).get('parts') or []
+    reformatted = parts[0].get('text', '') if parts and isinstance(parts[0], dict) else ''
     if not reformatted:
         raise _AIReformatError(_('Gemini API returned empty result.'))
 

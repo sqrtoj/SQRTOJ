@@ -29,31 +29,32 @@ class RankedSubmissions(ProblemSubmissions):
             constraint = ''
 
         if self.selected_languages:
-            lang_ids = Language.objects.filter(key__in=self.selected_languages).values_list('id', flat=True)
-            if lang_ids:
-                constraint += f' AND sub.language_id IN ({", ".join(["%s"] * len(lang_ids))})'
-                params.extend(lang_ids)
-            self.selected_languages = set()
+            lang_ids = list(Language.objects.filter(key__in=self.selected_languages).values_list('id', flat=True))
+            if not lang_ids:
+                return super(RankedSubmissions, self).get_queryset().none()
+            constraint += f' AND sub.language_id IN ({", ".join(["%s"] * len(lang_ids))})'
+            params.extend(lang_ids)
 
         queryset = super(RankedSubmissions, self).get_queryset().filter(user__is_unlisted=False)
         join_sql_subquery(
             queryset,
             subquery="""
-                SELECT sub.id AS id
+                SELECT MIN(sub.id) AS id
                 FROM (
-                    SELECT sub.user_id AS uid, MAX(sub.points) AS points
+                    SELECT sub.user_id AS uid, MAX({points}) AS points
                     FROM judge_submission AS sub {contest_join}
                     WHERE sub.problem_id = %s AND {points} > 0 {constraint}
                     GROUP BY sub.user_id
                 ) AS highscore STRAIGHT_JOIN (
-                    SELECT sub.user_id AS uid, sub.points, MIN(sub.time) as time
+                    SELECT sub.user_id AS uid, {points} AS points, MIN(sub.time) AS time
                     FROM judge_submission AS sub {contest_join}
                     WHERE sub.problem_id = %s AND {points} > 0 {constraint}
                     GROUP BY sub.user_id, {points}
                 ) AS fastest ON (highscore.uid = fastest.uid AND highscore.points = fastest.points)
                     STRAIGHT_JOIN judge_submission AS sub
                         ON (sub.user_id = fastest.uid AND sub.time = fastest.time)
-                WHERE sub.problem_id = %s {constraint}
+                    {contest_join}
+                WHERE sub.problem_id = %s AND {points} = fastest.points {constraint}
                 GROUP BY sub.user_id
             """.format(points=points, contest_join=contest_join, constraint=constraint),
             params=params * 3, alias='best_subs', join_fields=[('id', 'id')], related_model=Submission,
@@ -75,7 +76,7 @@ class RankedSubmissions(ProblemSubmissions):
 
     def _get_result_data(self, queryset=None):
         if queryset is None:
-            queryset = super(RankedSubmissions, self).get_queryset()
+            queryset = self._get_base_id_queryset()
         return get_result_data(queryset.order_by())
 
 

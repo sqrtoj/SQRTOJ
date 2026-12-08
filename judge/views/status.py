@@ -1,7 +1,7 @@
 from collections import defaultdict
 from functools import partial
 
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponseForbidden
 from django.shortcuts import render
 from django.utils.translation import gettext as _
 from packaging import version
@@ -31,7 +31,7 @@ def status_all(request):
 
 def status_oj(request):
     if not request.user.is_superuser:
-        return HttpResponseBadRequest(_('You must be admin to view this content.'), content_type='text/plain')
+        return HttpResponseForbidden(_('You must be admin to view this content.'), content_type='text/plain')
 
     return render(request, 'status/oj-status.html', {
         'title': _('OJ Status'),
@@ -69,9 +69,9 @@ def version_matrix(request):
     def version_key(raw):
         text = (raw or '').strip()
         if not text:
-            return (2, '')
+            return (0, '')
         try:
-            return (0, version.parse(text))
+            return (2, version.parse(text))
         except InvalidVersion:
             return (1, text.casefold())
 
@@ -82,7 +82,7 @@ def version_matrix(request):
     judges = {judge.id: judge.name for judge in Judge.objects.filter(online=True)}
     languages = Language.objects.filter(judges__online=True).distinct()
 
-    for runtime in RuntimeVersion.objects.filter(judge__online=True).order_by('priority'):
+    for runtime in RuntimeVersion.objects.filter(judge_id__in=judges.keys()).order_by('priority'):
         matrix[runtime.judge_id][runtime.language_id].append(runtime)
 
     for judge, data in matrix.items():

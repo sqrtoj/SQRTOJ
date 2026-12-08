@@ -23,19 +23,19 @@
             <div class="judge-stat">
                 <span class="judge-stat__label">{{ _('Uptime') }}</span>
                 <span class="judge-stat__value">
-                    {% if judge.online %}{{ judge.uptime|timedelta('localized') }}{% else %}{{ _('N/A') }}{% endif %}
+                    {% if judge.online and judge.start_time is not none %}{{ judge.uptime|timedelta('localized') }}{% else %}{{ _('N/A') }}{% endif %}
                 </span>
             </div>
             <div class="judge-stat">
                 <span class="judge-stat__label">{{ _('Ping') }}</span>
                 <span class="judge-stat__value ping">
-                    {% if judge.online and judge.ping_ms %}{{ judge.ping_ms|floatformat(3) }} ms{% else %}{{ _('N/A') }}{% endif %}
+                    {% if judge.online and judge.ping_ms is not none %}{{ judge.ping_ms|floatformat(3) }} ms{% else %}{{ _('N/A') }}{% endif %}
                 </span>
             </div>
             <div class="judge-stat">
                 <span class="judge-stat__label">{{ _('Load') }}</span>
                 <span class="judge-stat__value">
-                    {% if judge.online %}{{ judge.load|floatformat(3) }}{% else %}{{ _('N/A') }}{% endif %}
+                    {% if judge.online and judge.load is not none %}{{ judge.load|floatformat(3) }}{% else %}{{ _('N/A') }}{% endif %}
                 </span>
             </div>
         </div>

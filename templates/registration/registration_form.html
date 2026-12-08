@@ -46,11 +46,11 @@
 
         .fullwidth-error input {
             width: 100%;
-            border-color: red;
+            border-color: var(--color-danger-fg);
         }
 
         .form-field-error {
-            color: red;
+            color: var(--color-danger-fg);
         }
 
         small {
@@ -113,7 +113,7 @@
         }
 
         .github-icon i {
-            color: black;
+            color: var(--color-text);
         }
     </style>
 {% endblock %}
@@ -152,27 +152,30 @@
             {% if not oauth_only %}
             <form id="edit-form" action="" method="post" class="form-area">
                 {% csrf_token %}
+                {% if form.non_field_errors() %}
+                    <div class="form-field-error">{{ form.non_field_errors() }}</div>
+                {% endif %}
 
-                <div class="block-header">{{ _('Full name') }}<small>({{ _('can be blank') }})</small></div>
-                <span class="fullwidth{% if form.full_name.errors %}-error{% endif %}">{{ form.full_name }}</span>
+                <div class="block-header"><label for="{{ form.full_name.id_for_label }}">{{ _('Full name') }}</label><small>({{ _('can be blank') }})</small></div>
+                <div class="fullwidth{% if form.full_name.errors %}-error{% endif %}">{{ form.full_name }}</div>
                 {% if form.full_name.errors %}
                     <div class="form-field-error">{{ form.full_name.errors }}</div>
                 {% endif %}
 
 
-                <div class="block-header">{{ _('Username') }}</div>
-                <span class="fullwidth{% if form.username.errors %}-error{% endif %}">{{ form.username }}</span>
+                <div class="block-header"><label for="{{ form.username.id_for_label }}">{{ _('Username') }}</label></div>
+                <div class="fullwidth{% if form.username.errors %}-error{% endif %}">{{ form.username }}</div>
                 {% if form.username.errors %}
                     <div class="form-field-error">{{ form.username.errors }}</div>
                 {% endif %}
 
-                <div class="block-header">{{ _('Email') }}<small>({{ _('please choose a popular email provider, e.g. gmail') }})</small></div>
-                <span class="fullwidth{% if form.email.errors %}-error{% endif %}">{{ form.email }}</span>
+                <div class="block-header"><label for="{{ form.email.id_for_label }}">{{ _('Email') }}</label><small>({{ _('please choose a popular email provider, e.g. gmail') }})</small></div>
+                <div class="fullwidth{% if form.email.errors %}-error{% endif %}">{{ form.email }}</div>
                 {% if form.email.errors %}
                     <div class="form-field-error">{{ form.email.errors }}</div>
                 {% endif %}
 
-                <div class="block-header">{{ _('Password') -}}
+                <div class="block-header"><label for="{{ form.password1.id_for_label }}">{{ _('Password') }}</label>{#- -#}
                     <small>(<a href="#" class="pass-req-link">?</a>)</small>
                 </div>
                 <div style="display: none" class="pass-req alert alert-info">
@@ -182,19 +185,19 @@
                         {% endfor %}
                     </ul>
                 </div>
-                <span class="fullwidth{% if form.password1.errors %}-error{% endif %}">{{ form.password1 }}</span>
+                <div class="fullwidth{% if form.password1.errors %}-error{% endif %}">{{ form.password1 }}</div>
                 {% if form.password1.errors %}
                     <div class="form-field-error">{{ form.password1.errors }}</div>
                 {% endif %}
-                <div class="block-header">{{ _('Password') }}<sup style="font-size: 0.7em;padding-left: 0.2em;">2</sup>{# -#}
+                <div class="block-header"><label for="{{ form.password2.id_for_label }}">{{ _('Password') }}<sup style="font-size: 0.7em;padding-left: 0.2em;">2</sup></label>{# -#}
                     <small>{{ _('(again, for confirmation)') }}</small>
                 </div>
-                <span class="fullwidth{% if form.password2.errors %}-error{% endif %}">{{ form.password2 }}</span>
+                <div class="fullwidth{% if form.password2.errors %}-error{% endif %}">{{ form.password2 }}</div>
                 {% if form.password2.errors %}
                     <div class="form-field-error">{{ form.password2.errors }}</div>
                 {% endif %}
 
-                <div class="block-header">{{ _('Timezone') }}<small>{{ _('(select your closest major city)') }}</small></div>
+                <div class="block-header"><label for="{{ form.timezone.id_for_label }}">{{ _('Timezone') }}</label><small>{{ _('(select your closest major city)') }}</small></div>
                 <div class="fullwidth">
                     <div>{{ form.timezone }}
                         <div style="float: right">
@@ -204,8 +207,8 @@
                     </div>
                 </div>
 
-                <div class="block-header">{{ _('Default language') }}</div>
-                <span class="fullwidth">{{ form.language }}</span>
+                <div class="block-header"><label for="{{ form.language.id_for_label }}">{{ _('Default language') }}</label></div>
+                <div class="fullwidth">{{ form.language }}</div>
 
                 <div class="block-header">{{ _('Affiliated organizations') }}<small>({{ _('can be blank') }})</small></div>
                 {{ form.organizations }}
@@ -235,9 +238,9 @@
             {% endif %}
             {% include "registration/oauth.html" %}
             {% if tos_url %}
-                <span class="tos-section">
+                <div class="tos-section">
                     {{ (_('By registering, you agree to our [Terms & Conditions][0].') + '\n\n  [0]: ' + tos_url)|markdown('flatpage', strip_paragraphs=True) }}
-                </span>
+                </div>
             {% endif %}
         </div>
 

@@ -1,13 +1,33 @@
 {% extends "base.html" %}
-{% block media %}{{ form.media.css }}{% endblock %}
+{% block media %}
+    {{ form.media.css }}
+    <style>
+        span.ticket-title {
+            display: inline-flex;
+            align-items: center;
+            column-gap: 0.3em;
+        }
+        span.ticket-title .fa-check-circle-o,
+        span.ticket-title .fa-arrow-up {
+            color: var(--color-success-fg);
+        }
+        span.ticket-title .fa-exclamation-circle {
+            color: var(--color-danger-fg);
+        }
+        span.ticket-title small {
+            color: var(--color-text-muted);
+            font-size: 0.9em;
+        }
+    </style>
+{% endblock %}
 
 {% block js_media %}
     {{ form.media.js }}
     <script src="{{ static('libs/featherlight/featherlight.min.js') }}" type="text/javascript"></script>
     <script type="text/javascript">
         $(function () {
-            var $h2 = $('#content').find('> h2:first-child');
-            var $vote_status = $h2.find('.vote-status i'), $status = $h2.find('.status i'), $title = $h2.find('.title');
+            var $ticket_title = $('#content .ticket-title').first();
+            var $vote_status = $ticket_title.find('.vote-status i'), $status = $ticket_title.find('.status i'), $title = $ticket_title.find('.title');
 
             function update_ticket_state(open) {
                 if (open)
@@ -48,7 +68,7 @@
                         update_ticket_vote(contributive);
                     },
                     error: function (data) {
-                        alert('Could not change ticket: ' + data.responseText);
+                        alert({{ _('Could not change ticket: {error}')|htmltojs }}.replace('{error}', data.responseText));
                     }
                 });
             });
@@ -60,6 +80,8 @@
                         $.post($form.attr('action'), $form.serialize()).done(function (data) {
                             $('#ticket-notes').find('.info-empty').toggle(!data).end().find('.info-real').html(data);
                             $.featherlight.current().close();
+                        }).fail(function (data) {
+                            alert({{ _('Could not change ticket: {error}')|htmltojs }}.replace('{error}', data.responseText || data.statusText));
                         });
                         return false;
                     });
@@ -70,25 +92,24 @@
             var page_ref;
 
             function increase_page_ref() {
-                if (page_ref_key in localStorage)
-                    localStorage[page_ref_key] = page_ref = +localStorage[page_ref_key] + 1;
-                else
-                    localStorage[page_ref_key] = page_ref = 1;
+                var cur = parseInt(localStorage[page_ref_key], 10);
+                if (isNaN(cur) || cur < 0) cur = 0;
+                localStorage[page_ref_key] = page_ref = cur + 1;
             }
 
             function decrease_page_ref() {
-                if (page_ref_key in localStorage) {
+                if (page_ref != null && page_ref_key in localStorage) {
                     localStorage[page_close_key] = page_ref;
                     delete localStorage[page_close_key];
-                    localStorage[page_ref_key] = +localStorage[page_ref_key] - 1;
+                    var cur = parseInt(localStorage[page_ref_key], 10);
+                    localStorage[page_ref_key] = (!isNaN(cur) && cur > 0) ? cur - 1 : 0;
                 }
                 page_ref = null;
             }
 
             function is_highest_ref() {
-                console.log(localStorage[page_ref_key], page_ref);
                 if (page_ref_key in localStorage)
-                    return +localStorage[page_ref_key] == page_ref;
+                    return parseInt(localStorage[page_ref_key], 10) == page_ref;
                 return true;
             }
 
@@ -118,21 +139,25 @@
             }
 
             function ticket_message(ticket) {
-                console.log('Fetching data for: ' + ticket.message);
                 $.ajax({
                     url: '{{ url('ticket_message_ajax', ticket.id) }}',
                     data: {message: ticket.message},
                     success: function (data) {
-                        console.log('Got data for: ' + ticket.message);
-                        console.log(data);
-                        $('#messages').append($(data.message));
-                    },
-                    error: function (data) {
-                        if (data.status === 403)
-                            console.log('No right to see: ' + ticket.message);
-                        else {
-                            console.log('Could not load ticket message:');
-                            console.log(data.responseText);
+                        var $msg = $(data.message);
+                        $('#messages').append($msg);
+                        if (typeof register_time === 'function') {
+                            register_time($msg.find('.time-with-rel'));
+                        }
+                        if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
+                            window.MathJax.typesetPromise($msg.toArray()).then(function () {
+                                $msg.find('.tex-image').hide();
+                                $msg.find('.tex-text').show();
+                            });
+                        }
+                        if (data.notification && is_highest_ref()) {
+                            notify('ticket', data.notification.title, {
+                                body: data.notification.body
+                            });
                         }
                     }
                 });
@@ -141,7 +166,6 @@
             window.load_dynamic_update = function () {
                 event_dispatcher.auto_reconnect = true;
                 event_dispatcher.on('ticket-{{ ticket.id }}', function (message) {
-                        console.log(message);
                         switch (message.type) {
                             case 'ticket-status':
                                 ticket_status(message);
@@ -166,26 +190,26 @@
 {% endblock %}
 
 {% block content_title %}
-    <div class="ticket-title">
-        <div class="vote-status">
+    <span class="ticket-title">
+        <span class="vote-status">
             <i class="fa {% if ticket.is_contributive %}fa-arrow-up{% else %}fa-minus{% endif %}"></i>
-        </div>
-        <div class="status">
+        </span>
+        <span class="status">
             <i class="fa {% if ticket.is_open %}fa-exclamation-circle{% else %}fa-check-circle-o{% endif %}"></i>
-        </div>
-        <div class="title">{{ ticket.title }}</div>
+        </span>
+        <span class="title">{{ ticket.title }}</span>
         <small>#{{ ticket.id }}</small>
-    </div>
+    </span>
 {% endblock %}
 
 {% block body %}
     <div class="ticket-container">
         <div class="ticket-messages">
-            <main id="messages">
+            <div id="messages">
                 {% for message in ticket_messages %}
                     {% include "ticket/message.html" %}
                 {% endfor %}
-            </main>
+            </div>
             <hr>
             <section class="ticket-message new-message">
                 <div class="info">

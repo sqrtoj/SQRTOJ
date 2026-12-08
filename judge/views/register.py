@@ -3,6 +3,7 @@ import re
 
 from django import forms
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import get_default_password_validators
 from django.db import transaction
@@ -45,7 +46,7 @@ class CustomRegistrationForm(RegistrationForm):
         captcha = ReCaptchaField(widget=ReCaptchaWidget())
 
     def clean_email(self):
-        if User.objects.filter(email=self.cleaned_data['email']).exists():
+        if User.objects.filter(email__iexact=self.cleaned_data['email']).exists():
             raise forms.ValidationError(gettext('The email address "%s" is already taken. Only one registration '
                                                 'is allowed per address.') % self.cleaned_data['email'])
         if '@' in self.cleaned_data['email']:
@@ -71,6 +72,12 @@ class RegistrationView(OldRegistrationView):
     form_class = CustomRegistrationForm
     social_auth = SocialAuthMixin()
     template_name = 'registration/registration_form.html'
+
+    def registration_allowed(self):
+        request = getattr(self, 'request', None)
+        if settings.OAUTH_ONLY and (request is None or request.method not in ('GET', 'HEAD', 'OPTIONS')):
+            return False
+        return super(RegistrationView, self).registration_allowed()
 
     def get_context_data(self, **kwargs):
         if 'title' not in kwargs:
@@ -111,7 +118,7 @@ class RegistrationView(OldRegistrationView):
     def get_initial(self, *args, **kwargs):
         initial = super(RegistrationView, self).get_initial(*args, **kwargs)
         initial['timezone'] = settings.DEFAULT_USER_TIME_ZONE
-        initial['language'] = Language.objects.get(key=settings.DEFAULT_USER_LANGUAGE)
+        initial['language'] = Language.get_default_language()
         return initial
 
 
@@ -126,7 +133,10 @@ class ActivationView(OldActivationView):
 
 
 def social_auth_error(request):
+    storage = messages.get_messages(request)
+    error_messages = [str(m) for m in storage]
+    message = '\n'.join(error_messages) if error_messages else gettext('Authentication failed.')
     return render(request, 'generic-message.html', {
         'title': gettext('Authentication failure'),
-        'message': request.GET.get('message'),
+        'message': message,
     })

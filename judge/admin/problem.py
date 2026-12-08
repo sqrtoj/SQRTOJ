@@ -11,6 +11,7 @@ from django.utils.translation import gettext, gettext_lazy as _, ngettext
 from reversion.admin import VersionAdmin
 
 from judge.models import LanguageLimit, Problem, ProblemClarification, ProblemTranslation, Profile, Solution
+from judge.signals import clear_problem_cache
 from judge.utils.views import NoBatchDeleteMixin
 from judge.widgets import AdminHeavySelect2MultipleWidget, AdminHeavySelect2Widget, AdminMartorWidget, \
     AdminSelect2MultipleWidget, AdminSelect2Widget, CheckboxSelectMultipleWithSelectAll
@@ -21,11 +22,9 @@ class ProblemForm(ModelForm):
 
     def __init__(self, *args, **kwargs):
         super(ProblemForm, self).__init__(*args, **kwargs)
-        self.fields['authors'].widget.can_add_related = False
-        self.fields['curators'].widget.can_add_related = False
-        self.fields['suggester'].widget.can_add_related = False
-        self.fields['testers'].widget.can_add_related = False
-        self.fields['banned_users'].widget.can_add_related = False
+        for field_name in ('authors', 'curators', 'suggester', 'testers', 'banned_users'):
+            if field_name in self.fields:
+                self.fields[field_name].widget.can_add_related = False
         self.fields['change_message'].widget.attrs.update({
             'placeholder': gettext('Describe the changes you made (optional)'),
         })
@@ -50,7 +49,7 @@ class ProblemCreatorListFilter(admin.SimpleListFilter):
     title = parameter_name = 'creator'
 
     def lookups(self, request, model_admin):
-        queryset = Profile.objects.exclude(authored_problems=None).values_list('user__username', flat=True)
+        queryset = Profile.objects.exclude(authored_problems=None).values_list('user__username', flat=True).distinct()
         return [(name, name) for name in queryset]
 
     def queryset(self, request, queryset):
@@ -195,9 +194,21 @@ class ProblemAdmin(NoBatchDeleteMixin, VersionAdmin):
 
     @admin.display(description=_('Mark problems as public and set publish date to now'))
     def make_public_and_update_publish_date(self, request, queryset):
-        count = queryset.update(is_public=True, date=timezone.now())
-        for problem_id in queryset.values_list('id', flat=True):
-            self._rescore(request, problem_id, True)
+        candidate_ids = list(queryset.filter(is_public=False).values_list('id', flat=True))
+        if not candidate_ids:
+            count = 0
+        else:
+            with transaction.atomic():
+                problems = list(
+                    Problem.objects.filter(id__in=candidate_ids, is_public=False)
+                    .select_for_update()
+                    .values_list('id', 'code'),
+                )
+                problem_ids = [problem_id for problem_id, _ in problems]
+                count = Problem.objects.filter(id__in=problem_ids).update(is_public=True, date=timezone.now())
+                for problem_id, problem_code in problems:
+                    transaction.on_commit(lambda pid=problem_id, pcode=problem_code: clear_problem_cache(pid, pcode))
+                    self._rescore(request, problem_id, True)
 
         self.message_user(request, ngettext('%d problem successfully marked as public.',
                                             '%d problems successfully marked as public.',
@@ -205,9 +216,21 @@ class ProblemAdmin(NoBatchDeleteMixin, VersionAdmin):
 
     @admin.display(description=_('Mark problems as private'))
     def make_private(self, request, queryset):
-        count = queryset.update(is_public=False)
-        for problem_id in queryset.values_list('id', flat=True):
-            self._rescore(request, problem_id, True)
+        candidate_ids = list(queryset.filter(is_public=True).values_list('id', flat=True))
+        if not candidate_ids:
+            count = 0
+        else:
+            with transaction.atomic():
+                problems = list(
+                    Problem.objects.filter(id__in=candidate_ids, is_public=True)
+                    .select_for_update()
+                    .values_list('id', 'code'),
+                )
+                problem_ids = [problem_id for problem_id, _ in problems]
+                count = Problem.objects.filter(id__in=problem_ids).update(is_public=False)
+                for problem_id, problem_code in problems:
+                    transaction.on_commit(lambda pid=problem_id, pcode=problem_code: clear_problem_cache(pid, pcode))
+                    self._rescore(request, problem_id, True)
         self.message_user(request, ngettext('%d problem successfully marked as private.',
                                             '%d problems successfully marked as private.',
                                             count) % count)
@@ -227,7 +250,10 @@ class ProblemAdmin(NoBatchDeleteMixin, VersionAdmin):
 
     def get_form(self, *args, **kwargs):
         form = super(ProblemAdmin, self).get_form(*args, **kwargs)
-        form.base_fields['authors'].queryset = Profile.objects.all()
+        if 'authors' in form.base_fields:
+            form.base_fields['authors'].queryset = Profile.objects.all()
+        if 'curators' in form.base_fields:
+            form.base_fields['curators'].queryset = Profile.objects.all()
         return form
 
     def save_model(self, request, obj, form, change):

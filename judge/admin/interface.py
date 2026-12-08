@@ -11,6 +11,7 @@ from reversion.admin import VersionAdmin
 
 from judge.dblock import LockModel
 from judge.models import NavigationBar
+from judge.template_context import clear_nav_bar_cache
 from judge.widgets import AdminHeavySelect2MultipleWidget, AdminHeavySelect2Widget, AdminMartorWidget
 
 
@@ -22,10 +23,6 @@ class NavigationBarAdmin(DraggableMPTTAdmin):
     sortable = 'order'
     actions = ('rebuild_tree',)
 
-    def __init__(self, *args, **kwargs):
-        super(NavigationBarAdmin, self).__init__(*args, **kwargs)
-        self.__save_model_calls = 0
-
     @admin.action(description=_('Rebuild navigation tree (fix missing child items)'))
     def rebuild_tree(self, request, queryset):
         # Child nav items can vanish from the admin list when the MPTT tree
@@ -34,6 +31,7 @@ class NavigationBarAdmin(DraggableMPTTAdmin):
         # full parent/child hierarchy shows again.
         with LockModel(write=(NavigationBar,)):
             NavigationBar.objects.rebuild()
+        clear_nav_bar_cache()
         self.message_user(request, _('Navigation tree rebuilt.'))
 
     @admin.display(description=_('link path'))
@@ -41,16 +39,17 @@ class NavigationBarAdmin(DraggableMPTTAdmin):
         return format_html('<a href="{0}" target="_blank">{0}</a>', obj.path)
 
     def save_model(self, request, obj, form, change):
-        self.__save_model_calls += 1
+        request._nav_bar_saved = True
         return super(NavigationBarAdmin, self).save_model(request, obj, form, change)
 
     def changelist_view(self, request, extra_context=None):
-        self.__save_model_calls = 0
+        request._nav_bar_saved = False
         with NavigationBar.objects.disable_mptt_updates():
             result = super(NavigationBarAdmin, self).changelist_view(request, extra_context)
-        if self.__save_model_calls:
+        if getattr(request, '_nav_bar_saved', False):
             with LockModel(write=(NavigationBar,)):
                 NavigationBar.objects.rebuild()
+            clear_nav_bar_cache()
         return result
 
 
@@ -77,7 +76,7 @@ class BlogPostForm(ModelForm):
             'authors': AdminHeavySelect2MultipleWidget(data_view='profile_select2', attrs={'style': 'width: 100%'}),
             'content': AdminMartorWidget(attrs={'data-markdownfy-url': reverse_lazy('blog_preview')}),
             'summary': AdminMartorWidget(attrs={'data-markdownfy-url': reverse_lazy('blog_preview')}),
-            'organization': AdminHeavySelect2Widget(data_view='organization_select2', attr={'style': 'width: 100%'}),
+            'organization': AdminHeavySelect2Widget(data_view='organization_select2', attrs={'style': 'width: 100%'}),
         }
 
 

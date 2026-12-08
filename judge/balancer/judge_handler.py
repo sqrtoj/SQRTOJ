@@ -12,6 +12,17 @@ logger = logging.getLogger('judge.balancer')
 
 class JudgeHandler(ZlibPacketHandler):
     proxies = proxy_list(settings.BRIDGED_JUDGE_PROXIES or [])
+    SUBMISSION_PACKETS = frozenset({
+        'grading-begin',
+        'grading-end',
+        'compile-error',
+        'compile-message',
+        'batch-begin',
+        'batch-end',
+        'test-case-status',
+        'internal-error',
+        'submission-terminated',
+    })
 
     def __init__(self, request, client_address, server, balancer):
         super().__init__(request, client_address, server)
@@ -46,9 +57,8 @@ class JudgeHandler(ZlibPacketHandler):
         self._stop_ping.set()
         if self.current_submission_id:
             self.internal_error_packet('Judge disconnected while handling submission')
-            bridge_id = self.balancer.get_paired_bridge(self.name)
-            self.balancer.reset_bridge(bridge_id)
             logger.error('Judge %s disconnected while handling submission %s', self.name, self.current_submission_id)
+            self.current_submission_id = None
 
         self.balancer.remove_judge(self)
         logger.info('Judge disconnected from: %s with name %s', self.client_address, self.name)
@@ -73,7 +83,7 @@ class JudgeHandler(ZlibPacketHandler):
         logger.info('Judge authenticated: %s (%s)', self.client_address, packet['id'])
         self.balancer.set_runtime_versions(packet['executors'])
         self.balancer.register_judge(self)
-        threading.Thread(target=self._ping_thread).start()
+        threading.Thread(target=self._ping_thread, daemon=True).start()
 
     @property
     def working(self):
@@ -96,14 +106,14 @@ class JudgeHandler(ZlibPacketHandler):
             logger.warning('Judge seems dead: %s: %s', self.name, self.current_submission_id)
 
     def on_submission_acknowledged(self, packet):
-        self.balancer.forward_packet_to_bridge(self.name, packet)
-        if not packet.get('submission-id', None) == self.current_submission_id:
+        if packet.get('submission-id', None) != self.current_submission_id:
             logger.error('Wrong acknowledgement: %s: %s, expected: %s', self.name, packet.get('submission-id', None),
                          self.current_submission_id)
             self.close()
             return
         logger.info('Submission acknowledged: %d', self.current_submission_id)
         self.ack_timeout.cancel()
+        self.balancer.forward_packet_to_bridge(self.name, packet)
 
     def abort(self):
         self.send({'name': 'terminate-submission'})
@@ -115,12 +125,24 @@ class JudgeHandler(ZlibPacketHandler):
         try:
             try:
                 data = json.loads(data)
-                if 'name' not in data:
+                if not isinstance(data, dict) or not isinstance(data.get('name'), str):
                     raise ValueError
             except ValueError:
                 self.on_malformed(data)
             else:
-                handler = self.handlers.get(data['name'], self.on_malformed)
+                packet_name = data['name']
+                if self.name is None and packet_name != 'handshake':
+                    logger.warning('Unauthenticated packet %r from %s, disconnecting',
+                                   packet_name, self.client_address)
+                    self.close()
+                    return
+                if packet_name in self.SUBMISSION_PACKETS:
+                    if self.current_submission_id is None or data.get('submission-id') != self.current_submission_id:
+                        logger.warning('Mismatched submission packet %r from %s: got %r, expected %r',
+                                       packet_name, self.name, data.get('submission-id'), self.current_submission_id)
+                        self.close()
+                        return
+                handler = self.handlers.get(packet_name, self.on_malformed)
                 handler(data)
         except Exception:
             logger.exception('Error in packet handling (Judge-side): %s', self.name)

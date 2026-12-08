@@ -14,25 +14,28 @@
         <script src="{{ static('libs/clipboard/tooltip.js') }}"></script>
         <script type="text/javascript">
             $(function () {
+                var copyAriaLabel = {{ _('Click to copy')|htmltojs }};
                 $(document).find('pre code').each(function () {
                     var copyButton;
                     $(this).closest('.source-wrap').before($('<div>', {'class': 'copy-clipboard'})
-                        .append(copyButton = $('<span>', {
+                        .append(copyButton = $('<button>', {
+                            'type': 'button',
                             'class': 'btn-clipboard',
                             'data-clipboard-text': $(this).text(),
-                            'title': 'Click to copy'
-                        }).text('Copy')));
+                            'title': copyAriaLabel,
+                            'aria-label': copyAriaLabel
+                        }).text({{ _('Copy')|htmltojs }})));
 
-                    $(copyButton.get(0)).mouseleave(function () {
+                    $(copyButton.get(0)).on('mouseleave blur', function () {
                         $(this).attr('class', 'btn-clipboard');
-                        $(this).removeAttr('aria-label');
+                        $(this).attr('aria-label', copyAriaLabel);
                     });
 
                     var curClipboard = new Clipboard(copyButton.get(0));
 
                     curClipboard.on('success', function (e) {
                         e.clearSelection();
-                        showTooltip(e.trigger, 'Copied!');
+                        showTooltip(e.trigger, {{ _('Copied!')|htmltojs }});
                     });
 
                     curClipboard.on('error', function (e) {

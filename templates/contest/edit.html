@@ -2,7 +2,7 @@
 
 {% block js_media %}
     {% include "leave-warning.html" %}
-    <script src="/static/vnoj/flatpickr/flatpickr.js"></script>
+    <script src="{{ static('vnoj/flatpickr/flatpickr.js') }}"></script>
     <script type="text/javascript">
         window.django = {jQuery: $};
     </script>
@@ -65,7 +65,7 @@
 {% endblock %}
 
 {% block media %}
-    <link rel="stylesheet" href="/static/vnoj/flatpickr/dist/flatpickr.min.css">
+    <link rel="stylesheet" href="{{ static('vnoj/flatpickr/dist/flatpickr.min.css') }}">
     {{ form.media.css }}
     <link rel="stylesheet" type="text/css" href="{{ static('ui_form.css') }}">
 {% endblock %}
@@ -75,7 +75,7 @@
 {% macro form_as_row(form) -%}
     {% if form.non_field_errors() %}
     <tr>
-        <td colspan="6">{{ form.non_field_errors() }}</td>
+        <td colspan="5">{{ form.non_field_errors() }}</td>
     </tr>
     {% endif %}
     <tr>
@@ -88,7 +88,7 @@
             {{ form.DELETE }}
         {% endif %}
         </td>
-    <tr>
+    </tr>
 {%- endmacro %}
 
 <div>
@@ -105,7 +105,7 @@
         {{ contest_problem_formset.management_form }}
         <table class="django-as-table">{{ form.as_table() }}</table>
         <hr>
-        <center><h3> {{ _('Problems') }} </h3></center>
+        <h3 style="text-align: center;">{{ _('Problems') }}</h3>
         {% if contest_problem_formset.non_form_errors() %}
             {{ contest_problem_formset.non_form_errors() }}
         {% endif %}

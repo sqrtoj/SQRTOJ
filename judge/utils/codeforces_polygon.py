@@ -192,7 +192,15 @@ TEX_MACROS = r"""
 """
 
 
+DISALLOWED_TEX_COMMANDS = re.compile(
+    r'\\(?:input|include|openin|openout|verbatiminput|lstinputlisting|write18)\b',
+)
+
+
 def pandoc_tex_to_markdown(tex):
+    if DISALLOWED_TEX_COMMANDS.search(tex):
+        raise ImportPolygonError('Disallowed LaTeX command in statement.')
+
     tex = TEX_MACROS + tex
     with tempfile.TemporaryDirectory() as tmp_dir:
         with open(os.path.join(tmp_dir, 'temp.tex'), 'w', encoding='utf-8') as f:
@@ -201,11 +209,17 @@ def pandoc_tex_to_markdown(tex):
         with open(os.path.join(tmp_dir, 'filter.lua'), 'w', encoding='utf-8') as f:
             f.write(PANDOC_FILTER)
 
-        subprocess.run(
-            ['pandoc', '--lua-filter=filter.lua', '-t', 'gfm', '-o', 'temp.md', 'temp.tex'],
-            cwd=tmp_dir,
-            check=True,
-        )
+        try:
+            subprocess.run(
+                ['pandoc', '--sandbox', '--lua-filter=filter.lua', '-t', 'gfm', '-o', 'temp.md', 'temp.tex'],
+                cwd=tmp_dir,
+                check=True,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired:
+            raise ImportPolygonError('pandoc conversion timed out')
+        except subprocess.CalledProcessError as e:
+            raise ImportPolygonError(f'pandoc conversion failed: {e}')
 
         with open(os.path.join(tmp_dir, 'temp.md'), 'r', encoding='utf-8') as f:
             md = f.read()
@@ -243,6 +257,7 @@ class PolygonImporter:
             raise ImportPolygonError('config must be provided if interactive is False')
         self.interactive = interactive
         self.config = config
+        self.do_update = do_update
 
         # Let's validate the problem code right now.
         # We don't want to have done everything and still fail
@@ -255,18 +270,23 @@ class PolygonImporter:
             raise ImportPolygonError(f'problem with code {code} not found')
 
         self.package = zipfile.ZipFile(package, 'r')
-        if 'problem.xml' not in self.package.namelist():
-            raise ImportPolygonError('problem.xml not found')
+        try:
+            if 'problem.xml' not in self.package.namelist():
+                raise ImportPolygonError('problem.xml not found')
 
-        self.root = ET.fromstring(self.package.read('problem.xml'))
+            xml_parser = ET.XMLParser(resolve_entities=False, no_network=True)
+            self.root = ET.fromstring(self.package.read('problem.xml'), parser=xml_parser)
 
-        # A dictionary to hold all problem information.
-        self.meta = {}
-        self.meta['code'] = code
-        self.meta['authors'] = authors or []
-        self.meta['curators'] = curators or []
+            # A dictionary to hold all problem information.
+            self.meta = {}
+            self.meta['code'] = code
+            self.meta['authors'] = authors or []
+            self.meta['curators'] = curators or []
 
-        self.validate()
+            self.validate()
+        except Exception:
+            self.package.close()
+            raise
 
     def validate(self):
         testset = self.root.find('.//testset[@name="tests"]')
@@ -294,11 +314,13 @@ class PolygonImporter:
             # Remove imported images
             for image_url in self.meta['image_cache'].values():
                 path = default_storage.path(os.path.join(settings.MARTOR_UPLOAD_MEDIA_DIR, os.path.basename(image_url)))
-                os.remove(path)
+                if os.path.exists(path):
+                    os.remove(path)
 
             raise
         finally:
             self.meta['tmp_dir'].cleanup()
+            self.package.close()
 
     def log(self, *args, **kwargs):
         if self.interactive:
@@ -479,16 +501,23 @@ class PolygonImporter:
                 else:
                     self.meta['normal_cases'].append(i)
 
-        def get_tests_by_batch(name):
+        def get_tests_by_batch(name, visiting=None):
+            if visiting is None:
+                visiting = set()
+            if name in visiting:
+                raise ImportPolygonError(f'cyclic batch dependency detected involving batch "{name}"')
+            if name not in self.meta['batches']:
+                raise ImportPolygonError(f'unknown batch dependency "{name}"')
             batch = self.meta['batches'][name]
 
             if len(batch['dependencies']) == 0:
                 return batch['cases']
 
-            # Polygon guarantees no cycles
+            visiting.add(name)
             cases = set(batch['cases'])
             for dependency in batch['dependencies']:
-                cases.update(get_tests_by_batch(dependency))
+                cases.update(get_tests_by_batch(dependency, visiting))
+            visiting.remove(name)
 
             batch['dependencies'] = []
             batch['cases'] = list(cases)
@@ -512,13 +541,20 @@ class PolygonImporter:
                      [self.meta['cases_data'][i]['points'] for i in self.meta['normal_cases']]
         if any(not p.is_integer() for p in all_points):
             self.log('Found fractional points. Normalize to integers.')
-            all_points = [int(p * 1000) for p in all_points]
-            gcd = math.gcd(*all_points)
+            scaled_points = [round(p * 1000) for p in all_points]
+            gcd = math.gcd(*scaled_points) if scaled_points else 0
+            if gcd > 0:
+                for batch in self.meta['batches'].values():
+                    batch['points'] = round(batch['points'] * 1000) // gcd
+                for i in self.meta['normal_cases']:
+                    case_data = self.meta['cases_data'][i]
+                    case_data['points'] = round(case_data['points'] * 1000) // gcd
+        else:
             for batch in self.meta['batches'].values():
-                batch['points'] = int(batch['points'] * 1000) // gcd
+                batch['points'] = int(batch['points'])
             for i in self.meta['normal_cases']:
                 case_data = self.meta['cases_data'][i]
-                case_data['points'] = int(case_data['points'] * 1000) // gcd
+                case_data['points'] = int(case_data['points'])
 
         total_points = (sum(b['points'] for b in self.meta['batches'].values()) +
                         sum(self.meta['cases_data'][i]['points'] for i in self.meta['normal_cases']))
@@ -592,22 +628,28 @@ class PolygonImporter:
         self.meta['translations'] = []
         self.meta['tutorial'] = ''
 
-        def process_images(text):
+        def process_images(text, base_folder):
             image_cache = self.meta['image_cache']
 
             def save_image(image_path):
-                norm_path = os.path.normpath(os.path.join(statement_folder, image_path))
+                norm_path = os.path.normpath(os.path.join(base_folder, image_path)).replace('\\', '/')
+                if norm_path.startswith('..') or norm_path.startswith('/'):
+                    raise ImportPolygonError(f'invalid image path {image_path}')
+                if norm_path not in self.package.namelist():
+                    raise ImportPolygonError(f'image not found at path {norm_path}')
                 sha1 = hashlib.sha1()
-                sha1.update(self.package.open(norm_path, 'r').read())
+                with self.package.open(norm_path, 'r') as image_stream:
+                    sha1.update(image_stream.read())
                 sha1 = sha1.hexdigest()
 
                 if sha1 not in image_cache:
-                    image = File(
-                        file=self.package.open(norm_path, 'r'),
-                        name=os.path.basename(image_path),
-                    )
-                    data = json.loads(django_uploader(image))
-                    image_cache[sha1] = data['link']
+                    with self.package.open(norm_path, 'r') as image_stream:
+                        image = File(
+                            file=image_stream,
+                            name=os.path.basename(image_path),
+                        )
+                        data = json.loads(django_uploader(image))
+                        image_cache[sha1] = data['link']
 
                 return image_cache[sha1]
 
@@ -618,7 +660,10 @@ class PolygonImporter:
                 )
 
             for img_tag in set(re.findall(r'<\s*img[^>]*>', text)):
-                image_path = re.search(r'<\s*img[^>]+src\s*=\s*(["\'])(.*?)\1[^>]*>', img_tag).group(2)
+                match = re.search(r'<\s*img[^>]+src\s*=\s*(["\'])(.*?)\1[^>]*>', img_tag)
+                if match is None:
+                    continue
+                image_path = match.group(2)
                 text = text.replace(
                     img_tag,
                     img_tag.replace(image_path, save_image(image_path)),
@@ -697,7 +742,7 @@ class PolygonImporter:
             description = parse_problem_properties(problem_properties)
             translations.append({
                 'language': language,
-                'description': process_images(description),
+                'description': process_images(description, statement_folder),
             })
 
             tutorial = problem_properties['tutorial']
@@ -706,6 +751,7 @@ class PolygonImporter:
                 tutorials.append({
                     'language': language,
                     'tutorial': tutorial,
+                    'folder': statement_folder,
                 })
 
         if len(translations) > 1:
@@ -720,6 +766,7 @@ class PolygonImporter:
         else:
             main_statement_language = translations[0]['language']
 
+        selected_tutorial = None
         if len(tutorials) > 1:
             languages = [t['language'] for t in tutorials]
             if self.interactive:
@@ -730,12 +777,13 @@ class PolygonImporter:
                 if main_tutorial_language not in languages:
                     raise ImportPolygonError(f'invalid main tutorial language {main_tutorial_language}')
 
-            self.meta['tutorial'] = next(t for t in tutorials if t['language'] == main_tutorial_language)['tutorial']
+            selected_tutorial = next(t for t in tutorials if t['language'] == main_tutorial_language)
         elif len(tutorials) > 0:
-            self.meta['tutorial'] = tutorials[0]['tutorial']
+            selected_tutorial = tutorials[0]
 
-        # Process images for only the selected tutorial
-        self.meta['tutorial'] = process_images(self.meta['tutorial'])
+        # Process images for only the selected tutorial using its own folder
+        if selected_tutorial is not None:
+            self.meta['tutorial'] = process_images(selected_tutorial['tutorial'], selected_tutorial['folder'])
 
         for t in translations:
             language = t['language']
@@ -766,21 +814,25 @@ class PolygonImporter:
                 })
 
     def parse_solutions(self):
-        solutions = self.root.find('.//solutions')
-        main_solution = solutions.find('solution[@tag="main"]')
-        assert main_solution is not None
+        if not self.interactive and not self.config.get('append_main_solution_to_tutorial', False):
+            return
 
-        if not self.interactive:
-            if not self.config.get('append_main_solution_to_tutorial', False):
-                return
-        else:
+        solutions = self.root.find('.//solutions')
+        main_solution = solutions.find('solution[@tag="main"]') if solutions is not None else None
+        if main_solution is None:
+            self.log('No main solution found; skipping appending main solution to tutorial.')
+            return
+
+        if self.interactive:
             self.log('Main solution found. Would you like to append it to the tutorial (y/n)? ', end='', flush=True)
             if input().lower() not in ['y', 'yes']:
                 return
 
         source = main_solution.find('source')
+        if source is None or not source.get('path'):
+            return
         source_code = self.package.read(source.get('path')).decode('utf-8').strip()
-        source_lang = source.get('type')
+        source_lang = source.get('type') or ''
         markdown_lang = ''
         if source_lang.startswith('cpp'):
             markdown_lang = 'cpp'
@@ -800,22 +852,34 @@ class PolygonImporter:
     @transaction.atomic
     def update_or_create_problem(self):
         self.log('Creating/Updating problem in database.')
-        problem, _ = Problem.objects.update_or_create(code=self.meta['code'], defaults={
-            'code': self.meta['code'],
+        update_defaults = {
             'name': self.meta['name'],
             'time_limit': self.meta['time_limit'],
             'memory_limit': self.meta['memory_limit'],
             'description': self.meta['description'],
             'partial': self.meta['partial'],
-            'group': ProblemGroup.objects.order_by('id').first(),  # Uncategorized
-            'points': 0.0,
-        })
-        problem.save()
-        problem.allowed_languages.set(Language.objects.filter(include_in_problem=True))
-        problem.authors.set(self.meta['authors'])
-        problem.curators.set(self.meta['curators'])
-        problem.types.set([ProblemType.objects.order_by('id').first()])  # Uncategorized
-        problem.save()
+        }
+        if self.do_update:
+            problem = Problem.objects.get(code=self.meta['code'])
+            for field, value in update_defaults.items():
+                setattr(problem, field, value)
+            problem.save()
+        else:
+            default_group = ProblemGroup.objects.order_by('id').first()
+            if default_group is None:
+                raise ImportPolygonError('No problem group exists in database')
+            problem = Problem.objects.create(
+                code=self.meta['code'],
+                group=default_group,
+                points=0.0,
+                **update_defaults,
+            )
+            problem.allowed_languages.set(Language.objects.filter(include_in_problem=True))
+            problem.authors.set(self.meta['authors'])
+            problem.curators.set(self.meta['curators'])
+            default_type = ProblemType.objects.order_by('id').first()
+            if default_type is not None:
+                problem.types.set([default_type])
 
         ProblemTranslation.objects.filter(problem=problem).delete()
         for tran in self.meta['translations']:
@@ -915,10 +979,13 @@ class PolygonImporter:
             last_case.save()
 
         self.log('Generating init.yml')
+        with zipfile.ZipFile(problem_data.zipfile.path) as data_zip:
+            files = data_zip.namelist()
         ProblemDataCompiler.generate(
             problem=problem,
             data=problem_data,
             cases=problem.cases.order_by('order'),
-            files=zipfile.ZipFile(problem_data.zipfile.path).namelist(),
+            files=files,
         )
-        assert problem_data.feedback == '', problem_data.feedback
+        if problem_data.feedback != '':
+            raise ImportPolygonError(problem_data.feedback)

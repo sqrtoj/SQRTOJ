@@ -2,7 +2,7 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import PermissionDenied
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import F
 from django.forms.models import ModelForm
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, HttpResponseNotFound, \
@@ -15,7 +15,6 @@ from django.views.generic import DetailView, UpdateView
 from reversion import revisions
 from reversion.models import Version
 
-from judge.dblock import LockModel
 from judge.models import Comment, CommentVote, Profile
 from judge.utils.views import TitleMixin
 from judge.widgets import MartorWidget
@@ -49,33 +48,28 @@ def vote_comment(request, delta):
     except (KeyError, ValueError):
         return HttpResponseBadRequest()
 
-    comment = Comment.objects.filter(id=comment_id, hidden=False).first()
+    try:
+        with transaction.atomic():
+            comment = Comment.objects.select_for_update().get(id=comment_id, hidden=False)
 
-    if not comment:
+            if not comment.is_accessible_by(request.user):
+                return HttpResponseNotFound(_('Comment not found.'), content_type='text/plain')
+
+            if comment.author == request.profile:
+                return HttpResponseBadRequest(_('You cannot vote on your own comments.'), content_type='text/plain')
+
+            vote, created = CommentVote.objects.get_or_create(
+                comment=comment,
+                voter=request.profile,
+                defaults={'score': delta},
+            )
+            if not created or vote is None:
+                return HttpResponseBadRequest(_('You cannot vote twice.'), content_type='text/plain')
+
+            comment.vote(delta)
+    except Comment.DoesNotExist:
         return HttpResponseNotFound(_('Comment not found.'), content_type='text/plain')
 
-    if comment.author == request.profile:
-        return HttpResponseBadRequest(_('You cannot vote on your own comments.'), content_type='text/plain')
-
-    vote = CommentVote()
-    vote.comment_id = comment_id
-    vote.voter = request.profile
-    vote.score = delta
-
-    while True:
-        try:
-            vote.save()
-        except IntegrityError:
-            with LockModel(write=(CommentVote,)):
-                try:
-                    vote = CommentVote.objects.get(comment_id=comment_id, voter=request.profile)
-                except CommentVote.DoesNotExist:
-                    # We must continue racing in case this is exploited to manipulate votes.
-                    continue
-                return HttpResponseBadRequest(_('You cannot vote twice.'), content_type='text/plain')
-        else:
-            Comment.objects.get(id=comment_id).vote(delta)
-        break
     return HttpResponse('success', content_type='text/plain')
 
 
@@ -104,12 +98,15 @@ class CommentRevisionAjax(CommentMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super(CommentRevisionAjax, self).get_context_data(**kwargs)
-        revisions = Version.objects.get_for_object(self.object).order_by('-revision')
+        versions = Version.objects.get_for_object(self.object).order_by('revision')
+        count = versions.count()
+        if count == 0:
+            raise Http404()
         try:
-            wanted = min(max(int(self.request.GET.get('revision', 0)), 0), len(revisions) - 1)
+            wanted = min(max(int(self.request.GET.get('revision', 0)), 0), count - 1)
         except ValueError:
-            raise Http404
-        context['revision'] = revisions[wanted]
+            raise Http404()
+        context['revision'] = versions[wanted]
         return context
 
     def get_object(self, queryset=None):
@@ -145,6 +142,7 @@ class CommentEditAjax(LoginRequiredMixin, CommentMixin, UpdateView):
             self.object = comment = form.save(commit=False)
             comment.revisions = F('revisions') + 1
             comment.save()
+            comment.refresh_from_db(fields=['revisions'])
             return HttpResponseRedirect(self.get_success_url())
 
     def get_success_url(self):

@@ -126,22 +126,28 @@ class ProblemDataCompiler(object):
             cases.append(batch)
 
         def make_checker(case):
-            if (case.checker == 'bridged'):
+            if case.checker == 'bridged':
+                if not hasattr(case, 'custom_checker'):
+                    raise ProblemDataError(
+                        _('Custom checker is only supported at the problem level, not per test case.'),
+                    )
+                if not case.custom_checker or not case.custom_checker.name:
+                    raise ProblemDataError(_('Custom checker file must be provided for bridged checker.'))
                 custom_checker_path = split_path_first(case.custom_checker.name)
                 if len(custom_checker_path) != 2:
                     raise ProblemDataError(_('How did you corrupt the custom checker path?'))
-                try:
-                    checker_ext = custom_checker_path[1].split('.')[-1]
-                except Exception as e:
-                    raise ProblemDataError(e)
-
+                checker_ext = os.path.splitext(custom_checker_path[1])[1].lstrip('.').lower()
                 if checker_ext not in ['cpp', 'pas', 'java']:
                     raise ProblemDataError(_('Only C++, Pascal, or Java checkers are supported.'))
 
             if case.checker_args:
+                try:
+                    checker_args = json.loads(case.checker_args)
+                except (ValueError, TypeError):
+                    raise ProblemDataError(_('Checker arguments is invalid JSON.'))
                 return {
                     'name': case.checker,
-                    'args': json.loads(case.checker_args),
+                    'args': checker_args,
                 }
             return case.checker
 
@@ -162,7 +168,12 @@ class ProblemDataCompiler(object):
 
             grader_args = {}
             if case.grader_args:
-                grader_args = json.loads(case.grader_args)
+                try:
+                    grader_args = json.loads(case.grader_args)
+                except (ValueError, TypeError):
+                    raise ProblemDataError(_('Grader arguments is invalid JSON.'))
+                if not isinstance(grader_args, dict):
+                    raise ProblemDataError(_('Grader arguments must be a JSON object.'))
 
             if case.grader == 'standard':
                 if grader_args.get('io_method') == 'file':
@@ -180,6 +191,8 @@ class ProblemDataCompiler(object):
                 return
 
             if case.grader == 'interactive':
+                if not case.custom_grader or not case.custom_grader.name:
+                    raise ProblemDataError(_('Custom grader file must be provided for interactive grader.'))
                 file_name, file_ext = get_file_name_and_ext(case.custom_grader.name)
                 if file_ext != 'cpp':
                     raise ProblemDataError(_('Only accept `.cpp` interactor'))
@@ -192,6 +205,10 @@ class ProblemDataCompiler(object):
                 return
 
             if case.grader == 'signature':
+                if not case.custom_grader or not case.custom_grader.name:
+                    raise ProblemDataError(_('Custom grader file must be provided for signature grader.'))
+                if not case.custom_header or not case.custom_header.name:
+                    raise ProblemDataError(_('Custom header file must be provided for signature grader.'))
                 file_name, file_ext = get_file_name_and_ext(case.custom_grader.name)
                 if file_ext != 'cpp':
                     raise ProblemDataError(_('Only accept `.cpp` entry'))
@@ -247,7 +264,7 @@ class ProblemDataCompiler(object):
                     data['checker'] = make_checker(case)
                 else:
                     case.checker_args = ''
-                case.save(update_fields=('checker_args', 'is_pretest'))
+                case.save(update_fields=('points', 'checker_args', 'is_pretest'))
                 (batch['batched'] if batch else cases).append(data)
             elif case.type == 'S':
                 if batch:

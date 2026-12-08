@@ -64,9 +64,9 @@
             <h4 id="submission-activity-header" class="profile-section__title"></h4>
             <div id="submission-activity" style="display: none;">
                 <div id="submission-activity-actions">
-                    <a href="javascript:void(0)" id="prev-year-action">&laquo;</a>
+                    <a href="javascript:void(0)" id="prev-year-action" aria-label="{{ _('Previous year') }}">&laquo;</a>
                     &nbsp;<span id="year"></span>&nbsp;
-                    <a href="javascript:void(0)" id="next-year-action">&raquo;</a>
+                    <a href="javascript:void(0)" id="next-year-action" aria-label="{{ _('Next year') }}">&raquo;</a>
                 </div>
                 <div id="submission-activity-display">
                     <div class="submission-activity-scroll">
@@ -127,7 +127,7 @@
             </div>
         </section>
 
-        {% if rating %}
+        {% if ratings %}
         <section class="profile-section">
             <h4 class="profile-section__title">{{ _('Rating history') }}</h4>
             <div id="rating-chart">
@@ -171,6 +171,9 @@
 
             $(function () {
                 var $canvas = $('#rating-chart').find('canvas');
+                if (!$canvas.length) {
+                    return;
+                }
                 var ctx = $canvas.get(0).getContext('2d');
 
                 var getItem = function (index) {
@@ -277,7 +280,7 @@
                             custom: function (tooltipModel) {
                                 var $tooltip = $('#rating-tooltip');
 
-                                if (tooltipModel.opacity == 0) {
+                                if (tooltipModel.opacity == 0 || !tooltipModel.dataPoints || !tooltipModel.dataPoints.length) {
                                     $tooltip.hide();
                                     return;
                                 }

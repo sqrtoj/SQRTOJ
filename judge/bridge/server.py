@@ -27,4 +27,5 @@ class Server:
     def shutdown(self):
         for server in self.servers:
             server.shutdown()
+            server.server_close()
         self._shutdown.set()

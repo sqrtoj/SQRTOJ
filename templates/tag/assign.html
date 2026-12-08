@@ -38,19 +38,19 @@
         <form action="" method="post" class="form-area" style="display: flex; justify-content: center; flex-direction: column;">
             {% csrf_token %}
             <label for="tags"><b>{{ _('Tags') }}</b></label>
-            <span class="helptext">You can click on a group's name to show/hide that group.</span>
+            <span class="helptext">{{ _("You can click on a group's name to show/hide that group.") }}</span>
             <select id="tags" name="tags" multiple>
                 {% for group in groups %}
                     <optgroup label="{{ group.name }}">
                         {% for tag in group.tags.all() %}
-                            <option value={{ tag.code }}>{{ tag.name }}</option>
+                            <option value="{{ tag.code }}">{{ tag.name }}</option>
                         {% endfor %}
                     </optgroup>
                 {% endfor %}
             </select>
             <hr>
             <table>
-                <tr><td style="float: left;">
+                <tr><td style="float: left;"></td>
                 <td style="float: right;"><input type="submit" value="{{ _('Assign') }}" class="button"></td></tr>
             </table>
         </form>

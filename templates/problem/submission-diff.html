@@ -17,9 +17,9 @@
                 var sel = 'tr td:nth-child(' + (column + 1) + ') input.sub-check';
                 var count = table.find(sel + ':checked').length;
                 if (count == 1) {
-                    table.find(sel + ':not(:checked)').attr('disabled', true);
+                    table.find(sel + ':not(:checked)').prop('disabled', true);
                 } else {
-                    table.find(sel).removeAttr('disabled');
+                    table.find(sel).prop('disabled', false);
                 }
             });
 
@@ -29,27 +29,27 @@
                 var first = $('#case-table tr td:nth-child(1) input.sub-check:checked')[0];
                 var second = $('#case-table tr td:nth-child(2) input.sub-check:checked')[0];
                 if (!first || !second) {
-                    alert('Please select two submissions.');
+                    alert({{ _('Please select two submissions.')|htmltojs }});
                     return;
                 }
 
                 var first_id = $(first).parent().parent().attr('sub-id');
                 var second_id = $(second).parent().parent().attr('sub-id');
                 if (first_id === second_id) {
-                    alert('Please select two different submissions.');
+                    alert({{ _('Please select two different submissions.')|htmltojs }});
                     return;
                 }
 
-                window.location.href = '{{ url('diff_submissions') }}?first_id=' + first_id + '&second_id=' + second_id;
+                window.location.href = '{{ url('diff_submissions') }}?first_id=' + encodeURIComponent(first_id) + '&second_id=' + encodeURIComponent(second_id);
             });
 
             var highlight_id = (new URL(window.location.href)).searchParams.get('highlight');
-            if (highlight_id) {
-                var row = $('tr[sub-id=' + highlight_id + ']');
+            if (highlight_id && /^\d+$/.test(highlight_id)) {
+                var row = $('tr[sub-id="' + highlight_id + '"]');
                 if (row.length > 0) {
                     row.addClass('highlighted');
                     var checkbox = row.find('td:nth-child(2) input.sub-check');
-                    checkbox.attr('checked', true);
+                    checkbox.prop('checked', true);
                     checkbox.trigger('change');
                 }
             }
@@ -97,7 +97,8 @@
         }
 
         .highlighted {
-            background: lightBlue
+            background-color: var(--color-info-bg);
+            color: var(--color-info-fg);
         }
     </style>
 {% endblock %}
@@ -121,7 +122,7 @@
         </thead>
         <tbody>
         {% for sub in submissions %}
-            <tr sub-id={{ sub.id }}>
+            <tr sub-id="{{ sub.id }}">
                 <td><input class="sub-check" type="checkbox"></td>
                 <td><input class="sub-check" type="checkbox"></td>
                 <td><a href="{{ url('submission_source', sub.id) }}">{{ sub.id }}</a></td>
@@ -129,21 +130,27 @@
                 <td><span class="case-{{ sub.result }}">{{ sub.result }}</span></td>
                 <td>{{ sub.language.name }}</td>
                 <td><span class="time">{{ relative_time(sub.date) }}</span></td>
-                {% for case in sub.test_cases.all() %}
-                    <td data-partial-output="{{ case.output }}">
-                        {% if case.status == 'SC' %}
-                            <span class="case-SC">---</span>
-                        {% else %}
-                            <a href="javascript:void(0);" class="sub-case-status case-{{ case.status }}">
-                                {% if case.status == 'AC' %}
-                                    {{ case.time|floatformat(2) }}
-                                {% else %}
-                                    {{ case.status }}
-                                {% endif %}
-                            </a>
-                        {% endif %}
-                    </td>
-                {% endfor %}
+                {% with test_cases = sub.test_cases.all() %}
+                    {% for case in test_cases %}
+                        <td data-partial-output="{{ case.output }}">
+                            {% if case.status == 'SC' %}
+                                <span class="case-SC">---</span>
+                            {% else %}
+                                <a href="javascript:void(0);" class="sub-case-status case-{{ case.status }}">
+                                    {% if case.status == 'AC' %}
+                                        {{ case.time|floatformat(2) }}
+                                    {% else %}
+                                        {{ case.status }}
+                                    {% endif %}
+                                </a>
+                            {% endif %}
+                        </td>
+                    {% endfor %}
+                    {% set missing_cases = num_cases - (test_cases|length) %}
+                    {% if missing_cases > 0 %}
+                        <td colspan="{{ missing_cases }}"></td>
+                    {% endif %}
+                {% endwith %}
             </tr>
         {% endfor %}
         </tbody>

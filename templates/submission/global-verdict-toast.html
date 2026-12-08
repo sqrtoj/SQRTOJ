@@ -3,7 +3,7 @@
         position: fixed;
         left: 1rem;
         bottom: 1rem;
-        z-index: 1050;
+        z-index: var(--z-toast, 1200);
         display: none;
         width: min(23rem, calc(100vw - 2rem));
         padding: 0.85rem 2.25rem 0.85rem 1rem;
@@ -43,50 +43,94 @@
     window.__SQRTOJ_GLOBAL_TOAST = true;
 
     var STORAGE_KEY = 'sqrtoj.pending.submissions.v2';
-    var SINGLE_URL = '{{ url('submission_single_query') }}';
+    var SINGLE_URL = {{ url('submission_single_query')|htmltojs }};
+    var SUBMISSION_URL_TEMPLATE = {{ url('submission_status', 0)|htmltojs }};
+    var RESULT_MESSAGE_TEMPLATE = {{ _('Submission #%(id)s has been judged', id='%(id)s')|htmltojs }};
+    var CLOSE_LABEL = {{ _('Close')|htmltojs }};
+    var MAX_TTL_MS = 30 * 60 * 1000;
+    var MAX_FAILURES = 5;
+    var failureCounts = {};
+    var inFlight = false;
+
     var TERMINAL = {
         AC: true, WA: true, TLE: true, MLE: true, OLE: true,
-        RTE: true, CE: true, IE: true, AB: true
+        RTE: true, IR: true, CE: true, IE: true, AB: true
     };
     var LABELS = {
-        AC: ['Accepted', 'sqrtoj-ac'],
-        WA: ['Wrong Answer', 'sqrtoj-wa'],
-        TLE: ['Time Limit Exceeded', 'sqrtoj-error'],
-        MLE: ['Memory Limit Exceeded', 'sqrtoj-error'],
-        OLE: ['Output Limit Exceeded', 'sqrtoj-error'],
-        RTE: ['Runtime Error', 'sqrtoj-error'],
-        CE: ['Compilation Error', 'sqrtoj-error'],
-        IE: ['Internal Error', 'sqrtoj-error'],
-        AB: ['Aborted', 'sqrtoj-error']
+        AC: [{{ _('Accepted')|htmltojs }}, 'sqrtoj-ac'],
+        WA: [{{ _('Wrong Answer')|htmltojs }}, 'sqrtoj-wa'],
+        TLE: [{{ _('Time Limit Exceeded')|htmltojs }}, 'sqrtoj-error'],
+        MLE: [{{ _('Memory Limit Exceeded')|htmltojs }}, 'sqrtoj-error'],
+        OLE: [{{ _('Output Limit Exceeded')|htmltojs }}, 'sqrtoj-error'],
+        RTE: [{{ _('Runtime Error')|htmltojs }}, 'sqrtoj-error'],
+        IR: [{{ _('Invalid Return')|htmltojs }}, 'sqrtoj-error'],
+        CE: [{{ _('Compilation Error')|htmltojs }}, 'sqrtoj-error'],
+        IE: [{{ _('Internal Error')|htmltojs }}, 'sqrtoj-error'],
+        AB: [{{ _('Aborted')|htmltojs }}, 'sqrtoj-error']
     };
 
-    function readPending() {
+    function clearSubmissionCookie() {
+        document.cookie = 'sqrtoj_pending_submission=; Max-Age=0; path=/; SameSite=Lax';
+    }
+
+    function readSubmissionCookie() {
+        var match = document.cookie.match(/(?:^|; )sqrtoj_pending_submission=([^;]+)/);
+        return match ? decodeURIComponent(match[1]) : '';
+    }
+
+    function readPendingEntries() {
+        var now = Date.now();
+        var entries = [];
+        var changed = false;
         try {
-            var value = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '[]');
-            return Array.isArray(value) ? value.filter(function (id) { return /^\d+$/.test(String(id)); }) : [];
+            var raw = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || '[]');
+            if (!Array.isArray(raw)) return [];
+            for (var i = 0; i < raw.length; i++) {
+                var item = raw[i];
+                var id = typeof item === 'object' && item !== null ? String(item.id || '') : String(item || '');
+                var ts = typeof item === 'object' && item !== null && typeof item.ts === 'number' ? item.ts : now;
+                if (!/^\d+$/.test(id)) {
+                    changed = true;
+                    continue;
+                }
+                if (now - ts > MAX_TTL_MS) {
+                    changed = true;
+                    continue;
+                }
+                entries.push({ id: id, ts: ts });
+            }
+            if (changed) writePendingEntries(entries);
+            return entries;
         } catch (e) {
             return [];
         }
     }
 
-    function writePending(ids) {
+    function writePendingEntries(entries) {
         try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(ids.slice(-10)));
-        } catch (e) {}
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(-10)));
+            return true;
+        } catch (e) {
+            return false;
+        }
     }
 
     function track(id) {
         id = String(id || '');
         if (!/^\d+$/.test(id)) return;
-        var ids = readPending();
-        if (ids.indexOf(id) === -1) {
-            ids.push(id);
-            writePending(ids);
+        var entries = readPendingEntries();
+        for (var i = 0; i < entries.length; i++) {
+            if (entries[i].id === id) return;
         }
+        entries.push({ id: id, ts: Date.now() });
+        writePendingEntries(entries);
     }
 
     function removePending(id) {
-        writePending(readPending().filter(function (item) { return String(item) !== String(id); }));
+        id = String(id);
+        delete failureCounts[id];
+        writePendingEntries(readPendingEntries().filter(function (entry) { return entry.id !== id; }));
+        clearSubmissionCookie();
     }
 
     function showToast(result, id) {
@@ -98,15 +142,28 @@
         toast.id = 'sqrtoj-global-verdict-toast';
         toast.className = item[1];
         toast.setAttribute('role', 'alert');
-        toast.innerHTML = '<button type="button" class="toast-close" aria-label="Close">&times;</button><strong></strong><small></small>';
-        toast.querySelector('.toast-close').onclick = function (event) {
+
+        var closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'toast-close';
+        closeBtn.setAttribute('aria-label', CLOSE_LABEL);
+        closeBtn.textContent = '\u00d7';
+        closeBtn.onclick = function (event) {
             event.stopPropagation();
             if (toast && toast.parentNode) toast.parentNode.removeChild(toast);
         };
-        toast.querySelector('strong').textContent = item[0];
-        toast.querySelector('small').textContent = 'Submission #' + id + ' đã có kết quả';
+
+        var title = document.createElement('strong');
+        title.textContent = item[0];
+
+        var detail = document.createElement('small');
+        detail.textContent = RESULT_MESSAGE_TEMPLATE.replace('%(id)s', id);
+
+        toast.appendChild(closeBtn);
+        toast.appendChild(title);
+        toast.appendChild(detail);
         toast.onclick = function () {
-            window.location.href = '/submission/' + encodeURIComponent(id);
+            window.location.href = SUBMISSION_URL_TEMPLATE.replace(/0(\/?)$/, encodeURIComponent(id) + '$1');
         };
         document.body.appendChild(toast);
         toast.style.display = 'block';
@@ -127,8 +184,15 @@
         if (!node) node = doc.querySelector('.sub-result');
         if (!node) return null;
         var result = (node.textContent || '').replace(/\s+/g, ' ').trim();
-        var match = result.match(/\b(AC|WA|TLE|MLE|OLE|RTE|CE|IE|AB|QU|P|G)\b/);
+        var match = result.match(/\b(AC|WA|TLE|MLE|OLE|RTE|IR|CE|IE|AB|QU|P|G)\b/);
         return match ? match[1] : null;
+    }
+
+    function recordFailure(id) {
+        failureCounts[id] = (failureCounts[id] || 0) + 1;
+        if (failureCounts[id] >= MAX_FAILURES) {
+            removePending(id);
+        }
     }
 
     function pollOne(id) {
@@ -138,29 +202,59 @@
             cache: 'no-store',
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         }).then(function (response) {
-            if (!response.ok) throw new Error('submission endpoint ' + response.status);
+            if (response.status === 400 || response.status === 403 || response.status === 404 || response.status === 410) {
+                removePending(id);
+                return null;
+            }
+            if (!response.ok) {
+                recordFailure(id);
+                return null;
+            }
+            delete failureCounts[id];
             return response.text();
         }).then(function (html) {
+            if (html === null) return;
             var result = extractResult(html);
             if (result && TERMINAL[result]) {
                 removePending(id);
                 showToast(result, id);
             }
         }).catch(function () {
-            // Keep the ID for the next page/tick. A transient request failure is harmless.
+            recordFailure(id);
         });
     }
 
-    function pollAll() {
-        var ids = readPending();
-        if (!ids.length) return;
-        Promise.all(ids.map(pollOne));
+    function importCookieSubmission() {
+        var cookieSubmission = readSubmissionCookie();
+        if (cookieSubmission) {
+            track(cookieSubmission);
+            clearSubmissionCookie();
+        }
     }
+
+    function pollAll() {
+        if (document.hidden || inFlight) return;
+        importCookieSubmission();
+        var entries = readPendingEntries();
+        if (!entries.length) return;
+        inFlight = true;
+        Promise.all(entries.map(function (entry) { return pollOne(entry.id); })).then(function () {
+            inFlight = false;
+        }, function () {
+            inFlight = false;
+        });
+    }
+
+    window.__SQRTOJ_TRACK_SUBMISSION_FN = track;
 
     function start() {
         if (window.__SQRTOJ_TRACK_SUBMISSION) track(window.__SQRTOJ_TRACK_SUBMISSION);
+        importCookieSubmission();
         pollAll();
         window.setInterval(pollAll, 2000);
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) pollAll();
+        });
     }
 
     if (document.readyState === 'loading') {

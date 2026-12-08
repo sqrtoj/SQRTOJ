@@ -15,7 +15,7 @@
                         <a href="javascript:alert({{ _('Please log in to vote')|htmltojs }})" title="{{ _('Please log in to vote') }}"
                         class="upvote-link fa fa-chevron-up fa-fw"></a>
                     {% endif %}
-                    <div id="post-score" class="comment-score">{{ post.score }}</div>
+                    <div class="post-score comment-score">{{ post.score }}</div>
                     {% if logged_in %}
                         <a href="javascript:blog_downvote({{ post.id }})"
                         class="downvote-link fa fa-chevron-down fa-fw{% if post.vote_score == -1 %} voted{% endif %}"></a>

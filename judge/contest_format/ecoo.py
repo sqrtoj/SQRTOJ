@@ -36,7 +36,8 @@ class ECOOContestFormat(DefaultContestFormat):
         for key, value in config.items():
             if key not in cls.config_defaults:
                 raise ValidationError('unknown config key "%s"' % key)
-            if not isinstance(value, type(cls.config_defaults[key])):
+            expected_type = type(cls.config_defaults[key])
+            if not isinstance(value, expected_type) or (expected_type is int and isinstance(value, bool)):
                 raise ValidationError('invalid type for config key "%s"' % key)
             if not cls.config_validators[key](value):
                 raise ValidationError('invalid value "%s" for config key "%s"' % (value, key))
@@ -51,7 +52,11 @@ class ECOOContestFormat(DefaultContestFormat):
         score = 0
         format_data = {}
 
-        submissions = participation.submissions.exclude(submission__result__in=('IE', 'CE'))
+        submissions = (
+            participation.submissions
+            .exclude(submission__result__isnull=True)
+            .exclude(submission__result__in=('IE', 'CE'))
+        )
 
         submission_counts = {
             data['problem_id']: data['count'] for data in submissions.values('problem_id').annotate(count=Count('id'))
@@ -83,7 +88,7 @@ class ECOOContestFormat(DefaultContestFormat):
                     bonus += self.config['first_ac_bonus']
                 # Time bonus
                 if self.config['time_bonus']:
-                    bonus += (participation.end_time - date).total_seconds() // 60 // self.config['time_bonus']
+                    bonus += max((participation.end_time - date).total_seconds(), 0) // 60 // self.config['time_bonus']
 
             format_data[str(problem_id)] = {'time': dt, 'points': points, 'bonus': bonus}
 

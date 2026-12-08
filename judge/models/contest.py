@@ -1,12 +1,13 @@
 import hashlib
 import hmac
 from datetime import date, timedelta
+from functools import lru_cache
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models, transaction
-from django.db.models import CASCADE, Q
+from django.db.models import CASCADE, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import cached_property
@@ -42,6 +43,15 @@ class MinValueOrNoneValidator(MinValueValidator):
         return a is not None and b is not None and super().compare(a, b)
 
 
+@lru_cache(maxsize=256)
+def _contest_tag_text_color(color):
+    if len(color) == 4:
+        r, g, b = [ord(bytes.fromhex(i * 2)) for i in color[1:]]
+    else:
+        r, g, b = [i for i in bytes.fromhex(color[1:])]
+    return '#000' if 299 * r + 587 * g + 114 * b > 140000 else '#fff'
+
+
 class ContestTag(models.Model):
     color_validator = RegexValidator('^#(?:[A-Fa-f0-9]{3}){1,2}$', _('Invalid colour.'))
 
@@ -57,14 +67,8 @@ class ContestTag(models.Model):
         return reverse('contest_tag', args=[self.name])
 
     @property
-    def text_color(self, cache={}):
-        if self.color not in cache:
-            if len(self.color) == 4:
-                r, g, b = [ord(bytes.fromhex(i * 2)) for i in self.color[1:]]
-            else:
-                r, g, b = [i for i in bytes.fromhex(self.color[1:])]
-            cache[self.color] = '#000' if 299 * r + 587 * g + 144 * b > 140000 else '#fff'
-        return cache[self.color]
+    def text_color(self):
+        return _contest_tag_text_color(self.color)
 
     class Meta:
         verbose_name = _('contest tag')
@@ -254,6 +258,21 @@ class Contest(models.Model):
         if self.registration_end and self.end_time and self.registration_end >= self.end_time:
             raise ValidationError('Registration window must end before the contest ends.')
 
+        if self.frozen_last_minutes is not None:
+            if self.frozen_last_minutes < 0:
+                raise ValidationError(_('Frozen last minutes must be non-negative.'))
+            if self.start_time and self.end_time and timedelta(minutes=self.frozen_last_minutes) > (
+                self.end_time - self.start_time
+            ):
+                raise ValidationError(_('Frozen last minutes cannot exceed contest duration.'))
+
+        if self.time_limit is not None and self.time_limit <= timedelta(0):
+            raise ValidationError(_('Time limit must be positive.'))
+
+        if self.rating_floor is not None and self.rating_ceiling is not None and \
+                self.rating_floor > self.rating_ceiling:
+            raise ValidationError(_('Rating floor cannot be greater than rating ceiling.'))
+
         self.format_class.validate(self.format_config)
 
         try:
@@ -430,13 +449,13 @@ class Contest(models.Model):
     def update_user_count(self):
         self.user_count = self.users.filter(virtual=0).count()
         self.virtual_count = self.users.filter(virtual__gt=0).count()
-        self.save()
+        self.save(update_fields=['user_count', 'virtual_count'])
 
     update_user_count.alters_data = True
 
     @property
     def is_frozen(self):
-        if self.frozen_last_minutes == 0:
+        if self.frozen_last_minutes <= 0:
             return False
         if self.format.name in (
             contest_format.ICPCContestFormat.name,
@@ -554,7 +573,17 @@ class Contest(models.Model):
 
     def rate(self):
         with transaction.atomic():
-            Rating.objects.filter(contest__end_time__range=(self.end_time, self._now)).delete()
+            deleted_ratings = Rating.objects.filter(contest__end_time__range=(self.end_time, self._now))
+            affected_user_ids = list(deleted_ratings.values_list('user_id', flat=True).distinct())
+            deleted_ratings.delete()
+            if affected_user_ids:
+                Profile.objects.filter(id__in=affected_user_ids).update(
+                    rating=Subquery(
+                        Rating.objects.filter(user=OuterRef('id'))
+                        .order_by('-contest__end_time')
+                        .values('rating')[:1],
+                    ),
+                )
             for contest in Contest.objects.filter(
                 is_rated=True, end_time__range=(self.end_time, self._now),
             ).order_by('end_time'):
@@ -620,7 +649,13 @@ class ContestParticipation(models.Model):
                 self.score = -9999
                 self.cumtime = 0
                 self.tiebreaker = 0
-                self.save(update_fields=['score', 'cumtime', 'tiebreaker'])
+                self.frozen_score = -9999
+                self.frozen_cumtime = 0
+                self.frozen_tiebreaker = 0
+                self.save(update_fields=[
+                    'score', 'cumtime', 'tiebreaker',
+                    'frozen_score', 'frozen_cumtime', 'frozen_tiebreaker',
+                ])
     recompute_results.alters_data = True
 
     def check_ban(self):

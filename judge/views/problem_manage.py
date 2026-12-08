@@ -2,8 +2,11 @@ from operator import itemgetter
 
 from celery.result import AsyncResult
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import PermissionRequiredMixin
+from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
+from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
@@ -12,7 +15,7 @@ from django.views.generic import DetailView
 from django.views.generic.detail import BaseDetailView
 
 from judge.forms import CompareSubmissionsForm
-from judge.models import Language, Submission
+from judge.models import Language, Problem, Submission
 from judge.tasks import apply_submission_filter, rejudge_problem_filter, rescore_problem
 from judge.utils.celery import redirect_to_task_status
 from judge.utils.views import TitleMixin
@@ -73,7 +76,7 @@ class BaseRejudgeSubmissionsView(PermissionRequiredMixin, ManageProblemSubmissio
             try:
                 start = int(self.request.POST.get('start'))
                 end = int(self.request.POST.get('end'))
-            except (KeyError, ValueError):
+            except (KeyError, ValueError, TypeError):
                 return HttpResponseBadRequest()
             id_range = (start, end)
         else:
@@ -115,7 +118,13 @@ class RescoreAllSubmissionsView(ManageProblemSubmissionActionMixin, BaseDetailVi
         )
 
 
+@login_required
 def rejudge_success(request, problem, task_id):
+    problem_obj = get_object_or_404(Problem, code=problem)
+    if not problem_obj.is_subs_manageable_by(request.user):
+        raise Http404()
+    if not request.user.has_perm('judge.rejudge_submission_lot'):
+        raise PermissionDenied()
     count = AsyncResult(task_id).result
     if not isinstance(count, int):
         raise Http404()
@@ -124,7 +133,11 @@ def rejudge_success(request, problem, task_id):
     return HttpResponseRedirect(reverse('problem_manage_submissions', args=[problem]))
 
 
+@login_required
 def rescore_success(request, problem, task_id):
+    problem_obj = get_object_or_404(Problem, code=problem)
+    if not problem_obj.is_subs_manageable_by(request.user):
+        raise Http404()
     count = AsyncResult(task_id).result
     if not isinstance(count, int):
         raise Http404()
