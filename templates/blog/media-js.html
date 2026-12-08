@@ -1,4 +1,6 @@
+{% if not skip_blog_featherlight %}
 <script src="{{ static('libs/featherlight/featherlight.min.js') }}" type="text/javascript"></script>
+{% endif %}
 {% compress js %}
     <script type="text/javascript">
         $(document).ready(function () {
@@ -13,7 +15,7 @@
                         id: id
                     },
                     success: function (data, textStatus, jqXHR) {
-                        var score = $('#post-' + id + ' #post-score').first();
+                        var score = $('#post-' + id + ' .post-score').first();
                         score.text(data.score);
                         if (typeof on_success !== 'undefined')
                             on_success(data.vote_score);
@@ -48,7 +50,7 @@
                 });
             };
 
-            $('votes-link').find('a[data-featherlight]').featherlight();
+            $('.votes-link[data-featherlight], .votes-link a[data-featherlight]').featherlight();
 
             // Per-post collapse. Canonical here so the toggle works anywhere
             // blog-post.html is rendered (newsfeed + user blogs).

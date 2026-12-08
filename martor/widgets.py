@@ -26,12 +26,16 @@ class MartorWidget(forms.Textarea):
             'data-search-users-url': MARTOR_SEARCH_USERS_URL,
         }
 
-        current_classes = passed_attrs.get('class', '').split()
-        if 'martor' not in current_classes:
-            current_classes.append('martor')
-        passed_attrs['class'] = ' '.join(current_classes)
+        merged_classes = []
+        for source in (self.attrs, passed_attrs):
+            for cls in source.get('class', '').split():
+                if cls not in merged_classes:
+                    merged_classes.append(cls)
+        if 'martor' not in merged_classes:
+            merged_classes.append('martor')
 
-        attributes_to_pass = {**default_attrs, **passed_attrs, **self.attrs}
+        attributes_to_pass = {**default_attrs, **self.attrs, **passed_attrs}
+        attributes_to_pass['class'] = ' '.join(merged_classes)
         widget_html = super().render(name, value, attributes_to_pass, renderer=renderer, **kwargs)
 
         template = get_template('martor/editor.html')

@@ -24,7 +24,8 @@ class AceWidget(forms.Textarea):
 
     @property
     def media(self):
-        js = [urljoin(settings.ACE_URL, 'ace.js')] if self.ace_media else []
+        ace_url = settings.ACE_URL.rstrip('/') + '/'
+        js = [urljoin(ace_url, 'ace.js')] if self.ace_media else []
         js.append('django_ace/widget.js')
         css = {
             'screen': ['django_ace/widget.css'],
@@ -32,7 +33,7 @@ class AceWidget(forms.Textarea):
         return forms.Media(js=js, css=css)
 
     def render(self, name, value, attrs=None, renderer=None):
-        attrs = attrs or {}
+        attrs = dict(attrs or {})
 
         ace_attrs = {
             'class': 'django-ace-widget loading',
@@ -49,7 +50,7 @@ class AceWidget(forms.Textarea):
             ace_attrs['data-wordwrap'] = 'true'
 
         attrs.update(style='width: 100%; min-width: 100%; max-width: 100%; resize: none')
-        textarea = super(AceWidget, self).render(name, value, attrs)
+        textarea = super(AceWidget, self).render(name, value, attrs, renderer=renderer)
 
         html = '<div%s><div></div></div>%s' % (flatatt(ace_attrs), textarea)
 

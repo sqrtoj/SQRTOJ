@@ -172,6 +172,8 @@ class TicketView(TitleMixin, TicketMixin, SingleObjectFormView):
     context_object_name = 'ticket'
 
     def form_valid(self, form):
+        if self.request.profile.mute:
+            raise PermissionDenied()
         message = TicketMessage(user=self.request.profile,
                                 body=form.cleaned_data['body'],
                                 ticket=self.object)
@@ -214,7 +216,6 @@ class TicketStatusChangeView(TicketMixin, SingleObjectMixin, View):
                     'type': 'ticket-status', 'id': ticket.id,
                     'open': self.open, 'user': ticket.user_id,
                     'assignees': list(ticket.assignees.values_list('id', flat=True)),
-                    'title': ticket.title,
                 })
                 event.post('ticket-%d' % ticket.id, {
                     'type': 'ticket-status', 'open': self.open,
@@ -352,10 +353,16 @@ class TicketList(LoginRequiredMixin, ListView):
 class ProblemTicketListView(TicketList):
     def _get_queryset(self):
         problem = get_object_or_404(Problem, code=self.kwargs.get('problem'))
-        if problem.is_editable_by(self.request.user):
-            return problem.tickets.order_by('-id')
+        queryset = (
+            problem.tickets
+            .select_related('user__user', 'user__display_badge')
+            .prefetch_related('assignees__user', 'assignees__display_badge')
+            .order_by('-id')
+        )
+        if self.can_edit_all or problem.is_editable_by(self.request.user):
+            return queryset
         elif problem.is_accessible_by(self.request.user):
-            return problem.tickets.filter(own_ticket_filter(self.profile.id)).order_by('-id')
+            return queryset.filter(own_ticket_filter(self.profile.id))
         raise Http404()
 
 
@@ -374,7 +381,7 @@ class TicketListDataAjax(TicketMixin, SingleObjectMixin, View):
                 'body': '%s\n%s' % (_('#%(id)d, assigned to: %(users)s') % {
                     'id': ticket.id,
                     'users': (_(', ').join(ticket.assignees.values_list('user__username', flat=True)) or _('no one')),
-                }, truncatechars(message.body, 200)),
+                }, truncatechars(message.body if message else '', 200)),
             },
         })
 

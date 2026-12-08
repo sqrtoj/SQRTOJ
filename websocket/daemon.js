@@ -6,8 +6,9 @@
  * @typedef {import("./types.js").ServerResponseExtended} ServerResponseExtended
  * @typedef {import("./types.js").WebSocketRawExtended} WebSocketRawExtended
  */
+import { timingSafeEqual } from "crypto";
 import { createServer } from "http";
-import { WebSocketServer } from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 
 import config from "./config.js";
 import { Queue } from "./queue.js";
@@ -19,6 +20,13 @@ const wssReceiver = new WebSocketServer({
 const wssSender = new WebSocketServer({
   host: config.post_host,
   port: config.post_port,
+});
+
+wssReceiver.on("error", (err) => {
+  console.error("Receiver WebSocketServer error:", err);
+});
+wssSender.on("error", (err) => {
+  console.error("Sender WebSocketServer error:", err);
 });
 
 /**
@@ -35,9 +43,28 @@ const followers = new Set();
 const pollers = new Set();
 const maxQueue = config.max_queue || 50;
 const maxFilter = config.max_filter || 100;
-const maxBodySize = config.max_body_size || 200;
+const maxBodySize = config.max_body_size || 4096;
 const longPollTimeout = config.long_poll_timeout || 60000;
+const configuredKey = config.key != null && config.key !== "" ? String(config.key) : null;
 let messageId = Date.now();
+
+/**
+ * Safely send a JSON or string payload to a WebSocket client.
+ * @param {import("ws").WebSocket} socket
+ * @param {unknown} payload
+ */
+const sendSafe = (socket, payload) => {
+  if (socket.readyState !== WebSocket.OPEN) {
+    return false;
+  }
+  try {
+    socket.send(typeof payload === "string" ? payload : JSON.stringify(payload));
+    return true;
+  } catch (err) {
+    console.error("WebSocket send error:", err);
+    return false;
+  }
+};
 
 /**
  * @param {WebSocketExtended} client
@@ -70,32 +97,50 @@ const messagesPost = (channel, message) => {
     messages.pop();
   }
   followers.forEach((client) => {
-    client.gotMessage(resolvedMessage);
+    try {
+      if (client.readyState === WebSocket.OPEN) {
+        client.gotMessage(resolvedMessage);
+      } else {
+        followers.delete(client);
+      }
+    } catch (err) {
+      console.error("Broadcast follower error:", err);
+      followers.delete(client);
+    }
   });
   pollers.forEach((request) => {
-    request.gotMessage(resolvedMessage);
+    try {
+      request.gotMessage(resolvedMessage);
+    } catch (err) {
+      console.error("Broadcast poller error:", err);
+      pollers.delete(request);
+    }
   });
   return resolvedMessage.id;
 };
 
 wssReceiver.on("connection", (/** @type {WebSocketExtended} */ socket) => {
   socket.lastMessage = 0;
-  const commands = {
+  socket.filter = Object.create(null);
+  const commands = Object.assign(Object.create(null), {
     /**
      * @param {WebSocketRawExtended} request
      */
     start_msg(request) {
-      try {
-        socket.lastMessage = Number(request.start);
-      } catch (err) {
-        socket.send(
-          JSON.stringify({
-            status: "error",
-            code: "syntax-error",
-            message: "syntax error",
-          }),
-        );
+      const start =
+        typeof request.start === "number" ||
+        (typeof request.start === "string" && request.start.trim() !== "")
+          ? Number(request.start)
+          : NaN;
+      if (!Number.isFinite(start)) {
+        sendSafe(socket, {
+          status: "error",
+          code: "syntax-error",
+          message: "syntax error",
+        });
+        return;
       }
+      socket.lastMessage = start;
     },
     /**
      * @param {WebSocketRawExtended} request
@@ -125,31 +170,32 @@ wssReceiver.on("connection", (/** @type {WebSocketExtended} */ socket) => {
           throw new Error("invalid filter");
         }
       } catch (err) {
-        socket.send(
-          JSON.stringify({
-            status: "error",
-            code: "invalid-filter",
-            message: "invalid filter",
-          }),
-        );
+        sendSafe(socket, {
+          status: "error",
+          code: "invalid-filter",
+          message: "invalid filter",
+        });
       }
     },
-  };
+  });
 
   socket.gotMessage = (message) => {
-    if (message.channel in socket.filter) {
-      socket.send(JSON.stringify(message));
+    if (socket.filter && message.channel in socket.filter) {
+      sendSafe(socket, message);
     }
     socket.lastMessage = message.id;
   };
 
-  socket.on("message", (/** @type {WebSocketRawExtended}*/ request) => {
+  socket.on("message", (/** @type {WebSocketRawExtended}*/ rawRequest) => {
     try {
-      request = request.toString();
-      if (request.length > maxBodySize) {
+      const text = rawRequest.toString();
+      if (text.length > maxBodySize) {
         throw new Error("request entity too large");
       }
-      request = JSON.parse(request.toString());
+      const request = JSON.parse(text);
+      if (!request || typeof request !== "object" || typeof request.command !== "string") {
+        throw new Error("bad command");
+      }
       request.command = request.command.replace(/-/g, "_");
       if (Object.hasOwn(commands, request.command)) {
         commands[request.command](request);
@@ -157,15 +203,18 @@ wssReceiver.on("connection", (/** @type {WebSocketExtended} */ socket) => {
         throw new Error("bad command");
       }
     } catch (err) {
-      socket.send(
-        JSON.stringify({
-          status: "error",
-          code: "syntax-error",
-          message: "syntax error",
-        }),
-      );
+      sendSafe(socket, {
+        status: "error",
+        code: "syntax-error",
+        message: "syntax error",
+      });
       return;
     }
+  });
+
+  socket.on("error", (err) => {
+    console.error("Receiver socket error:", err);
+    followers.delete(socket);
   });
 
   socket.on("close", () => {
@@ -174,7 +223,41 @@ wssReceiver.on("connection", (/** @type {WebSocketExtended} */ socket) => {
 });
 
 wssSender.on("connection", (socket) => {
-  const commands = {
+  let authenticated = configuredKey === null;
+
+  const commands = Object.assign(Object.create(null), {
+    /**
+     * @param {WebSocketRawExtended} request
+     * @returns
+     */
+    auth(request) {
+      if (configuredKey === null) {
+        authenticated = true;
+        return {
+          status: "success",
+        };
+      }
+      if (typeof request.key !== "string") {
+        return {
+          status: "error",
+          code: "invalid-key",
+          message: "invalid key",
+        };
+      }
+      const expectedBuf = Buffer.from(configuredKey, "utf8");
+      const providedBuf = Buffer.from(request.key, "utf8");
+      if (expectedBuf.length === providedBuf.length && timingSafeEqual(expectedBuf, providedBuf)) {
+        authenticated = true;
+        return {
+          status: "success",
+        };
+      }
+      return {
+        status: "error",
+        code: "invalid-key",
+        message: "invalid key",
+      };
+    },
     /**
      * @param {WebSocketRawExtended} request
      * @returns
@@ -197,44 +280,56 @@ wssSender.on("connection", (socket) => {
         id: messageId,
       };
     },
-  };
-  socket.on("message", (/** @type {WebSocketRawExtended}*/ request) => {
+  });
+
+  socket.on("message", (/** @type {WebSocketRawExtended}*/ rawRequest) => {
+    let request;
     try {
-      request = JSON.parse(request.toString());
-      if (typeof request?.command !== "string") throw new Error("invalid command");
+      request = JSON.parse(rawRequest.toString());
+      if (!request || typeof request !== "object" || typeof request.command !== "string") {
+        throw new Error("invalid request command");
+      }
     } catch (err) {
-      return socket.send(
-        JSON.stringify({
-          status: "error",
-          code: "syntax-error",
-          message: err.message,
-        }),
-      );
+      sendSafe(socket, {
+        status: "error",
+        code: "syntax-error",
+        message: err.message,
+      });
+      return;
     }
     request.command = request.command.replace(/-/g, "_");
-    if (Object.hasOwn(commands, request.command)) {
-      socket.send(JSON.stringify(commands[request.command](request)));
-    } else {
-      socket.send(
-        JSON.stringify({
-          status: "error",
-          code: "bad-command",
-          message: "bad command: " + request.command,
-        }),
-      );
+    if (!Object.hasOwn(commands, request.command)) {
+      sendSafe(socket, {
+        status: "error",
+        code: "bad-command",
+        message: "bad command: " + request.command,
+      });
+      return;
     }
+    if (!authenticated && request.command !== "auth") {
+      sendSafe(socket, {
+        status: "error",
+        code: "unauthenticated",
+        message: "authentication required",
+      });
+      return;
+    }
+    sendSafe(socket, commands[request.command](request));
+  });
+
+  socket.on("error", (err) => {
+    console.error("Sender socket error:", err);
   });
 });
 
-createServer(
+const httpServer = createServer(
   // @ts-expect-error We can't pass generics to `createServer`.
   (/** @type {IncomingMessageExtended} */ req, /** @type {ServerResponseExtended} */ res) => {
-    let pathname, parts;
+    let parts;
     try {
-      parts = new URL(req.url || "/", "http://localhost");
-      pathname = decodeURI(parts.pathname);
-    } catch {
-      res.writeHead(400);
+      parts = req.url ? new URL(req.url, "http://n") : undefined;
+    } catch (err) {
+      res.writeHead(400, { "Content-Type": "text/plain" });
       res.end("400 Bad Request");
       return;
     }
@@ -245,7 +340,16 @@ createServer(
       return;
     }
 
-    const channels = pathname.slice(10).split("|");
+    let decodedPath;
+    try {
+      decodedPath = decodeURI(parts.pathname);
+    } catch (err) {
+      res.writeHead(400, { "Content-Type": "text/plain" });
+      res.end("400 Bad Request");
+      return;
+    }
+
+    const channels = decodedPath.slice(10).split("|");
     if (channels.length == 1 && !channels[0].length) {
       res.writeHead(400, { "Content-Type": "text/plain" });
       res.end("400 Bad Request");
@@ -253,7 +357,7 @@ createServer(
     }
 
     req.channels = Object.create(null);
-    req.lastMessage = parseInt(parts.searchParams.get("last") || "0");
+    req.lastMessage = parseInt(parts.searchParams.get("last") || "0", 10);
     if (isNaN(req.lastMessage)) {
       req.lastMessage = 0;
     }
@@ -262,15 +366,27 @@ createServer(
       req.channels[channel] = true;
     });
 
-    req.on("close", () => {
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let timeoutId = null;
+    const cleanup = () => {
       pollers.delete(req);
-    });
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    };
+
+    res.on("close", cleanup);
+    res.on("error", cleanup);
 
     req.gotMessage = (message) => {
       if (message.channel in req.channels) {
+        cleanup();
+        if (res.headersSent || res.writableEnded) {
+          return true;
+        }
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(message));
-        pollers.delete(req);
         return true;
       }
       return false;
@@ -281,15 +397,25 @@ createServer(
         got = req.gotMessage(message);
       }
     });
-    if (!got) {
+    if (!got && !res.headersSent && !res.writableEnded) {
       pollers.add(req);
-      res.setTimeout(longPollTimeout, () => {
+      timeoutId = setTimeout(() => {
+        timeoutId = null;
         pollers.delete(req);
+        if (res.headersSent || res.writableEnded) {
+          return;
+        }
         res.writeHead(504, { "Content-Type": "application/json" });
         res.end('{"error": "timeout"}');
-      });
+      }, longPollTimeout);
     }
   },
-).listen(config.http_port, config.http_host, () => {
+);
+
+httpServer.on("error", (err) => {
+  console.error("HTTP server error:", err);
+});
+
+httpServer.listen(config.http_port, config.http_host, () => {
   console.log(`Websocket daemon listening on http://${config.http_host}:${config.http_port}`);
 });

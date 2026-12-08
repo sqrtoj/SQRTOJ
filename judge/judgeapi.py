@@ -18,7 +18,7 @@ def _post_update_submission(submission, done=False):
     if submission.problem.is_public:
         event.post('submissions', {'type': 'done-submission' if done else 'update-submission',
                                    'id': submission.id,
-                                   'contest': submission.contest_key,
+                                   'contest': submission.contest_object_id,
                                    'user': submission.user_id, 'problem': submission.problem_id,
                                    'status': submission.status, 'language': submission.language.key,
                                    'organizations':
@@ -27,30 +27,25 @@ def _post_update_submission(submission, done=False):
 
 
 def judge_request(packet, reply=True):
-    sock = socket.create_connection(settings.BRIDGED_DJANGO_CONNECT or
-                                    settings.BRIDGED_DJANGO_ADDRESS[0])
+    address = settings.BRIDGED_DJANGO_CONNECT or settings.BRIDGED_DJANGO_ADDRESS[0]
+    with socket.create_connection(address, timeout=10) as sock:
+        output = json.dumps(packet, separators=(',', ':'))
+        output = zlib.compress(output.encode('utf-8'))
+        with sock.makefile('wb') as writer:
+            writer.write(size_pack.pack(len(output)))
+            writer.write(output)
 
-    output = json.dumps(packet, separators=(',', ':'))
-    output = zlib.compress(output.encode('utf-8'))
-    writer = sock.makefile('wb')
-    writer.write(size_pack.pack(len(output)))
-    writer.write(output)
-    writer.close()
+        if reply:
+            with sock.makefile('rb', -1) as reader:
+                header = reader.read(size_pack.size)
+                if len(header) < size_pack.size:
+                    raise ValueError('Judge did not respond')
+                length = size_pack.unpack(header)[0]
+                payload = reader.read(length)
+                if len(payload) < length:
+                    raise ValueError('Judge did not respond')
 
-    if reply:
-        reader = sock.makefile('rb', -1)
-        input = reader.read(size_pack.size)
-        if not input:
-            raise ValueError('Judge did not respond')
-        length = size_pack.unpack(input)[0]
-        input = reader.read(length)
-        if not input:
-            raise ValueError('Judge did not respond')
-        reader.close()
-        sock.close()
-
-        result = json.loads(zlib.decompress(input).decode('utf-8'))
-        return result
+            return json.loads(zlib.decompress(payload).decode('utf-8'))
 
 
 def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=None):
@@ -79,6 +74,7 @@ def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=No
     if not Submission.objects.filter(id=submission.id).exclude(status__in=('P', 'G')).update(**updates):
         return False
 
+    submission.status = 'QU'
     SubmissionTestCase.objects.filter(submission_id=submission.id).delete()
 
     banned_judges = []
@@ -101,15 +97,20 @@ def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=No
             'banned-judges': banned_judges,
             'priority': BATCH_REJUDGE_PRIORITY if batch_rejudge else (REJUDGE_PRIORITY if rejudge else priority),
         })
-    except BaseException:
+    except Exception:
         logger.exception('Failed to send request to judge')
         Submission.objects.filter(id=submission.id).update(status='IE', result='IE')
+        submission.status = 'IE'
         success = False
     else:
-        if response['name'] != 'submission-received' or response['submission-id'] != submission.id:
+        if response.get('name') != 'submission-received' or response.get('submission-id') != submission.id:
             Submission.objects.filter(id=submission.id).update(status='IE', result='IE')
-        _post_update_submission(submission)
-        success = True
+            submission.status = 'IE'
+            success = False
+        else:
+            submission.status = 'QU'
+            success = True
+        _post_update_submission(submission, done=not success)
     return success
 
 
@@ -132,5 +133,6 @@ def abort_submission(submission):
     # and returns a bad-request, the submission is not falsely shown as "Aborted" when it will still be judged.
     if not response.get('judge-aborted', True):
         Submission.objects.filter(id=submission.id).update(status='AB', result='AB', points=0)
+        submission.status = 'AB'
         event.post('sub_%s' % Submission.get_id_secret(submission.id), {'type': 'aborted'})
         _post_update_submission(submission, done=True)

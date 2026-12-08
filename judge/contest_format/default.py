@@ -56,6 +56,8 @@ class DefaultContestFormat(BaseContestFormat):
             total_ac[problem_id] = 0
 
             for participation in participations:
+                if participation.is_disqualified:
+                    continue
                 format_data = (participation.format_data or {}).get(problem_id)
                 if format_data:
                     points = format_data['points']

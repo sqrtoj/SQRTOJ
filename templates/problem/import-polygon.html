@@ -15,7 +15,10 @@
             $('#id_main_tutorial_language').parent().parent().hide();
 
             $("#id_package").change(function (event) {
-                let fileInput = event.target.files[0];
+                if (!this.files || !this.files.length) {
+                    return;
+                }
+                let fileInput = this.files[0];
                 var reader = new FileReader();
                 reader.onload = function (ev) {
                     JSZip.loadAsync(ev.target.result).then(async function (zip) {
@@ -77,7 +80,11 @@
                         }
 
                         if (tutorial_languages.length > 1) {
-                            $('#id_main_tutorial_language').replaceWith($('<select>').attr({
+                            var $mainTutorial = $('#id_main_tutorial_language');
+                            if ($mainTutorial.hasClass('select2-hidden-accessible')) {
+                                $mainTutorial.select2('destroy');
+                            }
+                            $mainTutorial.replaceWith($('<select>').attr({
                                 id: 'id_main_tutorial_language',
                                 name: 'main_tutorial_language',
                             }));
@@ -134,7 +141,7 @@
             </thead>
             <tbody id="form_set">
                 {% for form in formset %}
-                    {{ form_as_row(formset.empty_form) }}
+                    {{ form_as_row(form) }}
                 {% endfor %}
             </tbody>
             <tbody class="extra-row-body" style="display: none">
@@ -143,7 +150,7 @@
         </table>
         </div>
         <table>
-            <tr><td style="float: left;">
+            <tr><td style="float: left;"></td>
             <td style="float: right;"><input type="submit" value="{{ _('Import') }}" class="button"></td></tr>
         </table>
     </form>

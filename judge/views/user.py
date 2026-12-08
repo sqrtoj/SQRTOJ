@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth.models import Permission
 from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordResetView, redirect_to_login
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
@@ -17,7 +17,7 @@ from django.core.exceptions import ImproperlyConfigured, PermissionDenied, Valid
 from django.db.models import Count, F, FilteredRelation, Max, Min, Prefetch, Q
 from django.db.models.expressions import Value
 from django.db.models.fields import DateField
-from django.db.models.functions import Cast, Coalesce, ExtractYear
+from django.db.models.functions import Cast, Coalesce
 from django.forms import Form
 from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -141,8 +141,9 @@ class UserPage(TitleMixin, UserMixin, DetailView):
         ).exclude(id=self.object.id).count() + 1
 
         if rating:
+            rating_value = self.object.rating if self.object.rating is not None else rating[0].rating
             context['rating_rank'] = Profile.objects.filter(
-                is_unlisted=False, rating__gt=self.object.rating,
+                is_unlisted=False, rating__gt=rating_value,
             ).count() + 1
         context.update(self.object.ratings.aggregate(min_rating=Min('rating'), max_rating=Max('rating'),
                                                      contests=Count('contest')))
@@ -159,9 +160,20 @@ class CustomLoginView(LoginView):
     authentication_form = CustomAuthenticationForm
     redirect_authenticated_user = True
 
+    def dispatch(self, request, *args, **kwargs):
+        if settings.OAUTH_ONLY and request.method not in ('GET', 'HEAD', 'OPTIONS'):
+            return generic_message(
+                request,
+                _('Login disabled'),
+                _('Password login is disabled. Please sign in with an OAuth provider.'),
+                status=403,
+            )
+        return super(CustomLoginView, self).dispatch(request, *args, **kwargs)
+
     def get_context_data(self, **kwargs):
         context = super(CustomLoginView, self).get_context_data(**kwargs)
         context['oauth'] = context['form']
+        context['oauth_only'] = settings.OAUTH_ONLY
         return context
 
     def form_valid(self, form):
@@ -206,10 +218,17 @@ class UserAboutPage(UserPage):
             'height': '%.3fem' % rating_progress(rating.rating),
         } for rating in ratings]))
 
-        user_timezone = settings.DEFAULT_USER_TIME_ZONE
-        if self.request is not None and self.request.profile is not None:
-            user_timezone = user_timezone or self.request.profile.timezone
-        timezone_offset = pytz.timezone(user_timezone).utcoffset(datetime.utcnow()).seconds
+        user_timezone = (
+            self.request.profile.timezone
+            if self.request is not None and self.request.profile is not None and self.request.profile.timezone
+            else settings.DEFAULT_USER_TIME_ZONE
+        )
+        try:
+            tz = pytz.timezone(user_timezone)
+        except pytz.UnknownTimeZoneError:
+            tz = pytz.timezone(settings.DEFAULT_USER_TIME_ZONE)
+        offset = timezone.now().astimezone(tz).utcoffset()
+        timezone_offset = int(offset.total_seconds()) if offset is not None else 0
 
         cache_key = 'user_submissions_graph:%s:%s' % (self.object.id, timezone_offset)
         submission_chart_data = cache.get(cache_key)
@@ -219,16 +238,18 @@ class UserAboutPage(UserPage):
                 .annotate(date_only=Cast(F('date') + timedelta(seconds=timezone_offset), DateField()))
                 .values('date_only').annotate(cnt=Count('id'))
             )
-            sub_data = {
-                date_counts['date_only'].isoformat(): date_counts['cnt']
-                for date_counts in submissions
-            }
-            min_year_dict = self.object.submission_set.annotate(
-                year_only=ExtractYear('date'),
-            ).aggregate(min_year=Min('year_only'))
+            sub_data = {}
+            min_year = None
+            for date_counts in submissions:
+                date_only = date_counts['date_only']
+                if date_only is None:
+                    continue
+                sub_data[date_only.isoformat()] = date_counts['cnt']
+                if min_year is None or date_only.year < min_year:
+                    min_year = date_only.year
             submission_chart_data = {
                 'data': sub_data,
-                'min_year': min_year_dict['min_year'],
+                'min_year': min_year,
             }
             cache.set(cache_key, submission_chart_data, 900)  # 15 minutes
 
@@ -306,6 +327,7 @@ class UserCommentPage(CustomUserMixin, DiggPaginatorMixin, ListView):
     def get_queryset(self):
         return Comment.get_newest_visible_comments(viewer=self.request.user,
                                                    author=self.user,
+                                                   n=self.paginate_by * 50,
                                                    batch=2 * self.paginate_by)
 
     def get_context_data(self, **kwargs):
@@ -327,17 +349,24 @@ class UserCommentPage(CustomUserMixin, DiggPaginatorMixin, ListView):
         if not request.user.has_perm('judge.change_comment'):
             raise PermissionDenied()
 
-        user_id = User.objects.get(username=kwargs['user']).id
-        user = Profile.objects.get(user=user_id)
+        user = self.user
+        affected_author_ids = set()
         for comment in Comment.get_newest_visible_comments(viewer=request.user, author=user,
                                                            batch=2 * self.paginate_by):
-            comment.get_descendants(include_self=True).update(hidden=True)
+            descendants = comment.get_descendants(include_self=True).filter(hidden=False)
+            affected_author_ids.update(descendants.values_list('author_id', flat=True))
+            descendants.update(hidden=True)
+        for affected_profile in Profile.objects.filter(id__in=affected_author_ids):
+            affected_profile.calculate_contribution_points()
         return HttpResponseRedirect(reverse('user_comment', args=(user.user.username,)))
 
     def dispatch(self, request, *args, **kwargs):
         if not request.user.has_perm('judge.view_all_user_comment'):
             raise PermissionDenied()
         if request.method == 'POST':
+            if 'user' not in kwargs:
+                raise ImproperlyConfigured('must pass an username')
+            self.user = get_object_or_404(Profile, user__username=kwargs['user'])
             return self.delete_comments(request, *args, **kwargs)
         return super().dispatch(request, *args, **kwargs)
 
@@ -424,8 +453,9 @@ class UserDownloadData(LoginRequiredMixin, UserDataMixin, View):
 
         response = HttpResponse()
 
-        if hasattr(settings, 'DMOJ_USER_DATA_INTERNAL'):
-            url_path = '%s/%s.zip' % (settings.DMOJ_USER_DATA_INTERNAL, self.request.profile.id)
+        internal_url = getattr(settings, 'DMOJ_USER_DATA_INTERNAL', '')
+        if internal_url:
+            url_path = '%s/%s.zip' % (internal_url, self.request.profile.id)
         else:
             url_path = None
         add_file_response(request, response, url_path, self.data_path)
@@ -514,10 +544,13 @@ def remove_api_token(request):
 @login_required
 def generate_scratch_codes(request):
     profile = request.profile
+    if not (profile.is_totp_enabled or profile.is_webauthn_enabled):
+        raise PermissionDenied()
     with revisions.create_revision(atomic=True):
+        codes = profile.generate_scratch_codes()
         revisions.set_user(request.user)
         revisions.set_comment(_('Generated scratch codes for user'))
-    return JsonResponse({'data': {'codes': profile.generate_scratch_codes()}})
+    return JsonResponse({'data': {'codes': codes}})
 
 
 class UserList(QueryStringSortMixin, InfinitePaginationMixin, DiggPaginatorMixin, TitleMixin, ListView):
@@ -546,7 +579,7 @@ class UserList(QueryStringSortMixin, InfinitePaginationMixin, DiggPaginatorMixin
         context = super(UserList, self).get_context_data(**kwargs)
         context['users'] = ranker(
             context['users'],
-            key=attrgetter('performance_points', 'problem_count'),
+            key=attrgetter(self.order.lstrip('-')),
             rank=self.paginate_by * (context['page_obj'].number - 1),
         )
         context['first_page_href'] = '.'
@@ -613,9 +646,9 @@ def user_ranking_redirect(request):
         return generic_message(request, _('Find user'), _('Enter a handle...'))
 
     try:
-        user = Profile.objects.get(user__username__iexact=username)
+        user = Profile.objects.select_related('user').get(user__username__iexact=username, is_unlisted=False)
     except Profile.DoesNotExist:
-        return generic_message(request, _('No such user'), _('No user handle "%s".') % username)
+        return generic_message(request, _('No such user'), _('No user handle "%s".') % username, status=404)
 
     # Assume using MySQL. NULL is considered smaller than any non-NULL value.
     if user.rating is None:
@@ -626,7 +659,9 @@ def user_ranking_redirect(request):
         is_unlisted=False, rating__exact=user.rating, id__lt=user.id,
     ).count()
     page = rank // UserList.paginate_by
-    return HttpResponseRedirect('%s%s#!%s' % (reverse('user_list'), '?page=%d' % (page + 1) if page else '', username))
+    return HttpResponseRedirect('%s%s#!%s' % (
+        reverse('user_list'), '?page=%d' % (page + 1) if page else '', user.user.username,
+    ))
 
 
 def user_contributor_redirect(request):

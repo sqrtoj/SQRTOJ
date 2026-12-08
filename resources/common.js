@@ -43,13 +43,17 @@ $(function () {
         };
 
         evt = evt || window.event;
+        var stateClass;
         if (evt.type in evtMap)
-            document.body.className = evtMap[evt.type];
+            stateClass = evtMap[evt.type];
         else
-            document.body.className = this[hidden] ? 'window-hidden' : 'window-visible';
+            stateClass = this[hidden] ? 'window-hidden' : 'window-visible';
+
+        document.body.classList.toggle(v, stateClass === v);
+        document.body.classList.toggle(h, stateClass === h);
 
         if ('$' in window)
-            $(window).trigger('dmoj:' + document.body.className);
+            $(window).trigger('dmoj:' + stateClass);
     }
 
     // set the initial state (but only if browser supports the Page Visibility API)
@@ -170,8 +174,16 @@ $(function () {
 
     $(document).on('keydown', function (event) {
         if (event.key === 'Escape') {
-            close_nav_menus();
-            $navicon.trigger('focus');
+            var navWasOpen = $nav_list.hasClass('show-list');
+            var userMenuWasOpen = $user_menu.hasClass('show-list');
+            if (navWasOpen || userMenuWasOpen) {
+                close_nav_menus();
+                if (navWasOpen) {
+                    $navicon.trigger('focus');
+                } else {
+                    $user_menu_toggle.trigger('focus');
+                }
+            }
         }
     });
 
@@ -200,10 +212,6 @@ function count_down(label) {
     var initial = parseInt(label.attr('data-secs'));
     var start = Date.now();
 
-    function formatUnit(value, singular, plural) {
-        return ngettext(singular, plural, value).replace('%s', value);
-    }
-
     var timer = setInterval(function () {
         var time = Math.max(0, Math.round(initial - (Date.now() - start) / 1000));
         if (time <= 0) {
@@ -216,7 +224,6 @@ function count_down(label) {
         var h = Math.floor(time % 86400 / 3600);
         var m = Math.floor(time % 3600 / 60);
         var s = time % 60;
-        var parts = [];
         if (d > 0) {
             var day_str = ngettext('%s day', '%s days', d).replace('%s', d);
             label.text(day_str + ' ' + ('0' + h).slice(-2) + ':' + ('0' + m).slice(-2) + ':' + ('0' + s).slice(-2));
@@ -227,7 +234,7 @@ function count_down(label) {
 }
 
 function register_time(elems, limit) {
-    limit = 60;
+    limit = limit || 60;
     elems.each(function () {
         var outdated = false;
         var $this = $(this);
@@ -260,7 +267,12 @@ $(function () {
 
     $('form').submit(function (evt) {
         // Prevent multiple submissions of forms, see #565
-        $("button[type=submit], input[type=submit]").prop('disabled', true);
+        var $form = $(this);
+        setTimeout(function () {
+            if (!evt.isDefaultPrevented()) {
+                $form.find('button[type=submit], input[type=submit]').prop('disabled', true);
+            }
+        }, 0);
     });
 
     // Bring the active tab into view on horizontally-scrollable tab strips so it
@@ -270,6 +282,9 @@ $(function () {
         var strip = this;
         var active = $(strip).children('li.active')[0];
         if (!active || strip.scrollWidth <= strip.clientWidth)
+            return;
+        if (active.offsetLeft >= strip.scrollLeft &&
+            active.offsetLeft + active.offsetWidth <= strip.scrollLeft + strip.clientWidth)
             return;
         var target = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
         strip.scrollLeft = Math.max(0, target);
@@ -353,7 +368,7 @@ window.register_notify = function (type, options) {
 
 $(function () {
     // Close dismissable boxes
-    $("a.close").click(function () {
+    $("a.close, .alert-dismissable > button.close, .alert-dismissible > button.close").click(function () {
         var $closer = $(this);
         $closer.parent().fadeOut(200);
     });

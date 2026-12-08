@@ -2,15 +2,6 @@
 
 {% block js_media %}
 {{ form.media.js }}
-<script src="/static/plugins/js/ace.js"></script>
-<script src="/static/plugins/js/semantic.min.js"></script>
-<script src="/static/plugins/js/mode-markdown.js"></script>
-<script src="/static/plugins/js/ext-language_tools.js"></script>
-<script src="/static/plugins/js/theme-github.js"></script>
-<script src="/static/plugins/js/highlight.min.js"></script>
-<script src="/static/plugins/js/resizable.min.js"></script>
-<script src="/static/plugins/js/emojis.min.js"></script>
-<script src="/static/martor/js/martor.js"></script>
 {% include "leave-warning.html" %}
 
 <script src="{{ static('vnoj/jquery.formset.js') }}"></script>
@@ -31,50 +22,43 @@
 
         var noResults = function () {
             return {{ _('Press Enter to select multiple users...') | htmltojs }};
-    };
+        };
 
-    $(document).one('click', '#id_testers + .select2', function (e) {
-        $('#id_testers').data().select2.options.get('translations').dict['noResults'] = noResults;
-    });
+        $(document).one('click', '#id_testers + .select2', function (e) {
+            $('#id_testers').data().select2.options.get('translations').dict['noResults'] = noResults;
+        });
 
-    $(document).on('keyup', '#id_testers + .select2 .select2-search__field', function (e) {
-        if (e.keyCode === 13) {
-            var $id_testers = $('#id_testers');
-            var testers = $(this).val().split(/[\s,]+/);
-            if (testers.length <= 1) {
-                // Skip to let select2 handle this
-                return;
+        $(document).on('keyup', '#id_testers + .select2 .select2-search__field', function (e) {
+            if (e.keyCode === 13) {
+                var $id_testers = $('#id_testers');
+                var testers = $(this).val().split(/[\s,]+/);
+                if (testers.length <= 1) {
+                    // Skip to let select2 handle this
+                    return;
+                }
+
+                $.ajax({
+                    type: 'GET',
+                    url: $id_testers.data().select2.dataAdapter.ajaxOptions.url,
+                    data: {
+                        multiple_terms: testers,
+                    },
+                    success: function (response) {
+                        for (const tester of response.results) {
+                            $id_testers.select2('trigger', 'select', {
+                                data: tester,
+                            });
+                        }
+                    },
+                });
             }
-
-            $.ajax({
-                type: 'GET',
-                url: $id_testers.data().select2.dataAdapter.ajaxOptions.url,
-                data: {
-                    multiple_terms: testers,
-                },
-                success: function (response) {
-                    for (const tester of response.results) {
-                        $id_testers.select2('trigger', 'select', {
-                            data: tester,
-                        });
-                    }
-                },
-            });
-        }
+        });
     });
-    
 </script>
 {% endblock %}
 
 {% block media %}
 {{ form.media.css }}
-<link rel="stylesheet" type="text/css" href="/static/plugins/css/ace.min.css">
-<link rel="stylesheet" type="text/css" href="/static/plugins/css/semantic.css">
-<link rel="stylesheet" type="text/css" href="/static/plugins/css/resizable.min.css">
-<link rel="stylesheet" type="text/css" href="/static/martor/css/martor.css">
-<link rel="stylesheet" type="text/css" href="/static/martor/css/martor-admin.css">
-<link rel="stylesheet" type="text/css" href="/static/martor/css/martor-preview.css">
-<link rel="stylesheet" type="text/css" href="/static/martor/css/martor-theme.css">
 <link rel="stylesheet" type="text/css" href="{{ static('ui_form.css') }}">
 <style>
     .hidden {
@@ -86,7 +70,7 @@
 {% macro form_as_row(form) -%}
 {% if form.non_field_errors() %}
 <tr>
-    <td colspan="6">{{ form.non_field_errors() }}</td>
+    <td colspan="4">{{ form.non_field_errors() }}</td>
 </tr>
 {% endif %}
 <tr>
@@ -98,8 +82,8 @@
         {{ form.DELETE }}
         {% endif %}
     </td>
-<tr>
-    {%- endmacro %}
+</tr>
+{%- endmacro %}
 
     {% block body %}
     <div>
@@ -124,7 +108,7 @@
         {% endif %}
         <form action="" method="post" class="form-area" enctype="multipart/form-data"
             style="display: flex; justify-content: center; flex-direction: column;">
-            {% if form.errors or solution_formset.errors %}
+            {% if form.errors or solution_formset.errors or (lang_limit_formset and (lang_limit_formset.errors or lang_limit_formset.non_form_errors())) %}
             <p class="errornote"> {{ _('Please correct the error below.') }}</p>
             {% endif %}
             {% csrf_token %}
@@ -145,21 +129,26 @@
 
             <script>
                 $(function () {
+                    var reformatInitRetries = 0;
+                    var MAX_REFORMAT_INIT_RETRIES = 50;
+
                     function initReformatButtons() {
-                        var $toolbar = $('.martor-toolbar .ui.buttons');
+                        var $toolbar = $('#id_description').closest('.main-martor').find('.martor-toolbar .ui.buttons').first();
                         if ($toolbar.length === 0) {
-                            setTimeout(initReformatButtons, 100);
+                            if (++reformatInitRetries <= MAX_REFORMAT_INIT_RETRIES) {
+                                setTimeout(initReformatButtons, 100);
+                            }
                             return;
                         }
-                        
+
                         var $basicBtn = $('#basic-format-btn');
                         var $aiBtn = $('#ai-reformat-btn');
-                        
+
                         $toolbar.append($basicBtn);
                         if ($aiBtn.length) {
                             $toolbar.append($aiBtn);
                         }
-                        
+
                         $basicBtn.show();
                         if ($aiBtn.length) $aiBtn.show();
                     }
@@ -193,10 +182,10 @@
                         var description = getDescription();
 
                         if (!description || !description.trim()) {
-                            alert('Description is empty.');
+                            alert({{ _('Description is empty.')|htmltojs }});
                             return;
                         }
-                        if (!confirm('Bạn có chắc muốn format đề bài? Nội dung hiện tại sẽ bị thay thế.')) {
+                        if (!confirm({{ _('Are you sure you want to format the problem statement? Current content will be replaced.')|htmltojs }})) {
                             return;
                         }
 
@@ -213,25 +202,22 @@
                             timeout: 60000,
                             success: function (res) {
                                 if (res.job) {
-                                    console.log('Basic reformat job:', res.job);
-                                    alert('Format thành công! Trang sẽ được tải lại.');
+                                    alert({{ _('Formatted successfully! The page will reload.')|htmltojs }});
                                     location.reload();
                                 } else {
-                                    console.warn('Unexpected response:', res);
                                     $btn.html(originalText);
                                     $btn.css('pointer-events', '');
                                 }
                             },
                             error: function (xhr) {
-                                var msg = 'Đã xảy ra lỗi không xác định.';
+                                var msg = {{ _('An unknown error occurred.')|htmltojs }};
                                 try {
                                     var resp = JSON.parse(xhr.responseText);
                                     if (resp.error) msg = resp.error;
                                 } catch (e) {
-                                    msg = 'Lỗi kết nối: ' + xhr.status + ' ' + xhr.statusText;
+                                    msg = {{ _('Connection error: ')|htmltojs }} + xhr.status + ' ' + xhr.statusText;
                                 }
-                                console.error('Basic reformat error:', xhr.status, msg);
-                                alert('Format Error:\n' + msg);
+                                alert({{ _('Format Error:')|htmltojs }} + '\n' + msg);
                                 $btn.html(originalText);
                                 $btn.css('pointer-events', '');
                             }
@@ -247,10 +233,10 @@
                         var is_martor = $('.ace_editor').length > 0 && typeof ace !== 'undefined';
 
                         if (!description || !description.trim()) {
-                            alert('Description is empty.');
+                            alert({{ _('Description is empty.')|htmltojs }});
                             return;
                         }
-                        if (!confirm('Bạn có chắc muốn dùng AI để reformat đề bài? Nội dung hiện tại sẽ bị thay thế.')) {
+                        if (!confirm({{ _('Are you sure you want to use AI to reformat the problem statement? Current content will be replaced.')|htmltojs }})) {
                             return;
                         }
 
@@ -282,18 +268,18 @@
                                 $btn.css('pointer-events', '');
                             },
                             error: function (xhr) {
-                                var msg = 'Đã xảy ra lỗi không xác định.';
+                                var msg = {{ _('An unknown error occurred.')|htmltojs }};
                                 if (xhr.status === 502 || xhr.status === 504) {
-                                    msg = 'Server không phản hồi (timeout). Vui lòng thử lại sau.';
+                                    msg = {{ _('Server timed out. Please try again later.')|htmltojs }};
                                 } else {
                                     try {
                                         var resp = JSON.parse(xhr.responseText);
                                         if (resp.error) msg = resp.error;
                                     } catch (e) {
-                                        msg = 'Lỗi kết nối: ' + xhr.status + ' ' + xhr.statusText;
+                                        msg = {{ _('Connection error: ')|htmltojs }} + xhr.status + ' ' + xhr.statusText;
                                     }
                                 }
-                                alert('Reformat Error:\n' + msg);
+                                alert({{ _('Reformat Error:')|htmltojs }} + '\n' + msg);
                                 $btn.html(originalText);
                                 $btn.css('pointer-events', '');
                             }
@@ -304,11 +290,14 @@
 
             <hr>
 
-            <center>
+            <div style="text-align: center;">
                 <h3 id="lang_limit_title">{{ _('Language-specific resource limit') }} <i class="fa fa-caret-up"></i>
                 </h3>
                 <span class="helptext">{{ _('Only use this feature if you really need to!') }}</span>
-            </center>
+            </div>
+            {% if lang_limit_formset and lang_limit_formset.non_form_errors() %}
+                {{ lang_limit_formset.non_form_errors() }}
+            {% endif %}
             <div class="h-scrollable-table">
             <table class="table" id="lang_limit_table">
                 <thead>
@@ -328,14 +317,14 @@
             </div>
             <hr>
 
-            <center>
+            <div style="text-align: center;">
                 <h3> {{ _('Editorial') }} </h3>
-            </center>
+            </div>
             <table class="django-as-table">{{ solution_formset.as_table() }}</table>
 
             <table>
                 <tr>
-                    <td style="float: left;">
+                    <td style="float: left;"></td>
                     <td style="float: right;"><input type="submit" value="{{ _('Update') }}" class="button"></td>
                 </tr>
             </table>

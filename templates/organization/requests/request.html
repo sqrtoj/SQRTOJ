@@ -15,6 +15,12 @@
 {% block body %}
     <form action="" method="post" class="form-area">
         {% csrf_token %}
+        {% if form.errors %}
+            <div class="alert alert-danger">
+                {{ form.non_field_errors() }}
+                {{ form.reason.errors }}
+            </div>
+        {% endif %}
         <p><label for="{{ form.reason.id_for_label }}"><b>{{ _('Your reason for joining:') }}</b></label></p>
         <p>{{ form.reason }}</p>
         <button type="submit">{{ _('Request!') }}</button>

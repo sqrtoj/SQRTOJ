@@ -60,7 +60,6 @@
             background: var(--color-accent-hover);
             box-shadow: var(--shadow-2);
             transform: translateY(-1px);
-            outline: none;
             text-decoration: none !important;
         }
         .contest-my-submissions:hover,
@@ -73,8 +72,17 @@
             border-color: var(--color-border-strong);
             box-shadow: var(--shadow-2);
             transform: translateY(-1px);
-            outline: none;
             text-decoration: none !important;
+        }
+        .contest-download-data:focus-visible,
+        .contest-btn--primary:focus-visible,
+        .contest-quick-submit:focus-visible,
+        .contest-my-submissions:focus-visible,
+        .contest-btn--secondary:focus-visible,
+        #contest-submit-footer-button:focus-visible,
+        #contest-submit-full-link:focus-visible {
+            outline: 2px solid var(--color-focus-ring);
+            outline-offset: 2px;
         }
         .contest-submit-heading {
             width: 6.1rem;
@@ -108,17 +116,17 @@
         #contest-submit-overlay.is-open { display: flex; }
         #contest-submit-dialog {
             position: relative;
-            color-scheme: dark;
             display: flex;
             flex-direction: column;
             width: min(780px, calc(100vw - 2rem));
             height: min(720px, calc(100dvh - 1.25rem));
             max-height: calc(100dvh - 1.25rem);
             overflow: hidden;
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            border-radius: 1rem;
-            background: #241a16;
-            box-shadow: 0 1.25rem 4rem rgba(0, 0, 0, 0.45);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-lg, 1rem);
+            background: var(--color-surface-raised);
+            color: var(--color-text);
+            box-shadow: var(--shadow-3);
         }
         #contest-submit-dialog-header {
             display: flex;
@@ -126,12 +134,12 @@
             justify-content: space-between;
             gap: 1rem;
             padding: 0.55rem 0.8rem;
-            background: linear-gradient(135deg, #3b2117, #2a1a15);
-            color: #fff;
+            background: linear-gradient(135deg, var(--color-navbar-gradient-start), var(--color-navbar-gradient-end));
+            color: var(--color-text-inverse);
         }
         #contest-submit-dialog-title {
             margin: 0;
-            color: #fff;
+            color: var(--color-text-inverse);
             font-size: 0.95rem;
             min-width: 0;
             overflow: hidden;
@@ -155,26 +163,31 @@
             height: 1.9rem;
             border: 0;
             border-radius: 0.45rem;
-            background: rgba(255, 255, 255, 0.12);
-            color: #fff;
+            background: rgba(255, 255, 255, 0.14);
+            color: var(--color-text-inverse);
             cursor: pointer;
         }
         #contest-submit-pip:hover,
-        #contest-submit-pip:focus-visible { background: rgba(255, 255, 255, 0.22); outline: none; }
+        #contest-submit-pip:focus-visible { background: rgba(255, 255, 255, 0.24); }
+        #contest-submit-pip:focus-visible,
+        #contest-submit-close:focus-visible {
+            outline: 2px solid var(--color-text-inverse);
+            outline-offset: 2px;
+        }
         #contest-submit-overlay.contest-submit-pip-hidden { display: none !important; }
         #contest-submit-close {
             width: 1.9rem;
             height: 1.9rem;
             border: 0;
             border-radius: 50%;
-            background: rgba(255, 255, 255, 0.12);
-            color: #fff;
+            background: rgba(255, 255, 255, 0.14);
+            color: var(--color-text-inverse);
             font-size: 1.35rem;
             line-height: 1;
             cursor: pointer;
         }
         #contest-submit-close:hover,
-        #contest-submit-close:focus-visible { background: rgba(255, 255, 255, 0.22); outline: none; }
+        #contest-submit-close:focus-visible { background: rgba(255, 255, 255, 0.24); }
         #contest-submit-body {
             flex: 1 1 0;
             height: 0;
@@ -184,8 +197,8 @@
             overscroll-behavior: contain;
             -webkit-overflow-scrolling: touch;
             padding: 0.85rem;
-            background: #241a16;
-            color: #f7eee9;
+            background: var(--color-surface);
+            color: var(--color-text);
         }
         #contest-submit-body #problem_submit {
             max-width: 100%;
@@ -194,64 +207,68 @@
         }
         #contest-submit-body #submit-wrapper {
             display: block !important;
+            max-width: 100%;
             padding: 0;
         }
-        #contest-submit-body #editor {
+        #contest-submit-body .hidden {
+            display: none !important;
+        }
+        #contest-submit-body #editor:not(.hidden) {
             display: block !important;
             margin: 0;
         }
         #contest-submit-body #editor > div:first-child {
             margin-bottom: 0.5rem;
-            color: #5f4b42;
+            color: var(--color-text-secondary);
             font-size: 0.86rem;
         }
         #contest-submit-body textarea.contest-source-editor,
         #contest-submit-body #id_source {
             display: block !important;
             width: 100%;
-            min-height: 19rem;
             box-sizing: border-box;
             resize: vertical;
             height: clamp(10rem, 30dvh, 16rem);
             min-height: 10rem;
             padding: 0.7rem 0.8rem;
-            border: 1px solid #d5c1b6;
-            border-radius: 0.65rem;
-            background: #211a17;
-            color: #f7eee9;
-            font: 0.86rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            border: 1px solid var(--color-border-strong);
+            border-radius: var(--radius-md, 0.65rem);
+            background: var(--color-surface-raised);
+            color: var(--color-text);
+            font: 0.86rem/1.45 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
             tab-size: 4;
         }
         #contest-submit-body #id_source:focus {
-            border-color: #e9854a;
-            box-shadow: 0 0 0 3px rgba(233, 133, 74, 0.18);
+            border-color: var(--color-focus-ring);
+            box-shadow: 0 0 0 3px var(--color-focus-ring-soft);
             outline: none;
         }
         #contest-submit-body .contest-submit-language {
             margin-top: 0.9rem;
             padding: 0.8rem;
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 0.7rem;
-            background: #30231d;
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md, 0.7rem);
+            background: var(--color-surface-alt);
+            color: var(--color-text);
         }
         #contest-submit-body select,
         #contest-submit-body input[type="file"] {
             max-width: 100%;
             box-sizing: border-box;
-            color: #f7eee9;
+            color: var(--color-text);
         }
         #contest-submit-body select {
             min-height: 2.25rem;
             padding: 0.45rem 0.65rem;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 0.45rem;
-            background: #3a2a22;
-            color: #f7eee9;
+            border: 1px solid var(--color-border-strong);
+            border-radius: var(--radius-sm, 0.45rem);
+            background: var(--color-surface);
+            color: var(--color-text);
         }
         #contest-submit-body select:focus {
-            border-color: #e9854a;
+            border-color: var(--color-focus-ring);
             outline: none;
-            box-shadow: 0 0 0 3px rgba(233, 133, 74, 0.18);
+            box-shadow: 0 0 0 3px var(--color-focus-ring-soft);
         }
         #contest-submit-body .contest-submit-language select,
         #contest-submit-body .contest-submit-actions select {
@@ -265,9 +282,10 @@
             box-sizing: border-box;
             margin: 0.9rem auto 0;
             padding: 0.8rem;
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 0.7rem;
-            background: #30231d;
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md, 0.7rem);
+            background: var(--color-surface-alt);
+            color: var(--color-text);
         }
         #contest-submit-body .contest-submit-judge input[type="submit"] {
             display: none !important;
@@ -301,11 +319,12 @@
         #contest-submit-body .contest-submit-actions input[type="submit"]:focus-visible {
             background: var(--color-accent-hover);
             box-shadow: var(--shadow-2);
-            outline: none;
             transform: translateY(-1px);
         }
-        #contest-submit-body #submit-wrapper {
-            max-width: 100%;
+        #contest-submit-body .contest-submit-actions button[type="submit"]:focus-visible,
+        #contest-submit-body .contest-submit-actions input[type="submit"]:focus-visible {
+            outline: 2px solid var(--color-focus-ring);
+            outline-offset: 2px;
         }
         .contest-submit-loading,
         .contest-submit-error {
@@ -313,10 +332,10 @@
             min-height: 12rem;
             place-items: center;
             padding: 2rem;
-            color: #6b5146;
+            color: var(--color-text-muted);
             text-align: center;
         }
-        .contest-submit-error { color: #a52a2a; }
+        .contest-submit-error { color: var(--color-danger-fg); }
         #contest-submit-dialog-footer {
             flex: 0 0 auto;
             position: relative;
@@ -327,9 +346,9 @@
             min-height: 3.5rem;
             box-sizing: border-box;
             padding: 0.6rem 1rem;
-            background: #1c1411;
-            border-top: 1px solid rgba(255, 255, 255, 0.12);
-            box-shadow: 0 -0.25rem 0.75rem rgba(0, 0, 0, 0.18);
+            background: var(--color-surface-alt);
+            border-top: 1px solid var(--color-border);
+            box-shadow: var(--shadow-1);
         }
         #contest-submit-footer-button {
             position: static;
@@ -358,48 +377,15 @@
         #contest-submit-footer-button:not(:disabled):hover,
         #contest-submit-footer-button:not(:disabled):focus-visible {
             background: var(--color-accent-hover);
-            outline: none;
             box-shadow: var(--shadow-2);
         }
         #contest-submit-full-link {
-            color: #ffc477;
+            color: var(--color-link);
             font-size: 0.85rem;
             white-space: nowrap;
         }
         body.contest-submit-modal-open { overflow: hidden; }
         #contest-submit-dialog .fa { margin-right: 0.5rem; }
-        @media (prefers-color-scheme: light) {
-            #contest-submit-dialog {
-                color-scheme: light;
-                background: var(--color-surface-raised, #ffffff);
-                color: var(--color-text, #2e241c);
-            }
-            #contest-submit-body {
-                background: var(--color-surface, #ffffff);
-                color: var(--color-text, #2e241c);
-            }
-            #contest-submit-body textarea.contest-source-editor,
-            #contest-submit-body #id_source {
-                background: #fff;
-                color: #2e241c;
-                border-color: var(--color-border-strong, #d3bfa4);
-            }
-            #contest-submit-body .contest-submit-language,
-            #contest-submit-body .contest-submit-judge {
-                background: var(--color-surface-alt, #f4ebdd);
-                border-color: var(--color-border, #e4d5c1);
-            }
-            #contest-submit-body select {
-                background: #fff;
-                color: #2e241c;
-                border-color: var(--color-border-strong, #d3bfa4);
-            }
-            #contest-submit-dialog-footer {
-                background: var(--color-surface-alt, #f4ebdd);
-                border-top-color: var(--color-border, #e4d5c1);
-            }
-            #contest-submit-full-link { color: var(--color-link, #c1440e); }
-        }
         @media (max-width: 700px) {
             .contest-section-head { align-items: flex-start; gap: 0.7rem; }
             .contest-section-actions { width: 100%; justify-content: flex-start; margin-left: 0; }

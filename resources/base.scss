@@ -111,6 +111,7 @@ body {
     margin: 0 auto;
     font-size: $base_font_size;
     line-height: 1.231;
+    background-color: var(--color-canvas);
 
     @if $flat_background {
         background-color: $color_pageBg;
@@ -210,10 +211,6 @@ h4 {
     margin: 0;
 }
 
-hr {
-    color: rgba(0, 0, 0, 0.2);
-}
-
 #content {
     margin: 48px auto auto;
 
@@ -249,10 +246,12 @@ hr {
     @if not $is_light_theme {
         --footer-accent: #4ade80;
         --footer-accent-hover: #86efac;
+        --footer-accent-contrast: #0f1214;
         --footer-glow: rgba(74, 222, 128, 0.10);
     } @else {
         --footer-accent: var(--color-accent);
         --footer-accent-hover: var(--color-accent-hover);
+        --footer-accent-contrast: var(--color-accent-contrast);
         --footer-glow: color-mix(in srgb, var(--color-accent) 12%, transparent);
     }
 
@@ -312,7 +311,7 @@ hr {
         width: 2.5rem;
         height: 2.5rem;
         border-radius: var(--radius-md);
-        color: var(--color-accent-contrast);
+        color: var(--footer-accent-contrast);
         background: linear-gradient(135deg, var(--footer-accent), var(--footer-accent-hover));
         box-shadow: var(--shadow-2);
         font-size: 1.15rem;
@@ -364,7 +363,7 @@ hr {
             transform var(--motion-fast) var(--ease-standard);
 
         &:hover {
-            color: var(--color-accent-contrast);
+            color: var(--footer-accent-contrast);
             background: var(--footer-accent);
             border-color: var(--footer-accent);
             transform: translateY(-2px);
@@ -584,7 +583,7 @@ noscript #noscript {
 }
 
 .time {
-    color: $color_primary75;
+    color: var(--color-text-secondary);
 }
 
 .toggle {
@@ -601,10 +600,12 @@ noscript #noscript {
 
 #form-errors,
 .form-errors {
-    background: rgba(255, 0, 0, 0.3);
-    border: 3px solid red;
-    border-radius: $widget_border_radius;
-    padding: 0 1em 0.1em 1em;
+    background: var(--color-danger-bg);
+    color: var(--color-danger-fg);
+    border: 1px solid var(--color-danger-fg);
+    border-left-width: 4px;
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-4);
     margin: 0.3em 0 0.5em 0;
 }
 
@@ -614,7 +615,7 @@ noscript #noscript {
     border-left: 5px dotted white;
     border-radius: 0 $widget_border_radius $widget_border_radius 0;
     background: rgba(0, 0, 0, 0.77);
-    z-index: 100000;
+    z-index: 1040;
     padding: 10px 12px;
     color: white;
     cursor: move;
@@ -627,8 +628,13 @@ noscript #noscript {
         height: 1.4em;
         padding: 0;
         margin: 0;
-        color: white;
+        color: #ffd08a !important;
         display: block;
+
+        &:hover {
+            color: #ffffff !important;
+            text-decoration: underline;
+        }
     }
 }
 
@@ -689,8 +695,13 @@ math {
 }
 
 .MathJax {
-    &:focus {
+    &:focus:not(:focus-visible) {
         outline: none;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--color-focus-ring);
+        outline-offset: 2px;
     }
 }
 

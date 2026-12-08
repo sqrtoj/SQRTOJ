@@ -25,7 +25,7 @@ form#ticket-form {
     }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 599px) {
     #ticket-list .ticket-assignees {
         display: none;
     }
@@ -42,8 +42,10 @@ form#ticket-form {
         display: flex;
         flex-direction: column;
 
-        & > main {
+        & > main,
+        & > .ticket-list-main {
             order: 1;
+            min-width: 0;
         }
 
         & > aside {
@@ -60,8 +62,10 @@ form#ticket-form {
         display: flex;
         flex-direction: row-reverse;
 
-        & > main {
+        & > main,
+        & > .ticket-list-main {
             flex: 1;
+            min-width: 0;
         }
 
         & > aside {
@@ -77,7 +81,7 @@ form#ticket-form {
     }
 }
 
-div.ticket-title {
+.ticket-title {
     display: flex;
     align-items: center;
     column-gap: 0.3em;
@@ -119,6 +123,7 @@ div.ticket-title {
 
 .ticket-messages {
     flex: 1;
+    min-width: 0;
 }
 
 .info-box {

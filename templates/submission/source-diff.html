@@ -19,10 +19,10 @@
                 diff2htmlUi.draw();
                 diff2htmlUi.highlightCode();
 
-                $('.d2h-file-name:first').text('Diff Result');
+                $('.d2h-file-name:first').text({{ _('Diff Result')|htmltojs }});
                 if (first_source === second_source) {
                     $('.d2h-tag:first').attr('class', 'd2h-tag d2h-added d2h-added-tag');
-                    $('.d2h-tag:first').text('IDENTICAL');
+                    $('.d2h-tag:first').text({{ _('IDENTICAL')|htmltojs }});
                 }
             });
         </script>
@@ -32,6 +32,137 @@
 {% block media %}
     <link rel="stylesheet" type="text/css" href="{{ static('vnoj/diff2html/github.min.css') }}">
     <link rel="stylesheet" type="text/css" href="{{ static('vnoj/diff2html/diff2html.min.css') }}">
+    <style>
+        .d2h-file-wrapper {
+            border-color: var(--color-border);
+            background: var(--color-surface);
+            color: var(--color-text);
+        }
+        .d2h-file-header {
+            background-color: var(--color-surface-alt);
+            border-bottom-color: var(--color-border);
+            color: var(--color-text);
+        }
+        .d2h-diff-table {
+            color: var(--color-text);
+            background: var(--color-surface);
+        }
+        .d2h-code-linenumber,
+        .d2h-code-side-linenumber {
+            background-color: var(--color-surface-alt);
+            color: var(--color-text-muted);
+            border-color: var(--color-border);
+        }
+        .d2h-code-side-emptyplaceholder,
+        .d2h-emptyplaceholder {
+            background-color: var(--color-surface-alt);
+            border-color: var(--color-border);
+        }
+        .d2h-info {
+            background-color: var(--color-info-bg);
+            color: var(--color-info-fg);
+            border-color: var(--color-border);
+        }
+        .d2h-del {
+            background-color: var(--color-danger-bg);
+            border-color: var(--color-danger-fg);
+        }
+        .d2h-ins {
+            background-color: var(--color-success-bg);
+            border-color: var(--color-success-fg);
+        }
+        .d2h-code-line del,
+        .d2h-code-side-line del {
+            background-color: var(--color-danger-bg);
+            color: var(--color-danger-fg);
+        }
+        .d2h-code-line ins,
+        .d2h-code-side-line ins {
+            background-color: var(--color-success-bg);
+            color: var(--color-success-fg);
+        }
+        .d2h-tag {
+            background-color: var(--color-surface);
+        }
+        .hljs {
+            background: transparent;
+            color: var(--color-text);
+        }
+        html[data-theme="dark"] .hljs-doctag,
+        html[data-theme="dark"] .hljs-keyword,
+        html[data-theme="dark"] .hljs-meta .hljs-keyword,
+        html[data-theme="dark"] .hljs-template-tag,
+        html[data-theme="dark"] .hljs-template-variable,
+        html[data-theme="dark"] .hljs-type,
+        html[data-theme="dark"] .hljs-variable.language_ { color: #ff7b72; }
+        html[data-theme="dark"] .hljs-title,
+        html[data-theme="dark"] .hljs-title.class_,
+        html[data-theme="dark"] .hljs-title.class_.inherited__,
+        html[data-theme="dark"] .hljs-title.function_ { color: #d2a8ff; }
+        html[data-theme="dark"] .hljs-attr,
+        html[data-theme="dark"] .hljs-attribute,
+        html[data-theme="dark"] .hljs-literal,
+        html[data-theme="dark"] .hljs-meta,
+        html[data-theme="dark"] .hljs-number,
+        html[data-theme="dark"] .hljs-operator,
+        html[data-theme="dark"] .hljs-selector-attr,
+        html[data-theme="dark"] .hljs-selector-class,
+        html[data-theme="dark"] .hljs-selector-id,
+        html[data-theme="dark"] .hljs-variable { color: #79c0ff; }
+        html[data-theme="dark"] .hljs-meta .hljs-string,
+        html[data-theme="dark"] .hljs-regexp,
+        html[data-theme="dark"] .hljs-string { color: #a5d6ff; }
+        html[data-theme="dark"] .hljs-built_in,
+        html[data-theme="dark"] .hljs-symbol { color: #ffa657; }
+        html[data-theme="dark"] .hljs-code,
+        html[data-theme="dark"] .hljs-comment,
+        html[data-theme="dark"] .hljs-formula { color: #8b949e; }
+        html[data-theme="dark"] .hljs-name,
+        html[data-theme="dark"] .hljs-quote,
+        html[data-theme="dark"] .hljs-selector-pseudo,
+        html[data-theme="dark"] .hljs-selector-tag { color: #7ee787; }
+        html[data-theme="dark"] .hljs-subst,
+        html[data-theme="dark"] .hljs-emphasis,
+        html[data-theme="dark"] .hljs-strong { color: var(--color-text); }
+        @media (prefers-color-scheme: dark) {
+            html[data-theme="auto"] .hljs-doctag,
+            html[data-theme="auto"] .hljs-keyword,
+            html[data-theme="auto"] .hljs-meta .hljs-keyword,
+            html[data-theme="auto"] .hljs-template-tag,
+            html[data-theme="auto"] .hljs-template-variable,
+            html[data-theme="auto"] .hljs-type,
+            html[data-theme="auto"] .hljs-variable.language_ { color: #ff7b72; }
+            html[data-theme="auto"] .hljs-title,
+            html[data-theme="auto"] .hljs-title.class_,
+            html[data-theme="auto"] .hljs-title.class_.inherited__,
+            html[data-theme="auto"] .hljs-title.function_ { color: #d2a8ff; }
+            html[data-theme="auto"] .hljs-attr,
+            html[data-theme="auto"] .hljs-attribute,
+            html[data-theme="auto"] .hljs-literal,
+            html[data-theme="auto"] .hljs-meta,
+            html[data-theme="auto"] .hljs-number,
+            html[data-theme="auto"] .hljs-operator,
+            html[data-theme="auto"] .hljs-selector-attr,
+            html[data-theme="auto"] .hljs-selector-class,
+            html[data-theme="auto"] .hljs-selector-id,
+            html[data-theme="auto"] .hljs-variable { color: #79c0ff; }
+            html[data-theme="auto"] .hljs-meta .hljs-string,
+            html[data-theme="auto"] .hljs-regexp,
+            html[data-theme="auto"] .hljs-string { color: #a5d6ff; }
+            html[data-theme="auto"] .hljs-built_in,
+            html[data-theme="auto"] .hljs-symbol { color: #ffa657; }
+            html[data-theme="auto"] .hljs-code,
+            html[data-theme="auto"] .hljs-comment,
+            html[data-theme="auto"] .hljs-formula { color: #8b949e; }
+            html[data-theme="auto"] .hljs-name,
+            html[data-theme="auto"] .hljs-quote,
+            html[data-theme="auto"] .hljs-selector-pseudo,
+            html[data-theme="auto"] .hljs-selector-tag { color: #7ee787; }
+            html[data-theme="auto"] .hljs-subst,
+            html[data-theme="auto"] .hljs-emphasis,
+            html[data-theme="auto"] .hljs-strong { color: var(--color-text); }
+        }
+    </style>
 {% endblock %}
 
 {% block body %}

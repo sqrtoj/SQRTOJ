@@ -1,3 +1,4 @@
+import functools
 import re
 from collections import defaultdict
 from urllib.parse import urljoin
@@ -41,7 +42,7 @@ def get_user_rating(username, data):
     if rating:
         rating_css = rating_class(rating)
         rate_box = Element('span', {'class': 'rate-box ' + rating_css})
-        rate_box.append(Element('span', {'style': 'height: %3.fem' % rating_progress(rating)}))
+        rate_box.append(Element('span', {'style': 'height: %.3fem' % rating_progress(rating)}))
         user = Element('span', {'class': 'rating ' + rating_css})
         user.text = username
         element.append(rate_box)
@@ -190,9 +191,7 @@ def absolute_links(text, url):
 
 @registry.function(name='urljoin')
 def join(first, second, *rest):
-    if not rest:
-        return urljoin(first, second)
-    return urljoin(urljoin(first, second), *rest)
+    return functools.reduce(urljoin, (first, second, *rest))
 
 
 @registry.filter(name='ansi2html')

@@ -92,7 +92,7 @@
             {% set curr_data = cases_data.get(case.case, None) %}
             {% set has_extended_data = print_case_output or print_case_ext_feedback or (can_view_test and curr_data) %}
 
-            <tr id="{{ case.id }}" class="case-row toggle closed">
+            <tr id="{{ case.id }}" class="case-row{% if has_extended_data %} toggle closed{% endif %}">
                 <td>
                     {%- if has_extended_data -%}
                         <i class="fa fa-chevron-right fa-fw"></i>
@@ -130,7 +130,7 @@
 
             {% if has_extended_data %}
                 <tr id="{{ case.id }}-output" style="display:none" class="case-feedback toggled">
-                    <td colspan="5" class="case-output">
+                    <td colspan="{{ 4 if batch.id else 5 }}" class="case-output">
                         <div class="case-info">
                             {% if can_view_test and curr_data %}
                                 <strong>{{ _('Input:') }}</strong>

@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
+from packaging.version import InvalidVersion, parse as parse_version
 
 from judge.judgeapi import disconnect_judge, update_disable_judge
 
@@ -65,9 +66,15 @@ class Language(models.Model):
                 continue
             runtimes[id].add(runtime.version)
 
+        def version_sort_key(version_str):
+            try:
+                return (0, parse_version(version_str))
+            except InvalidVersion:
+                return (1, version_str)
+
         lang_versions = []
         for id, version_list in runtimes.items():
-            lang_versions.append((id, sorted(version_list, key=lambda a: tuple(map(int, a.split('.'))))))
+            lang_versions.append((id, sorted(version_list, key=version_sort_key)))
         return lang_versions
 
     @classmethod
@@ -179,7 +186,7 @@ class Judge(models.Model):
         for data in qs:
             judge = data['judge__name']
             key = data['language__key']
-            if key not in ret:
+            if key not in ret[judge]:
                 ret[judge][key] = {'name': data['language__name'], 'runtime': []}
             ret[judge][key]['runtime'].append((data['name'], (data['version'],)))
 
@@ -187,7 +194,7 @@ class Judge(models.Model):
 
     @cached_property
     def uptime(self):
-        return timezone.now() - self.start_time if self.online else 'N/A'
+        return timezone.now() - self.start_time if self.online and self.start_time is not None else 'N/A'
 
     @cached_property
     def ping_ms(self):

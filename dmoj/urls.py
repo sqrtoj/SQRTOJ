@@ -205,8 +205,6 @@ urlpatterns = [
         path('/blog/', paged_list_view(user.UserBlogPage, 'user_blog')),
         path('/comment/', paged_list_view(user.UserCommentPage, 'user_comment')),
         path('/submissions/', paged_list_view(submission.AllUserSubmissions, 'all_user_submissions_old')),
-        path('/submissions/', lambda _, user:
-             HttpResponsePermanentRedirect(reverse('all_user_submissions', args=[user]))),
 
         path('/', lambda _, user: HttpResponsePermanentRedirect(reverse('user_page', args=[user]))),
     ])),
@@ -416,9 +414,11 @@ urlpatterns = [
     path('tasks/', include([
         path('status/<slug:task_id>', tasks.task_status, name='task_status'),
         path('ajax_status', tasks.task_status_ajax, name='task_status_ajax'),
-        path('success', tasks.demo_success),
-        path('failure', tasks.demo_failure),
-        path('progress', tasks.demo_progress),
+        *([
+            path('success', tasks.demo_success),
+            path('failure', tasks.demo_failure),
+            path('progress', tasks.demo_progress),
+        ] if settings.DEBUG else []),
     ])),
 
     path('magazine/', MagazinePage.as_view(), name='magazine'),

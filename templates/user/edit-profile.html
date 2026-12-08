@@ -144,11 +144,16 @@
 
                             // Add remove button on-the-fly
                             if ($('#remove-api-token-button').length == 0) {
-                                $('#generate-api-token-button').after($('<a id="remove-api-token-button" \
-                                    href="{{ url('remove_api_token') }}" \
-                                    class="button inline-button ml-5 btn-danger">{{ _('Remove') }}</a>'));
+                                $('#generate-api-token-button').after($('<a>', {
+                                    id: 'remove-api-token-button',
+                                    href: '{{ url('remove_api_token') }}',
+                                    'class': 'button inline-button ml-5 btn-danger',
+                                }).text({{ _('Remove')|htmltojs }}));
                             }
                         },
+                    }).fail(function () {
+                        $('#api-token').text('');
+                        alert({{ _('Failed to contact server.')|htmltojs }});
                     });
                 }
             });
@@ -166,6 +171,8 @@
                             $('#generate-api-token-button').text({{ _('Generate')|htmltojs }});
                             $('#remove-api-token-button').remove();
                         },
+                    }).fail(function () {
+                        alert({{ _('Failed to contact server.')|htmltojs }});
                     });
                 }
             });
@@ -211,6 +218,11 @@
                                 })
                                     .then(() => window.location.reload())
                                     .fail((jqXHR) => alert(jqXHR.responseText));
+                            })
+                            .catch(err => {
+                                if (err && err.name !== 'AbortError' && err.name !== 'NotAllowedError') {
+                                    alert(err.message || {{ _('Failed to register security key.')|htmltojs }});
+                                }
                             });
                     })
                     .fail(() => alert({{ _('Failed to contact server.')|htmltojs }}));
@@ -237,15 +249,17 @@
                           + {{ _('You will not be able to view your scratch codes after you leave this page!')|htmltojs }})) {
                     $('#scratch-codes').text({{ _('Generating...')|htmltojs }});
 
-                    $('pre code').each(function () {
-                        var copyButton;
-                        $(this).parent().before($('<div>', {'class': 'copy-clipboard'})
-                            .append(copyButton = $('<span>', {
-                                'class': 'btn-clipboard',
-                                'id': 'scratch-codes-copy-button',
-                                'data-clipboard-text': '',
-                                'title': {{ _('Click to copy')|htmltojs }}
-                            }).text({{ _('Copy')|htmltojs }})));
+                    if ($('#scratch-codes-copy-button').length === 0) {
+                        var copyButton = $('<span>', {
+                            'class': 'btn-clipboard',
+                            'id': 'scratch-codes-copy-button',
+                            'data-clipboard-text': '',
+                            'title': {{ _('Click to copy')|htmltojs }}
+                        }).text({{ _('Copy')|htmltojs }});
+
+                        $('#scratch-codes').parent().before(
+                            $('<div>', {'class': 'copy-clipboard'}).append(copyButton)
+                        );
 
                         $(copyButton.get(0)).mouseleave(function () {
                             $(this).attr('class', 'btn-clipboard');
@@ -262,19 +276,23 @@
                         curClipboard.on('error', function(e) {
                             showTooltip(e.trigger, fallbackMessage(e.action));
                         });
-                    });
+                    }
 
                     $.ajax({
                         type: 'POST',
                         url: $(this).attr('href'),
                         dataType: 'json',
                         success: function(data) {
-                            $('#scratch-codes').text(data.data.codes.join('\n'));
-                            $('#scratch-codes-copy-button').attr('data-clipboard-text', data.data.codes.join('\n'));
+                            var codes = data.data.codes.join('\n');
+                            $('#scratch-codes').text(codes);
+                            $('#scratch-codes-copy-button').attr('data-clipboard-text', codes);
                             $('#generate-scratch-codes-button').text({{ _('Regenerate')|htmltojs }});
                             $('#hidden-word').hide();
                             $('#scratch-codes-regen').show();
                         },
+                    }).fail(function () {
+                        $('#scratch-codes').text('');
+                        alert({{ _('Failed to contact server.')|htmltojs }});
                     });
                 }
             });
@@ -298,10 +316,19 @@
                     <a href="#" class="close">x</a>
                     {% if form.errors %}
                         {{ form.non_field_errors() }}
-                        {{ form.about.errors }}
+                        {% for field in form %}
+                            {% if field.errors %}
+                                {{ field.label_tag() }}{{ field.errors }}
+                            {% endif %}
+                        {% endfor %}
                     {% endif %}
                     {% if form_user.errors %}
-                        {{ form_user.first_name.errors }}
+                        {{ form_user.non_field_errors() }}
+                        {% for field in form_user %}
+                            {% if field.errors %}
+                                {{ field.label_tag() }}{{ field.errors }}
+                            {% endif %}
+                        {% endfor %}
                     {% endif %}
                 </div>
             {% endif %}
@@ -456,7 +483,7 @@
                             </span>
                         {% endif %}
                     </div>
-                    <span class="grayed">
+                    <div class="grayed">
                     {% if HAS_WEBAUTHN %}
                         <div style="padding-bottom:0.4em" class="block-header grayed">
                             {{- _('Security keys:') -}}
@@ -467,7 +494,7 @@
                                     <tr>
                                         <td>{{ credential.name }}</td>
                                         <td>
-                                            <button class="webauthn-delete inline-button btn-danger"
+                                            <button type="button" class="webauthn-delete inline-button btn-danger"
                                                     data-delete-url="{{ url('webauthn_delete', credential.id) }}">
                                                 {{ _('Delete') }}
                                             </button>
@@ -477,11 +504,11 @@
                             {% endif %}
                             <tr>
                                 <td><input id="new-webauthn-name" type="text" placeholder="{{ _('Enter a name for this key') }}"></td>
-                                <td><button id="new-webauthn" class="inline-button">{{ _('Add') }}</button></td>
+                                <td><button type="button" id="new-webauthn" class="inline-button">{{ _('Add') }}</button></td>
                             </tr>
                         </table>
                     {% endif %}
-                    </span>
+                    </div>
                 </div>
             </div>
             <hr>

@@ -60,12 +60,16 @@
 
             $(function () {
                 var date_format = {{ _('HH:mm:ss MMMM D, YYYY')|htmltojs }};
+                var start = moment().subtract(6, 'days').startOf('day');
+                var end = moment().endOf('day');
 
                 function cb(start_date, end_date) {
-                    $('#daterange span').html(start_date.format(date_format) + ' - ' + end_date.format(date_format));
+                    $('#daterange span').text(start_date.format(date_format) + ' - ' + end_date.format(date_format));
                 }
 
                 $('#daterange').daterangepicker({
+                    startDate: start,
+                    endDate: end,
                     timePicker: true,
                     timePicker24Hour: true,
                     timePickerSeconds: true,
@@ -92,10 +96,12 @@
                 $('#daterange').on('apply.daterangepicker', function(ev, picker) {
                     draw_charts(picker.startDate, picker.endDate);
                 });
+
+                cb(start, end);
+                draw_charts(start, end);
             });
         </script>
     {% endcompress %}
-    {% include "contest/media-js.html" %}
 {% endblock %}
 
 {% block media %}

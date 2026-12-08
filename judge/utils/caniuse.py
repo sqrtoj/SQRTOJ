@@ -32,7 +32,8 @@ class BrowserFamily(object):
 
         for version, support in data.items():
             if version == 'all':
-                self.max_support = support
+                max_support = support
+                break
             elif '-' in version:
                 start, end = version.split('-')
                 start = tuple(map(int, start.split('.')))

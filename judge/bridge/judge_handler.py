@@ -13,7 +13,7 @@ from django.utils import timezone
 from judge import event_poster as event
 from judge.bridge.base_handler import ZlibPacketHandler, proxy_list
 from judge.caching import finished_submission
-from judge.models import Judge, Language, LanguageLimit, Problem, Profile, \
+from judge.models import Contest, Judge, Language, LanguageLimit, Problem, Profile, \
     RuntimeVersion, Submission, SubmissionTestCase
 from judge.models.problem import ProblemTestcaseResultAccess
 from judge.utils.url import get_absolute_submission_file_url
@@ -35,6 +35,17 @@ def _ensure_connection():
 
 class JudgeHandler(ZlibPacketHandler):
     proxies = proxy_list(settings.BRIDGED_JUDGE_PROXIES or [])
+    SUBMISSION_PACKETS = frozenset({
+        'grading-begin',
+        'grading-end',
+        'compile-error',
+        'compile-message',
+        'batch-begin',
+        'batch-end',
+        'test-case-status',
+        'internal-error',
+        'submission-terminated',
+    })
 
     def __init__(self, request, client_address, server, judges, ignore_problems_packet=True):
         super().__init__(request, client_address, server)
@@ -88,19 +99,28 @@ class JudgeHandler(ZlibPacketHandler):
 
     def on_disconnect(self):
         self._stop_ping.set()
+        if self._no_response_job is not None:
+            self._no_response_job.cancel()
+            self._no_response_job = None
         if self._working:
             logger.error('Judge %s disconnected while handling submission %s', self.name, self._working)
         self.judges.remove(self)
+        _ensure_connection()
         if self.name is not None:
             self._disconnected()
         logger.info('Judge disconnected from: %s with name %s', self.client_address, self.name)
 
         json_log.info(self._make_json_log(action='disconnect', info='judge disconnected'))
         if self._working:
-            Submission.objects.filter(id=self._working).update(status='IE', result='IE', error='')
+            self.update_counter.pop(self._working, None)
+            Submission.objects.filter(id=self._working).update(
+                status='IE', result='IE', error='', case_points=0, points=0,
+            )
             json_log.error(self._make_json_log(sub=self._working, action='close', info='IE due to shutdown on grading'))
 
     def _authenticate(self, id, key):
+        if not isinstance(id, str) or not isinstance(key, str):
+            return False
         try:
             judge = Judge.objects.get(name=id)
         except Judge.DoesNotExist:
@@ -143,28 +163,37 @@ class JudgeHandler(ZlibPacketHandler):
                                           executors=list(self.executors.keys())))
 
     def _disconnected(self):
-        Judge.objects.filter(id=self.judge.id).update(online=False)
-        RuntimeVersion.objects.filter(judge=self.judge).delete()
+        if self.judge is not None:
+            Judge.objects.filter(id=self.judge.id).update(online=False)
+            RuntimeVersion.objects.filter(judge=self.judge).delete()
 
-    def _post_contest_update(self, submission):
+    def _post_contest_update(self, submission, update_contest=True):
         if hasattr(submission, 'contest'):
-            submission.update_contest()
+            if update_contest:
+                submission.update_contest()
             participation = submission.contest.participation
-            participation.refresh_from_db()
-            event.post('contest_%d' % participation.contest_id, {
-                'type': 'update',
-                'user': submission.user.user.username,
-                'user_id': submission.user.user_id,
-                'problem': submission.problem.code,
-                'result': submission.result,
-                'points': submission.points,
-                'score': participation.score,
-            })
+            contest = participation.contest
+            channel = 'contest_%s' % contest.id_secret
+            if (contest.is_frozen or
+                    contest.scoreboard_visibility == Contest.SCOREBOARD_HIDDEN or
+                    not contest.show_scoreboard):
+                event.post(channel, {'type': 'update'})
+            else:
+                participation.refresh_from_db()
+                event.post(channel, {
+                    'type': 'update',
+                    'user': submission.user.user.username,
+                    'user_id': submission.user.user_id,
+                    'problem': submission.problem.code,
+                    'result': submission.result,
+                    'points': submission.points,
+                    'score': participation.score,
+                })
 
     def _post_contest_update_by_id(self, submission_id):
         try:
             submission = Submission.objects.select_related(
-                'user__user', 'problem', 'contest__participation',
+                'user__user', 'problem', 'contest__participation__contest',
             ).get(id=submission_id)
             self._post_contest_update(submission)
         except Submission.DoesNotExist:
@@ -172,11 +201,10 @@ class JudgeHandler(ZlibPacketHandler):
 
     def _update_ping(self):
         try:
+            _ensure_connection()
             Judge.objects.filter(name=self.name).update(ping=self.latency, load=self.load)
-        except Exception as e:
-            # What can I do? I don't want to tie this to MySQL.
-            if e.__class__.__name__ == 'OperationalError' and e.__module__ == '_mysql_exceptions' and e.args[0] == 2006:
-                db.connection.close()
+        except db.OperationalError:
+            db.connection.close()
 
     def send(self, data):
         super().send(json.dumps(data, separators=(',', ':')))
@@ -198,9 +226,9 @@ class JudgeHandler(ZlibPacketHandler):
 
         self.send({'name': 'handshake-success'})
         logger.info('Judge authenticated: %s (%s)', self.client_address, packet['id'])
-        self.judges.register(self)
-        threading.Thread(target=self._ping_thread).start()
         self._connected()
+        self.judges.register(self)
+        threading.Thread(target=self._ping_thread, daemon=True).start()
 
     def can_judge(self, problem, executor, judge_id=None):
         return problem in self.problems and executor in self.executors and  \
@@ -224,10 +252,10 @@ class JudgeHandler(ZlibPacketHandler):
         except Submission.DoesNotExist:
             logger.error('Submission vanished: %s', submission)
             json_log.error(self._make_json_log(
-                sub=self._working, action='request',
+                sub=submission, action='request',
                 info='submission vanished when fetching info',
             ))
-            return
+            return None
 
         attempt_no = Submission.objects.filter(problem__id=pid, contest__participation__id=part_id, user__id=uid,
                                                date__lt=sub_date).exclude(status__in=('CE', 'IE')).count() + 1
@@ -259,8 +287,14 @@ class JudgeHandler(ZlibPacketHandler):
 
     def submit(self, id, problem, language, source):
         data = self.get_related_submission_data(id)
+        if data is None:
+            return False
         self._working = id
+        if self._no_response_job is not None:
+            self._no_response_job.cancel()
         self._no_response_job = threading.Timer(20, self._kill_if_no_response)
+        self._no_response_job.daemon = True
+        self._no_response_job.start()
         self.send({
             'name': 'submission-request',
             'submission-id': id,
@@ -279,6 +313,7 @@ class JudgeHandler(ZlibPacketHandler):
                 'file-size-limit': data.file_size_limit,
             },
         })
+        return True
 
     def _kill_if_no_response(self):
         logger.error('Judge failed to acknowledge submission: %s: %s', self.name, self._working)
@@ -294,7 +329,7 @@ class JudgeHandler(ZlibPacketHandler):
         id = packet['submission-id']
         if Submission.objects.filter(id=id).update(status='P', judged_on=self.judge):
             event.post('sub_%s' % Submission.get_id_secret(id), {'type': 'processing'})
-            self._post_update_submission(id, 'processing')
+            self._post_update_submission(id, 'processing', status='P')
             json_log.info(self._make_json_log(packet, action='processing'))
         else:
             logger.warning('Unknown submission: %s', id)
@@ -306,11 +341,12 @@ class JudgeHandler(ZlibPacketHandler):
         Submission.objects.filter(id=got, status='QU').update(status='IE', result='IE', error=None)
 
     def on_submission_acknowledged(self, packet):
-        if not packet.get('submission-id', None) == self._working:
+        if packet.get('submission-id', None) != self._working:
             logger.error('Wrong acknowledgement: %s: %s, expected: %s', self.name, packet.get('submission-id', None),
                          self._working)
             self.on_submission_wrong_acknowledge(packet, self._working, packet.get('submission-id', None))
             self.close()
+            return
         logger.info('Submission acknowledged: %d', self._working)
         if self._no_response_job:
             self._no_response_job.cancel()
@@ -330,12 +366,24 @@ class JudgeHandler(ZlibPacketHandler):
         try:
             try:
                 data = json.loads(data)
-                if 'name' not in data:
+                if not isinstance(data, dict) or not isinstance(data.get('name'), str):
                     raise ValueError
             except ValueError:
                 self.on_malformed(data)
             else:
-                handler = self.handlers.get(data['name'], self.on_malformed)
+                packet_name = data['name']
+                if self.name is None and packet_name != 'handshake':
+                    logger.warning('Unauthenticated packet %r from %s, disconnecting',
+                                   packet_name, self.client_address)
+                    self.close()
+                    return
+                if packet_name in self.SUBMISSION_PACKETS:
+                    if not self._working or data.get('submission-id') != self._working:
+                        logger.warning('Mismatched submission packet %r from %s: got %r, expected %r',
+                                       packet_name, self.name, data.get('submission-id'), self._working)
+                        self.close()
+                        return
+                handler = self.handlers.get(packet_name, self.on_malformed)
                 handler(data)
         except Exception:
             logger.exception('Error in packet handling (Judge-side): %s', self.name)
@@ -396,7 +444,7 @@ class JudgeHandler(ZlibPacketHandler):
                 batch=False, judged_date=timezone.now()):
             SubmissionTestCase.objects.filter(submission_id=packet['submission-id']).delete()
             event.post('sub_%s' % Submission.get_id_secret(packet['submission-id']), {'type': 'grading-begin'})
-            self._post_update_submission(packet['submission-id'], 'grading-begin')
+            self._post_update_submission(packet['submission-id'], 'grading-begin', status='G')
             json_log.info(self._make_json_log(packet, action='grading-begin'))
         else:
             logger.warning('Unknown submission: %s', packet['submission-id'])
@@ -408,7 +456,9 @@ class JudgeHandler(ZlibPacketHandler):
         self.batch_id = None
 
         try:
-            submission = Submission.objects.get(id=packet['submission-id'])
+            submission = Submission.objects.select_related(
+                'user__user', 'problem', 'contest__participation__contest',
+            ).get(id=packet['submission-id'])
         except Submission.DoesNotExist:
             logger.warning('Unknown submission: %s', packet['submission-id'])
             json_log.error(self._make_json_log(packet, action='grading-end', info='unknown submission'))
@@ -423,7 +473,8 @@ class JudgeHandler(ZlibPacketHandler):
         status_codes = ['SC', 'AC', 'WA', 'MLE', 'TLE', 'IR', 'RTE', 'OLE']
         batches = {}  # batch number: (points, total)
 
-        for case in SubmissionTestCase.objects.filter(submission=submission):
+        cases = list(SubmissionTestCase.objects.filter(submission=submission))
+        for case in cases:
             time = max(time, case.time)
             total_time += case.time
             memory = max(memory, case.memory)
@@ -450,15 +501,21 @@ class JudgeHandler(ZlibPacketHandler):
         submission.case_total = total
 
         problem = submission.problem
-        sub_points = round(points / total * problem.points if total > 0 else 0, 3)
-        if not problem.partial and sub_points != problem.points:
+        if not cases:
+            logger.warning('%s: Grading ended with 0 test cases for submission %s', self.name, submission.id)
             sub_points = 0
+            submission.status = 'IE'
+            submission.result = 'IE'
+        else:
+            sub_points = round(points / total * problem.points if total > 0 else 0, 3)
+            if not problem.partial and points < total:
+                sub_points = 0
+            submission.status = 'D'
+            submission.result = status_codes[status]
 
-        submission.status = 'D'
         submission.time = time
         submission.memory = memory
         submission.points = sub_points
-        submission.result = status_codes[status]
         submission.save()
 
         json_log.info(self._make_json_log(
@@ -480,19 +537,18 @@ class JudgeHandler(ZlibPacketHandler):
         finished_submission(submission)
 
         event.post('sub_%s' % submission.id_secret, {'type': 'grading-end'})
-        if hasattr(submission, 'contest'):
-            participation = submission.contest.participation
-            event.post('contest_%d' % participation.contest_id, {'type': 'update'})
-        self._post_update_submission(submission.id, 'grading-end', done=True)
+        self._post_contest_update(submission, update_contest=False)
+        self._post_update_submission(submission.id, 'grading-end', done=True, status=submission.status)
 
     def on_compile_error(self, packet):
         logger.info('%s: Submission failed to compile: %s', self.name, packet['submission-id'])
         self._free_self(packet)
 
-        if Submission.objects.filter(id=packet['submission-id']).update(status='CE', result='CE', error=packet['log']):
+        if Submission.objects.filter(id=packet['submission-id']).update(
+                status='CE', result='CE', error=packet['log'], case_points=0, points=0):
             event.post('sub_%s' % Submission.get_id_secret(packet['submission-id']), {'type': 'compile-error'})
             self._post_contest_update_by_id(packet['submission-id'])
-            self._post_update_submission(packet['submission-id'], 'compile-error', done=True)
+            self._post_update_submission(packet['submission-id'], 'compile-error', done=True, status='CE')
             json_log.info(self._make_json_log(packet, action='compile-error', log=packet['log'],
                                               finish=True, result='CE'))
         else:
@@ -519,10 +575,11 @@ class JudgeHandler(ZlibPacketHandler):
         self._free_self(packet)
 
         id = packet['submission-id']
-        if Submission.objects.filter(id=id).update(status='IE', result='IE', error=packet['message']):
+        if Submission.objects.filter(id=id).update(
+                status='IE', result='IE', error=packet['message'], case_points=0, points=0):
             event.post('sub_%s' % Submission.get_id_secret(id), {'type': 'internal-error'})
             self._post_contest_update_by_id(id)
-            self._post_update_submission(id, 'internal-error', done=True)
+            self._post_update_submission(id, 'internal-error', done=True, status='IE')
             json_log.info(self._make_json_log(packet, action='internal-error', message=packet['message'],
                                               finish=True, result='IE'))
         else:
@@ -534,10 +591,11 @@ class JudgeHandler(ZlibPacketHandler):
         logger.info('%s: Submission aborted: %s', self.name, packet['submission-id'])
         self._free_self(packet)
 
-        if Submission.objects.filter(id=packet['submission-id']).update(status='AB', result='AB', points=0):
+        if Submission.objects.filter(id=packet['submission-id']).update(
+                status='AB', result='AB', case_points=0, points=0):
             event.post('sub_%s' % Submission.get_id_secret(packet['submission-id']), {'type': 'aborted'})
             self._post_contest_update_by_id(packet['submission-id'])
-            self._post_update_submission(packet['submission-id'], 'aborted', done=True)
+            self._post_update_submission(packet['submission-id'], 'aborted', done=True, status='AB')
             json_log.info(self._make_json_log(packet, action='aborted', finish=True, result='AB'))
         else:
             logger.warning('Unknown submission: %s', packet['submission-id'])
@@ -564,6 +622,8 @@ class JudgeHandler(ZlibPacketHandler):
 
         id = packet['submission-id']
         updates = packet['cases']
+        if not updates:
+            return
         max_position = max(map(itemgetter('position'), updates))
 
         if not Submission.objects.filter(id=id).update(current_testcase=max_position + 1):
@@ -633,7 +693,7 @@ class JudgeHandler(ZlibPacketHandler):
 
         if do_post:
             event.post('sub_%s' % Submission.get_id_secret(id), {'type': 'test-case'})
-            self._post_update_submission(id, state='test-case')
+            self._post_update_submission(id, state='test-case', status='G')
 
     def on_malformed(self, packet):
         logger.error('%s: Malformed packet: %s', self.name, packet)
@@ -649,6 +709,7 @@ class JudgeHandler(ZlibPacketHandler):
         self._update_ping()
 
     def _free_self(self, packet):
+        self.update_counter.pop(packet['submission-id'], None)
         self.judges.on_judge_free(self, packet['submission-id'])
 
     def _ping_thread(self):
@@ -684,8 +745,10 @@ class JudgeHandler(ZlibPacketHandler):
 
         return self._submission_cache
 
-    def _post_update_submission(self, id, state, done=False):
+    def _post_update_submission(self, id, state, done=False, status=None):
         data = self._get_submission_cache(id)
+        if status is not None:
+            data['status'] = status
         if done:
             self._submission_cache_id = None
         if data['problem__is_public']:

@@ -7,95 +7,153 @@
         };
 
         $(function () {
-            var ranking_key = '{{ ranking.key }}';
+            function safeGetItem(key) {
+                try {
+                    return localStorage.getItem(key);
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            function safeSetItem(key, value) {
+                try {
+                    localStorage.setItem(key, value);
+                } catch (e) {}
+            }
+
+            var ranking_key = {{ ranking.key|htmltojs }};
             var filter_key = `ranking-filter-selected-orgs-${ranking_key}`;
             var other = {{ _('Other')|htmltojs }};
 
+            function readSelectedOrgs() {
+                var raw = safeGetItem(filter_key);
+                if (!raw) return [];
+                try {
+                    var parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) {
+                        return parsed.map(function (v) { return String(v).trim(); }).filter(Boolean);
+                    }
+                } catch (e) {}
+                return raw.split(',').map(function (v) { return v.trim(); }).filter(Boolean);
+            }
+
+            function writeSelectedOrgs(orgs) {
+                safeSetItem(filter_key, JSON.stringify(orgs));
+            }
+
+            function getRowOrgs(row) {
+                var anchors = row.find('.organization > a');
+                if (!anchors.length) {
+                    return [other];
+                }
+                var orgs = [];
+                anchors.each(function () {
+                    var text = $(this).text().trim();
+                    if (text) orgs.push(text);
+                });
+                return orgs.length ? orgs : [other];
+            }
+
             $('#show-personal-info-checkbox').click(function () {
                 $('.personal-info').toggle();
-                localStorage.setItem('show-personal-info', $('.personal-info').is(':visible') ? 'true' : 'false');
+                safeSetItem('show-personal-info', $('.personal-info').is(':visible') ? 'true' : 'false');
             });
 
-            if (localStorage.getItem('show-personal-info') == 'true') {
+            if (safeGetItem('show-personal-info') == 'true') {
                 $('.personal-info').show();
                 $('#show-personal-info-checkbox').prop('checked', true);
             }
 
-            $('#org-check-list').select2({
-                theme: '{{ DMOJ_SELECT2_THEME }}',
-                multiple: true,
-                closeOnSelect: false,
-                placeholder: {{ _('Search organizations')|htmltojs }},
-            });
-
-            $('#filter-by-organization-button').click(function () {
-                $('#org-check-list-wrapper').toggle();
-                $('#org-check-list').select2('open');
-            });
-
-            var orgs = new Set();
-            $('#combined-ranking-table > tbody > tr[id]').each(function () {
-                let org_anchor = $(this).find('.organization > a')[0];
-                orgs.add(org_anchor ? org_anchor.text : other);
-            });
-            Array.from(orgs).sort().forEach(function (org) {
-                $('#org-check-list').append(`<option value="${org}">${org}</option>`);
-            });
-
-            function extractCurrentAbsRank(row_text) {
-                let match = row_text.match(/\(([^)]+)\)/);
-                return match !== null ? match[1] : row_text;
-            }
-
-            function applyRankingFilter() {
-                let selected_orgs = localStorage.getItem(filter_key) || '';
-                let counter = 0;
-                let previous_abs_rank = -1;
-
-                $('#combined-ranking-table > tbody > tr[id]').each(function () {
-                    let row = $(this);
-                    let org_anchor = $(this).find('.organization > a')[0];
-                    let org = org_anchor ? org_anchor.text : other;
-                    let current_abs_rank = extractCurrentAbsRank(row.find('td')[0].innerText);
-
-                    row.find('td')[0].innerHTML = current_abs_rank;
-                    if (selected_orgs.length && !selected_orgs.split(',').includes(org.trim())) {
-                        row.hide();
-                        return;
-                    }
-
-                    row.show();
-                    if (previous_abs_rank == -1 || previous_abs_rank != current_abs_rank) {
-                        ++counter;
-                    }
-                    if (selected_orgs.length) {
-                        row.find('td')[0].innerHTML = `${counter}<br>(${current_abs_rank})`;
-                    }
-                    previous_abs_rank = current_abs_rank;
+            var $orgCheckList = $('#org-check-list');
+            if ($orgCheckList.length) {
+                $orgCheckList.select2({
+                    theme: '{{ DMOJ_SELECT2_THEME }}',
+                    multiple: true,
+                    closeOnSelect: false,
+                    placeholder: {{ _('Search organizations')|htmltojs }},
                 });
-            }
 
-            $('#apply-organization-filter').click(function () {
-                $('#org-check-list-wrapper').hide();
-                localStorage.setItem(filter_key, $('#org-check-list').val().map(x => x.trim()));
+                $('#filter-by-organization-button').click(function () {
+                    $('#org-check-list-wrapper').toggle();
+                    if ($('#org-check-list-wrapper').is(':visible')) {
+                        $orgCheckList.select2('open');
+                    }
+                });
+
+                var orgs = new Set();
+                $('#combined-ranking-table > tbody > tr[id]').each(function () {
+                    getRowOrgs($(this)).forEach(function (org) {
+                        orgs.add(org);
+                    });
+                });
+                Array.from(orgs).sort().forEach(function (org) {
+                    $orgCheckList.append($('<option>').val(org).text(org));
+                });
+
+                function extractCurrentAbsRank(row_text) {
+                    var match = row_text.match(/\(([^)]+)\)/);
+                    return match !== null ? match[1] : row_text;
+                }
+
+                function applyRankingFilter() {
+                    var selected_orgs = readSelectedOrgs();
+                    var selectedOrgSet = new Set(selected_orgs);
+                    var counter = 0;
+                    var previous_abs_rank = -1;
+
+                    $('#combined-ranking-table > tbody > tr[id]').each(function () {
+                        var row = $(this);
+                        var rowOrgs = getRowOrgs(row);
+                        var $firstTd = row.find('td').first();
+                        var current_abs_rank = extractCurrentAbsRank($firstTd.text().trim());
+
+                        $firstTd.text(current_abs_rank);
+                        if (selected_orgs.length && !rowOrgs.some(function (org) { return selectedOrgSet.has(org); })) {
+                            row.hide();
+                            return;
+                        }
+
+                        row.show();
+                        if (previous_abs_rank == -1 || previous_abs_rank != current_abs_rank) {
+                            ++counter;
+                        }
+                        if (selected_orgs.length) {
+                            $firstTd.empty().append(
+                                document.createTextNode(String(counter)),
+                                $('<br>'),
+                                document.createTextNode('(' + current_abs_rank + ')')
+                            );
+                        }
+                        previous_abs_rank = current_abs_rank;
+                    });
+                }
+
+                $('#apply-organization-filter').click(function () {
+                    $('#org-check-list-wrapper').hide();
+                    var vals = ($orgCheckList.val() || []).map(function (x) { return String(x).trim(); }).filter(Boolean);
+                    writeSelectedOrgs(vals);
+                    applyRankingFilter();
+                });
+
+                $('#clear-organization-filter').click(function () {
+                    $orgCheckList.val(null).trigger('change');
+                    $('#apply-organization-filter').click();
+                });
+
+                var saved_orgs = readSelectedOrgs();
+                if (saved_orgs.length) {
+                    $orgCheckList.val(saved_orgs).trigger('change');
+                }
                 applyRankingFilter();
-            });
-
-            $('#clear-organization-filter').click(function () {
-                $('#org-check-list').val(null).trigger('change');
-                $('#apply-organization-filter').click();
-            });
-
-            let saved_orgs = localStorage.getItem(filter_key) || '';
-            if (saved_orgs.length) {
-                $('#org-check-list').val(saved_orgs.split(',')).trigger('change');
             }
-            applyRankingFilter();
         });
 
         function download_combined_ranking_as_csv() {
             function clean_text(text) {
-                text = text.replace(/(\r\n|\n|\r)/gm, '').trim();
+                text = String(text == null ? '' : text).replace(/(\r\n|\n|\r)/gm, '').trim();
+                if (/^[=+\-@\t\r]/.test(text)) {
+                    text = "'" + text;
+                }
                 text = text.replace(/"/g, '""');
                 return '"' + text + '"';
             }
@@ -118,7 +176,7 @@
                 csv.push(header.join(','));
             });
 
-            $('#combined-ranking-table tbody tr').each(function () {
+            $('#combined-ranking-table tbody tr[id]').each(function () {
                 if ($(this).is(':hidden')) {
                     return;
                 }

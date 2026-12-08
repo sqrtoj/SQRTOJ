@@ -1,6 +1,8 @@
+import io
 import json
 import os
 import zipfile
+from datetime import timedelta
 from operator import attrgetter, itemgetter
 
 import pyotp
@@ -11,6 +13,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, RegexValidator
+from django.db import transaction
 from django.db.models import Q
 from django.forms import BooleanField, CharField, ChoiceField, DateInput, Form, ModelForm, MultipleChoiceField, \
     formset_factory, inlineformset_factory
@@ -30,6 +33,17 @@ from judge.widgets import HeavySelect2MultipleWidget, HeavySelect2Widget, Martor
 
 TOTP_CODE_LENGTH = 6
 
+
+def _parse_scratch_codes(scratch_codes):
+    if not scratch_codes:
+        return []
+    try:
+        codes = json.loads(scratch_codes)
+    except (ValueError, TypeError):
+        return []
+    return codes if isinstance(codes, list) else []
+
+
 two_factor_validators_by_length = {
     TOTP_CODE_LENGTH: {
         'regex_validator': RegexValidator(
@@ -43,7 +57,7 @@ two_factor_validators_by_length = {
     },
     16: {
         'regex_validator': RegexValidator('^[A-Z0-9]{16}$', _('Scratch codes must be 16 Base32 characters.')),
-        'verify': lambda code, profile: code not in json.loads(profile.scratch_codes),
+        'verify': lambda code, profile: code not in _parse_scratch_codes(profile.scratch_codes),
         'err': _('Invalid scratch code.'),
     },
 }
@@ -57,7 +71,7 @@ class ProfileForm(ModelForm):
     class Meta:
         model = Profile
         fields = ['about', 'display_badge', 'organizations', 'timezone', 'language', 'ace_theme',
-                  'site_theme', 'site_palette', 'quick_submit_enabled', 'user_script']
+                  'site_theme', 'site_palette', 'quick_submit_enabled']
         widgets = {
             'display_badge': Select2Widget(attrs={'style': 'width:200px'}),
             'timezone': Select2Widget(attrs={'style': 'width:200px'}),
@@ -80,7 +94,7 @@ class ProfileForm(ModelForm):
         widgets['about'] = MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('profile_preview')})
 
     def clean_about(self):
-        if 'about' in self.changed_data and not self.instance.has_enough_solves:
+        if 'about' in self.changed_data and self.instance.is_new_user:
             raise ValidationError(_('You must solve at least %d problems before you can update your profile.')
                                   % settings.VNOJ_INTERACT_MIN_PROBLEM_COUNT)
         return self.cleaned_data['about']
@@ -93,6 +107,19 @@ class ProfileForm(ModelForm):
             raise ValidationError(ngettext_lazy('You may not be part of more than {count} public organization.',
                                                 'You may not be part of more than {count} public organizations.',
                                                 max_orgs).format(count=max_orgs))
+
+        if self.instance.pk and 'organizations' in self.fields:
+            selected_org_ids = {org.id for org in organizations}
+            left_admin_orgs = list(
+                self.instance.admin_of.filter(
+                    id__in=self.instance.organizations.values_list('id', flat=True),
+                ).exclude(id__in=selected_org_ids),
+            )
+            if left_admin_orgs:
+                raise ValidationError(
+                    _('You cannot leave organizations that you administer: %s.')
+                    % ', '.join(org.name for org in left_admin_orgs),
+                )
 
         return self.cleaned_data
 
@@ -328,14 +355,14 @@ class UserDownloadDataForm(Form):
         return self.cleaned_data
 
     def clean_submission_problem_glob(self):
-        if not self.cleaned_data['submission_download']:
+        if not self.cleaned_data.get('submission_download'):
             return '*'
         return self.cleaned_data['submission_problem_glob']
 
-    def clean_submission_result(self):
-        if not self.cleaned_data['submission_download']:
+    def clean_submission_results(self):
+        if not self.cleaned_data.get('submission_download'):
             return ()
-        return self.cleaned_data['submission_result']
+        return self.cleaned_data['submission_results']
 
 
 class ContestDownloadDataForm(Form):
@@ -352,20 +379,19 @@ class ContestDownloadDataForm(Form):
 
     def clean(self):
         can_download = ('submission_download',)
-        print(can_download)
         if not any(self.cleaned_data[v] for v in can_download):
             raise ValidationError(_('Please select at least one thing to download.'))
         return self.cleaned_data
 
     def clean_submission_problem_glob(self):
-        if not self.cleaned_data['submission_download']:
+        if not self.cleaned_data.get('submission_download'):
             return '*'
         return self.cleaned_data['submission_problem_glob']
 
-    def clean_submission_result(self):
-        if not self.cleaned_data['submission_download']:
+    def clean_submission_results(self):
+        if not self.cleaned_data.get('submission_download'):
             return ()
-        return self.cleaned_data['submission_result']
+        return self.cleaned_data['submission_results']
 
 
 class ProblemSubmitForm(ModelForm):
@@ -385,10 +411,12 @@ class ProblemSubmitForm(ModelForm):
         source = self.cleaned_data.get('source', '')
         content = self.files.get('submission_file', None)
         language = self.cleaned_data.get('language', None)
-        lang_obj = Language.objects.get(name=language)
+        if language is None:
+            return
+        lang_obj = language
 
         if (source != '' and content is not None) or (source == '' and content is None) or \
-                (source != '' and lang_obj.file_only) or (content == '' and not lang_obj.file_only):
+                (source != '' and lang_obj.file_only) or (content is not None and not lang_obj.file_only):
             raise forms.ValidationError(_('Source code/file is missing or redundant. Please try again'))
 
         if content:
@@ -406,15 +434,20 @@ class ProblemSubmitForm(ModelForm):
 
             if lang_obj.key == 'SCRATCH':
                 try:
-                    archive = zipfile.ZipFile(content.file)
-                    info = archive.getinfo('project.json')
-                    if info.file_size > max_file_size:
-                        raise forms.ValidationError(_('project.json is too big! Maximum file size is %s')
-                                                    % filesizeformat(max_file_size))
-
-                    self.files['submission_file'].file = archive.open('project.json')
+                    with zipfile.ZipFile(content.file) as archive:
+                        info = archive.getinfo('project.json')
+                        if info.file_size > max_file_size:
+                            raise forms.ValidationError(_('project.json is too big! Maximum file size is %s')
+                                                        % filesizeformat(max_file_size))
+                        with archive.open('project.json') as project_file:
+                            project_bytes = project_file.read(max_file_size + 1)
                 except (zipfile.BadZipFile, KeyError):
-                    pass
+                    raise forms.ValidationError(_('Invalid Scratch project archive.'))
+                if len(project_bytes) > max_file_size:
+                    raise forms.ValidationError(_('project.json is too big! Maximum file size is %s')
+                                                % filesizeformat(max_file_size))
+                self.files['submission_file'].file = io.BytesIO(project_bytes)
+                self.files['submission_file'].size = len(project_bytes)
 
     def __init__(self, *args, judge_choices=(), **kwargs):
         super(ProblemSubmitForm, self).__init__(*args, **kwargs)
@@ -458,6 +491,12 @@ class TagProblemAssignForm(Form):
 
 
 class OrganizationForm(ModelForm):
+    def __init__(self, *args, **kwargs):
+        self.user = kwargs.pop('user', None)
+        super(OrganizationForm, self).__init__(*args, **kwargs)
+        if not (self.user and self.user.has_perm('judge.change_open_organization')):
+            self.fields.pop('is_open', None)
+
     class Meta:
         model = Organization
         fields = ['name', 'slug', 'is_open', 'about', 'logo_override_image', 'admins']
@@ -496,19 +535,22 @@ class CustomAuthenticationForm(AuthenticationForm, SocialAuthMixin):
         self.fields['password'].widget.attrs.update({'placeholder': _('Password')})
 
     def clean(self):
-        username = self.cleaned_data.get('username')
         try:
-            user = User.objects.get(username=username)
-        except User.DoesNotExist:
-            user = None
-        if user is not None:
-            self.confirm_login_allowed(user)
-        return super(CustomAuthenticationForm, self).clean()
+            return super(CustomAuthenticationForm, self).clean()
+        except forms.ValidationError:
+            username = self.cleaned_data.get('username')
+            password = self.cleaned_data.get('password')
+            if username and password:
+                user = User.objects.filter(username=username).first()
+                if user is not None and not user.is_active and user.check_password(password):
+                    self.confirm_login_allowed(user)
+            raise
 
     def confirm_login_allowed(self, user):
-        if user.profile.is_banned:
+        profile = getattr(user, 'profile', None)
+        if profile is not None and profile.is_banned:
             raise forms.ValidationError(
-                _('This account has been banned. Reason: %s') % user.profile.ban_reason,
+                _('This account has been banned. Reason: %s') % profile.ban_reason,
                 code='banned',
             )
         super(CustomAuthenticationForm, self).confirm_login_allowed(user)
@@ -535,7 +577,7 @@ class TOTPForm(Form):
         super().__init__(*args, **kwargs)
 
     def clean(self):
-        totp_or_scratch_code = self.cleaned_data.get('totp_or_scratch_code')
+        totp_or_scratch_code = self.cleaned_data.get('totp_or_scratch_code') or ''
         try:
             validator = two_factor_validators_by_length[len(totp_or_scratch_code)]
         except KeyError:
@@ -552,7 +594,7 @@ class TOTPEnableForm(TOTPForm):
 
     def clean(self):
         totp_validate = two_factor_validators_by_length[TOTP_CODE_LENGTH]
-        code = self.cleaned_data.get('totp_or_scratch_code')
+        code = self.cleaned_data.get('totp_or_scratch_code') or ''
         totp_validate['regex_validator'](code)
         if not pyotp.TOTP(self.totp_key).verify(code, valid_window=settings.DMOJ_TOTP_TOLERANCE_HALF_MINUTES):
             raise ValidationError(totp_validate['err'])
@@ -575,7 +617,13 @@ class TwoFactorLoginForm(TOTPForm):
             if not self.webauthn_challenge:
                 raise ValidationError(_('No WebAuthn challenge issued.'))
 
-            response = json.loads(self.cleaned_data['webauthn_response'])
+            try:
+                response = json.loads(self.cleaned_data['webauthn_response'])
+            except (ValueError, TypeError):
+                raise ValidationError(_('Invalid WebAuthn response.'))
+            if not isinstance(response, dict):
+                raise ValidationError(_('Invalid WebAuthn response.'))
+
             try:
                 credential = self.profile.webauthn_credentials.get(cred_id=response.get('id', ''))
             except WebAuthnCredential.DoesNotExist:
@@ -602,18 +650,21 @@ class TwoFactorLoginForm(TOTPForm):
         elif totp_or_scratch_code:
             if self.profile.is_totp_enabled and self.profile.check_totp_code(totp_or_scratch_code):
                 return
-            elif self.profile.scratch_codes and totp_or_scratch_code in json.loads(self.profile.scratch_codes):
-                scratch_codes = json.loads(self.profile.scratch_codes)
-                scratch_codes.remove(totp_or_scratch_code)
-                self.profile.scratch_codes = json.dumps(scratch_codes)
-                self.profile.save(update_fields=['scratch_codes'])
-                return
-            elif self.profile.is_totp_enabled:
+            with transaction.atomic():
+                locked_profile = Profile.objects.select_for_update().get(pk=self.profile.pk)
+                scratch_codes = _parse_scratch_codes(locked_profile.scratch_codes)
+                if totp_or_scratch_code in scratch_codes:
+                    scratch_codes.remove(totp_or_scratch_code)
+                    locked_profile.scratch_codes = json.dumps(scratch_codes)
+                    locked_profile.save(update_fields=['scratch_codes'])
+                    self.profile.scratch_codes = locked_profile.scratch_codes
+                    return
+            if self.profile.is_totp_enabled:
                 raise ValidationError(_('Invalid two-factor authentication token or scratch code.'))
             else:
                 raise ValidationError(_('Invalid scratch code.'))
         else:
-            raise ValidationError(_('Must specify either totp_token or webauthn_response.'))
+            raise ValidationError(_('Must specify either totp_or_scratch_code or webauthn_response.'))
 
 
 class ProblemCloneForm(Form):
@@ -688,7 +739,7 @@ class ProposeContestProblemFormSet(
             if self.can_delete and self._should_delete_form(form):
                 continue
             order = form.cleaned_data.get('order')
-            if order and order in orders:
+            if order is not None and order in orders:
                 raise ValidationError(_('Problems must have distinct order.'))
             orders.append(order)
 
@@ -721,6 +772,15 @@ class ContestForm(ModelForm):
         self.user = kwargs.pop('user', None)
         super(ContestForm, self).__init__(*args, **kwargs)
 
+        is_org_private = org_pk is not None or (
+            self.instance is not None and self.instance.pk and self.instance.is_organization_private
+        )
+        is_private_instance = self.instance is not None and self.instance.pk and self.instance.is_private
+        if (self.user is not None and not self.user.has_perm('judge.change_contest_visibility') and
+                not is_org_private and not is_private_instance and
+                not self.user.has_perm('judge.create_private_contest')):
+            self.fields.pop('is_visible', None)
+
         # cannot use fields[].widget = ...
         # because it will remove the old values
         # just update the data url is fine
@@ -740,10 +800,21 @@ class ContestForm(ModelForm):
 
         has_long_perm = self.user and self.user.has_perm('judge.long_contest_duration')
         if end_time and start_time and \
-           (end_time - start_time).days > settings.VNOJ_CONTEST_DURATION_LIMIT and not has_long_perm:
+           (end_time - start_time) > timedelta(days=settings.VNOJ_CONTEST_DURATION_LIMIT) and not has_long_perm:
             raise forms.ValidationError(_('Contest duration cannot be longer than %d days')
                                         % settings.VNOJ_CONTEST_DURATION_LIMIT,
                                         'contest_duration_too_long')
+
+        is_org_private = self.org_pk is not None or (
+            self.instance is not None and self.instance.pk and self.instance.is_organization_private
+        )
+        if (cleaned_data.get('is_visible') and self.user is not None and
+                not self.user.has_perm('judge.change_contest_visibility') and
+                not is_org_private and not cleaned_data.get('is_private')):
+            raise forms.ValidationError(
+                _('You do not have permission to make a public contest visible.'),
+                'contest_visibility_permission_denied',
+            )
         return cleaned_data
 
     def clean_key(self):
@@ -796,6 +867,7 @@ class ContestForm(ModelForm):
 
 
 class CompareSubmissionsForm(Form):
-    user = forms.ChoiceField(
+    user = forms.ModelMultipleChoiceField(
+        queryset=Profile.objects.all(),
         widget=HeavySelect2MultipleWidget(data_view='profile_select2', attrs={'style': 'width: 100%'}),
     )

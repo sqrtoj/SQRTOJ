@@ -8,11 +8,18 @@ URL_VALIDATOR = URLValidator(schemes=['http', 'https'])
 
 
 def get_absolute_url(url, host):
-    try:
-        URL_VALIDATOR(url)
+    if not url:
         return url
+    cleaned = url.strip()
+    if cleaned.startswith('//'):
+        raise ValidationError('Protocol-relative URLs are not allowed.')
+    try:
+        URL_VALIDATOR(cleaned)
+        return cleaned
     except ValidationError:
-        return urllib.parse.urljoin(host, url)
+        if not host:
+            return cleaned
+        return urllib.parse.urljoin(host.rstrip('/') + '/', cleaned)
 
 
 def get_absolute_submission_file_url(source):

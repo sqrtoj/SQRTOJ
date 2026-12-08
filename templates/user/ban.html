@@ -4,6 +4,6 @@
     <form action="" method="post">
         {% csrf_token %}
         {{ form }}
-        <input type="submit" class="button btn-danger" value="{{ _('Ban user') }}">
+        <input type="submit" class="button btn-danger" value="{% if object.is_banned %}{{ _('Unban user') }}{% else %}{{ _('Ban user') }}{% endif %}">
     </form>
 {% endblock %}

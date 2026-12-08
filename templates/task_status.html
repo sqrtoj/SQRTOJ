@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="UTF-8">
-    <title>Task Progress - {{ SITE_LONG_NAME }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ _('Task Progress') }} - {{ SITE_LONG_NAME }}</title>
     <link rel="stylesheet" href="{{ static('task_status.css') }}">
     <script src="{{ static('libs/jquery-3.4.1.min.js') }}"></script>
     <script type="text/javascript">
@@ -30,14 +31,15 @@
                         $fail.show();
                         break;
                     case 'PROGRESS':
-                        if (!status.total) {
+                        if (!(status.total > 0)) {
                             $progress.filter('.progress-unknown').show();
                             break;
                         }
+                        var progressPct = Math.min(100, Math.max(0, 100 * status.done / status.total));
                         $known_bar.attr({
                             'aria-valuenow': status.done,
                             'aria-valuemax': status.total,
-                        }).width(100 * status.done / status.total + '%');
+                        }).width(progressPct + '%');
                         $known_text.text(status.done + ' / ' + status.total);
                         $known.show();
                         break;
@@ -52,7 +54,8 @@
                 return status.code !== 'SUCCESS' && status.code !== 'FAILURE';
             }
 
-            function do_ajax(backoff = 500) {
+            function do_ajax(backoff) {
+                backoff = backoff || 1000;
                 $.get('{{ url('task_status_ajax') }}', {
                     id: task_id
                 }).done(function (data) {
@@ -60,9 +63,11 @@
                     if (data.code === 'SUCCESS' && redirect) {
                         window.location.href = redirect;
                     } else if (need_ajax(data)) {
-                        setTimeout(do_ajax, 500);
+                        setTimeout(function () {
+                            do_ajax(1000);
+                        }, 500);
                     }
-                }).fail(function (xhr, status) {
+                }).fail(function () {
                     $stage.text({{ _('Connection lost. Retrying…')|tojson }});
                     setTimeout(function () {
                         do_ajax(Math.min(backoff * 2, 30000));
@@ -80,8 +85,8 @@
 <body>
 <div class="container">
     <div class="jumbotron" data-task-id="{{ task_id }}" data-task-status="{{ task_status }}"
-         data-redirect="{{ redirect }}">
-        <img src="{{ static('icons/icon.svg') }}" class="icon" alt="DMOJ Icon">
+         data-redirect="{{ redirect or '' }}">
+        <img src="{{ static('icons/icon.svg') }}" class="icon" alt="{{ SITE_NAME }}">
         <p class="action">{{ message }}</p>
         <p class="stage" role="status"></p>
 

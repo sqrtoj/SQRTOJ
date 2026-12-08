@@ -1,3 +1,11 @@
+:root {
+    color-scheme: light dark;
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
 .container {
     width: 100%;
     padding-right: 15px;
@@ -81,6 +89,10 @@
 @media screen and (prefers-reduced-motion: reduce) {
     .progress-bar {
         transition: none;
+    }
+
+    .progress-bar-animated {
+        animation: none;
     }
 }
 
@@ -166,4 +178,20 @@ body {
 .jumbotron .progress.progress-failed .progress-bar {
     width: 100%;
     background: #dc3545;
+}
+
+@media (prefers-color-scheme: dark) {
+    body {
+        color: #f7efe4;
+        background-color: #140f0a;
+    }
+
+    .jumbotron {
+        background-color: #211812;
+        border: 1px solid #3d2e22;
+    }
+
+    .progress {
+        background-color: #3d2e22;
+    }
 }

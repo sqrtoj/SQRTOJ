@@ -50,7 +50,7 @@
                 refreshCollapseAllButton();
             });
 
-            $(document).on('click', '.blog-collapse-toggle', refreshCollapseAllButton);
+            $(document).on('blog:collapse-changed', refreshCollapseAllButton);
 
             refreshCollapseAllButton();
 

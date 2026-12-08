@@ -208,14 +208,15 @@ class Comment(MPTTModel):
             if self.page.startswith('p:'):
                 return Problem.objects.get(code=self.page[2:]).is_accessible_by(user)
             elif self.page.startswith('s:'):
-                return Solution.objects.get(problem__code=self.page[2:]).is_accessible_by(user)
+                solution = Solution.objects.select_related('problem').get(problem__code=self.page[2:])
+                return solution.problem.is_accessible_by(user) and solution.is_accessible_by(user)
             elif self.page.startswith('c:'):
                 return Contest.objects.get(key=self.page[2:]).is_accessible_by(user)
             elif self.page.startswith('b:'):
                 return BlogPost.objects.get(id=self.page[2:]).can_see(user)
             else:
                 return True
-        except ObjectDoesNotExist:
+        except (ObjectDoesNotExist, ValueError):
             return False
 
     def get_absolute_url(self):

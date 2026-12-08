@@ -1,4 +1,5 @@
-from django.core.exceptions import ImproperlyConfigured
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.db.models import F, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
@@ -15,12 +16,6 @@ def _get_user_queryset(term):
         qs = qs.filter(user__username=term.strip())
     else:
         qs = qs.filter(user__username__icontains=term)
-    return qs
-
-
-def _get_organization_user_queryset(org_pk, term):
-    qs = get_object_or_404(Organization, pk=org_pk).members
-    qs = qs.filter(Q(user__username__icontains=term.strip()) | Q(user__first_name__icontains=term.strip()))
     return qs
 
 
@@ -49,7 +44,7 @@ class Select2View(BaseListView):
 class UserSelect2View(Select2View):
     def get(self, request, *args, **kwargs):
         if 'multiple_terms[]' not in request.GET:
-            return super().get(request, args, kwargs)
+            return super().get(request, *args, **kwargs)
 
         terms = request.GET.getlist('multiple_terms[]')
         qs = Profile.objects.filter(user__username__in=terms).annotate(username=F('user__username')).only('id')
@@ -69,13 +64,13 @@ class UserSelect2View(Select2View):
         return obj.username
 
 
-class OrganizationUserSelect2View(Select2View):
+class OrganizationUserSelect2View(LoginRequiredMixin, Select2View):
     def get(self, request, *args, **kwargs):
         if 'multiple_terms[]' not in request.GET:
-            return super().get(request, args, kwargs)
+            return super().get(request, *args, **kwargs)
 
         terms = request.GET.getlist('multiple_terms[]')
-        qs = get_object_or_404(Organization, pk=self.org_pk).members \
+        qs = self.organization.members \
             .filter(user__username__in=terms) \
             .annotate(username=F('user__username'), name=F('user__first_name')) \
             .only('id')
@@ -89,13 +84,24 @@ class OrganizationUserSelect2View(Select2View):
         })
 
     def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
         if 'pk' not in kwargs:
             raise ImproperlyConfigured('Must pass a pk')
         self.org_pk = kwargs['pk']
+        self.organization = get_object_or_404(Organization, pk=self.org_pk)
+        if not (
+            request.user.has_perm('judge.edit_all_organization') or
+            self.organization.is_admin(request.profile) or
+            request.profile in self.organization
+        ):
+            raise PermissionDenied()
         return super(OrganizationUserSelect2View, self).dispatch(request, *args, **kwargs)
 
     def get_queryset(self):
-        return _get_organization_user_queryset(self.org_pk, self.term).annotate(
+        return self.organization.members.filter(
+            Q(user__username__icontains=self.term.strip()) | Q(user__first_name__icontains=self.term.strip()),
+        ).annotate(
             username=F('user__username'),
             name=F('user__first_name'),
         ).only('id')
@@ -106,18 +112,26 @@ class OrganizationUserSelect2View(Select2View):
 
 class TagGroupSelect2View(Select2View):
     def get_queryset(self):
-        return TagGroup.objects.filter(code__icontains=self.term, name__icontains=self.term)
+        return TagGroup.objects.filter(Q(code__icontains=self.term) | Q(name__icontains=self.term))
 
 
 class TagSelect2View(Select2View):
     def get_queryset(self):
-        return Tag.objects.filter(code__icontains=self.term, name__icontains=self.term,
-                                  group__code__icontains=self.term, group__name__icontains=self.term)
+        return Tag.objects.filter(
+            Q(code__icontains=self.term) | Q(name__icontains=self.term) |
+            Q(group__code__icontains=self.term) | Q(group__name__icontains=self.term),
+        )
 
 
 class OrganizationSelect2View(Select2View):
     def get_queryset(self):
-        return Organization.objects.filter(name__icontains=self.term)
+        qs = Organization.objects.filter(name__icontains=self.term)
+        if not self.request.user.has_perm('judge.edit_all_organization'):
+            org_filter = Q(is_unlisted=False)
+            if self.request.user.is_authenticated and getattr(self.request, 'profile', None):
+                org_filter |= Q(id__in=self.request.profile.organizations.values_list('id', flat=True))
+            qs = qs.filter(org_filter)
+        return qs
 
 
 class ProblemSelect2View(Select2View):
@@ -132,7 +146,14 @@ class ContestSelect2View(Select2View):
                       .filter(Q(key__icontains=self.term) | Q(name__icontains=self.term))
 
 
-class CommentSelect2View(Select2View):
+class CommentSelect2View(LoginRequiredMixin, Select2View):
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return self.handle_no_permission()
+        if not (request.user.is_staff or request.user.has_perm('judge.change_comment')):
+            raise PermissionDenied()
+        return super(CommentSelect2View, self).dispatch(request, *args, **kwargs)
+
     def get_queryset(self):
         return Comment.objects.filter(page__icontains=self.term)
 
@@ -180,13 +201,19 @@ class ContestUserSearchSelect2View(UserSearchSelect2View):
                                       user__username__icontains=self.term).distinct()
 
 
-class TicketUserSelect2View(UserSearchSelect2View):
+class TicketUserSelect2View(LoginRequiredMixin, UserSearchSelect2View):
     def get_queryset(self):
-        return Profile.objects.filter(tickets__isnull=False,
-                                      user__username__icontains=self.term).distinct()
+        return Profile.objects.filter(
+            tickets__isnull=False,
+            is_unlisted=False,
+            user__username__icontains=self.term,
+        ).distinct()
 
 
-class AssigneeSelect2View(UserSearchSelect2View):
+class AssigneeSelect2View(LoginRequiredMixin, UserSearchSelect2View):
     def get_queryset(self):
-        return Profile.objects.filter(assigned_tickets__isnull=False,
-                                      user__username__icontains=self.term).distinct()
+        return Profile.objects.filter(
+            assigned_tickets__isnull=False,
+            is_unlisted=False,
+            user__username__icontains=self.term,
+        ).distinct()

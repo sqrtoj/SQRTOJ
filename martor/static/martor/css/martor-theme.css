@@ -70,13 +70,11 @@
 }
 
 .main-martor .martor-toolbar .button:hover,
-.main-martor .martor-toolbar .button:focus,
-.main-martor .martor-toolbar .button:focus-visible,
+.main-martor .martor-toolbar .button:focus:not(:focus-visible),
 .main-martor .martor-toolbar .button:active,
 .main-martor .martor-toolbar .button.active,
 .main-martor .martor-toolbar .ui.button:hover,
-.main-martor .martor-toolbar .ui.button:focus,
-.main-martor .martor-toolbar .ui.button:focus-visible,
+.main-martor .martor-toolbar .ui.button:focus:not(:focus-visible),
 .main-martor .martor-toolbar .ui.button:active,
 .main-martor .martor-toolbar .ui.button.active {
   background: var(--color-surface, #e0e0e0) !important;
@@ -86,6 +84,14 @@
   -webkit-box-shadow: none !important;
   box-shadow: none !important;
   outline: none !important;
+}
+
+.main-martor .martor-toolbar .button:focus-visible,
+.main-martor .martor-toolbar .ui.button:focus-visible {
+  background: var(--color-surface, #e0e0e0) !important;
+  color: var(--color-accent, #e36209) !important;
+  outline: 2px solid var(--color-focus-ring, #c1440e) !important;
+  outline-offset: 2px !important;
 }
 
 :root[data-theme="dark"] .main-martor .martor-toolbar .button,
@@ -104,23 +110,19 @@ body[data-theme="dark"] .main-martor .martor-toolbar .ui.button,
 }
 
 :root[data-theme="dark"] .main-martor .martor-toolbar .button:hover,
-:root[data-theme="dark"] .main-martor .martor-toolbar .button:focus,
-:root[data-theme="dark"] .main-martor .martor-toolbar .button:focus-visible,
+:root[data-theme="dark"] .main-martor .martor-toolbar .button:focus:not(:focus-visible),
 :root[data-theme="dark"] .main-martor .martor-toolbar .button:active,
 :root[data-theme="dark"] .main-martor .martor-toolbar .button.active,
 html[data-theme="dark"] .main-martor .martor-toolbar .button:hover,
-html[data-theme="dark"] .main-martor .martor-toolbar .button:focus,
-html[data-theme="dark"] .main-martor .martor-toolbar .button:focus-visible,
+html[data-theme="dark"] .main-martor .martor-toolbar .button:focus:not(:focus-visible),
 html[data-theme="dark"] .main-martor .martor-toolbar .button:active,
 html[data-theme="dark"] .main-martor .martor-toolbar .button.active,
 body[data-theme="dark"] .main-martor .martor-toolbar .button:hover,
-body[data-theme="dark"] .main-martor .martor-toolbar .button:focus,
-body[data-theme="dark"] .main-martor .martor-toolbar .button:focus-visible,
+body[data-theme="dark"] .main-martor .martor-toolbar .button:focus:not(:focus-visible),
 body[data-theme="dark"] .main-martor .martor-toolbar .button:active,
 body[data-theme="dark"] .main-martor .martor-toolbar .button.active,
 .main-martor.martor-theme-dark .martor-toolbar .button:hover,
-.main-martor.martor-theme-dark .martor-toolbar .button:focus,
-.main-martor.martor-theme-dark .martor-toolbar .button:focus-visible,
+.main-martor.martor-theme-dark .martor-toolbar .button:focus:not(:focus-visible),
 .main-martor.martor-theme-dark .martor-toolbar .button:active,
 .main-martor.martor-theme-dark .martor-toolbar .button.active {
   color: var(--color-accent, #f28b4a) !important;
@@ -132,9 +134,19 @@ body[data-theme="dark"] .main-martor .martor-toolbar .button.active,
   outline: none !important;
 }
 
-.main-martor .martor-toolbar .ui.inverted.button,
-.main-martor .martor-toolbar .ui.basic.inverted.button,
-.main-martor .martor-toolbar .ui.basic.inverted.buttons .button {
+:root[data-theme="dark"] .main-martor .martor-toolbar .button:focus-visible,
+html[data-theme="dark"] .main-martor .martor-toolbar .button:focus-visible,
+body[data-theme="dark"] .main-martor .martor-toolbar .button:focus-visible,
+.main-martor.martor-theme-dark .martor-toolbar .button:focus-visible {
+  color: var(--color-accent, #f28b4a) !important;
+  background: var(--color-surface, #211812) !important;
+  outline: 2px solid var(--color-focus-ring, #c1440e) !important;
+  outline-offset: 2px !important;
+}
+
+.main-martor .martor-toolbar .ui.inverted.button:not(:focus-visible),
+.main-martor .martor-toolbar .ui.basic.inverted.button:not(:focus-visible),
+.main-martor .martor-toolbar .ui.basic.inverted.buttons .button:not(:focus-visible) {
   border: none !important;
   border-color: transparent !important;
   -webkit-box-shadow: none !important;

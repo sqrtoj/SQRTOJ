@@ -9,11 +9,23 @@
     border-radius: clamp(var(--radius-lg), 2vw, 22px);
     margin-bottom: var(--space-6);
     padding: clamp(var(--space-6), 6vw, calc(var(--space-8) + var(--space-2))) clamp(var(--space-5), 5vw, var(--space-7));
-    background:
-        radial-gradient(circle at 82% -10%, rgba(255, 255, 255, 0.30), transparent 46%),
-        radial-gradient(circle at 12% 120%, rgba(0, 0, 0, 0.24), transparent 44%),
-        linear-gradient(135deg, var(--color-accent), var(--color-accent-hover));
-    color: var(--color-accent-contrast);
+    @if $is_light_theme {
+        background:
+            radial-gradient(circle at 82% -10%, rgba(255, 255, 255, 0.30), transparent 46%),
+            radial-gradient(circle at 12% 120%, rgba(0, 0, 0, 0.24), transparent 44%),
+            linear-gradient(135deg, var(--color-accent), var(--color-accent-hover));
+    } @else if $is_summer {
+        background:
+            radial-gradient(circle at 82% -10%, rgba(255, 255, 255, 0.16), transparent 46%),
+            radial-gradient(circle at 12% 120%, rgba(0, 0, 0, 0.30), transparent 44%),
+            linear-gradient(135deg, #126b32, #09401d);
+    } @else {
+        background:
+            radial-gradient(circle at 82% -10%, rgba(255, 255, 255, 0.16), transparent 46%),
+            radial-gradient(circle at 12% 120%, rgba(0, 0, 0, 0.30), transparent 44%),
+            linear-gradient(135deg, #8f340e, #591f07);
+    }
+    color: #ffffff;
     box-shadow: var(--shadow-3);
 
     // Decorative dotted texture overlay for depth.
@@ -41,9 +53,8 @@
     &__bg {
         position: absolute;
         inset: 0;
-        background-image: var(--hero-image, none);
-        background-size: cover;
-        background-position: center;
+        z-index: 1;
+        pointer-events: none;
         // Scrim keeps text AA-legible over whatever art lands.
         &::after {
             content: "";
@@ -69,11 +80,11 @@
         bottom: 0;
         width: 100%;
         height: 100%;
-        background-image: url('/static/autumn/hero-banner.webp');
+        background-image: var(--hero-image, none);
         background-size: cover;
         background-position: left bottom;
         background-repeat: no-repeat;
-        z-index: 1;
+        z-index: 0;
         pointer-events: none;
 
         // Gradient mask to blend the left side of the image into the background smoothly
@@ -116,7 +127,7 @@
 
     &__content {
         position: relative;
-        z-index: 1;
+        z-index: 2;
         min-width: 0;
         max-width: 46rem;
     }
@@ -127,7 +138,7 @@
         line-height: 1.12;
         letter-spacing: -0.025em;
         margin: 0 0 var(--space-3);
-        color: var(--color-accent-contrast);
+        color: #ffffff;
         text-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
         overflow-wrap: anywhere;
     }
@@ -170,7 +181,7 @@
         // Secondary CTA reads as a translucent glass button on the accent band.
         .btn-secondary {
             background: rgba(255, 255, 255, 0.15);
-            color: var(--color-accent-contrast) !important;
+            color: #ffffff !important;
             border: 1px solid rgba(255, 255, 255, 0.55);
             backdrop-filter: blur(4px);
 
@@ -215,8 +226,19 @@
         }
 
         &:focus {
-            outline: none;
             border-color: var(--color-accent);
+            box-shadow: 0 0 0 3px var(--color-focus-ring-soft);
+        }
+
+        &:focus:not(:focus-visible) {
+            outline: none;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--color-focus-ring);
+            outline-offset: 1px;
+            border-color: var(--color-accent);
+            box-shadow: 0 0 0 3px var(--color-focus-ring-soft);
         }
     }
 
@@ -578,11 +600,23 @@
     }
 
     &--live {
-        background:
-            radial-gradient(circle at 95% 8%, rgba(255, 255, 255, 0.28) 0%, transparent 45%),
-            radial-gradient(circle at 10% 90%, rgba(0, 0, 0, 0.15) 0%, transparent 40%),
-            linear-gradient(138deg, var(--color-accent) 0%, var(--color-accent-hover) 100%);
-        color: var(--color-accent-contrast);
+        @if $is_light_theme {
+            background:
+                radial-gradient(circle at 95% 8%, rgba(255, 255, 255, 0.24) 0%, transparent 45%),
+                radial-gradient(circle at 10% 90%, rgba(0, 0, 0, 0.15) 0%, transparent 40%),
+                linear-gradient(138deg, var(--color-accent) 0%, var(--color-accent-hover) 100%);
+        } @else if $is_summer {
+            background:
+                radial-gradient(circle at 95% 8%, rgba(255, 255, 255, 0.14) 0%, transparent 45%),
+                radial-gradient(circle at 10% 90%, rgba(0, 0, 0, 0.24) 0%, transparent 40%),
+                linear-gradient(138deg, #126b32 0%, #0a421e 100%);
+        } @else {
+            background:
+                radial-gradient(circle at 95% 8%, rgba(255, 255, 255, 0.14) 0%, transparent 45%),
+                radial-gradient(circle at 10% 90%, rgba(0, 0, 0, 0.24) 0%, transparent 40%),
+                linear-gradient(138deg, #9a340b 0%, #682206 100%);
+        }
+        color: #ffffff;
         border: 1px solid rgba(255, 255, 255, 0.22);
         box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 
@@ -617,7 +651,7 @@
         }
 
         .spotlight-card__countdown {
-            background: rgba(0, 0, 0, 0.2);
+            background: rgba(0, 0, 0, 0.25);
             backdrop-filter: blur(6px);
             -webkit-backdrop-filter: blur(6px);
             border: 1px solid rgba(255, 255, 255, 0.18);
@@ -626,12 +660,17 @@
         }
 
         .spotlight-card__cta {
-            background: #ffffff;
-            color: var(--color-accent) !important;
+            background: var(--color-surface);
+            @if $is_light_theme {
+                color: var(--color-accent) !important;
+            } @else {
+                color: var(--color-text) !important;
+                border: 1px solid rgba(255, 255, 255, 0.18);
+            }
             box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
 
             &:hover {
-                background: #ffffff;
+                background: var(--color-surface-raised);
                 box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
                 transform: translateY(-1px);
             }
@@ -688,7 +727,7 @@
     line-height: 1;
 
     &--live {
-        background: rgba(255, 255, 255, 0.22);
+        background: rgba(0, 0, 0, 0.24);
         backdrop-filter: blur(8px);
         -webkit-backdrop-filter: blur(8px);
         border: 1px solid rgba(255, 255, 255, 0.3);
