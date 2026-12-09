@@ -371,8 +371,8 @@
 @media (min-width: 961px) {
     #nav-list li:hover > ul,
     #nav-list li:focus-within > ul,
-    #user-links > ul > li:hover > #user-menu,
-    #user-links > ul > li:focus-within > #user-menu {
+    #user-links:not(.has-menu-toggle) > ul > li:hover > #user-menu,
+    #user-links:not(.has-menu-toggle) > ul > li:focus-within > #user-menu {
         display: block;
     }
 
@@ -581,9 +581,9 @@
     }
 
     #user-menu-toggle {
-        width: 42px;
-        height: 42px;
-        min-height: 42px;
+        width: 44px;
+        height: 44px;
+        min-height: 44px;
         padding: 0;
         justify-content: center;
 
