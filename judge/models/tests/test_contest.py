@@ -1,11 +1,16 @@
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
+from lxml import html
 
-from judge.models import Contest, ContestParticipation, ContestTag
+from judge.models import CombinedContestRanking, Contest, ContestParticipation, ContestTag, Language, Submission
 from judge.models.contest import MinValueOrNoneValidator
-from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, create_user
+from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
+    create_contest_problem, create_problem, create_solution, create_user
+from judge.views.api.api_v2 import APIContestDetail
+from judge.views.contests import CombinedContestRankingView
 
 
 class ContestTestCase(CommonDataMixin, TestCase):
@@ -922,6 +927,36 @@ class ContestListTagFilterTestCase(TestCase):
         self.assertIn('tag=algorithm', response.context['page_prefix'])
 
 
+class RankingDisclosureTests(CommonDataMixin, TestCase):
+    def test_frozen_and_hidden_contests(self):
+        now = timezone.now()
+        frozen = create_contest(
+            key='frozen', is_visible=True, format_name='icpc', show_submission_list=True,
+            start_time=now - timezone.timedelta(hours=1), end_time=now + timezone.timedelta(minutes=5),
+            frozen_last_minutes=10,
+        )
+        hidden = create_contest(key='hidden', is_visible=True, scoreboard_visibility=Contest.SCOREBOARD_HIDDEN)
+        user = self.users['normal'].profile
+        for contest in (frozen, hidden):
+            create_contest_participation(contest, user, score=75, frozen_score=20)
+        ranking = CombinedContestRanking.objects.create(key='combined', name='Combined', is_visible=True)
+        ranking.contests.add(frozen, hidden)
+        request = RequestFactory().get('/')
+        request.user = self.users['anonymous']
+        api = APIContestDetail()
+        api.setup(request, contest=frozen.key)
+        self.assertEqual(api.get_object_data(frozen)['rankings'][0]['score'], 20)
+        self.assertEqual(api.get_object_data(hidden)['rankings'], [])
+        view = CombinedContestRankingView()
+        view.setup(request)
+        view.object = ranking
+        contests, _, rows, _ = view.get_ranking_data()
+        self.assertEqual(contests, [frozen])
+        self.assertEqual(rows[0][1].total_score, 20)
+        request.user = self.users['superuser']
+        self.assertEqual(api.get_object_data(frozen)['rankings'][0]['score'], 75)
+
+
 class ContestTagTestCase(TestCase):
     @classmethod
     def setUpTestData(self):
@@ -967,3 +1002,54 @@ class MinValueOrNoneValidatorTestCase(SimpleTestCase):
 
         with self.assertRaises(ValidationError):
             MinValueOrNoneValidator(100)(0)
+
+
+class PracticeReviewTests(TestCase):
+    fixtures = ['language_all.json']
+
+    def setUp(self):
+        cache.clear()
+        self.user = create_user('participant')
+        self.client.force_login(self.user)
+        yesterday = timezone.now() - timezone.timedelta(days=1)
+        self.contest = create_contest('past', is_visible=True, end_time=yesterday)
+        self.live = create_contest_participation(self.contest, self.user.profile, score=31)
+        self.route = reverse('contest_view', args=[self.contest.key])
+
+    def review(self):
+        page = self.client.get(self.route)
+        self.assertEqual(page.status_code, 200)
+        return html.fromstring(page.content).xpath('//section[@class="contest-practice-review"]')
+
+    def test_available_problems_scores_and_editorials(self):
+        for code in ('solved', 'remaining', 'private', 'upcoming'):
+            problem = create_problem(code, is_public=code != 'private')
+            create_contest_problem(self.contest, problem)
+            if code == 'solved':
+                Submission.objects.create(user=self.user.profile, problem=problem, result='AC',
+                                          case_points=1, case_total=1, language=Language.get_python3())
+            if code == 'remaining':
+                create_solution(problem)
+            elif code == 'upcoming':
+                create_solution(problem, publish_on=timezone.now() + timezone.timedelta(days=1))
+        ContestParticipation.objects.create(contest=self.contest, user=self.user.profile, virtual=2, score=22,
+                                            real_start=self.contest.start_time)
+        section, = self.review()
+        self.assertIn('1 of 3', section.text_content())
+        self.assertEqual(section.xpath('.//dd/text()'), ['31', '22'])
+        self.assertEqual(set(section.xpath('.//a/@href')), {
+            '/problem/remaining', '/problem/remaining/editorial', '/problem/upcoming',
+        })
+        self.contest.scoreboard_visibility = Contest.SCOREBOARD_HIDDEN
+        self.contest.save(update_fields=['scoreboard_visibility'])
+        self.assertFalse(self.review()[0].xpath('.//dd'))
+
+    def test_no_history_or_active_attempt(self):
+        self.client.force_login(create_user('observer'))
+        self.assertFalse(self.review())
+        self.client.force_login(self.user)
+        another = create_contest('current', is_visible=True)
+        profile = self.user.profile
+        profile.current_contest = create_contest_participation(another, profile)
+        profile.save(update_fields=['current_contest'])
+        self.assertFalse(self.review())
