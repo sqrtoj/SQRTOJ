@@ -794,6 +794,7 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
         context['submission_limit'] = self.contest_problem and self.contest_problem.max_submissions
         context['submissions_left'] = self.remaining_submission_count
         context['ACE_URL'] = settings.ACE_URL
+        context['draft_participation_id'] = self.request.profile.current_contest_id if self.contest_problem else 0
         context['default_lang'] = self.default_language
         return context
 
