@@ -8079,6 +8079,40 @@ msgstr "So sánh với lần nộp trước"
 msgid "Submission actions"
 msgstr "Thao tác với bài nộp"
 
+#: templates/submission/list.html
+msgid "Selected submission"
+msgstr "Bài nộp đã chọn"
+
+#: templates/submission/list.html
+msgid "Choose another attempt. The older code appears first in the comparison."
+msgstr "Chọn thêm một lần nộp. Khi so sánh, bản cũ hơn sẽ đứng trước."
+
+#: templates/submission/list.html
+msgid "That submission is unavailable here. Choose a new starting point."
+msgstr "Không tìm thấy bài nộp đó trong lịch sử này. Hãy chọn lại."
+
+#: templates/submission/list.html
+msgid "Choose a starting submission, then choose another to see what changed."
+msgstr "Chọn hai lần nộp để xem mã nguồn đã thay đổi ở những dòng nào."
+
+#: templates/submission/list.html
+msgid "Change selection"
+msgstr "Chọn lại"
+
+#: templates/submission/list.html
+#, python-format
+msgid "Select #%(id)s"
+msgstr "Chọn #%(id)s"
+
+#: templates/submission/list.html
+#, python-format
+msgid "Compare with #%(id)s"
+msgstr "So sánh với #%(id)s"
+
+#: templates/submission/list.html
+msgid "No submissions with source code match these filters."
+msgstr "Không có bài nộp nào có mã nguồn phù hợp với bộ lọc."
+
 #: templates/submission/source.html:67
 msgid "View raw source"
 msgstr "Xem mã nguồn thô"
