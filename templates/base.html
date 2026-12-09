@@ -31,11 +31,7 @@
     <meta name="msapplication-TileImage" content="/mstile-144x144.png">
     {# Chrome 39 for Android colour #}
     <meta name="theme-color" content="#231F20">
-    {% if og_image %}
-    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{{ og_image }}">
-    {% else %}
-    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}/logo.png">
-    {% endif %}
+    <meta property="og:image" content="{{ request.build_absolute_uri(og_image or '/logo.png') }}">
     {% block og_title %}{% endblock %}
     <meta property="og:site_name" content="{{ SITE_LONG_NAME }}">
     <meta property="og:url"
