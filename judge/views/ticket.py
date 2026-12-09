@@ -208,10 +208,9 @@ class TicketStatusChangeView(TicketMixin, SingleObjectMixin, View):
         if self.open is None and self.contributive is None:
             raise ImproperlyConfigured('Need to define open or contributive')
         ticket = self.get_object()
-        if self.open is not None and ticket.is_open != self.open:
-            ticket.is_open = self.open
-            ticket.save()
-            if event.real:
+        if self.open is not None:
+            changed = Ticket.objects.filter(pk=ticket.pk, is_open=not self.open).update(is_open=self.open)
+            if changed and event.real:
                 event.post('tickets', {
                     'type': 'ticket-status', 'id': ticket.id,
                     'open': self.open, 'user': ticket.user_id,
@@ -260,7 +259,7 @@ class TicketNotesEditView(TicketMixin, SingleObjectFormView):
     def form_valid(self, form):
         ticket = self.get_object()
         ticket.notes = notes = form.cleaned_data['notes']
-        ticket.save()
+        ticket.save(update_fields=['notes'])
         if notes:
             return HttpResponse(linebreaks(notes, autoescape=True))
         else:
