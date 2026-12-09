@@ -941,6 +941,7 @@
                         event.preventDefault();
                         return;
                     }
+                    activeFormSubmittable = false;
                     footerButton.disabled = true;
                     footerLabel(STR_SUBMITTING);
                 });
@@ -966,10 +967,8 @@
                         return;
                     }
                 }
-                footerButton.disabled = true;
-                footerLabel(STR_SUBMITTING);
                 if (activeForm.requestSubmit) activeForm.requestSubmit();
-                else activeForm.submit();
+                else activeForm.querySelector('input[type="submit"]').click();
             }
 
             function openOverlay(button) {
