@@ -358,6 +358,35 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
     def get_title(self):
         return self.object.name
 
+    def get_practice_review(self, context):
+        if not self.object.ended or self.request.in_contest or not self.request.user.is_authenticated:
+            return
+        live = context['live_participation']
+        if live and (live.pre_registered or live.is_disqualified):
+            live = None
+        virtual = (self.request.profile.contest_history
+                   .filter(contest=self.object, virtual__gt=0, is_disqualified=False).order_by('-virtual').first())
+        if virtual:
+            virtual.contest = self.object
+            if not virtual.ended:
+                virtual = None
+        if not (live or virtual):
+            return
+
+        visible = Problem.get_visible_problems(self.request.user).filter(contests__contest=self.object)
+        available_ids = set(visible.values_list('pk', flat=True))
+        remaining = [problem for problem in context['contest_problems']
+                     if problem.pk in available_ids and problem.pk not in context['completed_problem_ids']]
+        return {
+            'live': live,
+            'virtual': virtual,
+            'show_scores': (self.object.show_scoreboard and not self.object.is_frozen and
+                            not self.object.format.has_hidden_subtasks and not self.object.csv_ranking),
+            'available_count': len(available_ids),
+            'solved_count': len(available_ids) - len(remaining),
+            'remaining': remaining,
+        }
+
     def get_context_data(self, **kwargs):
         context = super(ContestDetail, self).get_context_data(**kwargs)
         context['can_view_all_problems'] = self.can_view_all_problems
@@ -409,6 +438,7 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
         context['completed_problem_ids'] = user_completed_ids(self.request.profile) if authenticated else []
         context['attempted_problem_ids'] = user_attempted_ids(self.request.profile) if authenticated else []
 
+        context['practice_review'] = self.get_practice_review(context)
         context['can_download_data'] = bool(settings.DMOJ_CONTEST_DATA_DOWNLOAD)
 
         return context
