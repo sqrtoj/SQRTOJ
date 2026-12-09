@@ -554,6 +554,26 @@ $source-line-height: 20px;
 }
 
 #test-cases {
+    .case-review-jump,
+    label[for="case-review-only"] {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        margin-inline-end: var(--space-3);
+    }
+
+    #case-review-only:checked ~ .no-review-cases,
+    #case-review-only:checked ~ .case-group .case-row:not(.needs-review),
+    #case-review-only:checked ~ .case-group .case-row:not(.needs-review) + .case-feedback {
+        display: none !important;
+    }
+
+    .case-row:target {
+        scroll-margin-top: 5rem;
+        outline: 2px solid var(--color-focus-ring);
+        outline-offset: -2px;
+    }
+
     // Batch group: indented, with an accent guide line so cases read as a
     // nested block under their batch header.
     .batch-cases {

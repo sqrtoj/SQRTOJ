@@ -8080,6 +8080,16 @@ msgstr "Biên dịch gặp lỗi"
 msgid "Compilation Warnings"
 msgstr "Các cảnh báo biên dịch"
 
+#, python-format
+msgid "Jump to test result (%(status)s)"
+msgstr "Đến kết quả test (%(status)s)"
+
+msgid "Jump to the first failing or partial test"
+msgstr "Đến test đầu tiên sai hoặc chỉ đạt một phần điểm"
+
+msgid "Show only failing or partial tests"
+msgstr "Chỉ hiện test sai hoặc đạt một phần điểm"
+
 #: templates/submission/status-testcases.html:43
 msgid "Pretest Execution Results"
 msgstr "Kết quả pretest"
