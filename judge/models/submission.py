@@ -187,6 +187,13 @@ class Submission(models.Model):
 
         return False
 
+    def calculate_problem_points(self, problem):
+        total = self.case_total or 0
+        points = self.case_points or 0
+        if total <= 0 or (not problem.partial and points < total):
+            return 0
+        return round(points / total * problem.points, 3)
+
     def update_contest(self):
         try:
             contest = self.contest

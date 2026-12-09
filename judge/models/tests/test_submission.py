@@ -1,7 +1,10 @@
-from django.test import TestCase
+from unittest.mock import Mock
+
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from judge.bridge.judge_list import JudgeList
 from judge.models import ContestSubmission, Language, Submission, SubmissionSource
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
     create_contest_problem, create_problem, create_user
@@ -189,3 +192,42 @@ class SubmissionTestCase(CommonDataMixin, TestCase):
             },
         }
         self._test_object_methods_with_users(self.ie_submission, data)
+
+
+class GradingTests(SimpleTestCase):
+    def test_fractional_rescore(self):
+        submission = Submission(case_points=1, case_total=3)
+        self.assertEqual(submission.calculate_problem_points(Mock(partial=True, points=100)), 33.333)
+        self.assertEqual(submission.calculate_problem_points(Mock(partial=False, points=100)), 0)
+        submission.case_total = 0
+        self.assertEqual(submission.calculate_problem_points(Mock(partial=True, points=100)), 0)
+
+    def test_missing_submission_releases_judge_for_next_queued_item(self):
+        queue = JudgeList()
+        worker = Mock(tier=1, is_disabled=False, working=False)
+        worker.submit.side_effect = [False, True]
+        for submission_id in (1, 2):
+            queue.judge(submission_id, 'sum', 'PY3', 'source', None, 0)
+
+        queue.register(worker)
+
+        self.assertEqual(queue.submission_map, {2: worker})
+        self.assertFalse(queue.node_map)
+        worker.release_failed_assignment.assert_not_called()
+
+    def test_dispatch_retries_on_other_judge(self):
+        queue = JudgeList()
+        first, second = Mock(), Mock()
+        for load, judge in enumerate((first, second)):
+            judge.tier = 1
+            judge.load = load
+            judge.working = judge.is_disabled = False
+            judge.can_judge.return_value = True
+        queue.judges.update((first, second))
+        queue.min_tier = 1
+        first.submit.side_effect = OSError('disconnected')
+        with self.assertLogs('judge.bridge', level='ERROR'):
+            queue.judge(1, 'sum', 'PY3', 'source', None, 0)
+        second.submit.assert_called_once_with(1, 'sum', 'PY3', 'source')
+        self.assertIs(queue.submission_map[1], second)
+        self.assertNotIn(1, queue.node_map)
