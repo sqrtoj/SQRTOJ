@@ -21,9 +21,9 @@ from django.views.generic.edit import FormView
 
 from judge import event_poster as event
 from judge.models import GeneralIssue, Problem, Profile, Ticket, TicketMessage
-from judge.tasks import on_new_ticket, on_new_ticket_message
+from judge.tasks import on_new_ticket_message
 from judge.utils.diggpaginator import DiggPaginator
-from judge.utils.tickets import filter_visible_tickets, own_ticket_filter
+from judge.utils.tickets import create_ticket, filter_visible_tickets, own_ticket_filter
 from judge.utils.views import SingleObjectFormView, TitleMixin, paginate_query_context
 from judge.views.problem import ProblemMixin
 from judge.widgets import MartorWidget
@@ -70,19 +70,8 @@ class NewTicketView(LoginRequiredMixin, SingleObjectFormView):
         return kwargs
 
     def form_valid(self, form):
-        ticket = Ticket(user=self.request.profile, title=form.cleaned_data['title'])
-        ticket.linked_item = self.object
-        ticket.save()
-        message = TicketMessage(ticket=ticket, user=ticket.user, body=form.cleaned_data['body'])
-        message.save()
-        ticket.assignees.set(self.get_assignees())
-        if event.real:
-            event.post('tickets', {
-                'type': 'new-ticket', 'id': ticket.id,
-                'message': message.id, 'user': ticket.user_id,
-                'assignees': list(ticket.assignees.values_list('id', flat=True)),
-            })
-        on_new_ticket.delay(ticket.pk, ticket.content_type.pk, ticket.object_id, form.cleaned_data['body'])
+        ticket = create_ticket(self.request.profile, self.object, form.cleaned_data['title'],
+                               form.cleaned_data['body'], self.get_assignees())
         return HttpResponseRedirect(reverse('ticket', args=[ticket.id]))
 
 
@@ -103,20 +92,8 @@ class NewIssueTicketView(LoginRequiredMixin, TitleMixin, FormView):
         return _('Open new issue')
 
     def form_valid(self, form):
-        ticket = Ticket(user=self.request.profile, title=form.cleaned_data['title'])
-        issue_object = GeneralIssue(issue_url=form.cleaned_data['issue_url'])
-        issue_object.save()
-        ticket.linked_item = issue_object
-        ticket.save()
-        message = TicketMessage(ticket=ticket, user=ticket.user, body=form.cleaned_data['body'])
-        message.save()
-        if event.real:
-            event.post('tickets', {
-                'type': 'new-ticket', 'id': ticket.id,
-                'message': message.id, 'user': ticket.user_id,
-                'assignees': [],
-            })
-        on_new_ticket.delay(ticket.pk, ticket.content_type.pk, ticket.object_id, form.cleaned_data['body'])
+        issue = GeneralIssue(issue_url=form.cleaned_data['issue_url'])
+        ticket = create_ticket(self.request.profile, issue, form.cleaned_data['title'], form.cleaned_data['body'])
         return HttpResponseRedirect(reverse('ticket', args=[ticket.id]))
 
 
