@@ -463,6 +463,42 @@
         {% endif %}
     </div>
 
+    {% if practice_review %}
+        <section class="contest-practice-review" aria-labelledby="practice-review-heading">
+            <h2 id="practice-review-heading">{{ _('Practice after the contest') }}</h2>
+            {% if practice_review.show_scores %}
+                <dl>
+                    {% if practice_review.live %}
+                        <dt>{{ _('Official score') }}</dt><dd>{{ practice_review.live.score|floatformat(-2) }}</dd>
+                    {% endif %}
+                    {% if practice_review.virtual %}
+                        <dt>{{ _('Virtual attempt %(number)s', number=practice_review.virtual.virtual) }}</dt>
+                        <dd>{{ practice_review.virtual.score|floatformat(-2) }}</dd>
+                    {% endif %}
+                </dl>
+            {% endif %}
+            {% if practice_review.available_count %}
+                <p>{{ _('%(done)s of %(total)s available problems solved', done=practice_review.solved_count, total=practice_review.available_count) }}</p>
+                {% if practice_review.remaining %}
+                    <details open>
+                        <summary>{{ _('Problems to revisit') }}</summary>
+                        <ul>
+                            {% for problem in practice_review.remaining %}
+                                <li><a href="{{ url('problem_detail', problem.code) }}">{{ problem.i18n_name }}</a>
+                                    {% if problem.has_public_editorial %}
+                                        · <a href="{{ url('problem_editorial', problem.code) }}">{{ _('Editorial') }}</a>
+                                    {% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </details>
+                {% endif %}
+            {% else %}
+                <p>{{ _('No problems are available for practice yet.') }}</p>
+            {% endif %}
+        </section>
+    {% endif %}
+
     {% if is_in_contest or contest.ended or request.user.is_superuser or is_editor or is_tester %}
         <div class="contest-problems">
             <div class="contest-section-head">
