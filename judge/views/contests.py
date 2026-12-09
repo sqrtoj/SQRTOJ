@@ -108,6 +108,13 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
     def _now(self):
         return timezone.now()
 
+    def get(self, request, *args, **kwargs):
+        if 'page' in kwargs:
+            query = request.GET.copy()
+            query['page'] = kwargs['page']
+            return HttpResponseRedirect('%s?%s#past-contests' % (reverse('contest_list'), query.urlencode()))
+        return super().get(request, *args, **kwargs)
+
     def _get_queryset(self):
         return super().get_queryset().prefetch_related('tags', 'organizations', 'authors', 'curators', 'testers')
 
@@ -119,8 +126,11 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
         return query_set
 
     def get_queryset(self):
+        self.virtual_only = self.request.GET.get('virtual') == '1'
         self.search_query = None
         query_set = self._get_filtered_queryset().order_by(self.order, 'key').filter(end_time__lt=self._now)
+        if self.virtual_only:
+            query_set = query_set.filter(disallow_virtual=False)
         if 'search' in self.request.GET:
             self.search_query = search_query = ' '.join(self.request.GET.getlist('search')).strip()
             if search_query:
@@ -129,7 +139,7 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
 
     def get_paginator(self, queryset, per_page, orphans=0, allow_empty_first_page=True, **kwargs):
         return super().get_paginator(queryset, per_page, orphans, allow_empty_first_page,
-                                     count=self.get_queryset().values('id').count(), **kwargs)
+                                     count=queryset.values('id').count(), **kwargs)
 
     def get_context_data(self, **kwargs):
         context = super(ContestList, self).get_context_data(**kwargs)
@@ -165,8 +175,14 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
         context['future_contests'] = future
         context['finished_contests'] = finished
         context['now'] = self._now
-        context['first_page_href'] = '.'
         context['page_suffix'] = '#past-contests'
+        context['virtual_only'] = self.virtual_only
+        if self.search_query or self.virtual_only:
+            query = self.request.GET.copy()
+            for key in ('virtual', 'search', 'page'):
+                query.pop(key, None)
+            query_string = '?' + query.urlencode() if query else ''
+            context['clear_archive_url'] = self.request.path + query_string + '#past-contests'
         context['search_query'] = self.search_query
         context['tag_filter'] = self.tag_filter
         visible_for_tags = Contest.get_visible_contests(self.request.user)
@@ -177,6 +193,7 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
         ).distinct().order_by('name')
         context.update(self.get_sort_context())
         context.update(self.get_sort_paginate_context())
+        context['first_page_href'] += context['page_suffix']
         return context
 
 
