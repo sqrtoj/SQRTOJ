@@ -11,13 +11,43 @@
             <h2>{{ _('Class progress') }}</h2>
             <a href="{{ url('contest_view', classwork.key) }}">{{ classwork.name }}</a>
         </div>
-        <nav class="classwork-views" aria-label="{{ _('Class progress') }}">
-            <a href="{{ url('classwork_progress', organization.slug, classwork.key) }}"
-               {% if not review_by_problem %}aria-current="page"{% endif %}>{{ _('By student') }}</a>
-            <a href="{{ url('classwork_problem_review', organization.slug, classwork.key) }}"
-               {% if review_by_problem %}aria-current="page"{% endif %}>{{ _('By problem') }}</a>
-        </nav>
-        {% if review_by_problem %}
+        {% if review_task %}
+            <a class="classwork-review-link" href="{{ review_back }}">
+                <i class="fa fa-arrow-left" aria-hidden="true"></i> {{ _('Back to problems to review') }}
+            </a>
+        {% else %}
+            <nav class="classwork-views" aria-label="{{ _('Class progress') }}">
+                <a href="{{ url('classwork_progress', organization.slug, classwork.key) }}"
+                   {% if not review_by_problem %}aria-current="page"{% endif %}>{{ _('By student') }}</a>
+                <a href="{{ url('classwork_problem_review', organization.slug, classwork.key) }}"
+                   {% if review_by_problem %}aria-current="page"{% endif %}>{{ _('By problem') }}</a>
+            </nav>
+        {% endif %}
+        {% if review_task %}
+            <section class="classwork-review" aria-labelledby="review-heading">
+                <h3 id="review-heading">{{ _('Students still working on %(problem)s', problem=review_task.i18n_name) }}</h3>
+                {% if review_learners %}
+                    <p>{{ _('Students with the most graded attempts appear first.') }}</p>
+                    <ul class="classwork-learner-list">
+                        {% for learner in review_learners %}
+                            <li>
+                                <div>
+                                    <h4>{{ learner.username }}</h4>
+                                    <dl>
+                                        <div><dt>{{ _('Graded attempts') }}</dt><dd>{{ learner.attempts }}</dd></div>
+                                        <div><dt>{{ _('Latest graded result') }}</dt><dd>{{ verdict_names.get(learner.latest_outcome, _('Awaiting updated result')) }}</dd></div>
+                                    </dl>
+                                </div>
+                                <a class="classwork-review-link" href="{{ url('classwork_feedback', organization.slug, classwork.key, learner.learner_id) }}"
+                                   aria-label="{{ _('Private feedback for %(name)s', name=learner.username) }}">{{ _('Private feedback') }}</a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p>{{ _('No assigned student has an unresolved graded attempt on this problem.') }}</p>
+                {% endif %}
+            </section>
+        {% elif review_by_problem %}
             <section class="classwork-review" aria-labelledby="review-heading">
                 <h3 id="review-heading">{{ _('Problems to review') }}</h3>
                 <p>{{ _('Problems with the most students who tried but have yet to solve them appear first. Only graded official attempts count.') }}</p>
@@ -26,7 +56,7 @@
                 {% elif problem_rows %}
                     <ol class="classwork-review-list">
                         {% for row in problem_rows %}
-                            <li>
+                            <li id="task-{{ row.task_id }}">
                                 <div>
                                     <h4>{% if row.code in readable_codes %}
                                         <a href="{{ url('problem_detail', row.code) }}">{{ row.name }}</a>
@@ -38,6 +68,11 @@
                                                 <li>{{ verdict_names[code] }} <strong>{{ count }}</strong></li>
                                             {% endfor %}
                                         </ul>
+                                        <a class="classwork-review-link"
+                                           href="{{ url('classwork_review_learners', organization.slug, classwork.key, row.task_id) }}{% if page_obj.number > 1 %}?from_page={{ page_obj.number }}{% endif %}"
+                                           aria-label="{{ _('View students still working on %(problem)s', problem=row.name) }}">{{ _('View students') }}
+                                            <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                                        </a>
                                     {% endif %}
                                 </div>
                                 <dl class="classwork-review-counts">

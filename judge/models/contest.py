@@ -550,7 +550,7 @@ class Contest(models.Model):
         problems = (Problem.objects.filter(contests__contest=self).add_i18n_name(language)
                     .order_by('contests__order', 'contests__pk').values_list('contests__pk', 'code', 'i18n_name'))
         rows = {
-            pk: {'code': code, 'name': name, 'solved': 0, 'unresolved': 0, 'issues': Counter()}
+            pk: {'task_id': pk, 'code': code, 'name': name, 'solved': 0, 'unresolved': 0, 'issues': Counter()}
             for pk, code, name in problems
         }
         outcomes = ContestSubmission.classwork_outcomes(self, rows.keys(), learner_ids)
@@ -826,7 +826,7 @@ class ContestSubmission(models.Model):
                                      default=False)
 
     @classmethod
-    def classwork_outcomes(cls, contest, problem_ids, learner_ids):
+    def graded_classwork(cls, contest, problem_ids):
         graded = [code for code, _label in Submission.RESULT if code not in ('IE', 'AB')]
         outcome = models.Case(
             models.When(submission__status='CE', then=models.Value('CE')),
@@ -834,13 +834,37 @@ class ContestSubmission(models.Model):
                         then=models.Value('_AC')),
             default=models.F('submission__result'), output_field=models.CharField(),
         )
-        fields = ('problem_id', 'participation__user_id', 'outcome')
         completed = Q(submission__status='CE') | Q(submission__status='D', submission__result__in=graded)
         return (cls.objects.filter(completed,
                                    participation__contest=contest, participation__virtual=ContestParticipation.LIVE,
-                                   participation__is_disqualified=False, participation__user_id__in=learner_ids,
+                                   participation__is_disqualified=False,
                                    problem_id__in=problem_ids, is_pretest=False, submission__is_pretested=False)
-                .annotate(outcome=outcome).values_list(*fields).order_by(*fields).distinct())
+                .annotate(outcome=outcome))
+
+    @classmethod
+    def classwork_outcomes(cls, contest, problem_ids, learner_ids):
+        fields = ('problem_id', 'participation__user_id', 'outcome')
+        return (cls.graded_classwork(contest, problem_ids).filter(participation__user_id__in=learner_ids)
+                .values_list(*fields).order_by(*fields).distinct())
+
+    @classmethod
+    def learners_to_review(cls, contest, task_id, learner_ids):
+        graded = cls.graded_classwork(contest, [task_id])
+        return (graded.filter(participation__user_id__in=learner_ids)
+                .values('participation_id', learner_id=models.F('participation__user_id'),
+                        username=models.F('participation__user__user__username'))
+                .annotate(attempts=models.Count('pk'), solves=models.Count('pk', filter=Q(outcome='AC')),
+                          latest_date=models.Max('submission__date'))
+                .filter(solves=0).order_by('-attempts', 'username', 'learner_id'))
+
+    @classmethod
+    def latest_classwork_outcomes(cls, contest, task_id, rows):
+        # Fetch only the paginated learners' latest timestamps. Imported attempts can share a timestamp.
+        dates = {row['participation_id']: row['latest_date'] for row in rows}
+        matches = (cls.graded_classwork(contest, [task_id])
+                   .filter(participation_id__in=dates, submission__date__in=set(dates.values()))
+                   .order_by('submission_id').values_list('participation_id', 'submission__date', 'outcome'))
+        return {pk: outcome for pk, date, outcome in matches if date == dates[pk]}
 
     class Meta:
         verbose_name = _('contest submission')

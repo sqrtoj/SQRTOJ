@@ -1,6 +1,7 @@
 import base64
 import hmac
 import struct
+from unittest.mock import patch
 
 from django.conf import settings
 from django.test import TestCase
@@ -236,6 +237,9 @@ class ClassworkProgressTests(TestCase):
         counts = html.fromstring(page.content).xpath('//dl[@class="classwork-review-counts"]//dd/text()')
         self.assertEqual(counts, ['0', '0', '2'])
         self.assertNotContains(page, 'classwork-verdicts')
+        detail = self.client.get(self.learners_url(problem))
+        self.assertContains(detail, 'No assigned student has an unresolved graded attempt')
+        self.assertNotContains(detail, 'classwork-learner-list')
 
     def test_review_permissions_navigation_and_links(self):
         hidden = create_contest_problem(self.contest, 'hidden')
@@ -283,3 +287,85 @@ class ClassworkProgressTests(TestCase):
         page = self.review()
         self.assertContains(page, 'No students assigned yet.')
         self.assertNotContains(page, 'classwork-review-list')
+
+    def learners_url(self, task):
+        return reverse('classwork_review_learners', args=[self.org.slug, self.contest.key, task.pk])
+
+    def test_learner_detail_prioritizes_attempts_and_shows_latest_graded_result(self):
+        task = create_contest_problem(self.contest, 'exercise')
+        peer = create_contest_participation(self.contest, Profile.objects.get(user__username='waiting'))
+        student = create_contest_participation(self.contest, self.student.profile)
+        first = self.attempt(peer, task, 'WA')
+        last = self.attempt(peer, task, 'AC', points=4)
+        Submission.objects.filter(pk=first.submission_id).update(date=last.submission.date)
+        self.attempt(peer, task, 'WA', status='G')
+        self.attempt(student, task, None, status='CE')
+        other = create_contest_problem(self.contest, 'otherproblem')
+        self.attempt(student, other, 'AC', points=10)
+        url = self.learners_url(task)
+        self.assertContains(self.review(), url)
+        roster = self.org.members.values('pk')
+        with self.assertNumQueries(2):
+            rows = list(ContestSubmission.learners_to_review(self.contest, task.pk, roster))
+            outcomes = ContestSubmission.latest_classwork_outcomes(self.contest, task.pk, rows)
+        self.assertEqual([(r['username'], r['attempts'], outcomes[r['participation_id']]) for r in rows],
+                         [('waiting', 2, '_AC'), ('learner', 1, 'CE')])
+        earlier = create_contest_problem(self.contest, 'earlier', order=0)
+        for learner in (peer, student):
+            self.attempt(learner, earlier, 'WA')
+        with patch('judge.views.organization.ClassworkProblemReview.paginate_by', 1):
+            overview = html.fromstring(self.review(page=2).content)
+            link = overview.xpath('//a[starts-with(@aria-label, "View students still working")]/@href')[0]
+            self.assertEqual(link, url + '?from_page=2')
+        with patch('judge.views.organization.ClassworkReviewLearners.paginate_by', 1):
+            page = self.client.get(link)
+            self.assertIn('no-store', page['Cache-Control'])
+            document = html.fromstring(page.content)
+            cards = document.xpath('//ul[@class="classwork-learner-list"]/li')
+            self.assertEqual([card.xpath('.//h4/text()') for card in cards], [['waiting']])
+            self.assertEqual(cards[0].xpath('.//dd/text()'), ['2', 'Partial credit'])
+            self.assertIn('?page=2#task-%d' % task.pk, document.xpath('//a[contains(@href, "#task-")]/@href')[0])
+            feedback_link = cards[0].xpath('./a/@href')[0]
+            feedback_args = [self.org.slug, self.contest.key, peer.user_id]
+            self.assertEqual(feedback_link, reverse('classwork_feedback', args=feedback_args))
+            self.assertEqual(self.client.get(feedback_link).status_code, 200)
+            next_page = document.xpath('//ul[@class="pagination"]/li[last()]/a/@href')[0]
+            self.assertContains(self.client.get(next_page), 'Compile Error')
+            self.assertIn('from_page=2', next_page)
+        self.attempt(peer, task, 'AC', points=10)
+        self.assertNotContains(self.client.get(url), feedback_link)
+
+    def test_learner_detail_requires_both_managers_and_scopes_task_to_assignment(self):
+        task = create_contest_problem(self.contest, 'exercise')
+        task.problem.translations.create(language='vi', name='Đề bài tiếng Việt')
+        url = self.learners_url(task)
+        page = self.client.get(url, HTTP_ACCEPT_LANGUAGE='vi')
+        self.assertContains(page, 'Đề bài tiếng Việt')
+        self.assertNotContains(page, reverse('problem_detail', args=[task.problem.code]))
+        other = create_contest('otherlesson')
+        elsewhere = create_contest_problem(other, task.problem)
+        self.assertEqual(self.client.get(self.learners_url(elsewhere)).status_code, 404)
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.teacher)
+        self.contest.authors.clear()
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_paged_verdicts_match_each_learners_timestamp_during_regrading(self):
+        task = create_contest_problem(self.contest, 'exercise')
+        student = create_contest_participation(self.contest, self.student.profile)
+        peer = create_contest_participation(self.contest, Profile.objects.get(user__username='waiting'))
+        latest = self.attempt(student, task, 'TLE')
+        peer_attempt = self.attempt(peer, task, 'WA')
+        backdated = self.attempt(student, task, 'WA')
+        earlier = latest.submission.date - timezone.timedelta(minutes=1)
+        Submission.objects.filter(pk__in=[peer_attempt.submission_id, backdated.submission_id]).update(date=earlier)
+        rows = list(ContestSubmission.learners_to_review(self.contest, task.pk, self.org.members.values('pk')))
+        self.assertEqual(ContestSubmission.latest_classwork_outcomes(self.contest, task.pk, rows),
+                         {student.pk: 'TLE', peer.pk: 'WA'})
+        Submission.objects.filter(pk=latest.submission_id).update(status='G')
+        self.assertEqual(ContestSubmission.latest_classwork_outcomes(self.contest, task.pk, rows), {peer.pk: 'WA'})
+        with self.assertNumQueries(0):
+            self.assertEqual(ContestSubmission.latest_classwork_outcomes(self.contest, task.pk, []), {})
