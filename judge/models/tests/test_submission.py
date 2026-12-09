@@ -1,8 +1,10 @@
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from judge.models import ContestSubmission, Language, Submission, SubmissionSource
+from judge.models.problem import ProblemTestcaseResultAccess
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
     create_contest_problem, create_problem, create_user
 
@@ -96,6 +98,38 @@ class SubmissionTestCase(CommonDataMixin, TestCase):
             problem=create_contest_problem(problem=problem, contest=contest, partial=False),
             participation=create_contest_participation(contest=contest, user='superuser'),
         )
+
+    def test_review_cases_respect_scores_and_visibility(self):
+        submission = self.basic_submission
+        self.client.force_login(self.users['normal'])
+        for number, (status, points) in enumerate([('SC', None), ('AC', 1), ('AC', 0.5), ('WA', 0)], 1):
+            submission.test_cases.create(case=number, batch=1 if number < 3 else 2, status=status,
+                                         points=points, total=1, time=0, memory=0)
+        first = submission.test_cases.get(case=3)
+        url = reverse('submission_testcases_query')
+        response = self.client.get(url, {'id': submission.pk})
+        self.assertEqual(response.context_data['first_review_case'], first)
+        self.assertContains(response, f'class="case-review-jump" href="#{first.pk}"')
+        self.assertContains(response, 'class="case-row needs-review', count=2)
+        self.assertContains(response, 'class="case-group no-review-cases"', count=1)
+        for mode in (ProblemTestcaseResultAccess.ONLY_BATCH_RESULT, ProblemTestcaseResultAccess.ONLY_SUBMISSION_RESULT):
+            submission.problem.testcase_result_visibility_mode = mode
+            submission.problem.save()
+            response = self.client.get(url, {'id': submission.pk})
+            self.assertNotContains(response, 'case-review-only')
+            self.assertNotContains(response, f'href="#{first.pk}"')
+
+    def test_review_filter_requires_a_completed_submission_with_review_cases(self):
+        submission = self.basic_submission
+        case = submission.test_cases.create(case=1, status='AC', points=None, total=None, time=0, memory=0)
+        self.client.force_login(self.users['normal'])
+        url = reverse('submission_testcases_query')
+        self.assertNotContains(self.client.get(url, {'id': submission.pk}), 'case-review-only')
+        case.status = 'WA'
+        case.save()
+        submission.status = 'G'
+        submission.save()
+        self.assertNotContains(self.client.get(url, {'id': submission.pk}), 'case-review-only')
 
     def test_basic_submission(self):
         self.assertEqual(self.basic_submission.result_class, '_AC')
