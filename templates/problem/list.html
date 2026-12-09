@@ -261,7 +261,7 @@
                 <tr>
                     {% if request.user.is_authenticated %}
                         <th class="solved">
-                            <a href="{{ sort_links.solved }}">
+                            <a href="{{ sort_links.solved }}" aria-label="{{ _('Sort by solving status') }}">
                                 <i class="fa fa-check"></i>{{ sort_order.solved }}
                             </a>
                         </th>
@@ -290,7 +290,7 @@
                         <a href="{{ sort_links.user_count }}">{{ _('# AC') }}{{ sort_order.user_count }}</a>
                     </th>
                     <th class="editorial" title="{{ _('Editorial') }}">
-                        <a href="{{ sort_links.editorial }}">
+                        <a href="{{ sort_links.editorial }}" aria-label="{{ _('Sort by editorial availability') }}">
                             <i class="fa fa-book"></i>{{ sort_order.editorial }}
                         </a>
                     </th>
@@ -302,7 +302,7 @@
                         {% if request.user.is_authenticated %}
                             {% if problem.id in completed_problem_ids %}
                                 <td class="solved" solved="1">
-                                    <a href="{{ url('user_submissions', problem.code, request.user.username) }}">
+                                    <a href="{{ url('user_submissions', problem.code, request.user.username) }}" aria-label="{{ _('%(status)s — view submissions for %(code)s', status=_('Solved'), code=problem.code) }}">
                                         {% if problem.is_public %}
                                             <i class="solved-problem-color fa fa-check-circle"></i>
                                         {% else %}
@@ -312,7 +312,7 @@
                                 </td>
                             {% elif problem.id in attempted_problems %}
                                 <td class="solved" solved="0">
-                                    <a href="{{ url('user_submissions', problem.code, request.user.username) }}">
+                                    <a href="{{ url('user_submissions', problem.code, request.user.username) }}" aria-label="{{ _('%(status)s — view submissions for %(code)s', status=_('Attempted'), code=problem.code) }}">
                                         {% if problem.is_public %}
                                             <i class="attempted-problem-color fa fa-frown-o"></i>
                                         {% else %}
@@ -323,9 +323,9 @@
                             {% else %}
                                 <td class="solved" solved="-1">
                                     {% if problem.is_public %}
-                                        <i class="unsolved-problem-color fa"></i>
+                                        <i class="unsolved-problem-color fa fa-circle-o" role="img" aria-label="{{ _('Unattempted') }}"></i>
                                     {% else %}
-                                        <i class="unsolved-problem-color fa fa-lock"></i>
+                                        <i class="unsolved-problem-color fa fa-lock" role="img" aria-label="{{ _('Private, unattempted') }}"></i>
                                     {% endif %}
                                 </td>
                             {% endif %}
@@ -358,7 +358,7 @@
                         </td>
                         <td class="editorial">
                             {% if problem.has_public_editorial %}
-                                <a href="{{ url('problem_editorial', problem.code) }}">
+                                <a href="{{ url('problem_editorial', problem.code) }}" aria-label="{{ _('Read editorial for %(code)s', code=problem.code) }}">
                                     <i class="has-editorial-color fa fa-check-circle"></i>
                                 </a>
                             {% else %}
@@ -372,6 +372,10 @@
                             <div class="empty-state">
                                 <i class="empty-state-icon fa fa-inbox" aria-hidden="true"></i>
                                 <span class="empty-state-message">{{ _('No problems match your filters.') }}</span>
+                                {% if search_query or hide_solved or has_public_editorial or category or selected_types or
+                                      'point_start' in request.GET or 'point_end' in request.GET %}
+                                    <a href="{{ request.path }}?hide_solved=0">{{ _('Clear filters') }}</a>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>
