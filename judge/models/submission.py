@@ -344,6 +344,12 @@ class SubmissionTestCase(models.Model):
     output = models.TextField(verbose_name=_('program output'), blank=True)
 
     @property
+    def needs_review(self):
+        if self.status == 'AC':
+            return self.points is not None and self.total is not None and self.points < self.total
+        return self.status != 'SC'
+
+    @property
     def long_status(self):
         return Submission.USER_DISPLAY_CODES.get(self.status, '')
 

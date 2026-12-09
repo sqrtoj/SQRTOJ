@@ -283,6 +283,13 @@ class SubmissionStatus(SubmissionDetailBase):
         context['can_view_batch_status'] = submission.problem.testcase_result_visibility_mode \
             == ProblemTestcaseResultAccess.ONLY_BATCH_RESULT
 
+        if submission.is_graded and context['can_view_testcase_status']:
+            for batch in context['batches']:
+                first = next((case for case in batch['cases'] if case.needs_review), None)
+                batch['has_review_cases'] = first is not None
+                if first is not None:
+                    context.setdefault('first_review_case', first)
+
         context['can_view_feedback'] = self.request.user.is_superuser or can_edit_problem or \
             submission.problem.allow_view_feedback
         context['time_limit'] = submission.problem.time_limit
