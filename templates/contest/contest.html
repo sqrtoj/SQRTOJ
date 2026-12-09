@@ -873,20 +873,7 @@
                     source.rows = 18;
                     source.placeholder = STR_PASTE_SOURCE;
                 }
-                var fileSelect = form.querySelector('#file_select');
-                if (fileSelect) {
-                    fileSelect.removeAttribute('onchange');
-                    fileSelect.onchange = function () {
-                        var file = fileSelect.files && fileSelect.files[0];
-                        if (file && source) {
-                            var reader = new FileReader();
-                            reader.onload = function (e) {
-                                source.value = e.target.result;
-                            };
-                            reader.readAsText(file);
-                        }
-                    };
-                }
+                setupSubmissionDraft(form);
                 if (fileUpload) {
                     fileUpload.removeAttribute('onchange');
                     fileUpload.onchange = function () {

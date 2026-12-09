@@ -1,8 +1,10 @@
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone, translation
+from lxml import html
 
-from judge.models import ContestParticipation, Language, LanguageLimit, Problem
+from judge.models import ContestParticipation, Judge, Language, LanguageLimit, Problem
 from judge.models.problem import ProblemTestcaseAccess, disallowed_characters_validator
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
     create_contest_problem, create_organization, create_problem, create_problem_type, create_solution, \
@@ -571,3 +573,35 @@ class DisallowedCharactersValidatorTestCase(SimpleTestCase):
                 disallowed_characters_validator('“')
             with self.assertRaisesRegex(ValidationError, 'Disallowed characters: (?=.*‘)(?=.*’)'):
                 disallowed_characters_validator('‘’')
+
+
+class SubmissionDraftFormTests(TestCase):
+    fixtures = ['language_all.json']
+
+    def test_invalid_submission_preserves_language_and_draft_scope(self):
+        user = create_user('draft-owner')
+        language = Language.objects.exclude(pk=user.profile.language_id).filter(file_only=False).first()
+        problem = create_problem('draft', is_public=True, allowed_languages=[language.key, user.profile.language.key])
+        judge = Judge.objects.create(name='draft-judge', online=True)
+        judge.problems.add(problem)
+        judge.runtimes.add(language, user.profile.language)
+        self.client.force_login(user)
+        url = reverse('problem_submit', args=[problem.code])
+
+        def rendered_form(response):
+            self.assertEqual(response.status_code, 200)
+            return html.fromstring(response.content).get_element_by_id('problem_submit')
+
+        ordinary = rendered_form(self.client.get(url))
+        prefix = 'submit:v2:%d:%d:' % (user.pk, problem.pk)
+        self.assertEqual(ordinary.get('data-draft-prefix'), prefix + '0')
+
+        contest = create_contest('draft-contest', is_visible=True)
+        create_contest_problem(contest, problem)
+        participation = create_contest_participation(contest, user.profile, virtual=1)
+        user.profile.current_contest = participation
+        user.profile.save(update_fields=['current_contest'])
+        invalid = rendered_form(self.client.post(url, {'language': language.pk, 'source': ''}))
+        self.assertEqual(invalid.get('data-draft-prefix'), prefix + str(participation.pk))
+        self.assertIn('data-bound-source', invalid.attrib)
+        self.assertEqual(invalid.xpath('.//select[@name="language"]/option[@selected]/@value'), [str(language.pk)])
