@@ -306,6 +306,35 @@
 {% endblock %}
 
 {% block body %}
+    {% if can_compare_attempts %}
+        <div class="history-comparison{% if comparing %} history-comparison--active{% endif %}">
+            {% if comparing %}
+                <div>
+                    <h3>{{ _('Compare submissions') }}</h3>
+                    {% if comparison_anchor %}
+                        <p>{{ _('Selected submission') }} <strong>#{{ comparison_anchor.id }}</strong> ·
+                            {{ comparison_anchor.short_status }} · {{ comparison_anchor.language.short_display_name }} ·
+                            {{ comparison_anchor.date|date(_('N j, Y, g:i a')) }}</p>
+                        <p>{{ _('Choose another attempt. The older code appears first in the comparison.') }}</p>
+                    {% elif request.GET.get('compare') %}
+                        <p>{{ _('That submission is unavailable here. Choose a new starting point.') }}</p>
+                    {% else %}
+                        <p>{{ _('Choose a starting submission, then choose another to see what changed.') }}</p>
+                    {% endif %}
+                </div>
+                <div class="history-comparison__actions">
+                    {% if comparison_anchor %}
+                        <a href="?{{ comparison_query }}compare=">{{ _('Change selection') }}</a>
+                    {% endif %}
+                    <a href="{{ leave_comparison_url }}">{{ _('Cancel') }}</a>
+                </div>
+            {% else %}
+                <a href=".?{{ comparison_query }}compare=">
+                    <i class="fa fa-files-o" aria-hidden="true"></i> {{ _('Compare submissions') }}
+                </a>
+            {% endif %}
+        </div>
+    {% endif %}
     {% if page_obj.has_other_pages() %}
         <div class="top-pagination-bar">{% include "list-pages.html" %}</div>
     {% endif %}
@@ -317,6 +346,9 @@
                     <h3>{{ _('Filter submissions') }} <i class="fa fa-search"></i></h3>
                     <div class="sidebox-content">
                         <form id="filter-form" name="form" action="{{ first_page_href }}" method="get">
+                            {% if comparing %}
+                                <input type="hidden" name="compare" value="{{ comparison_anchor.id if comparison_anchor else '' }}">
+                            {% endif %}
                             <div class="filter-form-group">
                                 <label for="status"><i>{{ _('Status') }}</i></label>
                                 <select id="status" name="status" multiple>
@@ -373,21 +405,48 @@
                 <a href="javascript:void(0)">{{ _('You were disconnected. Refresh to show latest updates.') }}</a>
             </div>
 
-            <div id="submissions-table">
-                {% set profile_id = request.profile.id if request.user.is_authenticated else 0 %}
-                {% for submission in submissions %}
-                    <div class="submission-row" id="{{ submission.id }}">
-                        {% with problem_name=show_problem and (submission.problem.i18n_name or submission.problem.name) %}
-                            {% include "submission/row.html" %}
-                        {% endwith %}
-                    </div>
-                {% else %}
-                    <div class="empty-state">
-                        <i class="empty-state-icon fa fa-inbox" aria-hidden="true"></i>
-                        <div class="empty-state-message">{{ _('No submissions to display.') }}</div>
-                    </div>
-                {% endfor %}
-            </div>
+            {% if comparing %}
+                <ul class="comparison-attempts">
+                    {% for attempt in submissions %}
+                        <li>
+                            <div>
+                                <strong>#{{ attempt.id }}</strong> ·
+                                <abbr title="{{ attempt.long_status }}">{{ attempt.short_status }}</abbr> ·
+                                {{ attempt.language.short_display_name }}
+                                <time datetime="{{ attempt.date.isoformat() }}">{{ attempt.date|date(_('N j, Y, g:i a')) }}</time>
+                            </div>
+                            {% if not comparison_anchor %}
+                                <a href="?{{ comparison_query }}compare={{ attempt.id }}">{{ _('Select #%(id)s', id=attempt.id) }}</a>
+                            {% elif attempt.id == comparison_anchor.id %}
+                                <strong>{{ _('Selected submission') }}</strong>
+                            {% else %}
+                                {% set first, second = (attempt, comparison_anchor) if (attempt.date, attempt.id) < (comparison_anchor.date, comparison_anchor.id) else (comparison_anchor, attempt) %}
+                                <a href="{{ url('diff_submissions') }}?first_id={{ first.id }}&amp;second_id={{ second.id }}">
+                                    {{ _('Compare with #%(id)s', id=attempt.id) }}
+                                </a>
+                            {% endif %}
+                        </li>
+                    {% else %}
+                        <li>{{ _('No submissions with source code match these filters.') }}</li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <div id="submissions-table">
+                    {% set profile_id = request.profile.id if request.user.is_authenticated else 0 %}
+                    {% for submission in submissions %}
+                        <div class="submission-row" id="{{ submission.id }}">
+                            {% with problem_name=show_problem and (submission.problem.i18n_name or submission.problem.name) %}
+                                {% include "submission/row.html" %}
+                            {% endwith %}
+                        </div>
+                    {% else %}
+                        <div class="empty-state">
+                            <i class="empty-state-icon fa fa-inbox" aria-hidden="true"></i>
+                            <div class="empty-state-message">{{ _('No submissions to display.') }}</div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
         </div>
     </div>
     {% if page_obj.has_other_pages() %}
