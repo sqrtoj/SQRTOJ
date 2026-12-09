@@ -2,7 +2,6 @@ from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
-from icalendar import Calendar
 
 from judge.models import Contest, ContestParticipation, ContestTag
 from judge.models.contest import MinValueOrNoneValidator
@@ -208,6 +207,8 @@ class ContestTestCase(CommonDataMixin, TestCase):
         self.users['normal'].profile.refresh_from_db()
 
     def test_download_contest_event(self):
+        from icalendar import Calendar
+
         contest = self.visible_scoreboard_contest
         url = reverse('contest_event_download', args=(contest.key,))
         self.assertContains(self.client.get(contest.get_absolute_url()), url)
