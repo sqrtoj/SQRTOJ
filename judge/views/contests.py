@@ -22,6 +22,7 @@ from django.template.defaultfilters import date as date_filter, floatformat
 from django.template.loader import get_template
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_cache_control
 from django.utils.crypto import constant_time_compare
 from django.utils.functional import cached_property
 from django.utils.html import escape, format_html
@@ -31,7 +32,6 @@ from django.utils.translation import gettext as _, gettext_lazy
 from django.views.generic import FormView, ListView, TemplateView, View
 from django.views.generic.detail import DetailView, SingleObjectMixin
 from django.views.generic.edit import CreateView, UpdateView
-from django.views.generic.list import BaseListView
 from icalendar import Calendar as ICalendar, Event
 from reversion import revisions
 
@@ -887,27 +887,39 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
         return context
 
 
-class ContestICal(TitleMixin, ContestListMixin, BaseListView):
-    def generate_ical(self):
-        cal = ICalendar()
-        cal.add('prodid', '-//DMOJ//NONSGML Contests Calendar//')
-        cal.add('version', '2.0')
+def contest_calendar_response(request, contests):
+    cal = ICalendar()
+    cal.add('prodid', '-//DMOJ//NONSGML Contests Calendar//')
+    cal.add('version', '2.0')
+    now = timezone.now().astimezone(timezone.utc)
+    domain = request.get_host()
+    for contest in contests:
+        event = Event()
+        event.add('uid', f'contest-{contest.key}@{domain}')
+        event.add('summary', contest.name)
+        location = request.build_absolute_uri(contest.get_absolute_url())
+        event.add('location', location)
+        event.add('url', location)
+        event.add('dtstart', contest.start_time.astimezone(timezone.utc))
+        event.add('dtend', contest.end_time.astimezone(timezone.utc))
+        event.add('dtstamp', now)
+        cal.add_component(event)
+    response = HttpResponse(cal.to_ical(), content_type='text/calendar')
+    patch_cache_control(response, private=True)
+    return response
 
-        now = timezone.now().astimezone(timezone.utc)
-        domain = self.request.get_host()
-        for contest in self.get_queryset():
-            event = Event()
-            event.add('uid', f'contest-{contest.key}@{domain}')
-            event.add('summary', contest.name)
-            event.add('location', self.request.build_absolute_uri(contest.get_absolute_url()))
-            event.add('dtstart', contest.start_time.astimezone(timezone.utc))
-            event.add('dtend', contest.end_time.astimezone(timezone.utc))
-            event.add('dtstamp', now)
-            cal.add_component(event)
-        return cal.to_ical()
 
-    def render_to_response(self, context, **kwargs):
-        return HttpResponse(self.generate_ical(), content_type='text/calendar')
+class ContestICal(ContestListMixin, View):
+    def get(self, request):
+        return contest_calendar_response(request, self.get_queryset())
+
+
+class ContestEventDownload(ContestMixin, SingleObjectMixin, View):
+    def get(self, request, *args, **kwargs):
+        contest = self.get_object()
+        response = contest_calendar_response(request, [contest])
+        response['Content-Disposition'] = f'attachment; filename="contest-{contest.key}.ics"'
+        return response
 
 
 class ContestStats(TitleMixin, ContestMixin, DetailView):

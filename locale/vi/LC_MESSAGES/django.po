@@ -168,6 +168,10 @@ msgid "No problems are available for practice yet."
 msgstr "Hiện chưa có bài nào có thể luyện lại."
 
 #: judge/admin/contest.py:95 judge/forms.py:645
+#: templates/contest/contest.html
+msgid "Add this contest to my calendar"
+msgstr "Thêm kỳ thi này vào lịch của tôi"
+
 #: templates/contest/contest.html:205 templates/contest/contest.html:326
 #: templates/contest/moss.html:41 templates/contest/ranking.html:380
 #: templates/problem/list.html:162
