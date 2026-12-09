@@ -125,6 +125,14 @@ msgstr "trang liên kết"
 msgid "Included contests"
 msgstr "Các kỳ thi"
 
+#: templates/home.html
+msgid "Continue solving"
+msgstr "Tiếp tục giải bài"
+
+#: templates/home.html
+msgid "Return to contest"
+msgstr "Quay lại kỳ thi"
+
 #: judge/admin/contest.py:62 judge/views/contests.py:99 templates/base.html:275
 #: templates/base.html:418 templates/home.html:23 templates/home.html:92
 #: templates/home.html:94

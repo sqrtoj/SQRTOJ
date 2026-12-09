@@ -30,11 +30,24 @@ def contest_completed_ids(participation):
     return result
 
 
+def _completed_submissions(profile):
+    return Submission.objects.filter(user=profile, result='AC', case_points__gte=F('case_total'))
+
+
+def last_unfinished_problem(user, language):
+    visible = Problem.get_visible_problems(user)
+    attempts = (Submission.objects.filter(user=user.profile, problem__in=visible)
+                .exclude(problem_id__in=_completed_submissions(user.profile).values('problem_id'))
+                .order_by('-date', '-id'))
+    return (Problem.objects.filter(pk=attempts.values('problem_id')[:1]).add_i18n_name(language)
+            .values('code', 'i18n_name').first())
+
+
 def user_completed_ids(profile):
     key = 'user_complete:%d' % profile.id
     result = cache.get(key)
     if result is None:
-        result = set(Submission.objects.filter(user=profile, result='AC', case_points__gte=F('case_total'))
+        result = set(_completed_submissions(profile)
                      .values_list('problem_id', flat=True).distinct())
         cache.set(key, result, 86400)
     return result

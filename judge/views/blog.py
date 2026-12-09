@@ -24,6 +24,7 @@ from judge.tasks import on_new_blogpost
 from judge.utils.cachedict import CacheDict
 from judge.utils.diggpaginator import DiggPaginator
 from judge.utils.opengraph import generate_opengraph
+from judge.utils.problems import last_unfinished_problem
 from judge.utils.tickets import filter_visible_tickets
 from judge.utils.unicode import remove_accents
 from judge.utils.views import TitleMixin, generic_message
@@ -280,6 +281,16 @@ class PostList(PostListBase):
 
     def get_top_contributors(self):
         return _get_cached_top_contributors()
+
+
+class Homepage(PostList):
+    template_name = 'home.html'
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if self.request.user.is_authenticated and not self.request.in_contest:
+            context['resume_problem'] = last_unfinished_problem(self.request.user, self.request.LANGUAGE_CODE)
+        return context
 
 
 class PostView(TitleMixin, CommentedDetailView):
