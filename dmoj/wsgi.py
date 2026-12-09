@@ -1,4 +1,5 @@
 import os
+os.environ.setdefault('SQRTOJ_ENV', 'production')
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'dmoj.settings')
 
 try:
