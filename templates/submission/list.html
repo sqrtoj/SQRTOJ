@@ -388,6 +388,10 @@
                                     </select>
                                 </div>
                             {% endif %}
+                            {% if virtual_attempt %}
+                                <input type="hidden" name="attempt" value="{{ virtual_attempt }}">
+                                <input type="hidden" name="attempt_page" value="{{ request.GET.get('attempt_page', '1') }}">
+                            {% endif %}
                             <div class="form-submit-group">
                                 <button id="go" type="submit" class="button">{{ _('Go') }}</button>
                             </div>
@@ -409,6 +413,12 @@
         </div>
 
         <div id="content-left" class="submission">
+            {% if virtual_attempt %}
+                <div class="virtual-attempt-heading">
+                    <h2>{{ _('Virtual attempt %(number)s', number=virtual_attempt) }}</h2>
+                    <a href="{{ attempt_history_url }}?attempt_page={{ request.GET.get('attempt_page', '1')|urlencode }}#virtual-attempt-history">{{ _('Your virtual attempts') }}</a>
+                </div>
+            {% endif %}
             <div class="ws-closed">
                 <a href="javascript:void(0)">{{ _('You were disconnected. Refresh to show latest updates.') }}</a>
             </div>

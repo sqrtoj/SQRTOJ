@@ -151,6 +151,18 @@ msgstr "Liên kết bảng xếp hạng"
 msgid "Practice after the contest"
 msgstr "Luyện lại sau kỳ thi"
 
+#: templates/contest/contest.html templates/submission/list.html
+msgid "Your virtual attempts"
+msgstr "Lịch sử thi ảo của bạn"
+
+#: templates/contest/contest.html
+msgid "Newer attempts"
+msgstr "Lượt mới hơn"
+
+#: templates/contest/contest.html
+msgid "Older attempts"
+msgstr "Lượt cũ hơn"
+
 #: templates/contest/contest.html
 msgid "Official score"
 msgstr "Điểm thi chính thức"

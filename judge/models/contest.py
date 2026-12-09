@@ -319,6 +319,9 @@ class Contest(models.Model):
             return True
         return False
 
+    def virtual_attempts_for(self, profile):
+        return self.users.filter(user=profile, virtual__gt=0, is_disqualified=False).order_by('-virtual')
+
     def can_see_full_submission_list(self, user):
         """Logic:
             - If scoreboard is not visible -> False

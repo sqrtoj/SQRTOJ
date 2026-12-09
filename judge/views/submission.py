@@ -996,6 +996,8 @@ class AllContestSubmissions(ForceContestMixin, AllSubmissions):
 
 
 class UserAllContestSubmissions(ForceContestMixin, AllUserSubmissions):
+    attempt = None
+
     def get_title(self):
         if self.is_own:
             return _('My submissions in %(contest)s') % {'contest': self.contest.name}
@@ -1013,6 +1015,31 @@ class UserAllContestSubmissions(ForceContestMixin, AllUserSubmissions):
         super().access_check(request)
         if not self.is_own and not self.contest.can_see_full_submission_list(self.request.user):
             raise Http404()
+
+        if 'attempt' in request.GET:
+            number = request.GET['attempt']
+            if (not self.is_own or request.in_contest or not self.contest.ended or
+                    not number.isascii() or not number.isdecimal() or len(number) > 10):
+                raise Http404()
+            self.attempt = get_object_or_404(self.contest.virtual_attempts_for(self.profile), virtual=int(number))
+
+    def _get_base_id_queryset(self):
+        queryset = super()._get_base_id_queryset()
+        if self.attempt:
+            queryset = queryset.filter(contest__participation=self.attempt)
+        return queryset
+
+    def _get_result_data_cache_key(self):
+        key = super()._get_result_data_cache_key()
+        return f'{key}:attempt:{self.attempt.pk}' if self.attempt else key
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if self.attempt:
+            context['virtual_attempt'] = self.attempt.virtual
+            context['attempt_history_url'] = self.contest.get_absolute_url()
+            context['dynamic_update'] = False
+        return context
 
     def get_content_title(self):
         if self.is_own:

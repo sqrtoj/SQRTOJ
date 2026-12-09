@@ -12,6 +12,7 @@ from django.contrib.auth.context_processors import PermWrapper
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, PermissionDenied
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import BooleanField, Case, Count, F, FloatField, IntegerField, Max, Min, Q, Sum, Value, When
 from django.db.models.expressions import CombinedExpression
@@ -382,13 +383,11 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
         live = context['live_participation']
         if live and (live.pre_registered or live.is_disqualified):
             live = None
-        virtual = (self.request.profile.contest_history
-                   .filter(contest=self.object, virtual__gt=0, is_disqualified=False).order_by('-virtual').first())
-        if virtual:
-            virtual.contest = self.object
-            if not virtual.ended:
-                virtual = None
-        if not (live or virtual):
+        attempts = self.object.virtual_attempts_for(self.request.profile).only(
+            'contest_id', 'virtual', 'real_start', 'score',
+        )
+        attempt_page = Paginator(attempts, 5).get_page(self.request.GET.get('attempt_page'))
+        if not (live or attempt_page):
             return
 
         visible = Problem.get_visible_problems(self.request.user).filter(contests__contest=self.object)
@@ -397,7 +396,7 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
                      if problem.pk in available_ids and problem.pk not in context['completed_problem_ids']]
         return {
             'live': live,
-            'virtual': virtual,
+            'attempts': attempt_page,
             'show_scores': (self.object.show_scoreboard and not self.object.is_frozen and
                             not self.object.format.has_hidden_subtasks and not self.object.csv_ranking),
             'available_count': len(available_ids),
