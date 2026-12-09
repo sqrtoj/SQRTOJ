@@ -7874,6 +7874,10 @@ msgstr "Thông tin trình chấm"
 msgid "HH:mm:ss MMMM D, YYYY"
 msgstr "HH:mm:ss D MMMM, YYYY"
 
+#: templates/status/oj-status.html
+msgid "Date range"
+msgstr "Khoảng thời gian"
+
 #: templates/status/oj-status.html:73
 msgid "Custom Range"
 msgstr "Khoảng tuỳ chọn"
