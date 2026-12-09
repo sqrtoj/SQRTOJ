@@ -353,6 +353,11 @@
             {% endwith %}
         </div>
         </div>
+        <p class="contest-calendar-download">
+            <a href="{{ url('contest_event_download', contest.key) }}">
+                <i class="fa fa-calendar-plus-o" aria-hidden="true"></i> {{ _('Add this contest to my calendar') }}
+            </a>
+        </p>
         {% if contest.show_short_display %}
             <div id="details">
                 <ul>
