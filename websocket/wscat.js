@@ -192,7 +192,7 @@ if (opts.listen && opts.connect) {
     headers["Authorization"] = "Basic " + Buffer.from(opts.auth).toString("base64");
   }
   options.headers = headers;
-  const ws = new WebSocket(opts.connect, options);
+  const ws = new WebSocket(opts.connect, opts.subprotocol, options);
   ws.on("open", () => {
     wsConsole.print("connected (press CTRL+C to quit)", Console.Colors.Green);
     wsConsole.on("line", (data) => {

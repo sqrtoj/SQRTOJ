@@ -31,7 +31,11 @@
                         $fail.show();
                         break;
                     case 'PROGRESS':
-                        var progressPct = status.total > 0 ? Math.min(100, Math.max(0, 100 * status.done / status.total)) : 0;
+                        if (!(status.total > 0)) {
+                            $progress.filter('.progress-unknown').show();
+                            break;
+                        }
+                        var progressPct = Math.min(100, Math.max(0, 100 * status.done / status.total));
                         $known_bar.attr({
                             'aria-valuenow': status.done,
                             'aria-valuemax': status.total,
@@ -56,20 +60,17 @@
                     id: task_id
                 }).done(function (data) {
                     show_status(data);
-                    if (data.code === 'SUCCESS') {
-                        if (redirect) {
-                            window.location.href = redirect;
-                        }
+                    if (data.code === 'SUCCESS' && redirect) {
+                        window.location.href = redirect;
                     } else if (need_ajax(data)) {
                         setTimeout(function () {
                             do_ajax(1000);
                         }, 500);
                     }
-                }).fail(function (xhr, status) {
-                    console.log(status);
-                    var nextBackoff = Math.min(backoff * 2, 30000);
+                }).fail(function () {
+                    $stage.text({{ _('Connection lost. Retrying…')|tojson }});
                     setTimeout(function () {
-                        do_ajax(nextBackoff);
+                        do_ajax(Math.min(backoff * 2, 30000));
                     }, backoff);
                 });
             }
@@ -87,7 +88,7 @@
          data-redirect="{{ redirect or '' }}">
         <img src="{{ static('icons/icon.svg') }}" class="icon" alt="{{ SITE_NAME }}">
         <p class="action">{{ message }}</p>
-        <p class="stage"></p>
+        <p class="stage" role="status"></p>
 
         <div class="progress progress-known">
             <div class="progress-bar" role="progressbar" aria-valuemin="0"></div>
