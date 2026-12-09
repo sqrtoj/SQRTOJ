@@ -11,28 +11,71 @@
             <h2>{{ _('Class progress') }}</h2>
             <a href="{{ url('contest_view', classwork.key) }}">{{ classwork.name }}</a>
         </div>
-        <div class="h-scrollable-table">
-            <table class="table striped">
-                <caption>{{ _('Submissions during the official attempt') }}</caption>
-                <thead><tr>
-                    <th scope="col">{{ _('Username') }}</th>
-                    <th scope="col">{{ _('Problems attempted') }}</th>
-                    <th scope="col">{{ _('Submissions') }}</th>
-                    <th scope="col">{{ _('Feedback') }}</th>
-                </tr></thead>
-                <tbody>
-                    {% for learner, activity in progress_rows %}
-                        <tr><th scope="row">{{ learner.user.username }}</th>
-                            <td>{{ activity.attempted if activity else 0 }} / {{ problem_count }}</td>
-                            <td>{{ activity.submissions if activity else 0 }}</td>
-                            <td><a href="{{ url('classwork_feedback', organization.slug, classwork.key, learner.pk) }}">{{ _('Private feedback') }}</a></td>
-                        </tr>
-                    {% else %}
-                        <tr><td colspan="4">{{ _('No students assigned yet.') }}</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+        <nav class="classwork-views" aria-label="{{ _('Class progress') }}">
+            <a href="{{ url('classwork_progress', organization.slug, classwork.key) }}"
+               {% if not review_by_problem %}aria-current="page"{% endif %}>{{ _('By student') }}</a>
+            <a href="{{ url('classwork_problem_review', organization.slug, classwork.key) }}"
+               {% if review_by_problem %}aria-current="page"{% endif %}>{{ _('By problem') }}</a>
+        </nav>
+        {% if review_by_problem %}
+            <section class="classwork-review" aria-labelledby="review-heading">
+                <h3 id="review-heading">{{ _('Problems to review') }}</h3>
+                <p>{{ _('Problems with the most students who tried but have yet to solve them appear first. Only graded official attempts count.') }}</p>
+                {% if not has_learners %}
+                    <p>{{ _('No students assigned yet.') }}</p>
+                {% elif problem_rows %}
+                    <ol class="classwork-review-list">
+                        {% for row in problem_rows %}
+                            <li>
+                                <div>
+                                    <h4>{% if row.code in readable_codes %}
+                                        <a href="{{ url('problem_detail', row.code) }}">{{ row.name }}</a>
+                                    {% else %}{{ row.name }}{% endif %}</h4>
+                                    {% if row.common_issues %}
+                                        <p>{{ _('Most common verdict among these students') }}</p>
+                                        <ul class="classwork-verdicts">
+                                            {% for code, count in row.common_issues %}
+                                                <li>{{ verdict_names[code] }} <strong>{{ count }}</strong></li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% endif %}
+                                </div>
+                                <dl class="classwork-review-counts">
+                                    <div><dt>{{ _('Still working') }}</dt><dd>{{ row.unresolved }}</dd></div>
+                                    <div><dt>{{ _('Solved') }}</dt><dd>{{ row.solved }}</dd></div>
+                                    <div><dt>{{ _('No graded attempt') }}</dt><dd>{{ row.ungraded }}</dd></div>
+                                </dl>
+                            </li>
+                        {% endfor %}
+                    </ol>
+                {% else %}
+                    <p>{{ _('No problems assigned yet.') }}</p>
+                {% endif %}
+            </section>
+        {% else %}
+            <div class="h-scrollable-table">
+                <table class="table striped">
+                    <caption>{{ _('Submissions during the official attempt') }}</caption>
+                    <thead><tr>
+                        <th scope="col">{{ _('Username') }}</th>
+                        <th scope="col">{{ _('Problems attempted') }}</th>
+                        <th scope="col">{{ _('Submissions') }}</th>
+                        <th scope="col">{{ _('Feedback') }}</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for learner, activity in progress_rows %}
+                            <tr><th scope="row">{{ learner.user.username }}</th>
+                                <td>{{ activity.attempted if activity else 0 }} / {{ problem_count }}</td>
+                                <td>{{ activity.submissions if activity else 0 }}</td>
+                                <td><a href="{{ url('classwork_feedback', organization.slug, classwork.key, learner.pk) }}">{{ _('Private feedback') }}</a></td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="4">{{ _('No students assigned yet.') }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
         {% if page_obj.has_other_pages() %}{% include "list-pages.html" %}{% endif %}
     {% else %}
         {% if organization.is_admin(request.profile) and perms.judge.create_private_contest %}

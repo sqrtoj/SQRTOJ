@@ -710,6 +710,83 @@ form.contest-register-tab {
     }
 }
 
+.classwork-views {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    margin-bottom: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-alt);
+
+    a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        padding-inline: var(--space-3);
+        color: var(--color-text);
+    }
+
+    [aria-current] {
+        border-radius: var(--radius-sm);
+        background: var(--color-surface);
+        box-shadow: var(--shadow-1);
+        font-weight: var(--weight-bold);
+    }
+}
+
+.classwork-review {
+    h3, h4, p, ol, ul, dl, dd { margin: 0; }
+    p { color: var(--color-text-secondary); }
+    h3 + p { margin-block: var(--space-2) var(--space-4); }
+}
+
+.classwork-review-list {
+    padding: 0;
+    list-style: none;
+    border-block: 1px solid var(--color-border);
+
+    > li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(18rem, 38%);
+        gap: var(--space-3);
+        align-items: center;
+        padding: var(--space-4) var(--space-2);
+    }
+    > li + li { border-top: 1px solid var(--color-border); }
+    h4 { font-size: 1.05rem; overflow-wrap: anywhere; }
+    p { margin-block: var(--space-2) var(--space-1); }
+
+    @media (max-width: 700px) {
+        > li { grid-template-columns: minmax(0, 1fr); }
+    }
+}
+
+.classwork-verdicts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+
+    li {
+        padding: var(--space-1) var(--space-2);
+        border-radius: var(--radius-sm);
+        background: var(--color-surface-alt);
+        color: var(--color-text);
+    }
+}
+
+.classwork-review-counts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    dt { color: var(--color-text-secondary); }
+    dd { font-size: 1.25rem; font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
+    div:first-child dd { color: var(--color-text); }
+}
+
 .classwork-note {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

@@ -217,3 +217,113 @@ class ClassworkProgressTests(TestCase):
         other = create_organization('anotherclass', admins=['teacher'])
         self.assertEqual(self.client.get(reverse('classwork_progress', args=[other.slug, self.contest.key]))
                          .status_code, 404)
+
+    def review(self, **params):
+        return self.client.get(reverse('classwork_problem_review', args=[self.org.slug, self.contest.key]), params)
+
+    def attempt(self, participant, problem, result, status='D', points=0, submission_pretest=False, pretest=False):
+        submission = Submission.objects.create(user=participant.user, problem=problem.problem, status=status,
+                                               result=result, language=Language.get_python3(), case_points=points,
+                                               case_total=10, is_pretested=submission_pretest)
+        return ContestSubmission.objects.create(submission=submission, problem=problem, participation=participant,
+                                                is_pretest=pretest)
+
+    def test_review_counts_distinct_learners_and_all_tied_verdicts(self):
+        earlier = create_contest_problem(self.contest, 'earlier', order=1)
+        harder = create_contest_problem(self.contest, 'harder', order=2)
+        easier = create_contest_problem(self.contest, 'easier', order=3)
+        student = create_contest_participation(self.contest, self.student.profile)
+        peer = create_contest_participation(self.contest, Profile.objects.get(user__username='waiting'))
+        for result in ('WA', 'WA', 'TLE'):
+            self.attempt(student, harder, result)
+        self.attempt(peer, harder, None, status='CE')
+        self.attempt(student, earlier, 'WA')
+        self.attempt(student, earlier, 'AC', points=10)
+        self.attempt(student, earlier, 'WA')
+        self.attempt(peer, earlier, 'AC', points=5)
+        self.attempt(student, easier, 'WA')
+        roster = list(self.org.members.values_list('pk', flat=True))
+        with self.assertNumQueries(2):
+            rows = self.contest.classwork_problem_review(roster, 'en')
+        self.assertEqual([(r['code'], r['unresolved'], r['solved'], r['ungraded']) for r in rows],
+                         [('harder', 2, 0, 1), ('earlier', 1, 1, 1), ('easier', 1, 0, 2)])
+        self.assertEqual([r['common_issues'] for r in rows],
+                         [[('CE', 1), ('TLE', 1), ('WA', 1)], [('_AC', 1)], [('WA', 1)]])
+        page = self.review()
+        self.assertContains(page, 'Partial credit')
+        self.assertContains(page, 'Compile Error')
+
+    def test_review_ignores_ungraded_virtual_and_out_of_roster_submissions(self):
+        problem = create_contest_problem(self.contest, 'exercise')
+        learner = self.student.profile
+        live = create_contest_participation(self.contest, learner)
+        self.contest.is_private = True
+        self.contest.save(update_fields=['is_private'])
+        disqualified = create_user('disqualified').profile
+        outside = create_user('outside').profile
+        self.org.members.add(disqualified)
+        self.contest.private_contestants.add(learner, disqualified, outside)
+        for status, result in (('D', 'IE'), ('D', 'AB'), ('D', None), ('D', ''), ('IE', None), ('AB', None),
+                               ('QU', None), ('P', None), ('G', 'WA')):
+            self.attempt(live, problem, result, status=status)
+        self.attempt(live, problem, 'AC', points=10, submission_pretest=True)
+        self.attempt(live, problem, 'AC', points=10, pretest=True)
+        for participant in (ContestParticipation.objects.create(contest=self.contest, user=learner, virtual=1),
+                            ContestParticipation.objects.create(contest=self.contest, user=learner, virtual=-1),
+                            create_contest_participation(self.contest, disqualified, is_disqualified=True),
+                            create_contest_participation(self.contest, self.teacher.profile),
+                            create_contest_participation(self.contest, outside)):
+            self.attempt(participant, problem, 'WA')
+        other = create_contest('otherlesson')
+        self.attempt(create_contest_participation(other, learner), create_contest_problem(other, problem.problem), 'WA')
+        page = self.review()
+        counts = html.fromstring(page.content).xpath('//dl[@class="classwork-review-counts"]//dd/text()')
+        self.assertEqual(counts, ['0', '0', '2'])
+        self.assertNotContains(page, 'classwork-verdicts')
+
+    def test_review_permissions_navigation_and_links(self):
+        hidden = create_contest_problem(self.contest, 'hidden')
+        public = create_contest_problem(self.contest, 'public')
+        public.problem.translations.create(language='vi', name='Đường đi ngắn nhất')
+        public.problem.is_public = True
+        public.problem.save(update_fields=['is_public'])
+        page = self.review()
+        self.assertContains(page, hidden.problem.name)
+        self.assertNotContains(page, reverse('problem_detail', args=[hidden.problem.code]))
+        self.assertContains(page, reverse('problem_detail', args=[public.problem.code]))
+        localized = self.client.get(page.wsgi_request.path, HTTP_ACCEPT_LANGUAGE='vi')
+        self.assertContains(localized, 'Đường đi ngắn nhất')
+        self.assertIn('no-store', page['Cache-Control'])
+        document = html.fromstring(page.content)
+        link = document.xpath('//nav[@class="classwork-views"]/a[@aria-current="page"]')[0]
+        self.assertContains(self.client.get(self.route), link.get('href'))
+        self.assertEqual(link.text.strip(), 'By problem')
+        self.client.force_login(self.student)
+        self.assertEqual(self.review().status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.review().status_code, 403)
+        self.client.force_login(self.teacher)
+        other = create_organization('different', admins=['teacher'])
+        self.assertEqual(self.client.get(reverse('classwork_problem_review', args=[other.slug, self.contest.key]))
+                         .status_code, 404)
+        self.contest.authors.clear()
+        self.assertEqual(self.review().status_code, 404)
+
+    def test_review_empty_states_and_pagination(self):
+        self.assertContains(self.review(), 'No problems assigned yet.')
+        for index in range(51):
+            create_contest_problem(self.contest, 'p%02d' % index, order=index)
+        roster = list(self.org.members.values_list('pk', flat=True))
+        with self.assertNumQueries(2):
+            self.assertEqual(len(self.contest.classwork_problem_review(roster, 'en')), 51)
+        first = html.fromstring(self.review().content)
+        self.assertEqual(len(first.xpath('//ol[@class="classwork-review-list"]/li')), 50)
+        page = self.review(page=2)
+        self.assertContains(page, 'p50')
+        self.assertNotContains(page, 'p49')
+        self.assertEqual(self.review(page=3).status_code, 404)
+        self.contest.is_private = True
+        self.contest.save(update_fields=['is_private'])
+        page = self.review()
+        self.assertContains(page, 'No students assigned yet.')
+        self.assertNotContains(page, 'classwork-review-list')
