@@ -4,7 +4,7 @@ from django.urls import reverse
 from django.utils import timezone, translation
 from lxml import html
 
-from judge.models import ContestParticipation, Judge, Language, LanguageLimit, Problem
+from judge.models import ContestParticipation, Judge, Language, LanguageLimit, Problem, Submission
 from judge.models.problem import ProblemTestcaseAccess, disallowed_characters_validator
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
     create_contest_problem, create_organization, create_problem, create_problem_type, create_solution, \
@@ -605,3 +605,36 @@ class SubmissionDraftFormTests(TestCase):
         self.assertEqual(invalid.get('data-draft-prefix'), prefix + str(participation.pk))
         self.assertIn('data-bound-source', invalid.attrib)
         self.assertEqual(invalid.xpath('.//select[@name="language"]/option[@selected]/@value'), [str(language.pk)])
+
+
+class SolveWorkspaceTests(TestCase):
+    fixtures = ['language_all.json']
+
+    def test_statement_samples_and_submission_scope(self):
+        user = create_user('writer')
+        self.client.force_login(user)
+        problem = create_problem('workspace', is_public=True, description='Find the answer.', sample_input='<sample>')
+        problem.translations.create(language='vi', name='Bài mẫu', description='Tìm kết quả.', sample_output='42')
+        route = reverse('problem_submit', args=[problem.code])
+        language = Language.get_python3()
+        own = Submission.objects.create(user=user.profile, language=language, problem=problem)
+        Submission.objects.create(user=create_user('another').profile, language=language, problem=problem)
+        page = self.client.get(route, HTTP_ACCEPT_LANGUAGE='vi')
+        self.assertContains(page, 'Tìm kết quả.')
+        self.assertContains(page, '&lt;sample&gt;')
+        self.assertContains(page, '<pre>42</pre>')
+        self.assertContains(page, reverse('submission_status', args=[own.pk]))
+        self.assertNotContains(self.client.get(route, {'overlay': 1}), 'class="solve-workspace"')
+        contest = create_contest('workspacecontest', is_visible=True)
+        create_contest_problem(contest, problem)
+        profile = user.profile
+        profile.current_contest = create_contest_participation(contest, profile)
+        profile.save(update_fields=['current_contest'])
+        self.assertNotContains(self.client.get(route), reverse('submission_status', args=[own.pk]))
+
+    def test_private_problem(self):
+        self.client.force_login(create_user('writer'))
+        problem = create_problem('privateworkspace', is_public=False, description='Private statement')
+        page = self.client.get(reverse('problem_submit', args=[problem.code]))
+        self.assertEqual(page.status_code, 404)
+        self.assertNotContains(page, 'Private statement', status_code=404)
