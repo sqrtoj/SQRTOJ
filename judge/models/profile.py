@@ -381,8 +381,13 @@ class Profile(models.Model):
     generate_scratch_codes.alters_data = True
 
     def remove_contest(self):
-        self.current_contest = None
-        self.save()
+        cleared = Profile.objects.filter(pk=self.pk, current_contest_id=self.current_contest_id).update(
+            current_contest=None,
+        )
+        if cleared:
+            self.current_contest = None
+        else:
+            self.refresh_from_db(fields=['current_contest'])
 
     remove_contest.alters_data = True
 
