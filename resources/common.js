@@ -266,6 +266,7 @@ $(function () {
     register_time($('.time-with-rel'));
 
     $('form').submit(function (evt) {
+        if (this.method.toLowerCase() === 'get') return;
         // Prevent multiple submissions of forms, see #565
         var $form = $(this);
         setTimeout(function () {
