@@ -1,8 +1,11 @@
 import base64
 import hmac
 import struct
+from unittest.mock import patch
+from urllib.parse import unquote, urlsplit
 
 from django.conf import settings
+from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -33,6 +36,47 @@ class OrganizationTestCase(CommonDataMixin, TestCase):
 
     def test_str(self):
         self.assertEqual(str(self.organizations['open']), 'open')
+
+
+class LeaderboardSearchTests(TestCase):
+    fixtures = ['language_all.json']
+
+    @classmethod
+    def setUpTestData(cls):
+        for name, rating, points in [('Hòa', None, 4), ('An', 1500, 2), ('Lan', None, 2), ('Minh', 1500, 1)]:
+            Profile.objects.update_or_create(user=User.objects.create_user(name), defaults={
+                'rating': rating, 'performance_points': points, 'contribution_points': points,
+            })
+        Profile.objects.update_or_create(user=User.objects.create_user('unlisted'), defaults={'is_unlisted': True})
+
+    @patch('judge.views.user.UserList.paginate_by', 2)
+    @patch('judge.views.user.ContribList.paginate_by', 2)
+    def test_lookup_lands_on_the_matching_row_of_the_sorted_board(self):
+        for view, route, orders in [
+            ('user_list', 'user_ranking_redirect', ['rating', '-rating', 'performance_points', '-problem_count']),
+            ('contributors_list', 'user_contributor_redirect', ['contribution_points', '-contribution_points']),
+        ]:
+            for order in orders:
+                for handle in ('An', 'Lan', 'Hòa', 'Minh'):
+                    with self.subTest(view=view, order=order, handle=handle):
+                        params = {'order': order, 'handle': ' ' + handle.lower() + ' '}
+                        response = self.client.get(reverse(route), params)
+                        location = urlsplit(response.url)
+                        self.assertEqual(location.path, reverse(view))
+                        self.assertEqual(unquote(location.fragment), 'user-' + handle)
+                        page = self.client.get(location.path + '?' + location.query)
+                        self.assertEqual(page.context_data['view'].order, order)
+                        self.assertContains(page, 'id="user-' + handle + '"')
+
+    def test_native_forms_and_unlisted_handles(self):
+        for view, route in [('user_list', 'user_ranking_redirect'), ('contributors_list', 'user_contributor_redirect')]:
+            form_page = self.client.get(reverse(view))
+            self.assertContains(form_page, 'action="' + reverse(route) + '"')
+            self.assertContains(form_page, 'type="search" name="handle"')
+            self.assertEqual(self.client.get(reverse(route), {'handle': 'unlisted'}).status_code, 404)
+            self.assertEqual(self.client.get(reverse(route), {'handle': 'unknown'}).status_code, 404)
+        redirect = self.client.get(reverse('user_ranking_redirect'), {'handle': 'AN', 'order': '--rating'})
+        self.assertEqual(redirect.url, reverse('user_list') + '#user-An')
 
 
 class ProfileTestCase(CommonDataMixin, TestCase):

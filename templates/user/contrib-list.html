@@ -1,59 +1,10 @@
 {% extends "user/base-users.html" %}
 
-{% block js_media %}
-    {% block users_js_media %}{% endblock %}
-    <script>
-        $(function () {
-            $('#search-handle').replaceWith($('<select>').attr({
-                id: 'search-handle',
-                name: 'handle',
-                onchange: 'form.submit()'
-            }));
-            var in_user_redirect = false;
-            $('#search-handle').select2({
-                theme: '{{ DMOJ_SELECT2_THEME }}',
-                placeholder: {{ _('Search by handle...')|htmltojs }},
-                ajax: {
-                    url: '{{ url('user_search_select2_ajax') }}',
-                    delay: 300
-                },
-                minimumInputLength: 1,
-                templateResult: function (data, container) {
-                    return $('<span>')
-                        .append($('<img>', {
-                            'class': 'user-search-image', src: data.gravatar_url,
-                            width: 24, height: 24
-                        }))
-                        .append($('<span>', {'class': data.display_rank + ' user-search-name'}).text(data.text))
-                        .append($('<a>', {href: '/user/' + data.text, 'class': 'user-redirect'})
-                            .append($('<i>', {'class': 'fa fa-mail-forward'}))
-                            .mouseover(function () {
-                                in_user_redirect = true;
-                            }).mouseout(function () {
-                                in_user_redirect = false;
-                            }));
-                }
-            }).on('select2:selecting', function () {
-                return !in_user_redirect;
-            });
-
-            var $last = null;
-            $(window).on('hashchange', function () {
-                var hash = window.location.hash;
-                if (hash.startsWith('#!')) {
-                    var $user = $(document.getElementById('user-' + hash.substring(2)));
-                    if ($user.length) {
-                        if ($last !== null) $last.removeClass('highlight');
-                        $user.addClass('highlight');
-                        $(document).scrollTop($user.position().top - 50);
-                        $last = $user;
-                    }
-                }
-            }).trigger('hashchange');
-
-            document.getElementById('search-form').action = "{{ url('user_contributor_redirect') }}"
-        });
-    </script>
+{% block search_result_extra %}
+    var profileUrl = {{ url('user_page', '__handle__')|htmltojs }}.replace('__handle__', encodeURIComponent(data.id));
+    $result.append($('<a>', {href: profileUrl, 'class': 'user-redirect', 'aria-label': data.text})
+        .append($('<i>', {'class': 'fa fa-mail-forward', 'aria-hidden': 'true'}))
+        .on('mouseup', function (event) { event.stopPropagation(); }));
 {% endblock %}
 
 {% block title_ruler %}{% endblock %}
