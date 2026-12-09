@@ -8,6 +8,7 @@ from django import forms
 from django.conf import settings
 from django.forms.utils import flatatt
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 
 
 class AceWidget(forms.Textarea):
@@ -54,7 +55,8 @@ class AceWidget(forms.Textarea):
         html = '<div%s><div></div></div>%s' % (flatatt(ace_attrs), textarea)
 
         # add toolbar
+        toggle_attrs = flatatt({'aria-label': _('Fullscreen editor'), 'aria-pressed': 'false'})
         html = ('<div class="django-ace-editor"><div style="width: 100%%" class="django-ace-toolbar">'
-                '<a href="./" class="django-ace-max_min"></a></div>%s</div>') % html
+                '<button type="button" class="django-ace-max_min"%s></button></div>%s</div>') % (toggle_attrs, html)
 
         return mark_safe(html)

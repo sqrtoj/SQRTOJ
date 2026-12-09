@@ -11,31 +11,57 @@
                     return state.text;
                 }
 
-                window.previous_template = '';
+                var session;
+                var sourceRevision = 0;
+                var previousTemplate = '';
 
-                function update_language_template() {
-                    var source = $('textarea#id_source');
-                    if (source.val() == window.previous_template.replace(/\r/g, '') || source.val() == '') {
-                        var lang_id = $('#id_language').val();
-                        var code = localStorage.getItem('submit:' + $('#id_language').val());
+                function updateLanguage() {
+                    var revision = ++sourceRevision;
+                    var option = $('#id_language option:selected');
+                    if (!session || !option.length || option.attr('data-fileonly') === 'True') return;
+                    session.setMode('ace/mode/' + option.attr('data-ace'));
+                    var source = session.getValue();
+                    if (source && source !== previousTemplate) return;
 
-                        function update_submit_area(code) {
-                            window.previous_template = code;
-                            source.val(code);
-                            window.ace_source.getSession().setValue(code);
-                        }
+                    function applyTemplate(code) {
+                        if (revision !== sourceRevision) return;
+                        session.setValue(code);
+                        previousTemplate = session.getValue();
+                    }
 
-                        if (code != null) {
-                            update_submit_area(code);
-                        } else {
-                            $.get('{{ url('language_template_ajax') }}', {
-                                id: lang_id
-                            }).done(function (template) {
-                                update_submit_area(template);
-                            });
-                        }
+                    var language = option.val();
+                    var code = localStorage.getItem('submit:' + language);
+                    if (code !== null) {
+                        applyTemplate(code);
+                    } else {
+                        $.get('{{ url('language_template_ajax') }}', {id: language}).done(applyTemplate);
                     }
                 }
+
+                function handleFileSelect() {
+                    var input = $('#file_select')[0];
+                    var file = input.files && input.files[0];
+                    if (!file || !session || !window.FileReader) return;
+                    var revision = ++sourceRevision;
+                    var reader = new FileReader();
+                    reader.onload = function () {
+                        if (revision !== sourceRevision || input.files[0] !== file) return;
+                        var languages = $('#id_language')[0].options;
+                        var extension = file.name.match(/\.([^.]+)$/);
+                        for (var i = languages.length - 1; extension && i >= 0; i--) {
+                            if (languages[i].getAttribute('data-fileonly') === 'False' &&
+                                    languages[i].getAttribute('data-ext') === extension[1]) {
+                                $('#id_language').val(languages[i].value).change();
+                                break;
+                            }
+                        }
+                        ++sourceRevision;
+                        session.setValue(reader.result);
+                    };
+                    reader.readAsText(file);
+                }
+
+                $('#file_select').on('change', handleFileSelect);
 
                 function makeDisplayData(data) {
                     var site_data = data.attr('data-info');
@@ -88,14 +114,11 @@
                     dropdown.attr('id', 'judge-select2');
                 });
 
-                $('#id_language').change(function () {
-                    var lang = $("#id_language").find("option:selected").attr('data-ace');
-                    window.ace_source.getSession().setMode("ace/mode/" + lang);
-                    update_language_template();
-                });
-
+                $('#id_language').change(updateLanguage);
                 $('#ace_source').on('ace_load', function (e, editor) {
-                    update_language_template();
+                    session = editor.getSession();
+                    session.on('change', function () { ++sourceRevision; });
+                    updateLanguage();
                     editor.commands.addCommand({
                         name: 'save',
                         bindKey: {win: 'Ctrl-S', mac: 'Command-S'},
@@ -207,29 +230,6 @@
                 $('#file_drag').on('drop', fileDropHandler);
             });
 
-            function handleFileSelect() {
-                var fileInput = $('#file_select')[0];
-                var file = fileInput && fileInput.files && fileInput.files[0];
-                if (file && window.FileReader) {
-                    var reader = new FileReader();
-                    reader.onload = function () {
-                        ace_source.session.setValue(reader.result);
-
-                        if (file.name.indexOf('.') !== -1) {
-                            var ext = file.name.split('.').pop();
-                            var languages = $('#id_language')[0].options;
-                            for (var i = languages.length - 1; i >= 0; i--) {
-                                if (languages[i].getAttribute('data-fileonly') === 'False' && languages[i].getAttribute('data-ext') === ext) {
-                                    $('#id_language').val(languages[i].value).change();
-                                    break;
-                                }
-                            }
-                        }
-                    };
-                    reader.readAsText(file);
-                }
-            }
-
             function handleFileChange() {
                 var fileInput = $('#file_upload')[0];
                 var file = fileInput && fileInput.files && fileInput.files[0];
@@ -296,7 +296,7 @@
             <div id="editor" class="hidden">
                 <div>
                     <label for="file_select"><i>{{ _('Paste your source code here or load it from a file:') }}</i></label>
-                    <input id="file_select" type="file" onchange="handleFileSelect()">
+                    <input id="file_select" type="file">
                 </div>
                 {{ form.source.errors }}
                 {{ form.source }}
