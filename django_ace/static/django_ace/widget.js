@@ -118,6 +118,7 @@
 
                 isFullscreen = true;
             }
+            min_max[0].setAttribute('aria-pressed', String(isFullscreen));
             editor.resize();
         }
 
