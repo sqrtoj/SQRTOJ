@@ -5634,6 +5634,22 @@ msgstr "Mã truy cập không hợp lệ."
 msgid "Please enter your access code:"
 msgstr "Hãy nhập mã truy cập của bạn:"
 
+#: judge/views/contests.py templates/contest/access_code.html
+msgid "Virtual contest"
+msgstr "Thi ảo"
+
+#: judge/views/contests.py
+msgid "Start virtual contest"
+msgstr "Bắt đầu thi ảo"
+
+#: templates/contest/access_code.html
+msgid "Your timer starts when you confirm and keeps running if you close this page."
+msgstr "Thời gian làm bài tính từ lúc bạn bấm bắt đầu và vẫn tiếp tục nếu bạn đóng trang."
+
+#: templates/contest/access_code.html
+msgid "Back to contest"
+msgstr "Quay lại kỳ thi"
+
 #: templates/contest/access_code.html:32
 msgid "Join Contest"
 msgstr "Tham gia kỳ thi"

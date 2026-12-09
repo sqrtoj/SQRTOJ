@@ -957,6 +957,75 @@ class VirtualContestJoinTests(TestCase):
         self.join_url = reverse('contest_join', args=[self.contest.key])
         self.history = self.contest.users.filter(user=self.user.profile)
 
+    def test_preview_and_back_link_leave_history_untouched(self):
+        archive = self.client.get(reverse('contest_list'))
+        detail = self.client.get(self.contest.get_absolute_url())
+        for response in (archive, detail):
+            self.assertContains(response, 'href="%s"' % self.join_url)
+            self.assertNotContains(response, 'action="%s"' % self.join_url)
+
+        self.contest.time_limit = timezone.timedelta(minutes=35, seconds=17)
+        self.contest.save(update_fields=['time_limit'])
+        preview = self.client.get(self.join_url)
+        self.assertTrue(preview.context['virtual'])
+        self.assertContains(preview, '35:17')
+        self.assertContains(preview, 'href="%s"' % self.contest.get_absolute_url())
+        self.assertNotContains(preview, 'name="access_code"')
+        self.client.get(self.contest.get_absolute_url())
+        self.assertFalse(self.history.exists())
+        self.assertIsNone(self.user.profile.current_contest_id)
+
+        self.client.post(self.join_url)
+        attempt = self.history.get()
+        self.assertEqual(attempt.end_time - attempt.real_start, self.contest.time_limit)
+        self.assertRedirects(self.client.get(self.join_url), self.contest.get_absolute_url(),
+                             fetch_redirect_response=False)
+
+    def test_preview_keeps_other_contest_until_confirmation(self):
+        other = create_contest('another', is_visible=True)
+        self.client.post(reverse('contest_join', args=[other.key]))
+        preview = self.client.get(self.join_url)
+        self.assertContains(preview, 'Joining this contest will leave another.')
+        self.assertEqual(preview.context['contest'].virtual_duration, self.contest.contest_window_length)
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.current_contest.contest_id, other.pk)
+        self.assertFalse(self.history.exists())
+
+    def test_code_errors_keep_the_virtual_preview(self):
+        self.contest.access_code = 'example code'
+        self.contest.save(update_fields=['access_code'])
+        preview = self.client.get(self.join_url)
+        self.assertContains(preview, 'name="access_code"')
+        for value in ('wrong', ''):
+            response = self.client.post(self.join_url, {'access_code': value})
+            self.assertTrue(response.context['virtual'])
+            self.assertContains(response, 'aria-describedby="code-error"')
+            self.assertNotContains(response, 'value="wrong"')
+        self.assertFalse(self.history.exists())
+        self.client.post(self.join_url, {'access_code': self.contest.access_code})
+        self.assertEqual(self.history.count(), 1)
+
+    def test_closed_virtual_and_anonymous_requests_cannot_start_the_clock(self):
+        self.contest.disallow_virtual = True
+        self.contest.save(update_fields=['disallow_virtual'])
+        self.assertRedirects(self.client.get(self.join_url), self.contest.get_absolute_url(),
+                             fetch_redirect_response=False)
+        self.client.logout()
+        self.assertIn('next=', self.client.get(self.join_url).url)
+        self.assertFalse(self.history.exists())
+
+    def test_code_protected_registration_uses_registration_action(self):
+        now = timezone.now()
+        contest = create_contest('registration', is_visible=True, start_time=now + timezone.timedelta(days=1),
+                                 end_time=now + timezone.timedelta(days=2), registration_start=now,
+                                 registration_end=now + timezone.timedelta(hours=12), access_code='invite')
+        register = reverse('contest_register', args=[contest.key])
+        form = self.client.get(register)
+        self.assertContains(form, '>Register</button>')
+        self.assertNotContains(form, 'Start virtual contest')
+        self.client.post(register, {'access_code': contest.access_code})
+        self.assertTrue(contest.users.get(user=self.user.profile).pre_registered)
+
     def test_repeated_join_preserves_attempt_score_and_start(self):
         self.assertEqual(self.client.post(self.join_url).status_code, 302)
         first = self.history.get()
