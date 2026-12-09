@@ -3,7 +3,6 @@
 {% block js_media %}
     {% compress js %}
         {% include "stats/media-js.html" %}
-        <script type="text/javascript" src="{{ static('vnoj/daterangepicker/daterangepicker.min.js') }}"></script>
         <script type="text/javascript">
             var by_day_chart = null;
             var by_language_chart = null;
@@ -78,45 +77,44 @@
 
             $(function () {
                 var date_format = {{ _('HH:mm:ss MMMM D, YYYY')|htmltojs }};
-                var start = moment().subtract(6, 'days').startOf('day');
-                var end = moment().endOf('day');
+                var $preset = $('#stats-preset');
+                var $start = $('#stats-start');
+                var $end = $('#stats-end');
+                var input_format = 'YYYY-MM-DDTHH:mm:ss';
 
-                function cb(start_date, end_date) {
-                    $('#daterange span').text(start_date.format(date_format) + ' - ' + end_date.format(date_format));
+                function applyRange(start, end) {
+                    $('#stats-period').text(start.format(date_format) + ' – ' + end.format(date_format));
+                    draw_charts(start, end);
                 }
 
-                $('#daterange').daterangepicker({
-                    startDate: start,
-                    endDate: end,
-                    timePicker: true,
-                    timePicker24Hour: true,
-                    timePickerSeconds: true,
-                    locale: {
-                        customRangeLabel: {{ _('Custom Range')|htmltojs }},
-                        applyLabel: {{ _('Apply')|htmltojs }},
-                        cancelLabel: {{ _('Cancel')|htmltojs }},
-                        fromLabel: {{ _('From')|htmltojs }},
-                        toLabel: {{ _('To')|htmltojs }}
-                    },
-                    ranges: {
-                        {{ _('Last Minute')|htmltojs }}: [moment().subtract(1, 'minutes'), moment()],
-                        {{ _('Last Hour')|htmltojs }}: [moment().subtract(1, 'hours'), moment()],
-                        {{ _('Today')|htmltojs }}: [moment().startOf('day'), moment().endOf('day')],
-                        {{ _('Yesterday')|htmltojs }}: [moment().subtract(1, 'days').startOf('day'), moment().subtract(1, 'days').endOf('day')],
-                        {{ _('Last 7 Days')|htmltojs }}: [moment().subtract(6, 'days').startOf('day'), moment().endOf('day')],
-                        {{ _('Last 14 Days')|htmltojs }}: [moment().subtract(13, 'days').startOf('day'), moment().endOf('day')],
-                        {{ _('Last 30 Days')|htmltojs }}: [moment().subtract(29, 'days').startOf('day'), moment().endOf('day')],
-                        {{ _('Last 60 Days')|htmltojs }}: [moment().subtract(59, 'days').startOf('day'), moment().endOf('day')],
-                        {{ _('Last 90 Days')|htmltojs }}: [moment().subtract(89, 'days').startOf('day'), moment().endOf('day')]
+                function changePreset() {
+                    var preset = $preset.val();
+                    $('#stats-custom').prop('hidden', preset !== 'custom');
+                    if (preset === 'custom') return;
+
+                    var end = moment();
+                    var start = end.clone();
+                    if (preset === 'minute' || preset === 'hour') {
+                        start.subtract(1, preset);
+                    } else {
+                        if (preset === 'yesterday') end.subtract(1, 'day');
+                        var days = Number(preset) || 1;
+                        start = end.clone().subtract(days - 1, 'days').startOf('day');
+                        end.endOf('day');
                     }
-                }, cb);
+                    $start.val(start.clone().locale('en').format(input_format));
+                    $end.val(end.clone().locale('en').format(input_format));
+                    $end.attr('min', $start.val());
+                    applyRange(start, end);
+                }
 
-                $('#daterange').on('apply.daterangepicker', function(ev, picker) {
-                    draw_charts(picker.startDate, picker.endDate);
+                $preset.on('change', changePreset);
+                $start.on('input', function () { $end.attr('min', this.value); });
+                $('#stats-custom').on('submit', function (event) {
+                    event.preventDefault();
+                    applyRange(moment($start.val()), moment($end.val()));
                 });
-
-                cb(start, end);
-                draw_charts(start, end);
+                changePreset();
             });
         </script>
     {% endcompress %}
@@ -125,7 +123,6 @@
 {% block media %}
     {% include "status/media-css.html" %}
     {% block content_media %}{% endblock %}
-    <link rel="stylesheet" type="text/css" href="{{ static('vnoj/daterangepicker/daterangepicker.css') }}">
 {% endblock %}
 
 {% block title_ruler %}{% endblock %}
@@ -136,10 +133,27 @@
 {% endblock %}
 
 {% block body %}
-    <div id="daterange" class="daterange-picker">
-        <i class="fa fa-calendar"></i>&nbsp;
-        <span></span> <i class="fa fa-caret-down"></i>
+    <div class="stats-period-controls">
+        <label for="stats-preset">{{ _('Date range') }}</label>
+        <select id="stats-preset">
+            <option value="minute">{{ _('Last Minute') }}</option>
+            <option value="hour">{{ _('Last Hour') }}</option>
+            <option value="today">{{ _('Today') }}</option>
+            <option value="yesterday">{{ _('Yesterday') }}</option>
+            <option value="7" selected>{{ _('Last 7 Days') }}</option>
+            <option value="14">{{ _('Last 14 Days') }}</option>
+            <option value="30">{{ _('Last 30 Days') }}</option>
+            <option value="60">{{ _('Last 60 Days') }}</option>
+            <option value="90">{{ _('Last 90 Days') }}</option>
+            <option value="custom">{{ _('Custom Range') }}</option>
+        </select>
+        <form id="stats-custom" hidden>
+            <label>{{ _('From') }} <input id="stats-start" type="datetime-local" step="1" required></label>
+            <label>{{ _('To') }} <input id="stats-end" type="datetime-local" step="1" required></label>
+            <button type="submit">{{ _('Apply') }}</button>
+        </form>
     </div>
+    <p id="stats-period"></p>
     <p role="status" id="stats-status"></p>
     <button type="button" id="stats-retry" hidden>{{ _('Retry') }}</button>
     <div id="stats-charts" class="h-scrollable-table">
