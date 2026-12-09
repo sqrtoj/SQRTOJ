@@ -7489,6 +7489,33 @@ msgstr "Đề bài"
 msgid "Latest submission"
 msgstr "Lần nộp gần nhất"
 
+msgid "Compare my output with the sample"
+msgstr "Đối chiếu đầu ra của tôi với mẫu"
+
+msgid "Paste your program output"
+msgstr "Dán đầu ra của chương trình"
+
+msgid "Spaces and blank lines count. A final line break is optional."
+msgstr "Có phân biệt khoảng trắng và dòng trống. Có thể bỏ dấu xuống dòng cuối cùng."
+
+msgid "Compare text"
+msgstr "Đối chiếu văn bản"
+
+msgid "First difference on line {line}."
+msgstr "Khác biệt đầu tiên ở dòng {line}."
+
+msgid "Your text matches the sample output."
+msgstr "Văn bản của bạn trùng khớp với đầu ra mẫu."
+
+msgid "Copy sample input"
+msgstr "Sao chép đầu vào mẫu"
+
+msgid "Copy sample output"
+msgstr "Sao chép đầu ra mẫu"
+
+msgid "Sample selected. Use your device’s copy command."
+msgstr "Đã chọn dữ liệu mẫu. Hãy dùng lệnh sao chép trên thiết bị."
+
 #: templates/problem/submit.html
 msgid "Sample input"
 msgstr "Dữ liệu vào mẫu"

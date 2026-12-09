@@ -240,8 +240,34 @@
                 {% with problem=object %}
                     {% include "problem/problem-detail.html" %}
                 {% endwith %}
-                {% if sample_input %}<h3>{{ _('Sample input') }}</h3><pre>{{ sample_input }}</pre>{% endif %}
-                {% if sample_output %}<h3>{{ _('Sample output') }}</h3><pre>{{ sample_output }}</pre>{% endif %}
+                {% for kind, title, copy_label, sample in [
+                    ('input', _('Sample input'), _('Copy sample input'), sample_input),
+                    ('output', _('Sample output'), _('Copy sample output'), sample_output)
+                ] if sample %}
+                    <section class="workspace-sample">
+                        <header>
+                            <h3 id="sample-{{ kind }}-title">{{ title }}</h3>
+                            <span data-sample-tools hidden>
+                                <button type="button" aria-controls="sample-{{ kind }}">{{ copy_label }}</button>
+                            </span>
+                        </header>
+                        <pre id="sample-{{ kind }}"><code>{{ sample }}</code></pre>
+                        <textarea hidden readonly rows="3" spellcheck="false" dir="ltr"
+                                  id="sample-{{ kind }}-selection" aria-labelledby="sample-{{ kind }}-title"></textarea>
+                        <span role="status"></span>
+                    </section>
+                {% endfor %}
+                {% if sample_output %}
+                    <details id="sample-compare" hidden>
+                        <summary>{{ _('Compare my output with the sample') }}</summary>
+                        <label for="sample-actual">{{ _('Paste your program output') }}</label>
+                        <textarea id="sample-actual" rows="4" spellcheck="false" dir="ltr"
+                                  aria-describedby="sample-compare-rules"></textarea>
+                        <p id="sample-compare-rules">{{ _('Spaces and blank lines count. A final line break is optional.') }}</p>
+                        <button type="button">{{ _('Compare text') }}</button>
+                        <span role="status"></span>
+                    </details>
+                {% endif %}
             </div>
         </details>
         <section class="solve-workspace__editor" aria-labelledby="workspace-editor-heading">
@@ -323,5 +349,63 @@
 
 {% block bodyend %}
     {{ super() }}
+    {% if workspace and (sample_input or sample_output) %}
+        <script>
+            document.querySelectorAll('.workspace-sample').forEach(function (section) {
+                var tools = section.querySelector('[data-sample-tools]');
+                var sample = section.querySelector('pre');
+                var status = section.querySelector('[role=status]');
+                tools.hidden = false;
+                tools.querySelector('button').addEventListener('click', async function () {
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        try {
+                            await navigator.clipboard.writeText(sample.textContent);
+                            status.textContent = {{ _('Copied!')|htmltojs }};
+                            return;
+                        } catch (error) {
+                            // Some browsers expose the API while blocking clipboard access.
+                        }
+                    }
+                    var manual = section.querySelector('textarea');
+                    manual.value = sample.textContent;
+                    manual.hidden = false;
+                    sample.hidden = true;
+                    this.setAttribute('aria-controls', manual.id);
+                    manual.focus();
+                    manual.select();
+                    status.textContent = {{ _('Sample selected. Use your device’s copy command.')|htmltojs }};
+                });
+            });
+        </script>
+    {% endif %}
+    {% if workspace and sample_output %}
+        <script>
+            (function () {
+                var compare = document.getElementById('sample-compare');
+                var actual = compare.querySelector('textarea');
+                var status = compare.querySelector('[role=status]');
+
+                function lines(text) {
+                    return text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+                }
+
+                var expected = lines(document.getElementById('sample-output').textContent);
+                compare.hidden = false;
+                actual.addEventListener('input', function () { status.textContent = ''; });
+                compare.querySelector('button').addEventListener('click', function () {
+                    var submitted = lines(actual.value);
+                    var count = Math.max(expected.length, submitted.length);
+                    for (var index = 0; index < count; index++) {
+                        if (expected[index] !== submitted[index]) {
+                            var message = {{ _('First difference on line {line}.')|htmltojs }};
+                            status.textContent = message.replace('{line}', index + 1);
+                            return;
+                        }
+                    }
+                    status.textContent = {{ _('Your text matches the sample output.')|htmltojs }};
+                });
+            })();
+        </script>
+    {% endif %}
     {% if workspace and REQUIRE_JAX %}{% include "mathjax-load.html" %}{% endif %}
 {% endblock %}

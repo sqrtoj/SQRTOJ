@@ -639,7 +639,11 @@ class SolveWorkspaceTests(TestCase):
         page = self.client.get(route, HTTP_ACCEPT_LANGUAGE='vi')
         self.assertContains(page, 'Tìm kết quả.')
         self.assertContains(page, '&lt;sample&gt;')
-        self.assertContains(page, '<pre>42</pre>')
+        samples = html.fromstring(page.content)
+        self.assertEqual(samples.get_element_by_id('sample-output').text_content(), '42')
+        self.assertEqual(samples.get_element_by_id('sample-input').text_content(), '<sample>')
+        self.assertEqual(samples.xpath('//span[@data-sample-tools and @hidden]/button/@aria-controls'),
+                         ['sample-input', 'sample-output'])
         self.assertContains(page, reverse('submission_status', args=[own.pk]))
         self.assertNotContains(self.client.get(route, {'overlay': 1}), 'class="solve-workspace"')
         contest = create_contest('workspacecontest', is_visible=True)
@@ -648,6 +652,19 @@ class SolveWorkspaceTests(TestCase):
         profile.current_contest = create_contest_participation(contest, profile)
         profile.save(update_fields=['current_contest'])
         self.assertNotContains(self.client.get(route), reverse('submission_status', args=[own.pk]))
+
+    def test_output_comparison_is_optional_and_separate_from_submission(self):
+        self.client.force_login(create_user('reader'))
+        problem = create_problem('comparison', is_public=True, sample_input='10')
+        route = reverse('problem_submit', args=(problem.code,))
+        self.assertNotContains(self.client.get(route), 'id="sample-compare"')
+        problem.sample_output = 'ten'
+        problem.save(update_fields=['sample_output'])
+        page = html.fromstring(self.client.get(route).content)
+        compare = page.get_element_by_id('sample-compare')
+        self.assertEqual(compare.xpath('.//textarea/@id'), ['sample-actual'])
+        self.assertFalse(compare.xpath('ancestor::form | .//textarea/@name'))
+        self.assertNotContains(self.client.get(route, {'overlay': 1}), 'id="sample-compare"')
 
     def test_private_problem(self):
         self.client.force_login(create_user('writer'))
