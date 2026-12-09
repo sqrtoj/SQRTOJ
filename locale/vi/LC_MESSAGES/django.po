@@ -7918,6 +7918,18 @@ msgstr "60 ngày qua"
 msgid "Last 90 Days"
 msgstr "90 ngày qua"
 
+#: templates/status/oj-status.html
+msgid "Loading statistics…"
+msgstr "Đang tải thống kê…"
+
+#: templates/status/oj-status.html
+msgid "Could not load statistics for this period."
+msgstr "Không tải được thống kê cho khoảng thời gian này."
+
+#: templates/status/oj-status.html
+msgid "Retry"
+msgstr "Thử lại"
+
 #: templates/status/oj-status.html:122
 msgid "Submissions by Day"
 msgstr "Bài nộp theo ngày"
