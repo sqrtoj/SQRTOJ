@@ -150,6 +150,23 @@ class SubmissionTestCase(CommonDataMixin, TestCase):
 
         self.ie_submission.update_contest()
 
+    def test_queue_histogram_boundaries(self):
+        self.client.force_login(self.users['superuser'])
+        start = timezone.now().replace(microsecond=0)
+        sample = self.basic_submission
+        for microseconds in (-1, 0, 1, 1000000, 1000001, 600000000, 600000001):
+            entry = Submission.objects.create(user=sample.user, problem=sample.problem, language=sample.language)
+            Submission.objects.filter(pk=entry.pk).update(
+                date=start, judged_date=start + timezone.timedelta(microseconds=microseconds),
+            )
+        Submission.objects.filter(pk=sample.pk).update(date=start, judged_date=start, rejudged_date=start)
+        response = self.client.post('/stats/data/all/', {
+            'start_date': start.isoformat(), 'end_date': start.isoformat(), 'utc_offset': '0',
+        })
+        self.assertEqual(response.status_code, 200)
+        counts = response.json()['queue_time']['datasets'][0]['data']
+        self.assertEqual(counts, [3, 1, 0, 0, 0, 0, 0, 0, 1, 1])
+
     def test_queued_submission(self):
         self.assertIsNone(self.queued_submission.result_class)
         self.assertEqual(self.queued_submission.memory_bytes, 0)
