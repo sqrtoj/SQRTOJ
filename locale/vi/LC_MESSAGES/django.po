@@ -4149,6 +4149,26 @@ msgstr "trang lỗi %s"
 msgid "Runtimes"
 msgstr "Các ngôn ngữ"
 
+#: templates/organization/contest-list.html
+msgid "Class progress"
+msgstr "Tiến độ lớp"
+
+#: templates/organization/contest-list.html
+msgid "Submissions during the official attempt"
+msgstr "Bài nộp trong lượt làm chính thức"
+
+#: templates/organization/contest-list.html
+msgid "Problems attempted"
+msgstr "Số bài đã thử"
+
+#: templates/organization/contest-list.html
+msgid "No students assigned yet."
+msgstr "Chưa có học sinh được giao bài."
+
+#: templates/organization/contest-list.html
+msgid "Assign a problem set"
+msgstr "Giao bộ bài tập"
+
 #: judge/views/organization.py:77
 msgid "Cannot view other organizations"
 msgstr "Không thể xem các tổ chức khác"

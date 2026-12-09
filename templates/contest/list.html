@@ -212,6 +212,9 @@
         <a href="{{ url('contest_view', contest.key) }}" class="contest-list-title">
             {{- contest.name -}}
         </a>
+        {% if teaching_ids and contest.pk in teaching_ids %}
+            <a href="{{ url('classwork_progress', organization.slug, contest.key) }}">{{ _('Class progress') }}</a>
+        {% endif %}
         <span class="contest-tags">
             {% if not contest.is_visible %}
                 <span class="contest-tag contest-tag--hidden">

@@ -4,3 +4,38 @@
     {% set tab = 'contest-list' %}
     {% include "organization/tabs.html" %}
 {% endblock %}
+
+{% block body %}
+    {% if classwork %}
+        <div class="contest-section-head">
+            <h2>{{ _('Class progress') }}</h2>
+            <a href="{{ url('contest_view', classwork.key) }}">{{ classwork.name }}</a>
+        </div>
+        <div class="h-scrollable-table">
+            <table class="table striped">
+                <caption>{{ _('Submissions during the official attempt') }}</caption>
+                <thead><tr>
+                    <th scope="col">{{ _('Username') }}</th>
+                    <th scope="col">{{ _('Problems attempted') }}</th>
+                    <th scope="col">{{ _('Submissions') }}</th>
+                </tr></thead>
+                <tbody>
+                    {% for learner, activity in progress_rows %}
+                        <tr><th scope="row">{{ learner.user.username }}</th>
+                            <td>{{ activity.attempted if activity else 0 }} / {{ problem_count }}</td>
+                            <td>{{ activity.submissions if activity else 0 }}</td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="3">{{ _('No students assigned yet.') }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page_obj.has_other_pages() %}{% include "list-pages.html" %}{% endif %}
+    {% else %}
+        {% if organization.is_admin(request.profile) and perms.judge.create_private_contest %}
+            <a class="button" href="{{ url('contest_create_organization', organization.slug) }}">{{ _('Assign a problem set') }}</a>
+        {% endif %}
+        {{ super() }}
+    {% endif %}
+{% endblock %}
