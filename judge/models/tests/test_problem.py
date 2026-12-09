@@ -1,4 +1,7 @@
+import warnings
+
 from django.core.exceptions import ValidationError
+from django.core.paginator import UnorderedObjectListWarning
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone, translation
 
@@ -556,13 +559,16 @@ class SolutionTestCase(CommonDataMixin, TestCase):
 
 class ProblemListOrderingTests(TestCase):
     def test_anonymous_solved_sort_uses_default_order(self):
-        older = create_problem('older', is_public=True)
-        newer = create_problem('newer', is_public=True)
-        Problem.objects.filter(pk=older.pk).update(date=timezone.now() - timezone.timedelta(days=1))
-        response = self.client.get('/problems/', {'order': 'solved'})
+        now = timezone.now()
+        older = create_problem('older', is_public=True, date=now - timezone.timedelta(days=1))
+        newer = create_problem('newer', is_public=True, date=now)
+        undated = create_problem('undated', is_public=True)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', UnorderedObjectListWarning)
+            response = self.client.get('/problems/', {'order': 'solved'})
         paginator = response.context_data['page_obj'].paginator
         self.assertTrue(paginator.object_list.ordered)
-        self.assertEqual(list(paginator.object_list.values_list('pk', flat=True)), [newer.pk, older.pk])
+        self.assertEqual(list(paginator.object_list.values_list('pk', flat=True)), [newer.pk, older.pk, undated.pk])
 
 
 class DisallowedCharactersValidatorTestCase(SimpleTestCase):
