@@ -636,6 +636,19 @@ class SolveWorkspaceTests(TestCase):
         profile.save(update_fields=['current_contest'])
         self.assertNotContains(self.client.get(route), reverse('submission_status', args=[own.pk]))
 
+    def test_output_comparison_is_optional_and_separate_from_submission(self):
+        self.client.force_login(create_user('reader'))
+        problem = create_problem('comparison', is_public=True, sample_input='10')
+        route = reverse('problem_submit', args=(problem.code,))
+        self.assertNotContains(self.client.get(route), 'id="sample-compare"')
+        problem.sample_output = 'ten'
+        problem.save(update_fields=['sample_output'])
+        page = html.fromstring(self.client.get(route).content)
+        compare = page.get_element_by_id('sample-compare')
+        self.assertEqual(compare.xpath('.//textarea/@id'), ['sample-actual'])
+        self.assertFalse(compare.xpath('ancestor::form | .//textarea/@name'))
+        self.assertNotContains(self.client.get(route, {'overlay': 1}), 'id="sample-compare"')
+
     def test_private_problem(self):
         self.client.force_login(create_user('writer'))
         problem = create_problem('privateworkspace', is_public=False, description='Private statement')

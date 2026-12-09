@@ -257,6 +257,17 @@
                         <span role="status"></span>
                     </section>
                 {% endfor %}
+                {% if sample_output %}
+                    <details id="sample-compare" hidden>
+                        <summary>{{ _('Compare my output with the sample') }}</summary>
+                        <label for="sample-actual">{{ _('Paste your program output') }}</label>
+                        <textarea id="sample-actual" rows="4" spellcheck="false" dir="ltr"
+                                  aria-describedby="sample-compare-rules"></textarea>
+                        <p id="sample-compare-rules">{{ _('Spaces and blank lines count. A final line break is optional.') }}</p>
+                        <button type="button">{{ _('Compare text') }}</button>
+                        <span role="status"></span>
+                    </details>
+                {% endif %}
             </div>
         </details>
         <section class="solve-workspace__editor" aria-labelledby="workspace-editor-heading">
@@ -365,6 +376,35 @@
                     status.textContent = {{ _('Sample selected. Use your device’s copy command.')|htmltojs }};
                 });
             });
+        </script>
+    {% endif %}
+    {% if workspace and sample_output %}
+        <script>
+            (function () {
+                var compare = document.getElementById('sample-compare');
+                var actual = compare.querySelector('textarea');
+                var status = compare.querySelector('[role=status]');
+
+                function lines(text) {
+                    return text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+                }
+
+                var expected = lines(document.getElementById('sample-output').textContent);
+                compare.hidden = false;
+                actual.addEventListener('input', function () { status.textContent = ''; });
+                compare.querySelector('button').addEventListener('click', function () {
+                    var submitted = lines(actual.value);
+                    var count = Math.max(expected.length, submitted.length);
+                    for (var index = 0; index < count; index++) {
+                        if (expected[index] !== submitted[index]) {
+                            var message = {{ _('First difference on line {line}.')|htmltojs }};
+                            status.textContent = message.replace('{line}', index + 1);
+                            return;
+                        }
+                    }
+                    status.textContent = {{ _('Your text matches the sample output.')|htmltojs }};
+                });
+            })();
         </script>
     {% endif %}
     {% if workspace and REQUIRE_JAX %}{% include "mathjax-load.html" %}{% endif %}
