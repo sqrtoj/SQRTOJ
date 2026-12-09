@@ -1096,6 +1096,88 @@ class ContestTagTestCase(TestCase):
         self.assertEqual(self.dark_tag.text_color, '#fff')
 
 
+class VirtualContestJoinTests(TestCase):
+    fixtures = ['language_all.json']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = create_user('virtual_runner')
+        now = timezone.now()
+        cls.contest = create_contest('practice', is_visible=True, start_time=now - timezone.timedelta(days=2),
+                                     end_time=now - timezone.timedelta(days=1))
+
+    def setUp(self):
+        self.client.force_login(self.user)
+        self.join_url = reverse('contest_join', args=[self.contest.key])
+        self.history = self.contest.users.filter(user=self.user.profile)
+
+    def test_repeated_join_preserves_attempt_score_and_start(self):
+        self.assertEqual(self.client.post(self.join_url).status_code, 302)
+        first = self.history.get()
+        self.history.update(score=27)
+
+        self.assertEqual(self.client.post(self.join_url).status_code, 302)
+        self.user.profile.refresh_from_db()
+        self.contest.refresh_from_db()
+        self.assertEqual(self.history.count(), 1)
+        self.assertEqual(self.user.profile.current_contest_id, first.pk)
+        self.assertEqual(self.user.profile.current_contest.real_start, first.real_start)
+        self.assertEqual(self.user.profile.current_contest.score, 27)
+        self.assertEqual(self.contest.virtual_count, 1)
+
+    def test_leaving_and_expiry_each_allow_a_new_attempt(self):
+        self.client.post(self.join_url)
+        self.client.post(reverse('contest_leave', args=[self.contest.key]))
+        self.client.post(self.join_url)
+        self.history.filter(virtual=2).update(real_start=self.contest.start_time)
+        self.client.post(self.join_url)
+        self.user.profile.refresh_from_db()
+        self.contest.refresh_from_db()
+        self.assertEqual(sorted(self.history.values_list('virtual', flat=True)), [1, 2, 3])
+        self.assertEqual(self.user.profile.current_contest.virtual, 3)
+        self.assertEqual(self.contest.virtual_count, 3)
+
+    def test_access_code_and_closed_virtual_entry_are_checked_before_start(self):
+        self.contest.access_code = 'practice code'
+        self.contest.save(update_fields=['access_code'])
+        self.assertEqual(self.client.post(self.join_url).url, self.join_url)
+        self.assertEqual(self.client.post(self.join_url, {'access_code': 'wrong'}).status_code, 200)
+        self.assertFalse(self.history.exists())
+        self.assertEqual(self.client.post(self.join_url, {'access_code': self.contest.access_code}).status_code, 302)
+        self.client.post(reverse('contest_leave', args=[self.contest.key]))
+        self.contest.disallow_virtual = True
+        self.contest.save(update_fields=['disallow_virtual'])
+        self.assertEqual(self.client.post(self.join_url, {'access_code': self.contest.access_code}).status_code, 200)
+        self.assertEqual(self.history.count(), 1)
+
+    def test_old_leave_form_cannot_end_the_new_attempt(self):
+        self.client.post(self.join_url)
+        first = self.history.get()
+        leave_url = reverse('contest_leave', args=[self.contest.key])
+        self.assertContains(self.client.get(self.contest.get_absolute_url()),
+                            'name="participation" value="%d"' % first.pk)
+        self.client.post(leave_url, {'participation': first.pk})
+        self.client.post(self.join_url)
+        second = self.history.get(virtual=2)
+        self.client.post(leave_url, {'participation': first.pk})
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.current_contest_id, second.pk)
+
+    def test_late_cleanup_preserves_a_newer_attempt(self):
+        self.client.post(self.join_url)
+        profile = self.user.profile
+        profile.refresh_from_db()
+        old_attempt = profile.current_contest_id
+        self.client.post(reverse('contest_leave', args=[self.contest.key]))
+        self.client.post(self.join_url)
+        profile.remove_contest()
+        new_attempt = self.history.get(virtual=2)
+        self.assertNotEqual(old_attempt, new_attempt.pk)
+        self.assertEqual(profile.current_contest_id, new_attempt.pk)
+        profile.refresh_from_db()
+        self.assertEqual(profile.current_contest_id, new_attempt.pk)
+
+
 class MinValueOrNoneValidatorTestCase(SimpleTestCase):
     def test_both_integers(self):
         self.assertIsNone(MinValueOrNoneValidator(-1)(100))
