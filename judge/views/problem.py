@@ -362,9 +362,7 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
 
     def get_paginator(self, queryset, per_page, orphans=0,
                       allow_empty_first_page=True, **kwargs):
-        paginator = DiggPaginator(queryset, per_page, body=6, padding=2, orphans=orphans,
-                                  count=queryset.values('pk').count(),
-                                  allow_empty_first_page=allow_empty_first_page, **kwargs)
+        count = queryset.values('pk').count()
         queryset = queryset.add_i18n_name(self.request.LANGUAGE_CODE)
         sort_key = self.order.lstrip('-')
         if sort_key in self.sql_sort:
@@ -377,31 +375,29 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
         elif sort_key == 'editorial':
             queryset = queryset.order_by(self.order.replace('editorial', 'has_public_editorial'), 'id')
         elif sort_key == 'solved':
-            if self.request.user.is_authenticated:
-                profile = self.request.profile
-                solved = user_completed_ids(profile)
-                attempted = user_attempted_ids(profile)
+            profile = self.request.profile
+            solved = user_completed_ids(profile)
+            attempted = user_attempted_ids(profile)
 
-                queryset = queryset.annotate(
-                    solved_order=Case(
-                        When(id__in=solved, then=Value(1)),
-                        When(id__in=attempted, then=Value(0)),
-                        default=Value(-1),
-                        output_field=IntegerField(),
-                    ),
-                ).order_by(('-' if self.order.startswith('-') else '') + 'solved_order', 'id')
+            queryset = queryset.annotate(
+                solved_order=Case(
+                    When(id__in=solved, then=Value(1)),
+                    When(id__in=attempted, then=Value(0)),
+                    default=Value(-1),
+                    output_field=IntegerField(),
+                ),
+            ).order_by(('-' if self.order.startswith('-') else '') + 'solved_order', 'id')
         elif sort_key == 'type':
-            if self.show_types:
-                first_type_name = (
-                    Problem.types.through.objects.filter(problem=OuterRef('pk'))
-                    .order_by('problemtype__full_name')
-                    .values('problemtype__full_name')[:1]
-                )
-                queryset = queryset.annotate(
-                    first_type=Subquery(first_type_name),
-                ).order_by(('-' if self.order.startswith('-') else '') + 'first_type', 'id')
-        paginator.object_list = queryset
-        return paginator
+            first_type_name = (
+                Problem.types.through.objects.filter(problem=OuterRef('pk'))
+                .order_by('problemtype__full_name')
+                .values('problemtype__full_name')[:1]
+            )
+            queryset = queryset.annotate(
+                first_type=Subquery(first_type_name),
+            ).order_by(('-' if self.order.startswith('-') else '') + 'first_type', 'id')
+        return DiggPaginator(queryset, per_page, body=6, padding=2, orphans=orphans, count=count,
+                             allow_empty_first_page=allow_empty_first_page, **kwargs)
 
     @cached_property
     def profile(self):
@@ -527,6 +523,8 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
         self.all_sorts = set(self.all_sorts)
         if not self.show_types:
             self.all_sorts.discard('type')
+        if not request.user.is_authenticated:
+            self.all_sorts.discard('solved')
 
         self.category = safe_int_or_none(request.GET.get('category'))
         if 'type' in request.GET:
