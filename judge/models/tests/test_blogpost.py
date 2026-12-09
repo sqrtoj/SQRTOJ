@@ -57,6 +57,19 @@ class BlogPostTestCase(CommonDataMixin, TestCase):
     def test_basic_blogpost(self):
         self.assertEqual(str(self.basic_blogpost), self.basic_blogpost.title)
 
+    def test_share_image_is_absolute(self):
+        url = self.visible_blogpost.get_absolute_url()
+        for image, expected in (
+            ('', 'https://testserver/logo.png'),
+            ('/media/cover.png', 'https://testserver/media/cover.png'),
+            ('https://images.example.org/cover.png', 'https://images.example.org/cover.png'),
+        ):
+            with self.subTest(image=image):
+                self.visible_blogpost.og_image = image
+                self.visible_blogpost.save(update_fields=['og_image'])
+                response = self.client.get(url, secure=True)
+                self.assertContains(response, '<meta property="og:image" content="%s">' % expected, html=True)
+
     def test_basic_blogpost_methods(self):
         data = {
             'superuser': {
