@@ -4323,6 +4323,45 @@ msgid "By problem"
 msgstr "Theo bài tập"
 
 #: templates/organization/contest-list.html
+msgid "Back to problems to review"
+msgstr "Quay lại danh sách bài nên chữa"
+
+#: templates/organization/contest-list.html
+#, python-format
+msgid "Students still working on %(problem)s"
+msgstr "Học sinh chưa giải được bài %(problem)s"
+
+#: templates/organization/contest-list.html
+msgid "Students with the most graded attempts appear first."
+msgstr "Học sinh có nhiều lượt nộp đã chấm nhất đứng đầu danh sách."
+
+#: templates/organization/contest-list.html
+msgid "Graded attempts"
+msgstr "Lượt nộp đã chấm"
+
+#: templates/organization/contest-list.html
+msgid "Latest graded result"
+msgstr "Kết quả gần nhất"
+
+#: templates/organization/contest-list.html
+#, python-format
+msgid "Private feedback for %(name)s"
+msgstr "Nhận xét riêng cho %(name)s"
+
+#: templates/organization/contest-list.html
+msgid "No assigned student has an unresolved graded attempt on this problem."
+msgstr "Hiện không có học sinh nào đã có kết quả chấm mà vẫn chưa giải được bài này."
+
+#: templates/organization/contest-list.html
+#, python-format
+msgid "View students still working on %(problem)s"
+msgstr "Xem học sinh chưa giải được bài %(problem)s"
+
+#: templates/organization/contest-list.html
+msgid "View students"
+msgstr "Xem học sinh"
+
+#: templates/organization/contest-list.html
 msgid "Problems to review"
 msgstr "Bài nên chữa"
 
