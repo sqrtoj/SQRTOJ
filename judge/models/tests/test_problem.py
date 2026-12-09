@@ -554,6 +554,17 @@ class SolutionTestCase(CommonDataMixin, TestCase):
         self._test_object_methods_with_users(self.unpublished_solution, data)
 
 
+class ProblemListOrderingTests(TestCase):
+    def test_anonymous_solved_sort_uses_default_order(self):
+        older = create_problem('older', is_public=True)
+        newer = create_problem('newer', is_public=True)
+        Problem.objects.filter(pk=older.pk).update(date=timezone.now() - timezone.timedelta(days=1))
+        response = self.client.get('/problems/', {'order': 'solved'})
+        paginator = response.context_data['page_obj'].paginator
+        self.assertTrue(paginator.object_list.ordered)
+        self.assertEqual(list(paginator.object_list.values_list('pk', flat=True)), [newer.pk, older.pk])
+
+
 class DisallowedCharactersValidatorTestCase(SimpleTestCase):
     def test_valid(self):
         with self.settings(DMOJ_PROBLEM_STATEMENT_DISALLOWED_CHARACTERS={'“', '”', '‘', '’'}):
