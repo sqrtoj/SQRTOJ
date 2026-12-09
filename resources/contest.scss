@@ -684,6 +684,7 @@ form.contest-register-tab {
     > li {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(18rem, 38%);
+        scroll-margin-block-start: calc(var(--nav-height) + var(--space-3));
         gap: var(--space-3);
         align-items: center;
         padding: var(--space-4) var(--space-2);
@@ -719,6 +720,40 @@ form.contest-register-tab {
     dt { color: var(--color-text-secondary); }
     dd { font-size: 1.25rem; font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
     div:first-child dd { color: var(--color-text); }
+}
+
+.classwork-review-link {
+    display: inline-flex;
+    gap: var(--space-2);
+    align-items: center;
+    min-height: 2.75rem;
+}
+
+.classwork-learner-list {
+    padding: 0;
+    list-style: none;
+
+    > li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-2) var(--space-4);
+        padding-block: var(--space-3);
+        border-top: 1px solid var(--color-border);
+        overflow-wrap: anywhere;
+    }
+
+    dl, dl > div {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--space-1);
+    }
+
+    dl { margin-top: var(--space-2); column-gap: var(--space-4); }
+    dt { color: var(--color-text-secondary); }
+    dd { font-weight: var(--weight-semibold); }
 }
 
 .classwork-note {
