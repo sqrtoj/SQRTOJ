@@ -4340,6 +4340,10 @@ msgid "Graded attempts"
 msgstr "Lượt nộp đã chấm"
 
 #: templates/organization/contest-list.html
+msgid "Awaiting updated result"
+msgstr "Đang cập nhật kết quả"
+
+#: templates/organization/contest-list.html
 msgid "Latest graded result"
 msgstr "Kết quả gần nhất"
 

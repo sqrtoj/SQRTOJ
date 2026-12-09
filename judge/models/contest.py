@@ -876,14 +876,21 @@ class ContestSubmission(models.Model):
     @classmethod
     def learners_to_review(cls, contest, task_id, learner_ids):
         graded = cls.graded_classwork(contest, [task_id])
-        latest = (graded.filter(participation_id=OuterRef('participation_id'))
-                  .order_by('-submission__date', '-submission_id').values('outcome')[:1])
         return (graded.filter(participation__user_id__in=learner_ids)
                 .values('participation_id', learner_id=models.F('participation__user_id'),
                         username=models.F('participation__user__user__username'))
                 .annotate(attempts=models.Count('pk'), solves=models.Count('pk', filter=Q(outcome='AC')),
-                          latest_outcome=Subquery(latest))
+                          latest_date=models.Max('submission__date'))
                 .filter(solves=0).order_by('-attempts', 'username', 'learner_id'))
+
+    @classmethod
+    def latest_classwork_outcomes(cls, contest, task_id, rows):
+        # Fetch only the paginated learners' latest timestamps. Imported attempts can share a timestamp.
+        dates = {row['participation_id']: row['latest_date'] for row in rows}
+        matches = (cls.graded_classwork(contest, [task_id])
+                   .filter(participation_id__in=dates, submission__date__in=set(dates.values()))
+                   .order_by('submission_id').values_list('participation_id', 'submission__date', 'outcome'))
+        return {pk: outcome for pk, date, outcome in matches if date == dates[pk]}
 
     class Meta:
         verbose_name = _('contest submission')

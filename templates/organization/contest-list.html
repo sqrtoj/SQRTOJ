@@ -35,7 +35,7 @@
                                     <h4>{{ learner.username }}</h4>
                                     <dl>
                                         <div><dt>{{ _('Graded attempts') }}</dt><dd>{{ learner.attempts }}</dd></div>
-                                        <div><dt>{{ _('Latest graded result') }}</dt><dd>{{ verdict_names[learner.latest_outcome] }}</dd></div>
+                                        <div><dt>{{ _('Latest graded result') }}</dt><dd>{{ verdict_names.get(learner.latest_outcome, _('Awaiting updated result')) }}</dd></div>
                                     </dl>
                                 </div>
                                 <a class="classwork-review-link" href="{{ url('classwork_feedback', organization.slug, classwork.key, learner.learner_id) }}"

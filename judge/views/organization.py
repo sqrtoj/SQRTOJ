@@ -789,6 +789,10 @@ class ClassworkReviewLearners(ClassworkReport):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        rows = context['review_learners']
+        latest = ContestSubmission.latest_classwork_outcomes(self.classwork, self.task['task_id'], rows)
+        for row in rows:
+            row['latest_outcome'] = latest.get(row['participation_id'])
         back = reverse('classwork_problem_review', args=[self.organization.slug, self.classwork.key])
         origin_page = safe_int_or_none(self.request.GET.get('from_page', ''))
         if origin_page and origin_page > 1:

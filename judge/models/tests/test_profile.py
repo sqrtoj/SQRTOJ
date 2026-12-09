@@ -348,9 +348,10 @@ class ClassworkProgressTests(TestCase):
         url = self.learners_url(task)
         self.assertContains(self.review(), url)
         roster = self.org.members.values('pk')
-        with self.assertNumQueries(1):
+        with self.assertNumQueries(2):
             rows = list(ContestSubmission.learners_to_review(self.contest, task.pk, roster))
-        self.assertEqual([(r['username'], r['attempts'], r['latest_outcome']) for r in rows],
+            outcomes = ContestSubmission.latest_classwork_outcomes(self.contest, task.pk, rows)
+        self.assertEqual([(r['username'], r['attempts'], outcomes[r['participation_id']]) for r in rows],
                          [('waiting', 2, '_AC'), ('learner', 1, 'CE')])
         earlier = create_contest_problem(self.contest, 'earlier', order=0)
         for learner in (peer, student):
@@ -394,3 +395,20 @@ class ClassworkProgressTests(TestCase):
         self.client.force_login(self.teacher)
         self.contest.authors.clear()
         self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_paged_verdicts_match_each_learners_timestamp_during_regrading(self):
+        task = create_contest_problem(self.contest, 'exercise')
+        student = create_contest_participation(self.contest, self.student.profile)
+        peer = create_contest_participation(self.contest, Profile.objects.get(user__username='waiting'))
+        latest = self.attempt(student, task, 'TLE')
+        peer_attempt = self.attempt(peer, task, 'WA')
+        backdated = self.attempt(student, task, 'WA')
+        earlier = latest.submission.date - timezone.timedelta(minutes=1)
+        Submission.objects.filter(pk__in=[peer_attempt.submission_id, backdated.submission_id]).update(date=earlier)
+        rows = list(ContestSubmission.learners_to_review(self.contest, task.pk, self.org.members.values('pk')))
+        self.assertEqual(ContestSubmission.latest_classwork_outcomes(self.contest, task.pk, rows),
+                         {student.pk: 'TLE', peer.pk: 'WA'})
+        Submission.objects.filter(pk=latest.submission_id).update(status='G')
+        self.assertEqual(ContestSubmission.latest_classwork_outcomes(self.contest, task.pk, rows), {peer.pk: 'WA'})
+        with self.assertNumQueries(0):
+            self.assertEqual(ContestSubmission.latest_classwork_outcomes(self.contest, task.pk, []), {})
