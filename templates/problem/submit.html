@@ -232,6 +232,26 @@
         {% endif %}
     {% endif %}
 
+    {% if workspace %}
+    <div class="solve-workspace">
+        <details class="solve-workspace__statement" open>
+            <summary>{{ _('Problem statement') }}</summary>
+            <div class="content-description">
+                {% with problem=object %}
+                    {% include "problem/problem-detail.html" %}
+                {% endwith %}
+                {% if sample_input %}<h3>{{ _('Sample input') }}</h3><pre>{{ sample_input }}</pre>{% endif %}
+                {% if sample_output %}<h3>{{ _('Sample output') }}</h3><pre>{{ sample_output }}</pre>{% endif %}
+            </div>
+        </details>
+        <section class="solve-workspace__editor" aria-labelledby="workspace-editor-heading">
+            <header>
+                <h2 id="workspace-editor-heading">{{ _('Source code') }}</h2>
+                {% if latest_submission_id %}
+                    <a href="{{ url('submission_status', latest_submission_id) }}">{{ _('Latest submission') }}</a>
+                {% endif %}
+            </header>
+    {% endif %}
     <form id="problem_submit" data-template-url="{{ url('language_template_ajax') }}"
           data-draft-prefix="submit:v2:{{ request.user.pk }}:{{ object.pk }}:{{ draft_participation_id }}"
           {% if form.is_bound %}data-bound-source{% endif %} action="" method="post" class="form-area" enctype="multipart/form-data">
@@ -295,4 +315,13 @@
             </div>
         {% endif %}
     </form>
+    {% if workspace %}
+        </section>
+    </div>
+    {% endif %}
+{% endblock %}
+
+{% block bodyend %}
+    {{ super() }}
+    {% if workspace and REQUIRE_JAX %}{% include "mathjax-load.html" %}{% endif %}
 {% endblock %}
