@@ -246,12 +246,14 @@
                 ] if sample %}
                     <section class="workspace-sample">
                         <header>
-                            <h3>{{ title }}</h3>
+                            <h3 id="sample-{{ kind }}-title">{{ title }}</h3>
                             <span data-sample-tools hidden>
                                 <button type="button" aria-controls="sample-{{ kind }}">{{ copy_label }}</button>
                             </span>
                         </header>
                         <pre id="sample-{{ kind }}"><code>{{ sample }}</code></pre>
+                        <textarea hidden readonly rows="3" spellcheck="false" dir="ltr"
+                                  id="sample-{{ kind }}-selection" aria-labelledby="sample-{{ kind }}-title"></textarea>
                         <span role="status"></span>
                     </section>
                 {% endfor %}
@@ -353,11 +355,13 @@
                             // Some browsers expose the API while blocking clipboard access.
                         }
                     }
-                    var range = document.createRange();
-                    range.selectNodeContents(sample);
-                    var selection = window.getSelection();
-                    selection.removeAllRanges();
-                    selection.addRange(range);
+                    var manual = section.querySelector('textarea');
+                    manual.value = sample.textContent;
+                    manual.hidden = false;
+                    sample.hidden = true;
+                    this.setAttribute('aria-controls', manual.id);
+                    manual.focus();
+                    manual.select();
                     status.textContent = {{ _('Sample selected. Use your device’s copy command.')|htmltojs }};
                 });
             });
