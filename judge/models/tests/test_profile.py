@@ -5,13 +5,35 @@ from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
 
 from django.conf import settings
+from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 
 from judge.models import Profile
-from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, create_user
+from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation
+
+
+class OrganizationTestCase(CommonDataMixin, TestCase):
+    @classmethod
+    def setUpTestData(self):
+        super().setUpTestData()
+        self.profile = self.users['normal'].profile
+        self.profile.organizations.add(self.organizations['open'])
+
+    def test_contains(self):
+        self.assertIn(self.profile, self.organizations['open'])
+        self.assertIn(self.profile.id, self.organizations['open'])
+
+        self.assertNotIn(self.users['superuser'].profile, self.organizations['open'])
+        self.assertNotIn(self.users['superuser'].profile.id, self.organizations['open'])
+
+        with self.assertRaisesRegex(TypeError, 'Organization membership test'):
+            'aaaa' in self.organizations['open']
+
+    def test_str(self):
+        self.assertEqual(str(self.organizations['open']), 'open')
 
 
 class LeaderboardSearchTests(TestCase):
@@ -20,11 +42,10 @@ class LeaderboardSearchTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         for name, rating, points in [('Hòa', None, 4), ('An', 1500, 2), ('Lan', None, 2), ('Minh', 1500, 1)]:
-            profile = create_user(name).profile
-            Profile.objects.filter(pk=profile.pk).update(
-                rating=rating, performance_points=points, contribution_points=points,
-            )
-        Profile.objects.filter(pk=create_user('unlisted').profile.pk).update(is_unlisted=True)
+            Profile.objects.update_or_create(user=User.objects.create_user(name), defaults={
+                'rating': rating, 'performance_points': points, 'contribution_points': points,
+            })
+        Profile.objects.update_or_create(user=User.objects.create_user('unlisted'), defaults={'is_unlisted': True})
 
     @patch('judge.views.user.UserList.paginate_by', 2)
     @patch('judge.views.user.ContribList.paginate_by', 2)
@@ -54,27 +75,6 @@ class LeaderboardSearchTests(TestCase):
             self.assertEqual(self.client.get(reverse(route), {'handle': 'unknown'}).status_code, 404)
         redirect = self.client.get(reverse('user_ranking_redirect'), {'handle': 'AN', 'order': '--rating'})
         self.assertEqual(redirect.url, reverse('user_list') + '#user-An')
-
-
-class OrganizationTestCase(CommonDataMixin, TestCase):
-    @classmethod
-    def setUpTestData(self):
-        super().setUpTestData()
-        self.profile = self.users['normal'].profile
-        self.profile.organizations.add(self.organizations['open'])
-
-    def test_contains(self):
-        self.assertIn(self.profile, self.organizations['open'])
-        self.assertIn(self.profile.id, self.organizations['open'])
-
-        self.assertNotIn(self.users['superuser'].profile, self.organizations['open'])
-        self.assertNotIn(self.users['superuser'].profile.id, self.organizations['open'])
-
-        with self.assertRaisesRegex(TypeError, 'Organization membership test'):
-            'aaaa' in self.organizations['open']
-
-    def test_str(self):
-        self.assertEqual(str(self.organizations['open']), 'open')
 
 
 class ProfileTestCase(CommonDataMixin, TestCase):
