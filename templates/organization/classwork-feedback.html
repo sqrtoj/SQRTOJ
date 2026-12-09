@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block body %}
+    <p><a href="{{ url('contest_view', classwork.key) }}">{{ classwork.name }}</a> · {{ student.user.username }}</p>
+    {% if form %}
+        <form method="post" class="form-area">
+            {% csrf_token %}
+            {{ form.request_id }}
+            {{ form.request_id.errors }}
+            <label for="id_body">{{ _('Feedback for %(name)s', name=student.user.username) }}</label>
+            {{ form.body.errors }}
+            {{ form.body }}
+            <button type="submit" class="button">{{ _('Send feedback') }}</button>
+        </form>
+    {% endif %}
+    {% for note in notes %}
+        <article class="sidebox">
+            <h3>{{ note.author.user.username }} · {{ note.created|date(_("N j, Y, H:i")) }}</h3>
+            <p class="classwork-note">{{ note.body }}</p>
+        </article>
+    {% else %}
+        <p>{{ _('No feedback yet.') }}</p>
+    {% endfor %}
+    {% if page_obj.has_other_pages() %}{% include "list-pages.html" %}{% endif %}
+{% endblock %}

@@ -4149,6 +4149,34 @@ msgstr "trang lỗi %s"
 msgid "Runtimes"
 msgstr "Các ngôn ngữ"
 
+#: templates/organization/classwork-feedback.html
+msgid "Feedback"
+msgstr "Nhận xét"
+
+#: templates/organization/classwork-feedback.html
+msgid "Private feedback"
+msgstr "Nhận xét riêng"
+
+#: templates/organization/classwork-feedback.html
+msgid "My feedback"
+msgstr "Nhận xét dành cho tôi"
+
+#: templates/organization/classwork-feedback.html
+msgid "Feedback for %(name)s"
+msgstr "Nhận xét cho %(name)s"
+
+#: templates/organization/classwork-feedback.html
+msgid "Send feedback"
+msgstr "Gửi nhận xét"
+
+#: templates/organization/classwork-feedback.html
+msgid "No feedback yet."
+msgstr "Chưa có nhận xét."
+
+#: templates/organization/classwork-feedback.html
+msgid "This form has already been sent. Reload the page to write another note."
+msgstr "Nhận xét đã được gửi. Hãy tải lại trang để viết nhận xét mới."
+
 #: templates/organization/contest-list.html
 msgid "Class progress"
 msgstr "Tiến độ lớp"

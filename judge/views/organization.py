@@ -1,5 +1,6 @@
 from functools import cached_property
 from operator import attrgetter
+from uuid import uuid4
 
 from django import forms
 from django.conf import settings
@@ -12,19 +13,21 @@ from django.db.models import Count, FilteredRelation, Prefetch, Q
 from django.db.models.expressions import F, Value
 from django.db.models.functions import Coalesce
 from django.forms import Form, modelformset_factory
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.utils.html import format_html
 from django.utils.translation import gettext as _, gettext_lazy, ngettext
+from django.views.decorators.cache import never_cache
 from django.views.generic import CreateView, DetailView, FormView, ListView, UpdateView, View
 from django.views.generic.detail import SingleObjectMixin, SingleObjectTemplateResponseMixin
 from reversion import revisions
 
 from judge.forms import OrganizationForm
-from judge.models import BlogPost, Comment, Contest, ContestParticipation, ContestSubmission, Language, Organization, \
-    OrganizationRequest, Problem, Profile, Submission
+from judge.models import BlogPost, ClassworkFeedback, Comment, Contest, ContestParticipation, ContestSubmission, \
+    Language, Organization, OrganizationRequest, Problem, Profile, Submission
 from judge.models.profile import OrganizationMonthlyUsage
 from judge.tasks import on_new_problem
 from judge.utils.infinite_paginator import InfinitePaginationMixin
@@ -692,10 +695,14 @@ class ContestListOrganization(PrivateOrganizationMixin, ContestList):
         context = super(ContestListOrganization, self).get_context_data(**kwargs)
         if not self.is_in_organization_subdomain():
             context['title'] = self.organization.name
+        context['class_member'] = self.request.profile in self.organization
+        listed_ids = [p.contest_id for p in context['active_participations']]
+        for group in ('current_contests', 'future_contests', 'past_contests'):
+            listed_ids.extend(c.pk for c in context[group])
+        if context['class_member']:
+            invited = Contest.objects.filter(pk__in=listed_ids, private_contestants=self.request.profile)
+            context['invited_ids'] = set(invited.values_list('pk', flat=True))
         if self.can_edit_organization():
-            listed_ids = [p.contest_id for p in context['active_participations']]
-            for group in ('current_contests', 'future_contests', 'past_contests'):
-                listed_ids.extend(c.pk for c in context[group])
             context['teaching_ids'] = set(self.teaching_contests().filter(pk__in=listed_ids)
                                           .values_list('pk', flat=True))
         return context
@@ -730,6 +737,72 @@ class ClassworkProgress(AdminOrganizationMixin, DiggPaginatorMixin, ListView):
                        problem_count=self.classwork.contest_problems.count(),
                        progress_rows=[(learner, totals.get(learner.pk)) for learner in learners])
         return context
+
+
+class ClassworkFeedbackForm(forms.Form):
+    request_id = forms.UUIDField(widget=forms.HiddenInput)
+    body = forms.CharField(label=gettext_lazy('Feedback'), max_length=4000, widget=forms.Textarea)
+
+
+@method_decorator(never_cache, name='dispatch')
+class ClassworkFeedbackView(LoginRequiredMixin, OrganizationMixin, DiggPaginatorMixin, ListView):
+    template_name = 'organization/classwork-feedback.html'
+    context_object_name = 'notes'
+    paginate_by = 25
+
+    @cached_property
+    def classwork(self):
+        return get_object_or_404(Contest, key=self.kwargs['contest'], organizations=self.organization,
+                                 is_organization_private=True)
+
+    @cached_property
+    def can_write(self):
+        return self.can_edit_organization() and self.teaching_contests().filter(pk=self.classwork.pk).exists()
+
+    @cached_property
+    def student(self):
+        members = self.organization.members.select_related('user')
+        if self.classwork.is_private:
+            members = members.filter(pk__in=self.classwork.private_contestants.values('pk'))
+        if not self.can_write:
+            if not self.classwork.is_accessible_by(self.request.user):
+                raise Http404()
+            members = members.filter(pk=self.request.profile.pk)
+        return get_object_or_404(members, pk=self.kwargs['student'])
+
+    def get_queryset(self):
+        notes = ClassworkFeedback.objects.filter(organization=self.organization, contest=self.classwork,
+                                                 student=self.student)
+        if self.student.pk != self.request.profile.pk:
+            notes = notes.filter(author=self.request.profile)
+        return notes.select_related('author__user').order_by('-id')
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(title=_('Private feedback'), classwork=self.classwork, student=self.student)
+        if self.can_write:
+            context.setdefault('form', ClassworkFeedbackForm(initial={'request_id': uuid4()}))
+        context.update(paginate_query_context(self.request))
+        return context
+
+    def post(self, request, *args, **kwargs):
+        if not self.can_write or request.profile.mute:
+            raise PermissionDenied()
+        student = self.student
+        form = ClassworkFeedbackForm(request.POST)
+        if not form.is_valid():
+            self.object_list = self.get_queryset()
+            return self.render_to_response(self.get_context_data(form=form), status=400)
+        note, created = ClassworkFeedback.objects.get_or_create(
+            author=request.profile, request_id=form.cleaned_data['request_id'],
+            defaults={'organization': self.organization, 'contest': self.classwork, 'student': student,
+                      'body': form.cleaned_data['body']},
+        )
+        if not created and (note.student_id != student.pk or note.contest_id != self.classwork.pk or
+                            note.organization_id != self.organization.pk or note.body != form.cleaned_data['body']):
+            message = _('This form has already been sent. Reload the page to write another note.')
+            return HttpResponse(message, status=409)
+        return HttpResponseRedirect(request.path)
 
 
 class SubmissionListOrganization(InfinitePaginationMixin, PrivateOrganizationMixin, SubmissionsListBase):
