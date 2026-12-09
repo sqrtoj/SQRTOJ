@@ -22,7 +22,6 @@
     }
 
     function draw_bar_chart(data, $chart, show_percentage = true) {
-        var orig_data = JSON.parse(JSON.stringify(data));
         var ctx = $chart.find('canvas')[0].getContext('2d');
         ctx.canvas.height = 20 * data.labels.length + 100;
         var chart = new Chart(ctx, {
@@ -51,8 +50,11 @@
                     let nearest = chart.getElementsAtEventForMode(e, 'nearest', {intersect: false, axis: 'y'});
                     if (nearest.length) {
                         var bar = nearest[0];
-                        var datasetIndex = bar._datasetIndex, index = bar._index;
-                        chart.data.datasets[datasetIndex].data[index] = !bar.hidden ? 0 : orig_data.datasets[datasetIndex].data[index];
+                        var values = chart.data.datasets[bar._datasetIndex].data;
+                        if (!bar.hidden) {
+                            bar.visibleValue = values[bar._index];
+                        }
+                        values[bar._index] = bar.hidden ? bar.visibleValue : 0;
                         bar.hidden = !bar.hidden;
                         chart.update();
                     }
