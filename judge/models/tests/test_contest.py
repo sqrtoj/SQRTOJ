@@ -5,7 +5,8 @@ from django.urls import reverse
 from django.utils import timezone
 from lxml import html
 
-from judge.models import CombinedContestRanking, Contest, ContestParticipation, ContestTag, Language, Submission
+from judge.models import CombinedContestRanking, Contest, ContestParticipation, ContestSubmission, ContestTag, \
+    Language, Submission
 from judge.models.contest import MinValueOrNoneValidator
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
     create_contest_problem, create_problem, create_solution, create_user
@@ -1036,13 +1037,83 @@ class PracticeReviewTests(TestCase):
                                             real_start=self.contest.start_time)
         section, = self.review()
         self.assertIn('1 of 3', section.text_content())
-        self.assertEqual(section.xpath('.//dd/text()'), ['31', '22'])
-        self.assertEqual(set(section.xpath('.//a/@href')), {
+        self.assertEqual(section.xpath('.//dd/text()'), ['31'])
+        self.assertEqual(section.xpath('.//ul[@class="virtual-attempts"]//b/text()'), ['22'])
+        self.assertEqual(set(section.xpath('.//details//a/@href')), {
             '/problem/remaining', '/problem/remaining/editorial', '/problem/upcoming',
         })
         self.contest.scoreboard_visibility = Contest.SCOREBOARD_HIDDEN
         self.contest.save(update_fields=['scoreboard_visibility'])
-        self.assertFalse(self.review()[0].xpath('.//dd'))
+        section, = self.review()
+        self.assertFalse(section.xpath('.//dd | .//ul[@class="virtual-attempts"]//b'))
+
+    def attempt(self, number, user=None, **kwargs):
+        return ContestParticipation.objects.create(contest=self.contest, user=(user or self.user).profile,
+                                                   virtual=number, **kwargs)
+
+    def test_personal_history_pages_and_empty_attempt(self):
+        for number in range(1, 8):
+            self.attempt(number)
+        self.attempt(8, is_disqualified=True)
+        self.attempt(9, user=create_user('another'))
+        self.attempt(ContestParticipation.SPECTATE)
+        section, = self.review()
+        links = './/ul[@class="virtual-attempts"]/li/a'
+        self.assertEqual([item.find('.//strong').text for item in section.xpath(links)],
+                         ['Virtual attempt %d' % number for number in range(7, 2, -1)])
+        older_url, = section.xpath('.//a[text()="Older attempts"]/@href')
+        older = html.fromstring(self.client.get(self.route + older_url).content)
+        self.assertEqual(older.xpath(links + '//strong/text()'), ['Virtual attempt 2', 'Virtual attempt 1'])
+        self.assertTrue(older.xpath('.//a[text()="Newer attempts"]'))
+        page = self.client.get(older.xpath(links)[0].get('href'))
+        self.assertContains(page, 'No submissions to display.')
+        self.assertContains(page, '?attempt_page=2#virtual-attempt-history')
+        self.assertFalse(page.context_data['dynamic_update'])
+
+    def test_early_exit_lists_attempt_but_holds_score_until_window_ends(self):
+        self.attempt(1, score=88)
+        section, = self.review()
+        row, = section.xpath('.//ul[@class="virtual-attempts"]/li')
+        self.assertIn('Virtual attempt 1', row.text_content())
+        self.assertFalse(row.xpath('.//b'))
+
+    def test_attempt_rows_stats_and_filters_agree(self):
+        attempt = self.attempt(1)
+        second = self.attempt(2)
+        problem = create_contest_problem(self.contest, create_problem('attempts', is_public=True))
+        submissions = []
+        for participation, result in ((attempt, 'AC'), (second, 'WA'), (self.live, 'TLE')):
+            sub = Submission.objects.create(user=self.user.profile, contest_object=self.contest,
+                                            problem=problem.problem, result=result, status='D',
+                                            language=Language.get_python3())
+            ContestSubmission.objects.create(submission=sub, problem=problem, participation=participation)
+            submissions.append(sub.pk)
+        path = reverse('contest_all_user_submissions', args=(self.contest.key, self.user.username))
+        for query, expected in (({}, submissions[::-1]), ({'attempt': 1}, submissions[:1]),
+                                ({'attempt': 2}, submissions[1:2]), ({'attempt': 2, 'status': 'AC'}, [])):
+            page = self.client.get(path, query)
+            self.assertEqual([s.pk for s in page.context_data['submissions']], expected)
+            result = self.client.get(path, dict(query, results='')).json()
+            self.assertEqual(result['total'], len(expected))
+            if 'attempt' in query:
+                self.assertContains(page, 'name="attempt" value="%s"' % query['attempt'])
+
+    def test_attempt_drilldown_requires_own_inactive_history(self):
+        self.attempt(1)
+        self.attempt(2, is_disqualified=True)
+        path = reverse('contest_all_user_submissions', args=(self.contest.key, self.user.username))
+        for number in ('', 'invalid', -1, 0, 2, 99):
+            self.assertEqual(self.client.get(path, {'attempt': number}).status_code, 404)
+        self.client.force_login(create_user('reader'))
+        self.assertEqual(self.client.get(path, {'attempt': 1}).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(path, {'attempt': 1, 'results': ''}).status_code, 404)
+        self.client.force_login(self.user)
+        another = create_contest('active', is_visible=True)
+        profile = self.user.profile
+        profile.current_contest = create_contest_participation(another, profile)
+        profile.save(update_fields=['current_contest'])
+        self.assertEqual(self.client.get(path, {'attempt': 1}).status_code, 404)
 
     def test_no_history_or_active_attempt(self):
         self.client.force_login(create_user('observer'))
