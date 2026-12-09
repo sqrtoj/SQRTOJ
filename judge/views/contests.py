@@ -580,11 +580,12 @@ class ContestAccessDenied(Exception):
 
 
 class ContestAccessCodeForm(forms.Form):
-    access_code = forms.CharField(max_length=255)
+    access_code = forms.CharField(max_length=255, widget=forms.PasswordInput(attrs={
+        'autocomplete': 'off', 'autocapitalize': 'none', 'spellcheck': 'false',
+    }))
 
-    def __init__(self, *args, **kwargs):
-        super(ContestAccessCodeForm, self).__init__(*args, **kwargs)
-        self.fields['access_code'].widget.attrs.update({'autocomplete': 'off'})
+    def mark_invalid(self):
+        self.fields['access_code'].widget.attrs.update({'aria-invalid': 'true', 'aria-describedby': 'code-error'})
 
 
 class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
@@ -599,7 +600,7 @@ class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View)
         try:
             return self.register_contest(request)
         except ContestAccessDenied:
-            if request.POST.get('access_code'):
+            if 'access_code' in request.POST:
                 return self.ask_for_access_code(ContestAccessCodeForm(request.POST))
             else:
                 return HttpResponseRedirect(request.path)
@@ -664,8 +665,10 @@ class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View)
                 wrong_code = True
         else:
             form = ContestAccessCodeForm()
+        if wrong_code or form.errors:
+            form.mark_invalid()
         return render(self.request, 'contest/access_code.html', {
-            'form': form, 'wrong_code': wrong_code,
+            'form': form, 'wrong_code': wrong_code, 'contest': contest, 'submit_label': _('Register'),
             'title': _('Enter access code for "%s"') % contest.name,
         })
 
@@ -673,6 +676,12 @@ class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View)
 class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
+        if self.object.ended:
+            if self.object.disallow_virtual or self.is_in_contest:
+                return HttpResponseRedirect(self.object.get_absolute_url())
+            if not request.user.is_superuser and self.object.banned_users.filter(pk=request.profile.pk).exists():
+                return HttpResponseRedirect(self.object.get_absolute_url())
+            return self.ask_for_access_code()
         if not self.object.access_code:
             return HttpResponseRedirect(reverse('contest_view', args=(self.object.key,)))
         return self.ask_for_access_code()
@@ -682,7 +691,7 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
         try:
             return self.join_contest(request)
         except ContestAccessDenied:
-            if request.POST.get('access_code'):
+            if 'access_code' in request.POST:
                 return self.ask_for_access_code(ContestAccessCodeForm(request.POST))
             else:
                 return HttpResponseRedirect(request.path)
@@ -783,9 +792,14 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
                 wrong_code = True
         else:
             form = ContestAccessCodeForm()
+        virtual = contest.ended and not contest.disallow_virtual
+        if wrong_code or form.errors:
+            form.mark_invalid()
         return render(self.request, 'contest/access_code.html', {
-            'form': form, 'wrong_code': wrong_code,
-            'title': _('Enter access code for "%s"') % contest.name,
+            'form': form if not virtual or (contest.access_code and not self.can_edit) else None,
+            'wrong_code': wrong_code, 'contest': contest, 'virtual': virtual,
+            'submit_label': _('Start virtual contest') if virtual else _('Join Contest'),
+            'title': _('Virtual contest') if virtual else _('Enter access code for "%s"') % contest.name,
         })
 
 

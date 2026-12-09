@@ -531,7 +531,51 @@ $is_light_theme: true !default;
     margin-left: var(--space-2);
 }
 
-form.contest-join-pseudotab {
+.contest-entry {
+    p, dl, dd {
+        margin: 0;
+    }
+
+    .auth-brand {
+        overflow-wrap: anywhere;
+    }
+
+    .contest-entry-duration, .contest-entry-warning {
+        padding: var(--space-3) var(--space-4);
+        border-radius: var(--radius-md);
+    }
+
+    .contest-entry-duration {
+        background: var(--color-surface-alt);
+
+        dt {
+            color: var(--color-text-secondary);
+        }
+
+        dd {
+            font-size: var(--text-xl);
+            font-weight: var(--weight-semibold);
+            font-variant-numeric: tabular-nums;
+        }
+    }
+
+    .contest-entry-warning {
+        background: var(--color-warning-bg);
+        color: var(--color-warning-fg);
+    }
+
+    .auth-input input {
+        min-height: 2.75rem;
+    }
+
+    .auth-links a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+    }
+}
+
+.contest-join-pseudotab {
     display: inline;
     padding: 6px 8px !important;
     line-height: 1.7em;
