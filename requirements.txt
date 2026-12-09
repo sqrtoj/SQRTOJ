@@ -9,7 +9,7 @@ django-sortedm2m>=3.1.0
 django-impersonate
 django-redis
 mysqlclient
-dmoj-wpadmin @ git+https://github.com/DMOJ/dmoj-wpadmin.git
+dmoj-wpadmin @ git+https://github.com/DMOJ/dmoj-wpadmin.git@dfafe1b20d69e2e0f8cf625fecbb957414040b80
 lxml[html_clean]
 Pygments>=2.15.0
 mistune>=3.3.0
@@ -24,22 +24,22 @@ jinja2
 django_jinja>=2.5.0
 llist
 requests
-django-fernet-fields @ git+https://github.com/DMOJ/django-fernet-fields.git
+django-fernet-fields @ git+https://github.com/DMOJ/django-fernet-fields.git@eaea7e760472106c015f65535f4837a1189c4e7c
 pyotp
 qrcode[pil]
-jsonfield @ git+https://github.com/DMOJ/jsonfield.git
+jsonfield @ git+https://github.com/DMOJ/jsonfield.git@560bdca857a69b4a5b2773a79d7511ebc628f339
 pymoss
 packaging<22
 pypdf>=6,<7
 celery
-ansi2html @ git+https://github.com/DMOJ/ansi2html.git
+ansi2html @ git+https://github.com/DMOJ/ansi2html.git@485b4ad02cca1c078c35c3982e9c345b23905445
 sqlparse
 lupa
-martor @ git+https://github.com/VNOI-Admin/martor.git
+martor @ git+https://github.com/VNOI-Admin/martor.git@9c7d56c927ad85702a39d45674639d654b19c1ef
 netaddr
 webauthn<1
 bleach[css]
-markdown2 @ git+https://github.com/VNOI-Admin/python-markdown2.git
+markdown2 @ git+https://github.com/VNOI-Admin/python-markdown2.git@f9bd2e8c205f67f6ce9a298aea9cfebbbc31fdf0
 discord-webhook
 django-admin-sortable2<2
 icalendar
