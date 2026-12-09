@@ -181,6 +181,7 @@
 
                 $('#hide-private-contests-checkbox').click(function () {
                     const parser = new URL(window.location.href);
+                    parser.searchParams.delete('page');
                     parser.searchParams.set('hide_private_contests', '{{ 'false' if hide_private_contests else 'true' }}');
                     window.location.href = parser.href;
                 });
@@ -351,6 +352,9 @@
                         </option>
                     {% endfor %}
                 </select>
+                {% if virtual_only %}
+                    <input type="hidden" name="virtual" value="1">
+                {% endif %}
                 {% if search_query %}
                     <input type="hidden" name="search" value="{{ search_query }}">
                 {% endif %}
@@ -499,26 +503,34 @@
         <br>
 
         <h4 id="past-contests">{{ _('Past contests') }}</h4>
-        {% if page_obj or search_query %}
-            <div class="top-pagination-bar">
-                {% include "list-pages.html" %}
-                <div style="display: flex; align-items: center;">
-                    <form id="search-form" name="form" action="" method="get">
-                        <input id="search" type="text" name="search" value="{{ search_query or '' }}"
-                            placeholder="{{ _('Search contest...') }}">
-                        {% if tag_filter %}
-                            <input type="hidden" name="tag" value="{{ tag_filter }}">
-                        {% endif %}
-                        {% if request.GET.get('order') %}
-                            <input type="hidden" name="order" value="{{ request.GET.get('order') }}">
-                        {% endif %}
-                        {% if request.GET.get('hide_private_contests') %}
-                            <input type="hidden" name="hide_private_contests"
-                                   value="{{ request.GET.get('hide_private_contests') }}">
-                        {% endif %}
-                    </form>
-                </div>
+        <form class="contest-filter-bar contest-archive-filter" role="search" aria-labelledby="past-contests"
+              method="get" action="{{ request.path }}#past-contests">
+            <div class="contest-archive-query">
+                <label for="archive-query">{{ _('Contest name or key') }}</label>
+                <input id="archive-query" type="search" name="search" value="{{ search_query or '' }}">
             </div>
+            <label class="contest-archive-virtual">
+                <input type="checkbox" name="virtual" value="1"{% if virtual_only %} checked{% endif %}>
+                {{ _('Allows virtual participation') }}
+            </label>
+            {% if tag_filter %}
+                <input type="hidden" name="tag" value="{{ tag_filter }}">
+            {% endif %}
+            {% if request.GET.get('order') %}
+                <input type="hidden" name="order" value="{{ request.GET.get('order') }}">
+            {% endif %}
+            {% if request.GET.get('hide_private_contests') %}
+                <input type="hidden" name="hide_private_contests" value="{{ request.GET.get('hide_private_contests') }}">
+            {% endif %}
+            <div class="contest-archive-actions">
+                <button type="submit" class="button">{{ _('Filter') }}</button>
+                {% if clear_archive_url %}
+                    <a href="{{ clear_archive_url }}">{{ _('Clear archive filters') }}</a>
+                {% endif %}
+            </div>
+        </form>
+        {% if page_obj.has_other_pages() %}
+            <div class="top-pagination-bar">{% include "list-pages.html" %}</div>
         {% endif %}
         {% if past_contests %}
             <div class="h-scrollable-table">
@@ -526,10 +538,10 @@
                 <thead>
                 <tr>
                     <th class="contest-name">
-                        <a href="{{ sort_links.name }}" class="contest-sort-link">{{ _('Contest') }}{{ sort_order.name }}</a>
+                        <a href="{{ sort_links.name }}#past-contests" class="contest-sort-link">{{ _('Contest') }}{{ sort_order.name }}</a>
                     </th>
                     <th class="contest-users">
-                        <a href="{{ sort_links.user_count }}" class="contest-sort-link">{{ _('Users') }}{{ sort_order.user_count }}</a>
+                        <a href="{{ sort_links.user_count }}#past-contests" class="contest-sort-link">{{ _('Users') }}{{ sort_order.user_count }}</a>
                     </th>
                     <th class="contest-action"></th>
                 </tr>
@@ -567,8 +579,9 @@
                 <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>
             {% endif %}
         {% else %}
-            <i>{{ _('There are no past contests.') }}</i>
-            <br>
+            <p class="empty-state">
+                {{ _('No past contests match these filters.') if clear_archive_url or tag_filter else _('There are no past contests.') }}
+            </p>
         {% endif %}
     </div>
 {% endblock %}

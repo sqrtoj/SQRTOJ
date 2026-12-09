@@ -984,6 +984,56 @@ class ContestListTagFilterTestCase(TestCase):
         self.assertEqual(response.context['current_contests'], [])
         self.assertEqual(response.context['future_contests'], [])
 
+    def test_virtual_filter_only_limits_the_archive(self):
+        Contest.objects.filter(pk__in=[
+            self.other_past_contest.pk, self.current_contest.pk, self.future_contest.pk,
+        ]).update(disallow_virtual=True)
+        response = self.client.get(reverse('contest_list'), {'virtual': '1'})
+
+        self.assertEqual(list(response.context['past_contests']), [self.past_contest])
+        self.assertEqual(response.context['current_contests'], [self.current_contest])
+        self.assertEqual(response.context['future_contests'], [self.future_contest])
+        self.assertContains(response, 'name="virtual" value="1" checked')
+        self.assertIn('virtual=1', response.context['sort_links']['user_count'])
+        self.assertIn('virtual=1', response.context['page_prefix'])
+
+    def test_clear_archive_filters_keeps_tag_order_and_privacy(self):
+        query = {'virtual': '1', 'search': 'absent', 'tag': 'algorithm', 'order': 'name',
+                 'hide_private_contests': 'true', 'page': '1'}
+        response = self.client.get(reverse('contest_list'), query)
+        self.assertEqual(list(response.context['past_contests']), [])
+        self.assertContains(response, 'name="virtual" value="1" checked')
+
+        clear_url = response.context['clear_archive_url']
+        self.assertURLEqual(clear_url, reverse('contest_list') +
+                            '?tag=algorithm&order=name&hide_private_contests=true#past-contests')
+        restored = self.client.get(clear_url)
+        self.assertEqual(list(restored.context['past_contests']), [self.past_contest])
+
+    def test_virtual_archive_paginates_filtered_rows(self):
+        Contest.objects.bulk_create([
+            Contest(key='archive%d' % i, name='Archive %d' % i, is_visible=True,
+                    start_time=self.past_contest.start_time, end_time=self.past_contest.end_time)
+            for i in range(19)
+        ])
+        create_contest(key='aaa_locked', end_time=self.past_contest.end_time, is_visible=True, disallow_virtual=True)
+        create_contest(key='zzz_locked', end_time=self.past_contest.end_time, is_visible=True, disallow_virtual=True)
+        response = self.client.get(reverse('contest_list'), {'virtual': '1', 'order': 'name', 'page': '2'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['paginator'].count, 21)
+        self.assertEqual(list(response.context['past_contests']), [self.past_contest])
+        first = self.client.get(response.context['first_page_href'])
+        self.assertEqual(len(first.context['past_contests']), 20)
+        self.assertIn(self.other_past_contest, first.context['past_contests'])
+        self.assertContains(first, 'name="virtual" value="1" checked')
+
+    def test_legacy_page_uses_canonical_archive_controls(self):
+        query = {'virtual': '1', 'tag': 'algorithm'}
+        response = self.client.get(reverse('contest_list', args=[2]), query)
+        self.assertRedirects(response, reverse('contest_list') + '?virtual=1&tag=algorithm&page=2#past-contests',
+                             fetch_redirect_response=False)
+
     def test_filter_is_preserved_in_search_sort_and_pagination(self):
         response = self.client.get(reverse('contest_list'), {
             'tag': self.algorithm_tag.name,
