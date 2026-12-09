@@ -1,5 +1,5 @@
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -8,7 +8,6 @@ from judge.models.contest import MinValueOrNoneValidator
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, create_user
 
 
-@override_settings(DEFAULT_USER_TIME_ZONE='Asia/Ho_Chi_Minh')
 class ContestAgendaTests(TestCase):
     def test_month_overlap_visibility_and_view_navigation(self):
         # Midnight in Vietnam falls on the preceding UTC date.
@@ -20,18 +19,19 @@ class ContestAgendaTests(TestCase):
             create_contest(key=key, start_time=start + timezone.timedelta(days=first),
                            end_time=start + timezone.timedelta(days=last), is_visible=visible)
         path = reverse('contest_calendar', args=(2031, 6))
-        response = self.client.get(path)
-        self.assertEqual([c['key'] for c in response.context_data['agenda']], ['spanning', 'inside'])
-        self.assertContains(response, reverse('contest_view', args=('spanning',)), count=1)
-        self.assertNotContains(response, 'id="contest-calendar"')
-        grid = self.client.get(path, {'view': 'grid'})
-        self.assertContains(grid, 'id="contest-calendar"')
-        self.assertContains(grid, reverse('contest_calendar', args=(2031, 7)) + '?view=grid')
+        with self.settings(DEFAULT_USER_TIME_ZONE='Asia/Ho_Chi_Minh'):
+            response = self.client.get(path)
+            self.assertEqual([c['key'] for c in response.context_data['agenda']], ['spanning', 'inside'])
+            self.assertContains(response, reverse('contest_view', args=('spanning',)), count=1)
+            self.assertNotContains(response, 'id="contest-calendar"')
+            grid = self.client.get(path, {'view': 'grid'})
+            self.assertContains(grid, 'id="contest-calendar"')
+            self.assertContains(grid, reverse('contest_calendar', args=(2031, 7)) + '?view=grid')
 
     def test_empty_current_month(self):
-        with timezone.override('Asia/Ho_Chi_Minh'):
-            today = timezone.localdate()
-        response = self.client.get(reverse('contest_calendar', args=(today.year, today.month)))
+        today = timezone.now().date()
+        with self.settings(DEFAULT_USER_TIME_ZONE='UTC'):
+            response = self.client.get(reverse('contest_calendar', args=(today.year, today.month)))
         self.assertEqual(list(response.context_data['agenda']), [])
         self.assertContains(response, 'aria-current="page"')
 
