@@ -81,6 +81,19 @@ class ProblemMixin(object):
             raise Http404()
         return problem
 
+    def get_statement_context(self):
+        language = self.request.LANGUAGE_CODE
+        translation = self.object.translations.filter(language=language).first()
+        statement = translation or self.object
+        return {
+            'statement_name': statement.name,
+            'description': statement.description,
+            'language': language if translation else settings.LANGUAGE_CODE,
+            'translated': translation is not None,
+            'sample_input': statement.sample_input or self.object.sample_input,
+            'sample_output': statement.sample_output or self.object.sample_output,
+        }
+
     def no_such_problem(self):
         code = self.kwargs.get(self.slug_url_kwarg, None)
         return generic_message(self.request, _('No such problem'),
@@ -248,22 +261,9 @@ class ProblemDetail(ProblemMixin, SolvedProblemMixin, CommentedDetailView):
             context['editorial'] = Solution.objects.get(problem=self.object)
         except ObjectDoesNotExist:
             pass
-        try:
-            translation = self.object.translations.get(language=self.request.LANGUAGE_CODE)
-        except ProblemTranslation.DoesNotExist:
-            context['title'] = self.object.name
-            context['language'] = settings.LANGUAGE_CODE
-            context['description'] = self.object.description
-            context['sample_input'] = self.object.sample_input
-            context['sample_output'] = self.object.sample_output
-            context['translated'] = False
-        else:
-            context['title'] = translation.name
-            context['language'] = self.request.LANGUAGE_CODE
-            context['description'] = translation.description
-            context['sample_input'] = translation.sample_input or self.object.sample_input
-            context['sample_output'] = translation.sample_output or self.object.sample_output
-            context['translated'] = True
+        statement = self.get_statement_context()
+        context.update(statement)
+        context['title'] = statement['statement_name']
 
         if not self.object.og_image or not self.object.summary:
             metadata = generate_opengraph('generated-meta-problem:%s:%d' % (context['language'], self.object.id),
@@ -794,6 +794,14 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
         context['submission_limit'] = self.contest_problem and self.contest_problem.max_submissions
         context['submissions_left'] = self.remaining_submission_count
         context['ACE_URL'] = settings.ACE_URL
+        context['draft_participation_id'] = self.request.profile.current_contest_id if self.contest_problem else 0
+        if 'overlay' not in self.request.GET and not self.object.absolute_pdf_url:
+            context['workspace'] = True
+            context.update(self.get_statement_context())
+            submissions = Submission.objects.filter(user=self.request.profile, problem=self.object)
+            if self.request.in_contest:
+                submissions = submissions.filter(contest__participation=self.request.participation)
+            context['latest_submission_id'] = submissions.order_by('-date', '-pk').values_list('pk', flat=True).first()
         context['default_lang'] = self.default_language
         return context
 

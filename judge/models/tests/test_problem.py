@@ -1,8 +1,10 @@
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone, translation
+from lxml import html
 
-from judge.models import ContestParticipation, Language, LanguageLimit, Problem
+from judge.models import ContestParticipation, Judge, Language, LanguageLimit, Problem, Submission
 from judge.models.problem import ProblemTestcaseAccess, disallowed_characters_validator
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
     create_contest_problem, create_organization, create_problem, create_problem_type, create_solution, \
@@ -571,3 +573,68 @@ class DisallowedCharactersValidatorTestCase(SimpleTestCase):
                 disallowed_characters_validator('“')
             with self.assertRaisesRegex(ValidationError, 'Disallowed characters: (?=.*‘)(?=.*’)'):
                 disallowed_characters_validator('‘’')
+
+
+class SubmissionDraftFormTests(TestCase):
+    fixtures = ['language_all.json']
+
+    def test_invalid_submission_preserves_language_and_draft_scope(self):
+        user = create_user('draft-owner')
+        language = Language.objects.exclude(pk=user.profile.language_id).filter(file_only=False).first()
+        problem = create_problem('draft', is_public=True, allowed_languages=[language.key, user.profile.language.key])
+        judge = Judge.objects.create(name='draft-judge', online=True)
+        judge.problems.add(problem)
+        judge.runtimes.add(language, user.profile.language)
+        self.client.force_login(user)
+        url = reverse('problem_submit', args=[problem.code])
+
+        def rendered_form(response):
+            self.assertEqual(response.status_code, 200)
+            return html.fromstring(response.content).get_element_by_id('problem_submit')
+
+        ordinary = rendered_form(self.client.get(url))
+        prefix = 'submit:v2:%d:%d:' % (user.pk, problem.pk)
+        self.assertEqual(ordinary.get('data-draft-prefix'), prefix + '0')
+
+        contest = create_contest('draft-contest', is_visible=True)
+        create_contest_problem(contest, problem)
+        participation = create_contest_participation(contest, user.profile, virtual=1)
+        user.profile.current_contest = participation
+        user.profile.save(update_fields=['current_contest'])
+        invalid = rendered_form(self.client.post(url, {'language': language.pk, 'source': ''}))
+        self.assertEqual(invalid.get('data-draft-prefix'), prefix + str(participation.pk))
+        self.assertIn('data-bound-source', invalid.attrib)
+        self.assertEqual(invalid.xpath('.//select[@name="language"]/option[@selected]/@value'), [str(language.pk)])
+
+
+class SolveWorkspaceTests(TestCase):
+    fixtures = ['language_all.json']
+
+    def test_statement_samples_and_submission_scope(self):
+        user = create_user('writer')
+        self.client.force_login(user)
+        problem = create_problem('workspace', is_public=True, description='Find the answer.', sample_input='<sample>')
+        problem.translations.create(language='vi', name='Bài mẫu', description='Tìm kết quả.', sample_output='42')
+        route = reverse('problem_submit', args=[problem.code])
+        language = Language.get_python3()
+        own = Submission.objects.create(user=user.profile, language=language, problem=problem)
+        Submission.objects.create(user=create_user('another').profile, language=language, problem=problem)
+        page = self.client.get(route, HTTP_ACCEPT_LANGUAGE='vi')
+        self.assertContains(page, 'Tìm kết quả.')
+        self.assertContains(page, '&lt;sample&gt;')
+        self.assertContains(page, '<pre>42</pre>')
+        self.assertContains(page, reverse('submission_status', args=[own.pk]))
+        self.assertNotContains(self.client.get(route, {'overlay': 1}), 'class="solve-workspace"')
+        contest = create_contest('workspacecontest', is_visible=True)
+        create_contest_problem(contest, problem)
+        profile = user.profile
+        profile.current_contest = create_contest_participation(contest, profile)
+        profile.save(update_fields=['current_contest'])
+        self.assertNotContains(self.client.get(route), reverse('submission_status', args=[own.pk]))
+
+    def test_private_problem(self):
+        self.client.force_login(create_user('writer'))
+        problem = create_problem('privateworkspace', is_public=False, description='Private statement')
+        page = self.client.get(reverse('problem_submit', args=[problem.code]))
+        self.assertEqual(page.status_code, 404)
+        self.assertNotContains(page, 'Private statement', status_code=404)

@@ -7410,6 +7410,22 @@ msgstr "Ngày"
 msgid "Diff source code"
 msgstr "So sánh mã nguồn"
 
+#: templates/problem/submit.html
+msgid "Problem statement"
+msgstr "Đề bài"
+
+#: templates/problem/submit.html
+msgid "Latest submission"
+msgstr "Lần nộp gần nhất"
+
+#: templates/problem/submit.html
+msgid "Sample input"
+msgstr "Dữ liệu vào mẫu"
+
+#: templates/problem/submit.html
+msgid "Sample output"
+msgstr "Kết quả mẫu"
+
 #: templates/problem/submit.html:139
 msgid "Your source code must contain at most 1048576 characters."
 msgstr "Độ dài code không được vượt quá 1048576 ký tự."
@@ -8917,3 +8933,21 @@ msgstr "Phím tắt Markdown"
 
 #~ msgid "Maximum single-case runtime:"
 #~ msgstr "Thời gian chạy test lâu nhất:"
+
+msgid "Draft saved on this device."
+msgstr "Đã lưu bản nháp trên thiết bị này."
+
+msgid "Draft restored."
+msgstr "Đã khôi phục bản nháp."
+
+msgid "Draft storage is unavailable. Copy your code before leaving."
+msgstr "Không thể lưu bản nháp trên thiết bị này. Hãy sao chép mã trước khi rời trang."
+
+msgid "Another tab saved a different draft. Use Save draft to replace it with this code."
+msgstr "Một thẻ khác đã lưu bản nháp khác. Chọn Lưu bản nháp để ghi đè bằng mã hiện tại."
+
+msgid "Replace the draft saved in another tab?"
+msgstr "Ghi đè bản nháp đã lưu ở thẻ khác?"
+
+msgid "Save draft"
+msgstr "Lưu bản nháp"
