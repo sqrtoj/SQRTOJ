@@ -2,6 +2,7 @@ import os
 
 import gevent.monkey  # noqa: I100, gevent must be imported here
 
+os.environ.setdefault('SQRTOJ_ENV', 'production')
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'dmoj.settings')
 gevent.monkey.patch_all()
 
