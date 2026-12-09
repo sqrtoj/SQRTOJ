@@ -1,8 +1,9 @@
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from kombu.exceptions import OperationalError
 
 from judge.bridge.judge_list import JudgeList
 from judge.models import ContestSubmission, Language, Submission, SubmissionSource
@@ -195,6 +196,17 @@ class SubmissionTestCase(CommonDataMixin, TestCase):
 
 
 class GradingTests(SimpleTestCase):
+    def test_queue_alert_failure_preserves_admission(self):
+        queue = JudgeList()
+        with self.settings(VNOJ_LONG_QUEUE_ALERT_THRESHOLD=1), \
+                patch('judge.bridge.judge_list.on_long_queue.delay', side_effect=OperationalError('offline')) as alert:
+            with self.assertLogs('judge.bridge', level='ERROR'):
+                queue.judge(1, 'sum', 'PY3', 'source', None, 0)
+            queue.judge(1, 'sum', 'PY3', 'source', None, 0)
+            alert.assert_called_once_with()
+        self.assertEqual(list(queue.node_map), [1])
+        self.assertEqual(queue.queue.size, queue.priorities + 1)
+
     def test_fractional_rescore(self):
         submission = Submission(case_points=1, case_total=3)
         self.assertEqual(submission.calculate_problem_points(Mock(partial=True, points=100)), 33.333)
