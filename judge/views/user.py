@@ -39,13 +39,14 @@ from judge.models import Comment
 from judge.ratings import rating_class, rating_progress
 from judge.tasks import prepare_user_data
 from judge.utils.celery import task_status_by_id, task_status_url_by_id
+from judge.utils.file_cache import export_filename
 from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.problems import contest_completed_ids, user_completed_ids
 from judge.utils.pwned import PwnedPasswordsValidator
 from judge.utils.ranker import ranker
 from judge.utils.subscription import Subscription
 from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin, SingleObjectFormView, TitleMixin, \
-    add_file_response, generic_message
+    export_response, generic_message
 from judge.views.blog import PostListBase
 from .contests import ContestRanking
 
@@ -374,7 +375,7 @@ class UserCommentPage(CustomUserMixin, DiggPaginatorMixin, ListView):
 class UserDataMixin:
     @cached_property
     def data_path(self):
-        return os.path.join(settings.DMOJ_USER_DATA_CACHE, '%s.zip' % self.request.profile.id)
+        return os.path.join(settings.DMOJ_USER_DATA_CACHE, export_filename('user', self.request.profile.id))
 
     def dispatch(self, request, *args, **kwargs):
         if not settings.DMOJ_USER_DATA_DOWNLOAD or self.request.profile.mute:
@@ -451,18 +452,9 @@ class UserDownloadData(LoginRequiredMixin, UserDataMixin, View):
         if not os.path.exists(self.data_path):
             raise Http404()
 
-        response = HttpResponse()
-
-        internal_url = getattr(settings, 'DMOJ_USER_DATA_INTERNAL', '')
-        if internal_url:
-            url_path = '%s/%s.zip' % (internal_url, self.request.profile.id)
-        else:
-            url_path = None
-        add_file_response(request, response, url_path, self.data_path)
-
-        response['Content-Type'] = 'application/zip'
-        response['Content-Disposition'] = 'attachment; filename=%s-data.zip' % self.request.user.username
-        return response
+        internal = getattr(settings, 'DMOJ_USER_DATA_INTERNAL', None)
+        url_path = internal and internal.rstrip('/') + '/' + os.path.basename(self.data_path)
+        return export_response(request, url_path, self.data_path, f'{self.request.user.username}-data.zip')
 
 
 @login_required
