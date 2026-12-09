@@ -197,7 +197,7 @@ wssReceiver.on("connection", (/** @type {WebSocketExtended} */ socket) => {
         throw new Error("bad command");
       }
       request.command = request.command.replace(/-/g, "_");
-      if (request.command in commands) {
+      if (Object.hasOwn(commands, request.command)) {
         commands[request.command](request);
       } else {
         throw new Error("bad command");
@@ -298,7 +298,7 @@ wssSender.on("connection", (socket) => {
       return;
     }
     request.command = request.command.replace(/-/g, "_");
-    if (!(request.command in commands)) {
+    if (!Object.hasOwn(commands, request.command)) {
       sendSafe(socket, {
         status: "error",
         code: "bad-command",
