@@ -206,19 +206,6 @@ class ContestTestCase(CommonDataMixin, TestCase):
     def setUp(self):
         self.users['normal'].profile.refresh_from_db()
 
-    def test_resolver_controls_and_empty_replay(self):
-        contest = self.basic_contest
-        contest.format_name = 'icpc'
-        contest.save(update_fields=['format_name'])
-        self.client.force_login(self.users['staff_contest_edit_own'])
-        page = self.client.get(reverse('contest_resolver', args=[contest.key]), {'show_virtual': '1'})
-        self.assertContains(page, 'aria-keyshortcuts="Enter"')
-        for shortcut in ('N', 'A', 'R'):
-            self.assertContains(page, 'aria-keyshortcuts="%s"' % shortcut)
-        data = self.client.get(page.context_data['resolver_data_url'])
-        self.assertEqual(data.status_code, 200)
-        self.assertEqual(data.json()['contestants'], [])
-
     def test_basic_contest(self):
         self.assertTrue(self.basic_contest.show_scoreboard)
         self.assertEqual(self.basic_contest.contest_window_length, timezone.timedelta(days=101))
@@ -449,6 +436,19 @@ class ContestTestCase(CommonDataMixin, TestCase):
             },
         }
         self._test_object_methods_with_users(self.particip_hidden_scoreboard_contest, data)
+
+    def test_resolver_controls_and_empty_replay(self):
+        contest = self.basic_contest
+        contest.format_name = 'icpc'
+        contest.save(update_fields=['format_name'])
+        self.client.force_login(self.users['staff_contest_edit_own'])
+        page = self.client.get(reverse('contest_resolver', args=[contest.key]), {'show_virtual': '1'})
+        self.assertContains(page, 'aria-keyshortcuts="Enter"')
+        for shortcut in ('N', 'A', 'R'):
+            self.assertContains(page, 'aria-keyshortcuts="%s"' % shortcut)
+        data = self.client.get(page.context_data['resolver_data_url'])
+        self.assertEqual(data.status_code, 200)
+        self.assertEqual(data.json()['contestants'], [])
 
     def test_visible_scoreboard_contest_methods(self):
         data = {
