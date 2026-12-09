@@ -240,8 +240,21 @@
                 {% with problem=object %}
                     {% include "problem/problem-detail.html" %}
                 {% endwith %}
-                {% if sample_input %}<h3>{{ _('Sample input') }}</h3><pre>{{ sample_input }}</pre>{% endif %}
-                {% if sample_output %}<h3>{{ _('Sample output') }}</h3><pre>{{ sample_output }}</pre>{% endif %}
+                {% for kind, title, copy_label, sample in [
+                    ('input', _('Sample input'), _('Copy sample input'), sample_input),
+                    ('output', _('Sample output'), _('Copy sample output'), sample_output)
+                ] if sample %}
+                    <section class="workspace-sample">
+                        <header>
+                            <h3>{{ title }}</h3>
+                            <span data-sample-tools hidden>
+                                <button type="button" aria-controls="sample-{{ kind }}">{{ copy_label }}</button>
+                            </span>
+                        </header>
+                        <pre id="sample-{{ kind }}"><code>{{ sample }}</code></pre>
+                        <span role="status"></span>
+                    </section>
+                {% endfor %}
             </div>
         </details>
         <section class="solve-workspace__editor" aria-labelledby="workspace-editor-heading">
@@ -323,5 +336,32 @@
 
 {% block bodyend %}
     {{ super() }}
+    {% if workspace and (sample_input or sample_output) %}
+        <script>
+            document.querySelectorAll('.workspace-sample').forEach(function (section) {
+                var tools = section.querySelector('[data-sample-tools]');
+                var sample = section.querySelector('pre');
+                var status = section.querySelector('[role=status]');
+                tools.hidden = false;
+                tools.querySelector('button').addEventListener('click', async function () {
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        try {
+                            await navigator.clipboard.writeText(sample.textContent);
+                            status.textContent = {{ _('Copied!')|htmltojs }};
+                            return;
+                        } catch (error) {
+                            // Some browsers expose the API while blocking clipboard access.
+                        }
+                    }
+                    var range = document.createRange();
+                    range.selectNodeContents(sample);
+                    var selection = window.getSelection();
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                    status.textContent = {{ _('Sample selected. Use your device’s copy command.')|htmltojs }};
+                });
+            });
+        </script>
+    {% endif %}
     {% if workspace and REQUIRE_JAX %}{% include "mathjax-load.html" %}{% endif %}
 {% endblock %}

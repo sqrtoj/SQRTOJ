@@ -622,7 +622,11 @@ class SolveWorkspaceTests(TestCase):
         page = self.client.get(route, HTTP_ACCEPT_LANGUAGE='vi')
         self.assertContains(page, 'Tìm kết quả.')
         self.assertContains(page, '&lt;sample&gt;')
-        self.assertContains(page, '<pre>42</pre>')
+        samples = html.fromstring(page.content)
+        self.assertEqual(samples.get_element_by_id('sample-output').text_content(), '42')
+        self.assertEqual(samples.get_element_by_id('sample-input').text_content(), '<sample>')
+        self.assertEqual(samples.xpath('//span[@data-sample-tools and @hidden]/button/@aria-controls'),
+                         ['sample-input', 'sample-output'])
         self.assertContains(page, reverse('submission_status', args=[own.pk]))
         self.assertNotContains(self.client.get(route, {'overlay': 1}), 'class="solve-workspace"')
         contest = create_contest('workspacecontest', is_visible=True)

@@ -418,6 +418,22 @@ ul.problem-list {
         padding-block: var(--space-2);
     }
 
+    .workspace-sample {
+        margin-block: var(--space-3);
+
+        h3, pre {
+            margin-block: var(--space-1);
+        }
+
+        button {
+            min-height: 2.75rem;
+        }
+
+        pre {
+            overflow-x: auto;
+        }
+    }
+
     .content-description {
         max-height: 64vh;
         overflow: auto;
