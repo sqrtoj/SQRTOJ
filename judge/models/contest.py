@@ -343,6 +343,23 @@ class Contest(models.Model):
             return True
         return False
 
+    def scoreboard_is_frozen_for(self, user):
+        return self.is_frozen and not self.can_see_full_submission_list(user)
+
+    @classmethod
+    def submission_list_filter(cls, user):
+        visible = cls.get_visible_contests(user)
+        # Completed, unrestricted scoreboards need no per-contest permission checks.
+        finished = Q(end_time__lt=timezone.now(), frozen_last_minutes=0) & ~Q(
+            scoreboard_visibility=cls.SCOREBOARD_HIDDEN,
+        )
+        finished_ids = visible.filter(finished).values('id')
+        other_ids = [contest.pk for contest in visible.exclude(finished) if contest.can_see_full_submission_list(user)]
+        allowed = Q(contest_object__isnull=True) | Q(contest_object__in=finished_ids) | Q(contest_object__in=other_ids)
+        if user.is_authenticated:
+            allowed |= Q(user=user.profile, contest_object__in=visible.values('id'))
+        return allowed
+
     def has_completed_contest(self, user):
         if user.is_authenticated:
             participation = self.users.filter(virtual=ContestParticipation.LIVE, user=user.profile).first()
@@ -688,6 +705,15 @@ class ContestParticipation(models.Model):
             self.contest.banned_users.remove(self.user)
         self.check_ban()
     set_disqualified.alters_data = True
+
+    def scoreboard_value(self, field, frozen):
+        return getattr(self, ('frozen_' if frozen else '') + field)
+
+    def scoreboard_problem(self, problem_id, frozen):
+        data = (self.format_data or {}).get(str(problem_id))
+        if not frozen or data is None:
+            return data
+        return {key[7:]: value for key, value in data.items() if key.startswith('frozen_')}
 
     @property
     def live(self):

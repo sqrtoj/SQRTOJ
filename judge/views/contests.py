@@ -1205,7 +1205,7 @@ class ContestRanking(ContestRankingBase):
 
     @cached_property
     def is_frozen(self):
-        return self.object.is_frozen and not self.object.can_see_full_submission_list(self.request.user)
+        return self.object.scoreboard_is_frozen_for(self.request.user)
 
     @property
     def cache_key(self):
@@ -1396,7 +1396,7 @@ class CombinedContestRankingView(TitleMixin, DetailView):
         use_cumtime = any(self._contest_uses_cumtime(contest) for contest in contests)
         precision = max((contest.points_precision for contest in contests), default=3)
         contest_is_frozen = {
-            contest.id: contest.is_frozen and not contest.can_see_full_submission_list(user)
+            contest.id: contest.scoreboard_is_frozen_for(user)
             for contest in contests
         }
         contest_ids = [contest.id for contest in contests]
@@ -1429,18 +1429,14 @@ class CombinedContestRankingView(TitleMixin, DetailView):
         for participation in participations:
             profile = participation.user
             profiles[profile.id] = profile
-            is_frozen = contest_is_frozen[participation.contest_id]
-            scores[profile.id] += participation.frozen_score if is_frozen else participation.score
+            frozen = contest_is_frozen[participation.contest_id]
+            scores[profile.id] += participation.scoreboard_value('score', frozen)
             for contest_problem in problems_by_contest[participation.contest_id]:
-                format_data = (participation.format_data or {}).get(str(contest_problem.id))
-                if format_data is not None:
-                    if is_frozen:
-                        pts = format_data.get('frozen_points', format_data.get('points', 0))
-                    else:
-                        pts = format_data.get('points', 0)
-                    problem_scores[profile.id][contest_problem.id] = round(pts, precision)
-            cumtimes[profile.id] += participation.frozen_cumtime if is_frozen else participation.cumtime
-            tiebreakers[profile.id] += participation.frozen_tiebreaker if is_frozen else participation.tiebreaker
+                format_data = participation.scoreboard_problem(contest_problem.id, frozen)
+                if format_data:
+                    problem_scores[profile.id][contest_problem.id] = round(format_data.get('points', 0), precision)
+            cumtimes[profile.id] += participation.scoreboard_value('cumtime', frozen)
+            tiebreakers[profile.id] += participation.scoreboard_value('tiebreaker', frozen)
 
         rows = []
         for profile_id, profile in profiles.items():
