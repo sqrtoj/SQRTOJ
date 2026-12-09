@@ -2,18 +2,17 @@ import fnmatch
 import json
 import os
 import re
-import zipfile
 
 from celery import shared_task
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.core.files.storage import default_storage
 from django.db import transaction
 from django.utils.translation import gettext as _
 from moss import MOSS
 
 from judge.models import Contest, ContestMoss, ContestParticipation, ContestSubmission, Problem, Submission
 from judge.utils.celery import Progress
+from judge.utils.file_cache import export_archive, export_filename, export_rows, write_submission
 
 __all__ = ('rescore_contest', 'run_moss', 'prepare_contest_data')
 rewildcard = re.compile(r'\*+')
@@ -76,6 +75,7 @@ def run_moss(self, contest_key):
                 p.did(1)
 
     with transaction.atomic():
+        Contest.objects.select_for_update().get(pk=contest.pk)
         ContestMoss.objects.filter(contest=contest).delete()
         ContestMoss.objects.bulk_create(moss_results)
 
@@ -110,32 +110,20 @@ def prepare_contest_data(self, contest_id, options):
                 problem__problem__in=Problem.objects.filter(code__regex=fnmatch.translate(problem_glob)),
             )
 
-        submissions = list(queryset)
+        length = queryset.count()
         p.did(1)
 
-    length = len(submissions)
     with Progress(self, length, stage=_('Preparing contest data')) as p:
-        zip_path = os.path.join(settings.DMOJ_CONTEST_DATA_CACHE, '%s.zip' % contest_id)
-        with zipfile.ZipFile(zip_path, mode='w') as data_file:
+        with export_archive(settings.DMOJ_CONTEST_DATA_CACHE, export_filename('contest', contest_id)) as data_file:
             exported = set()
-            for user_id, username, problem, source, ext, sub_id, file_only in submissions:
+            for user_id, username, problem, source, ext, sub_id, file_only in export_rows(queryset):
                 if (user_id, problem) in exported:
                     path = os.path.join(username, '$History', f'{problem}_{sub_id}.{ext}')
                 else:
                     path = os.path.join(username, f'{problem}.{ext}')
                     exported.add((user_id, problem))
 
-                if file_only:
-                    # Get the basename of the source as it is an URL
-                    filename = os.path.basename(source)
-                    data_file.write(
-                        default_storage.path(os.path.join(settings.SUBMISSION_FILE_UPLOAD_MEDIA_DIR,
-                                             problem, str(user_id), filename)),
-                        path,
-                    )
-                else:
-                    data_file.writestr(path, source)
-
+                write_submission(data_file, path, source, file_only, problem, user_id)
                 p.did(1)
 
     return length
