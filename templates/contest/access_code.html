@@ -1,35 +1,44 @@
 {% extends "base.html" %}
 
-{% block media %}
-    <style>
-        #access-code-form {
-            margin: 50px auto 0;
-            display: block;
-            max-width: 500px;
-        }
-
-        #id_access_code {
-            width: 100%;
-        }
-
-        .button-line {
-            text-align: right;
-        }
-    </style>
-{% endblock %}
+{% block title_row %}{% endblock %}
+{% block title_ruler %}{% endblock %}
 
 {% block body %}
-    <form id="access-code-form" action="" method="post" class="form-area">
-        {% csrf_token %}
-        {% if form.errors or wrong_code %}
-            <div id="form-errors">
-                <p class="error">{{ _('Invalid access code.') }}</p>
-            </div>
-        {% endif %}
-        <p>{{ _('Please enter your access code:') }}</p>
-        <p>{{ form.access_code }}</p>
-        <p class="button-line">
-            <button type="submit">{{ _('Join Contest') }}</button>
-        </p>
-    </form>
+    <div class="auth-page">
+        <section class="auth-card contest-entry" aria-labelledby="entry-title">
+            <header class="auth-brand">
+                {% if virtual %}<p class="auth-subtitle">{{ _('Virtual contest') }}</p>{% endif %}
+                <h1 class="auth-title" id="entry-title">{{ contest.name if virtual else title }}</h1>
+            </header>
+            <form action="{{ request.path }}" method="post" class="auth-form">
+                {% csrf_token %}
+                {% if virtual %}
+                    <dl class="contest-entry-duration">
+                        <dt>{{ _('Time limit') }}</dt>
+                        <dd>{{ contest.virtual_duration|timedelta('localized') }}</dd>
+                    </dl>
+                    <p>{{ _('Your timer starts when you confirm and keeps running if you close this page.') }}</p>
+                    {% if request.in_contest and request.participation.contest_id != contest.pk %}
+                        <p class="contest-entry-warning">
+                            {{ _('Joining this contest will leave %(contest)s.', contest=request.participation.contest.name) }}
+                        </p>
+                    {% endif %}
+                {% endif %}
+                {% if form %}
+                    <div class="auth-field">
+                        <label for="{{ form.access_code.id_for_label }}">{{ _('Please enter your access code:') }}</label>
+                        <div class="auth-input">
+                            <i class="fa fa-key fa-fw" aria-hidden="true"></i>
+                            {{ form.access_code }}
+                        </div>
+                        {% if form.errors or wrong_code %}
+                            <p id="code-error" class="error" role="alert">{{ _('Invalid access code.') }}</p>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                <button class="auth-submit full{% if virtual %} participate-button{% endif %}" type="submit">{{ submit_label }}</button>
+            </form>
+            <div class="auth-links"><a href="{{ contest.get_absolute_url() }}">{{ _('Back to contest') }}</a></div>
+        </section>
+    </div>
 {% endblock %}
