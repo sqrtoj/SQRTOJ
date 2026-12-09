@@ -801,11 +801,34 @@ AI_REFORMAT_MODEL = None    # e.g., 'gpt-4o-mini', 'gemini-2.0-flash'
 # Backward compatibility: if GEMINI_API_KEY is set, use it as fallback
 GEMINI_API_KEY = None
 
+_development_secret_key = SECRET_KEY
 try:
-    with open(os.path.join(os.path.dirname(__file__), 'local_settings.py')) as f:
-        exec(f.read(), globals())
-except IOError:
-    pass
+    local_settings_file = open(os.path.join(os.path.dirname(__file__), 'local_settings.py'))
+except FileNotFoundError:
+    local_settings_file = None
+
+if local_settings_file is not None:
+    with local_settings_file:
+        exec(compile(local_settings_file.read(), local_settings_file.name, 'exec'), globals())
+
+if os.environ.get('SQRTOJ_ENV') == 'production':
+    from django.core.exceptions import ImproperlyConfigured
+
+    # Older installations may have copied the former public event keys into local_settings.
+    legacy_key_hashes = {
+        '3c8e020f68d5a77f6dcc45f0470ccd6d6a395c3ed9af083a49e81e0cbe735cc8',
+        '8699faeb31e3487a348b6f92d78ef17cfb1fcd3d5d98b626db17fb65f55e77b5',
+    }
+    keys = {SECRET_KEY, EVENT_DAEMON_SUBMISSION_KEY, EVENT_DAEMON_CONTEST_KEY}
+    if DEBUG or not ALLOWED_HOSTS or len(keys) != 3 or not all(keys):
+        raise ImproperlyConfigured(
+            'Production requires DEBUG=False, ALLOWED_HOSTS and three distinct private signing keys.',
+        )
+    key_hashes = {hashlib.sha256(key.encode()).hexdigest() for key in keys}
+    if _development_secret_key in keys or key_hashes & legacy_key_hashes:
+        raise ImproperlyConfigured(
+            'Replace the public development signing keys before starting production.',
+        )
 
 if not EVENT_DAEMON_SUBMISSION_KEY:
     EVENT_DAEMON_SUBMISSION_KEY = hashlib.sha256(
