@@ -354,6 +354,38 @@ msgstr "Mạng Xã hội"
 msgid "Taxonomy"
 msgstr "Phân loại"
 
+#: templates/problem/list.html
+msgid "Sort by solving status"
+msgstr "Sắp xếp theo trạng thái giải"
+
+#: templates/problem/list.html
+msgid "Sort by editorial availability"
+msgstr "Sắp xếp theo trạng thái lời giải"
+
+#: templates/problem/list.html
+msgid "%(status)s — view submissions for %(code)s"
+msgstr "%(status)s — xem các bài nộp cho %(code)s"
+
+#: templates/problem/list.html
+msgid "Attempted"
+msgstr "Đã thử"
+
+#: templates/problem/list.html
+msgid "Unattempted"
+msgstr "Chưa thử"
+
+#: templates/problem/list.html
+msgid "Private, unattempted"
+msgstr "Bài riêng tư, chưa thử"
+
+#: templates/problem/list.html
+msgid "Read editorial for %(code)s"
+msgstr "Đọc lời giải cho %(code)s"
+
+#: templates/problem/list.html
+msgid "Clear filters"
+msgstr "Xóa bộ lọc"
+
 #: judge/admin/problem.py:143 templates/contest/contest.html:209
 #: templates/contest/edit.html:117
 #: templates/contest/official-ranking-table.html:12 templates/home.html:71
