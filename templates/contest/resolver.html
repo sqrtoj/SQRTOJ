@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -19,44 +19,69 @@
     <div id="splash-screen" class="screen">
         <div class="center">
             <h1 class="title" id="contest-name">{{ contest.name }}</h1>
-            <div class="gap"></div>
-            <div class="subtitle" id="pending-count">Loading data...</div>
-            <div class="gap"></div>
-            <div class="subtitle small">Press Enter to start</div>
+            <p class="subtitle" id="pending-count" role="status"
+               data-pending="{{ _('Submissions after the freeze') }}" data-empty="{{ _('No participants found.') }}">
+                {{ _('Loading replay…') }}
+            </p>
+            <button type="button" id="replay-start" class="primary-action" disabled aria-keyshortcuts="Enter">
+                {{ _('Start replay') }} <kbd aria-hidden="true">Enter</kbd>
+            </button>
+            <button type="button" id="replay-retry" hidden>{{ _('Try again') }}</button>
+            <a href="{{ url('contest_ranking', contest.key) }}">{{ _('Rankings') }}</a>
         </div>
     </div>
 
-    <div id="output-screen" class="screen hidden">
-        <div id="header" class="header">
-            <div class="header-rank">RANK</div>
-            <div class="header-logo"></div>
-            <div class="header-name">NAME</div>
-            <div class="header-score">SOLVED</div>
-            <div class="header-time">PENALTY</div>
-        </div>
+    <main id="output-screen" class="screen hidden">
+        <header id="header" class="replay-header">
+            <div class="replay-toolbar">
+                <div class="replay-heading">
+                    <h2>{{ contest.name }}</h2>
+                    <p id="replay-status" role="status" data-manual="{{ _('Manual playback') }}"
+                       data-automatic="{{ _('Automatic playback') }}" data-finished="{{ _('Final standings') }}"></p>
+                </div>
+                <div class="replay-controls" role="group" aria-label="{{ _('Replay controls') }}">
+                    <button type="button" id="replay-next" class="primary-action" aria-keyshortcuts="N">
+                        {{ _('Next step') }} <kbd aria-hidden="true">N</kbd>
+                    </button>
+                    <button type="button" id="replay-auto" aria-keyshortcuts="A"
+                            data-play="{{ _('Play automatically') }}" data-pause="{{ _('Pause') }}">
+                        <span>{{ _('Play automatically') }}</span> <kbd aria-hidden="true">A</kbd>
+                    </button>
+                    <button type="button" id="replay-restart" aria-keyshortcuts="R">
+                        {{ _('Restart replay') }} <kbd aria-hidden="true">R</kbd>
+                    </button>
+                </div>
+            </div>
+            <div class="header">
+                <div class="header-rank">{{ _('Rank') }}</div>
+                <div class="header-logo"></div>
+                <div class="header-name">{{ _('Name') }}</div>
+                <div class="header-score">{{ _('Solved') }}</div>
+                <div class="header-time">{{ _('Penalty') }}</div>
+            </div>
+        </header>
         <div id="standings" class="standings"></div>
-    </div>
+    </main>
 
     <script src="{{ static('resolver.js') }}"></script>
     <script>
-        fetch('{{ resolver_data_url|safe }}')
-            .then(function (r) {
-                if (!r.ok) {
-                    throw new Error('HTTP ' + r.status);
-                }
-                return r.json();
-            })
-            .then(function (data) {
-                document.getElementById('json-data').value = JSON.stringify(data);
+        const retry = document.getElementById('replay-retry');
+        const pending = document.getElementById('pending-count');
+        async function loadReplay() {
+            retry.hidden = true;
+            pending.textContent = {{ _('Loading replay…')|htmltojs }};
+            try {
+                const response = await fetch({{ resolver_data_url|htmltojs }});
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                document.getElementById('json-data').value = JSON.stringify(await response.json());
                 startContest();
-                document.getElementById('splash-screen').classList.remove("hidden");
-            })
-            .catch(function (err) {
-                var pending = document.getElementById('pending-count');
-                if (pending) {
-                    pending.textContent = {{ _('Failed to load resolver data.')|htmltojs }} + (err && err.message ? ' (' + err.message + ')' : '');
-                }
-            });
+            } catch (error) {
+                pending.textContent = {{ _('Failed to load resolver data.')|htmltojs }};
+                retry.hidden = false;
+            }
+        }
+        retry.addEventListener('click', loadReplay);
+        loadReplay();
     </script>
 </body>
 </html>
