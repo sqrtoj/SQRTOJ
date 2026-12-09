@@ -89,6 +89,8 @@ class Animator {
 }
 
 const teamAnimators = new Map();
+const movingTeams = new Set();
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const teamBoxMap = new Map();
 const standingsRowHeight = 60;
 const defaultUserLogo = new URL("icons/default-user.png", document.currentScript?.src || window.location.href).href;
@@ -109,16 +111,15 @@ function stopAnimationLoop() {
 function animTick(ts) {
    const dt = ts - lastFrameTime;
    lastFrameTime = ts;
-   const total = teamAnimators.size;
-   teamAnimators.forEach((anim, name) => {
+   for (const name of movingTeams) {
+       const anim = teamAnimators.get(name);
+       if (reducedMotion.matches) anim.resetToTarget();
        anim.incrementTimeMs(dt);
        const box = teamBoxMap.get(name);
-       if (box) {
-           box.style.top = anim.getValue() * standingsRowHeight + "px";
-           box.style.zIndex = total - anim.xTarget;
-       }
-   });
-   animFrameId = requestAnimationFrame(animTick);
+       box.style.transform = "translateY(" + anim.getValue() * standingsRowHeight + "px)";
+       if (anim.t >= anim.getDurationMs()) movingTeams.delete(name);
+   }
+   animFrameId = movingTeams.size ? requestAnimationFrame(animTick) : null;
 }
 
 function getColorForScore(score, maxScore) {
@@ -363,12 +364,12 @@ function validateJSON() {
    if (contest.penaltyMinutes < 0) {
        throw new Error("Invalid penalty duration");
    }
-   const problemIndexes = new Set();
+   const pointsByIndex = new Map();
    for (const problem of problems) {
-       if (problemIndexes.has(problem.index)) {
+       if (pointsByIndex.has(problem.index)) {
            throw new Error("Duplicate problem index: " + problem.index);
        }
-       problemIndexes.add(problem.index);
+       pointsByIndex.set(problem.index, problem.points);
        if (problem.points <= 0) {
            throw new Error("Invalid points for problem " + problem.index);
        }
@@ -381,7 +382,7 @@ function validateJSON() {
        contestantNames.add(contestant.name);
    }
    for (const submission of submissions) {
-       if (!problemIndexes.has(submission.problemIndex)) {
+       if (!pointsByIndex.has(submission.problemIndex)) {
            throw new Error("Invalid problem index: " + submission.problemIndex);
        }
        if (!contestantNames.has(submission.name)) {
@@ -390,7 +391,7 @@ function validateJSON() {
        if (submission.submitMinutes < 0 || submission.submitMinutes >= contest.durationMinutes) {
            throw new Error("Invalid submit time for " + submission.name + " at " + submission.problemIndex + ": " + submission.submitMinutes);
        }
-       if (submission.points < 0 || submission.points > problems.find(problem => problem.index == submission.problemIndex).points) {
+       if (submission.points < 0 || submission.points > pointsByIndex.get(submission.problemIndex)) {
            throw new Error("Invalid points for " + submission.name + " at " + submission.problemIndex + ": " + submission.points);
        }
    }
@@ -487,7 +488,8 @@ let currentIndex = 0;
 let currentAction = 0;
 
 function isAnimating() {
-   for (let anim of teamAnimators.values()) {
+   for (const name of movingTeams) {
+       const anim = teamAnimators.get(name);
        if (anim.t < Math.min(anim.getDurationMs(), 500)) return true;
    }
    return false;
@@ -523,12 +525,13 @@ function scrollToStandingRow(rowIndex, behavior = "smooth", align = "nearest") {
    }
   
    if (top !== null) {
-       window.scrollTo({ top: Math.max(0, top), behavior });
+       window.scrollTo({ top: Math.max(0, top), behavior: reducedMotion.matches ? "auto" : behavior });
    }
 }
 
 function processContest() {
    stopAnimationLoop();
+   movingTeams.clear();
    teamAnimators.clear();
    teamBoxMap.clear();
    isStarting = false;
@@ -552,69 +555,43 @@ function processContest() {
        problemIndex[problem.index] = index;
        problemScore[problem.index] = problem.points;
    });
-   submissions.forEach(submission => {
-       if (!isAcceptedScore(submission.points, submission.problemIndex)) return;
-       if (!(submission.problemIndex in firstSolvedProblems) ||
-               submission.submitMinutes < firstSolvedProblems[submission.problemIndex]) {
-           firstSolvedProblems[submission.problemIndex] = submission.submitMinutes;
+   const freezeStart = contest.durationMinutes - contest.freezeDurationMinutes;
+   const resultsByTeam = new Map(contestants.map(({name}) => [
+       name, problems.map(({index}) => ({
+           index, beforeFreeze: null, afterFreeze: null, submitAfterFreeze: false,
+           totalSubmissionsAll: 0, lastSubmitMinutesAll: 0,
+       })),
+   ]));
+   for (const submission of submissions) {
+       const index = submission.problemIndex;
+       const result = resultsByTeam.get(submission.name)[problemIndex[index]];
+       const maxScore = problemScore[index];
+       result.totalSubmissionsAll++;
+       result.lastSubmitMinutesAll = submission.submitMinutes;
+       if (submission.submitMinutes < freezeStart) {
+           if (!result.beforeFreeze) result.beforeFreeze = createProblemStats();
+           if (!result.beforeFreeze.accepted) applySubmissionToStats(result.beforeFreeze, submission, maxScore);
+       } else {
+           result.submitAfterFreeze = true;
        }
-   });
+       if (!result.afterFreeze) result.afterFreeze = createProblemStats();
+       if (!result.afterFreeze.accepted) applySubmissionToStats(result.afterFreeze, submission, maxScore);
+       if (isAcceptedScore(submission.points, index) &&
+           (!(index in firstSolvedProblems) || submission.submitMinutes < firstSolvedProblems[index])) {
+           firstSolvedProblems[index] = submission.submitMinutes;
+       }
+   }
    const standingsContainer = document.getElementById("standings");
    standingsContainer.innerHTML = "";
 
    standings = contestants.map(contestant => {
-       const userSubmissions = submissions.filter(submission => submission.name == contestant.name);
-       const userProblems = problems.map(problem => {
-           const userProblemSubmissions = userSubmissions.filter(submission => submission.problemIndex == problem.index);
-           const beforeFreeze = createProblemStats();
-           const afterFreeze = createProblemStats();
-           const data = {
-               index: problem.index,
-               beforeFreeze: null,
-               afterFreeze: null,
-               submitAfterFreeze: false,
-               totalSubmissionsAll: userProblemSubmissions.length,
-               lastSubmitMinutesAll: userProblemSubmissions.length > 0 ? userProblemSubmissions[userProblemSubmissions.length - 1].submitMinutes : 0
+       const userProblems = resultsByTeam.get(contestant.name);
+       for (const problem of userProblems) {
+           if (problem.beforeFreeze?.accepted) {
+               problem.submitAfterFreeze = false;
+               problem.afterFreeze = problem.beforeFreeze;
            }
-
-           const freezeStart = contest.durationMinutes - contest.freezeDurationMinutes;
-
-           for (const submission of userProblemSubmissions) {
-               if (submission.submitMinutes < freezeStart) {
-                   if (!beforeFreeze.accepted) {
-                       applySubmissionToStats(beforeFreeze, submission, problem.points);
-                   }
-               }
-           }
-
-           if (beforeFreeze.accepted) {
-               data.submitAfterFreeze = false;
-               data.beforeFreeze = beforeFreeze;
-               data.afterFreeze = beforeFreeze;
-           } else {
-               const hasAfterFreeze = userProblemSubmissions.some(submission => submission.submitMinutes >= freezeStart);
-               if (hasAfterFreeze) {
-                   data.submitAfterFreeze = true;
-                   for (const submission of userProblemSubmissions) {
-                       if (!afterFreeze.accepted) {
-                           applySubmissionToStats(afterFreeze, submission, problem.points);
-                       }
-                   }
-               } else {
-                   data.submitAfterFreeze = false;
-                   for (const submission of userProblemSubmissions) {
-                       if (!afterFreeze.accepted) {
-                           applySubmissionToStats(afterFreeze, submission, problem.points);
-                       }
-                   }
-               }
-               data.beforeFreeze = beforeFreeze.totalSubmissions ? beforeFreeze : null;
-               data.afterFreeze = afterFreeze.totalSubmissions ? afterFreeze : null;
-           }
-
-           return data;
-       });
-
+       }
        const totalScore = userProblems.reduce((acc, problem) => {
            return acc + (problem.beforeFreeze && problem.beforeFreeze.accepted ? 1 : 0);
        }, 0);
@@ -665,7 +642,8 @@ function processContest() {
    standings.forEach((user, rowIndex) => {
        const rankBox = document.createElement("div");
        rankBox.classList.add("rank-box");
-       rankBox.style.top = rowIndex * standingsRowHeight + "px";
+       rankBox.style.transform = "translateY(" + rowIndex * standingsRowHeight + "px)";
+       rankBox.style.zIndex = standings.length - rowIndex;
        teamBoxMap.set(user.name, rankBox);
        teamAnimators.set(user.name, new Animator(rowIndex, animAcc, animMaxSpeed));
        const rankDiv = document.createElement("div");
@@ -729,7 +707,6 @@ function processContest() {
        standingsContainer.appendChild(rankBox);
    });
    standingsContainer.style.height = standings.length * standingsRowHeight + "px";
-   startAnimationLoop();
    isStarting = true;
    updateControls();
    nextButton.focus({preventScroll: true});
@@ -818,8 +795,12 @@ function revealStep() {
        if (newIndex != currentIndex) {
            const savedCurrentIndex = currentIndex;
            for (let i = newIndex; i <= savedCurrentIndex; i++) {
-               teamAnimators.get(standings[i].name)?.setTarget(i);
+               const name = standings[i].name;
+               teamAnimators.get(name).setTarget(i);
+               teamBoxMap.get(name).style.zIndex = standings.length - i;
+               movingTeams.add(name);
            }
+           startAnimationLoop();
            clearTeamHighlight(teamBoxMap.get(standings[newIndex].name));
            teamBoxMap.get(standings[savedCurrentIndex].name).style.background = activeTeamColor;
        }
