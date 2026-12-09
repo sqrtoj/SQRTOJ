@@ -7346,6 +7346,15 @@ msgstr "Đề bài"
 msgid "Latest submission"
 msgstr "Lần nộp gần nhất"
 
+msgid "Copy sample input"
+msgstr "Sao chép đầu vào mẫu"
+
+msgid "Copy sample output"
+msgstr "Sao chép đầu ra mẫu"
+
+msgid "Sample selected. Use your device’s copy command."
+msgstr "Đã chọn dữ liệu mẫu. Hãy dùng lệnh sao chép trên thiết bị."
+
 #: templates/problem/submit.html
 msgid "Sample input"
 msgstr "Dữ liệu vào mẫu"
