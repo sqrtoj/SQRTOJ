@@ -135,6 +135,61 @@ class SubmissionTestCase(CommonDataMixin, TestCase):
         self.basic_submission.language.save()
         self.assertEqual(self.client.get(url, {'first_id': allowed, 'second_id': allowed}).status_code, 404)
 
+    @override_settings(COMPRESS_ENABLED=False, LANGUAGE_CODE='en')
+    def test_compare_previous_attempt_from_status_and_source(self):
+        first = self.full_ac_submission
+        problem = first.problem
+        learner = self.users['normal']
+        self.client.force_login(learner)
+        contest = create_contest('source-review')
+        create_contest_problem(contest=contest, problem=problem)
+        learner.profile.current_contest = create_contest_participation(contest=contest, user=learner.profile)
+        learner.profile.save(update_fields=['current_contest'])
+        language = first.language
+        file_language = Language.objects.create(key='ARCHIVE', file_only=True)
+        for user, item, lang, has_code in [
+            (learner.profile, problem, file_language, True),
+            (learner.profile, self.basic_submission.problem, language, True),
+            (self.users['superuser'].profile, problem, language, True),
+            (learner.profile, problem, language, False),
+        ]:
+            attempt = Submission.objects.create(user=user, problem=item, language=lang)
+            Submission.objects.filter(pk=attempt.pk).update(date=first.date)
+            if has_code:
+                SubmissionSource.objects.create(submission=attempt, source='skipped')
+        current = Submission.objects.create(user=learner.profile, problem=problem, language=language)
+        SubmissionSource.objects.create(submission=current, source='print(1)')
+        imported = Submission.objects.create(user=learner.profile, problem=problem, language=language)
+        SubmissionSource.objects.create(submission=imported, source='print(0)')
+
+        # Same-time attempts are ordered by id. A later import can have an earlier submission date.
+        Submission.objects.filter(pk=current.pk).update(date=first.date)
+        Submission.objects.filter(pk=imported.pk).update(date=first.date - timezone.timedelta(days=1))
+        expected = '%s?first_id=%d&amp;second_id=%d' % (reverse('diff_submissions'), first.pk, current.pk)
+        for route in ('submission_status', 'submission_source'):
+            url = reverse(route, args=[current.pk])
+            self.assertContains(self.client.get(url), expected)
+            self.assertNotContains(self.client.get(reverse(route, args=[imported.pk])), 'Compare with previous')
+        self.client.force_login(self.users['superuser'])
+        source_page = self.client.get(reverse('submission_source', args=[current.pk]))
+        self.assertNotContains(source_page, 'Compare with previous')
+
+    @override_settings(COMPRESS_ENABLED=False, LANGUAGE_CODE='en')
+    def test_unavailable_and_file_only_source_actions(self):
+        missing = self.basic_submission
+        self.client.force_login(self.users['normal'])
+        response = self.client.get(missing.get_absolute_url())
+        self.assertContains(response, 'Source code is unavailable for this submission.')
+        self.assertNotContains(response, reverse('submission_source', args=[missing.pk]))
+        for route in ('submission_source', 'submission_source_raw'):
+            self.assertEqual(self.client.get(reverse(route, args=[missing.pk])).status_code, 404)
+        submission = self.full_ac_submission
+        submission.language.file_only = True
+        submission.language.save()
+        response = self.client.get(submission.get_absolute_url())
+        self.assertContains(response, reverse('submission_source_download', args=[submission.pk]))
+        self.assertNotContains(response, 'Compare with previous')
+
     def test_basic_submission(self):
         self.assertEqual(self.basic_submission.result_class, '_AC')
         self.assertEqual(self.basic_submission.memory_bytes, 20 * 1024)

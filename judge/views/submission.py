@@ -11,7 +11,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, PermissionDenied
 from django.core.files.storage import default_storage
-from django.db.models import Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseNotFound, HttpResponseRedirect, \
     JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -27,6 +27,7 @@ from django.views.generic import DetailView, ListView
 from judge.highlight_code import highlight_code
 from judge.models import Contest, Language, Organization, Problem, ProblemTranslation, Profile, Submission
 from judge.models.problem import ProblemTestcaseResultAccess, SubmissionSourceAccess
+from judge.models.submission import SubmissionSource as SourceRecord
 from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.lazy import memo_lazy
 from judge.utils.problem_data import get_problem_testcases_data
@@ -79,6 +80,18 @@ class SubmissionDetailBase(LoginRequiredMixin, TitleMixin, SubmissionMixin, Deta
         except SubmissionPermissionDenied as e:
             return self.no_permission(e.submission)
 
+    @cached_property
+    def previous_source_id(self):
+        submission = self.object
+        if submission.user_id != self.request.user.profile.id or submission.language.file_only:
+            return None
+
+        return Submission.objects.filter(
+            Q(date__lt=submission.date) | Q(date=submission.date, pk__lt=submission.pk),
+            problem_id=submission.problem_id, user_id=submission.user_id, language__file_only=False,
+            source__isnull=False,
+        ).order_by('-date', '-pk').values_list('pk', flat=True).first()
+
     def no_permission(self, submission):
         problem = submission.problem
         if problem.is_accessible_by(self.request.user) and \
@@ -122,6 +135,8 @@ class SubmissionSource(SubmissionDetailBase):
         submission = super().get_object(queryset)
         if submission.language.file_only and not self.request.user.is_superuser:
             raise SubmissionSourcePermissionDenied()
+        if not hasattr(submission, 'source'):
+            raise Http404()
         return submission
 
     def get_context_data(self, **kwargs):
@@ -255,7 +270,9 @@ class SubmissionStatus(SubmissionDetailBase):
     template_name = 'submission/status.html'
 
     def get_queryset(self):
-        return super().get_queryset().select_related('contest', 'contest_object', 'contest__problem')
+        return super().get_queryset().select_related('contest', 'contest_object', 'contest__problem').annotate(
+            has_source=Exists(SourceRecord.objects.filter(submission_id=OuterRef('pk'))),
+        )
 
     def get_context_data(self, **kwargs):
         context = super(SubmissionStatus, self).get_context_data(**kwargs)
@@ -325,7 +342,7 @@ class SubmissionSourceDownload(SubmissionDetailBase):
     def get(self, request, *args, **kwargs):
         try:
             submission = self.get_object()
-            if not submission.language.file_only:
+            if not submission.language.file_only or not hasattr(submission, 'source'):
                 return HttpResponseNotFound()
 
             problem_code = submission.problem.code
