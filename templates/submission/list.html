@@ -198,31 +198,40 @@
                     }
                 };
 
-                var stats_outdated = false;
-                var last_stat_update = Date.now();
-                var stats_update_interval = {{ stats_update_interval|default(0) * 1000 }};
+                var $body = $(document.body);
+                var statsDirty = false;
+                var statsLoading = false;
+                var statsTimer = null;
+                var statsInterval = {{ stats_update_interval|default(0) * 1000 }};
+                var nextStatsUpdate = Date.now() + statsInterval;
 
-                function update_stats() {
-                    if (Date.now() - last_stat_update < stats_update_interval)
+                function scheduleStats() {
+                    if (!statsDirty || statsLoading || statsTimer !== null || $body.hasClass('window-hidden'))
                         return;
+                    statsTimer = setTimeout(refreshStats, Math.max(0, nextStatsUpdate - Date.now()));
+                }
+
+                function refreshStats() {
+                    statsTimer = null;
+                    if ($body.hasClass('window-hidden'))
+                        return;
+
+                    statsDirty = false;
+                    statsLoading = true;
                     $.ajax({
-                        url: '?results'
-                    }).done(function (data) {
-                        last_stat_update = Date.now();
-                        stats_graph(data);
-                    }).fail(function () {
+                        url: window.location.pathname + window.location.search,
+                        data: {results: 1},
+                        dataType: 'json'
+                    }).done(stats_graph).fail(function () {
                         console.log('Failed to update statistics table!');
                     }).always(function () {
-                        stats_outdated = false;
+                        statsLoading = false;
+                        nextStatsUpdate = Date.now() + statsInterval;
+                        scheduleStats();
                     });
                 }
 
-                $(window).on('dmoj:window-visible', function () {
-                    if (stats_outdated)
-                        update_stats();
-                });
-
-                var $body = $(document.body);
+                $(window).on('dmoj:window-visible', scheduleStats);
                 event_dispatcher.on('submissions', function (message) {
                         if (dynamic_user_id && message.user != dynamic_user_id ||
                             dynamic_problem_id && message.problem != dynamic_problem_id ||
@@ -236,9 +245,8 @@
                             update_submission(message, true);
 
                             if (!statistics.length) return;
-                            if ($('body').hasClass('window-hidden'))
-                                return stats_outdated = true;
-                            update_stats();
+                            statsDirty = true;
+                            scheduleStats();
                         }
                     }
                 );
