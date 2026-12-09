@@ -269,6 +269,7 @@ button:hover {
 
 .rank-box {
     position: absolute;
+    top: 0;
     width: 100%;
     display: grid;
     grid-template-columns: 38px 44px minmax(0, 1fr) 64px 82px;
