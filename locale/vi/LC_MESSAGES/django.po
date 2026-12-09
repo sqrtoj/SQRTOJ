@@ -41,6 +41,10 @@ msgstr "Người dùng bị cấm"
 #: templates/contest/contest-list-tabs.html:34
 #: templates/contest/ranking-table.html:28
 #: templates/problem/problem-list-tabs.html:15
+#: templates/submission/info-base.html
+msgid "Source code is unavailable for this submission."
+msgstr "Bài nộp này không có mã nguồn để xem."
+
 #: templates/submission/info-base.html:15
 #: templates/submission/submission-list-tabs.html:15
 #: templates/tag/problem.html:30 templates/tag/tag-list-tabs.html:9
@@ -4990,6 +4994,26 @@ msgstr "Từ chối quyền."
 msgid "Submission of %(problem)s by %(user)s"
 msgstr "Bài nộp %(problem)s của %(user)s"
 
+#: templates/submission/source-diff.html
+msgid "Comparison layout"
+msgstr "Cách hiển thị thay đổi"
+
+#: templates/submission/source-diff.html
+msgid "Line by line"
+msgstr "Theo từng dòng"
+
+#: templates/submission/source-diff.html
+msgid "Side by side"
+msgstr "Hai cột song song"
+
+#: templates/submission/source-diff.html
+msgid "These submissions have identical source code."
+msgstr "Hai bài nộp có mã nguồn giống hệt nhau."
+
+#: templates/submission/source-diff.html
+msgid "Enable JavaScript to highlight changes, or open either submission above to read its source."
+msgstr "Bật JavaScript để làm nổi bật thay đổi hoặc mở một trong hai bài nộp ở trên để đọc mã nguồn."
+
 #: judge/views/submission.py:155 judge/views/submission.py:160
 #, python-format
 msgid "Comparing submission %(first)s with %(second)s"
@@ -8380,6 +8404,14 @@ msgstr "quản trị"
 #: templates/submission/source.html:66
 msgid "View status"
 msgstr "Xem kết quả"
+
+#: templates/submission/info-base.html
+msgid "Compare with previous submission"
+msgstr "So sánh với lần nộp trước"
+
+#: templates/submission/info-base.html
+msgid "Submission actions"
+msgstr "Thao tác với bài nộp"
 
 #: templates/submission/source.html:67
 msgid "View raw source"

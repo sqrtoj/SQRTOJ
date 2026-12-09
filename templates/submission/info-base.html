@@ -1,5 +1,32 @@
 {% extends "base.html" %}
 
+{% macro submission_actions(on_source) %}
+    <nav class="submission-actions" aria-label="{{ _('Submission actions') }}">
+        {% if on_source %}
+            <a href="{{ url('submission_status', submission.id) }}">{{ _('View status') }}</a>
+            <a href="{{ url('submission_source_raw', submission.id) }}">{{ _('View raw source') }}</a>
+        {% elif submission.has_source %}
+            {% if not submission.language.file_only or request.user.is_superuser %}
+                <a href="{{ url('submission_source', submission.id) }}">{{ _('View source') }}</a>
+            {% endif %}
+            {% if submission.language.file_only %}
+                <a href="{{ url('submission_source_download', submission.id) }}">{{ _('Download') }}</a>
+            {% endif %}
+        {% else %}
+            <span>{{ _('Source code is unavailable for this submission.') }}</span>
+        {% endif %}
+        {% if (on_source or submission.has_source) and view.previous_source_id %}
+            <a href="{{ url('diff_submissions') }}?first_id={{ view.previous_source_id }}&amp;second_id={{ submission.id }}">
+                <i class="fa fa-files-o" aria-hidden="true"></i> {{ _('Compare with previous submission') }}
+            </a>
+        {% endif %}
+        {% if (on_source or submission.has_source) and not submission.language.file_only and
+              (request.user == submission.user.user or perms.judge.resubmit_other) %}
+            <a href="{{ url('problem_submit', submission.problem.code, submission.id) }}">{{ _('Resubmit') }}</a>
+        {% endif %}
+    </nav>
+{% endmacro %}
+
 {% block header %}
     <span class="submission-info">
         <span class="submission-date">

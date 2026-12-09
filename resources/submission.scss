@@ -719,6 +719,35 @@ $source-line-height: 20px;
     border-top: 1px solid var(--color-border);
 }
 
+.submission-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-block: var(--space-3);
+
+    a {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: 44px;
+        box-sizing: border-box;
+        padding-inline: var(--space-3);
+        color: var(--color-text);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+
+        &:hover {
+            background: var(--color-surface-hover);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--color-focus-ring);
+            outline-offset: 2px;
+        }
+    }
+}
+
 .submission-info {
     text-align: right;
     float: right;
