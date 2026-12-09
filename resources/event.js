@@ -19,7 +19,11 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
 
         this.fire = function (data) {
             this.callbacks.forEach((callback) => {
-                callback(data);
+                try {
+                    callback(data);
+                } catch (error) {
+                    console.error('Live update callback failed', error);
+                }
             });
         }
     }
