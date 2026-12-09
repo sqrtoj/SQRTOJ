@@ -5893,6 +5893,33 @@ msgstr "Thêm kỳ thi"
 msgid "List"
 msgstr "Danh sách"
 
+msgid "Calendar navigation"
+msgstr "Điều hướng lịch thi"
+
+msgid "Previous month"
+msgstr "Tháng trước"
+
+msgid "Next month"
+msgstr "Tháng sau"
+
+msgid "Calendar view"
+msgstr "Cách xem lịch thi"
+
+msgid "Monthly agenda"
+msgstr "Lịch thi theo danh sách"
+
+msgid "Month grid"
+msgstr "Lịch dạng lưới"
+
+msgid "Starts"
+msgstr "Bắt đầu"
+
+msgid "Ends"
+msgstr "Kết thúc"
+
+msgid "No contests scheduled this month."
+msgstr "Tháng này chưa có kỳ thi nào."
+
 #: templates/contest/contest-list-tabs.html:32
 msgid "Calendar"
 msgstr "Lịch"

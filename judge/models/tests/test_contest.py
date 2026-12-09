@@ -13,6 +13,34 @@ from judge.views.api.api_v2 import APIContestDetail
 from judge.views.contests import CombinedContestRankingView
 
 
+class ContestAgendaTests(TestCase):
+    def test_month_overlap_visibility_and_view_navigation(self):
+        # Midnight in Vietnam falls on the preceding UTC date.
+        start = timezone.datetime(2031, 5, 31, 17, tzinfo=timezone.utc)
+        for key, first, last, visible in [
+            ('spanning', -10, 40, True), ('inside', 5, 8, True), ('previous', -4, 0, True),
+            ('july', 30, 31, True), ('hidden', 4, 6, False),
+        ]:
+            create_contest(key=key, start_time=start + timezone.timedelta(days=first),
+                           end_time=start + timezone.timedelta(days=last), is_visible=visible)
+        path = reverse('contest_calendar', args=(2031, 6))
+        with self.settings(DEFAULT_USER_TIME_ZONE='Asia/Ho_Chi_Minh'):
+            response = self.client.get(path)
+            self.assertEqual([c['key'] for c in response.context_data['agenda']], ['spanning', 'inside'])
+            self.assertContains(response, reverse('contest_view', args=('spanning',)), count=1)
+            self.assertNotContains(response, 'id="contest-calendar"')
+            grid = self.client.get(path, {'view': 'grid'})
+            self.assertContains(grid, 'id="contest-calendar"')
+            self.assertContains(grid, reverse('contest_calendar', args=(2031, 7)) + '?view=grid')
+
+    def test_empty_current_month(self):
+        today = timezone.now().date()
+        with self.settings(DEFAULT_USER_TIME_ZONE='UTC'):
+            response = self.client.get(reverse('contest_calendar', args=(today.year, today.month)))
+        self.assertEqual(list(response.context_data['agenda']), [])
+        self.assertContains(response, 'aria-current="page"')
+
+
 class ContestTestCase(CommonDataMixin, TestCase):
     @classmethod
     def setUpTestData(self):
