@@ -1,7 +1,10 @@
 import hashlib
 import hmac
+from collections import Counter
 from datetime import date, timedelta
 from functools import lru_cache
+from itertools import groupby
+from operator import itemgetter
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -543,6 +546,31 @@ class Contest(models.Model):
 
         return False
 
+    def classwork_problem_review(self, learner_ids, language):
+        problems = (Problem.objects.filter(contests__contest=self).add_i18n_name(language)
+                    .order_by('contests__order', 'contests__pk').values_list('contests__pk', 'code', 'i18n_name'))
+        rows = {
+            pk: {'code': code, 'name': name, 'solved': 0, 'unresolved': 0, 'issues': Counter()}
+            for pk, code, name in problems
+        }
+        outcomes = ContestSubmission.classwork_outcomes(self, rows.keys(), learner_ids)
+        # Count each learner once per task, even when they submit the same verdict repeatedly.
+        for (problem_id, _learner_id), attempts in groupby(outcomes.iterator(), key=itemgetter(0, 1)):
+            verdicts = {attempt[2] for attempt in attempts}
+            row = rows[problem_id]
+            if 'AC' in verdicts:
+                row['solved'] += 1
+            else:
+                row['unresolved'] += 1
+                row['issues'].update(verdicts)
+
+        for row in rows.values():
+            row['ungraded'] = len(learner_ids) - row['solved'] - row['unresolved']
+            issues = row.pop('issues')
+            peak = max(issues.values(), default=0)
+            row['common_issues'] = [(code, peak) for code in sorted(issues) if issues[code] == peak]
+        return sorted(rows.values(), key=itemgetter('unresolved'), reverse=True)
+
     @classmethod
     def get_public_contests(cls):
         return cls.objects.filter(is_visible=True, is_organization_private=False, is_private=False) \
@@ -796,6 +824,23 @@ class ContestSubmission(models.Model):
     is_pretest = models.BooleanField(verbose_name=_('is pretested'),
                                      help_text=_('Whether this submission was ran only on pretests.'),
                                      default=False)
+
+    @classmethod
+    def classwork_outcomes(cls, contest, problem_ids, learner_ids):
+        graded = [code for code, _label in Submission.RESULT if code not in ('IE', 'AB')]
+        outcome = models.Case(
+            models.When(submission__status='CE', then=models.Value('CE')),
+            models.When(submission__result='AC', submission__case_points__lt=models.F('submission__case_total'),
+                        then=models.Value('_AC')),
+            default=models.F('submission__result'), output_field=models.CharField(),
+        )
+        fields = ('problem_id', 'participation__user_id', 'outcome')
+        completed = Q(submission__status='CE') | Q(submission__status='D', submission__result__in=graded)
+        return (cls.objects.filter(completed,
+                                   participation__contest=contest, participation__virtual=ContestParticipation.LIVE,
+                                   participation__is_disqualified=False, participation__user_id__in=learner_ids,
+                                   problem_id__in=problem_ids, is_pretest=False, submission__is_pretested=False)
+                .annotate(outcome=outcome).values_list(*fields).order_by(*fields).distinct())
 
     class Meta:
         verbose_name = _('contest submission')

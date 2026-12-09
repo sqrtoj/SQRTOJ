@@ -295,6 +295,8 @@ urlpatterns = [
         path('/problem-create', organization.ProblemCreateOrganization.as_view(), name='problem_create_organization'),
         path('/classwork/<slug:contest>/feedback/<int:student>', organization.ClassworkFeedbackView.as_view(),
              name='classwork_feedback'),
+        path('/classwork/<slug:contest>/problems', organization.ClassworkProblemReview.as_view(),
+             name='classwork_problem_review'),
         path('/classwork/<slug:contest>/progress', organization.ClassworkProgress.as_view(),
              name='classwork_progress'),
         path('/contest-create', organization.ContestCreateOrganization.as_view(), name='contest_create_organization'),

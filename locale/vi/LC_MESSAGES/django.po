@@ -4194,6 +4194,42 @@ msgid "No students assigned yet."
 msgstr "Chưa có học sinh được giao bài."
 
 #: templates/organization/contest-list.html
+msgid "By student"
+msgstr "Theo học sinh"
+
+#: templates/organization/contest-list.html
+msgid "By problem"
+msgstr "Theo bài tập"
+
+#: templates/organization/contest-list.html
+msgid "Problems to review"
+msgstr "Bài nên chữa"
+
+#: templates/organization/contest-list.html
+msgid "Problems with the most students who tried but have yet to solve them appear first. Only graded official attempts count."
+msgstr "Bài có nhiều học sinh đã thử nhưng chưa giải được sẽ đứng trước. Thống kê dựa trên các lượt nộp chính thức đã có kết quả."
+
+#: templates/organization/contest-list.html
+msgid "Most common verdict among these students"
+msgstr "Lỗi thường gặp ở nhóm chưa giải được"
+
+#: templates/organization/contest-list.html
+msgid "Still working"
+msgstr "Chưa giải được"
+
+#: templates/organization/contest-list.html
+msgid "No graded attempt"
+msgstr "Chưa có kết quả"
+
+#: templates/organization/contest-list.html
+msgid "No problems assigned yet."
+msgstr "Chưa có bài tập nào được giao."
+
+#: judge/views/organization.py
+msgid "Partial credit"
+msgstr "Đạt một phần điểm"
+
+#: templates/organization/contest-list.html
 msgid "Assign a problem set"
 msgstr "Giao bộ bài tập"
 
