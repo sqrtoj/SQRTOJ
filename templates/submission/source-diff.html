@@ -1,47 +1,67 @@
 {% extends "base.html" %}
 
 {% block js_media %}
-    {% compress js %}
-        <script type="text/javascript" src="{{ static('vnoj/jsdiff/diff.min.js') }}"></script>
-        <script type="text/javascript" src="{{ static('vnoj/diff2html/diff2html-ui.min.js') }}"></script>
-        <script type="text/javascript">
-            $(function () {
-                var first_source = '{{ first_sub.source.source|escapejs }}';
-                var second_source = '{{ second_sub.source.source|escapejs }}';
+    {% if sources[0] != sources[1] %}
+        {% compress js %}
+            <script src="{{ static('vnoj/jsdiff/diff.min.js') }}"></script>
+            <script src="{{ static('vnoj/diff2html/diff2html-ui.min.js') }}"></script>
+            <script>
+                $(function () {
+                    var sources = JSON.parse(document.getElementById('comparison-sources').textContent);
+                    var patch = Diff.createTwoFilesPatch('source', 'source', sources[0], sources[1]);
+                    var target = document.getElementById('diffResult');
+                    var layout = document.getElementById('comparison-layout');
+                    var narrow = window.matchMedia('(max-width: 767px)');
+                    var chosen = false;
 
-                var patch = Diff.createTwoFilesPatch('dummy', 'dummy', first_source, second_source);
-                var targetElement = document.getElementById('diffResult');
-                var diff2htmlUi = new Diff2HtmlUI(targetElement, patch, {
-                    drawFileList: false,
-                    outputFormat: 'side-by-side',
-                    fileContentToggle: false,
+                    function draw() {
+                        var renderer = new Diff2HtmlUI(target, patch, {
+                            drawFileList: false,
+                            fileContentToggle: false,
+                            outputFormat: layout.value
+                        });
+                        renderer.draw();
+                        renderer.highlightCode();
+                    }
+
+                    function fitScreen() {
+                        if (!chosen) {
+                            layout.value = narrow.matches ? 'line-by-line' : 'side-by-side';
+                            draw();
+                        }
+                    }
+
+                    layout.addEventListener('change', function () {
+                        chosen = true;
+                        draw();
+                    });
+                    narrow.addListener(fitScreen);
+                    fitScreen();
+                    layout.parentNode.hidden = false;
                 });
-                diff2htmlUi.draw();
-                diff2htmlUi.highlightCode();
-
-                $('.d2h-file-name:first').text({{ _('Diff Result')|htmltojs }});
-                if (first_source === second_source) {
-                    $('.d2h-tag:first').attr('class', 'd2h-tag d2h-added d2h-added-tag');
-                    $('.d2h-tag:first').text({{ _('IDENTICAL')|htmltojs }});
-                }
-            });
-        </script>
-    {% endcompress %}
+            </script>
+        {% endcompress %}
+    {% endif %}
 {% endblock %}
 
 {% block media %}
     <link rel="stylesheet" type="text/css" href="{{ static('vnoj/diff2html/github.min.css') }}">
     <link rel="stylesheet" type="text/css" href="{{ static('vnoj/diff2html/diff2html.min.css') }}">
     <style>
+        #comparison-layout {
+            min-height: 44px;
+            margin: var(--space-2);
+        }
+        #diffResult {
+            min-width: 0;
+        }
         .d2h-file-wrapper {
             border-color: var(--color-border);
             background: var(--color-surface);
             color: var(--color-text);
         }
         .d2h-file-header {
-            background-color: var(--color-surface-alt);
-            border-bottom-color: var(--color-border);
-            color: var(--color-text);
+            display: none;
         }
         .d2h-diff-table {
             color: var(--color-text);
@@ -166,5 +186,17 @@
 {% endblock %}
 
 {% block body %}
-    <div id="diffResult"></div>
+    {% if sources[0] == sources[1] %}
+        <p>{{ _('These submissions have identical source code.') }}</p>
+    {% else %}
+        <label hidden>{{ _('Comparison layout') }}
+            <select id="comparison-layout">
+                <option value="line-by-line">{{ _('Line by line') }}</option>
+                <option value="side-by-side">{{ _('Side by side') }}</option>
+            </select>
+        </label>
+        <noscript>{{ _('Enable JavaScript to highlight changes, or open either submission above to read its source.') }}</noscript>
+        <script type="application/json" id="comparison-sources">{{ sources|tojson }}</script>
+        <div id="diffResult"></div>
+    {% endif %}
 {% endblock %}

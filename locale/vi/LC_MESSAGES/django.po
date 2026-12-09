@@ -4742,6 +4742,26 @@ msgstr "Từ chối quyền."
 msgid "Submission of %(problem)s by %(user)s"
 msgstr "Bài nộp %(problem)s của %(user)s"
 
+#: templates/submission/source-diff.html
+msgid "Comparison layout"
+msgstr "Cách hiển thị thay đổi"
+
+#: templates/submission/source-diff.html
+msgid "Line by line"
+msgstr "Theo từng dòng"
+
+#: templates/submission/source-diff.html
+msgid "Side by side"
+msgstr "Hai cột song song"
+
+#: templates/submission/source-diff.html
+msgid "These submissions have identical source code."
+msgstr "Hai bài nộp có mã nguồn giống hệt nhau."
+
+#: templates/submission/source-diff.html
+msgid "Enable JavaScript to highlight changes, or open either submission above to read its source."
+msgstr "Bật JavaScript để làm nổi bật thay đổi hoặc mở một trong hai bài nộp ở trên để đọc mã nguồn."
+
 #: judge/views/submission.py:155 judge/views/submission.py:160
 #, python-format
 msgid "Comparing submission %(first)s with %(second)s"

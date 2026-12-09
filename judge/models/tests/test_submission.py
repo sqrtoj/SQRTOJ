@@ -1,4 +1,7 @@
-from django.test import TestCase
+import json
+
+from django.test import TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -96,6 +99,41 @@ class SubmissionTestCase(CommonDataMixin, TestCase):
             problem=create_contest_problem(problem=problem, contest=contest, partial=False),
             participation=create_contest_participation(contest=contest, user='superuser'),
         )
+
+    @override_settings(COMPRESS_ENABLED=False, LANGUAGE_CODE='en')
+    def test_source_comparison_data_and_identical_state(self):
+        self.client.force_login(self.users['normal'])
+        source = 'print("<tag> & value")\n'
+        SubmissionSource.objects.create(submission=self.basic_submission, source=source)
+        url = reverse('diff_submissions')
+        params = {'first_id': self.basic_submission.pk, 'second_id': self.full_ac_submission.pk}
+        response = self.client.get(url, params)
+        self.assertContains(response, 'id="comparison-layout"')
+        html = response.content.decode()
+        data = html.split('id="comparison-sources">')[1].split('</script>')[0]
+        self.assertEqual(json.loads(data), [source, ''])
+        self.assertNotIn('<tag>', data)
+        self.assertNotIn('print(', html.replace(data, ''))
+
+        self.full_ac_submission_source.source = source
+        self.full_ac_submission_source.save()
+        response = self.client.get(url, params)
+        self.assertContains(response, 'These submissions have identical source code.')
+        self.assertNotContains(response, 'id="comparison-sources"')
+
+    def test_source_comparison_checks_both_submissions(self):
+        self.client.force_login(self.users['normal'])
+        url = reverse('diff_submissions')
+        allowed = self.full_ac_submission.pk
+        SubmissionSource.objects.create(submission=self.ie_submission, source='private')
+        for first, second in [(allowed, self.ie_submission.pk), (self.ie_submission.pk, allowed)]:
+            self.assertEqual(self.client.get(url, {'first_id': first, 'second_id': second}).status_code, 403)
+        self.assertEqual(self.client.get(url, {
+            'first_id': allowed, 'second_id': self.basic_submission.pk,
+        }).status_code, 404)
+        self.basic_submission.language.file_only = True
+        self.basic_submission.language.save()
+        self.assertEqual(self.client.get(url, {'first_id': allowed, 'second_id': allowed}).status_code, 404)
 
     def test_basic_submission(self):
         self.assertEqual(self.basic_submission.result_class, '_AC')

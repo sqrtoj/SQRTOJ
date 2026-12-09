@@ -155,11 +155,15 @@ def SubmissionSourceDiff(request):
     except ValueError:
         raise Http404()
 
-    first_sub = get_object_or_404(Submission, id=first_id, language__file_only=False)
-    second_sub = get_object_or_404(Submission, id=second_id, language__file_only=False)
+    comparable = Submission.objects.filter(language__file_only=False).select_related('problem', 'source')
+    first_sub = get_object_or_404(comparable, pk=first_id)
+    second_sub = get_object_or_404(comparable, pk=second_id)
 
     if not first_sub.can_see_detail(request.user) or not second_sub.can_see_detail(request.user):
         raise PermissionDenied()
+
+    if not hasattr(first_sub, 'source') or not hasattr(second_sub, 'source'):
+        raise Http404()
 
     title = _('Comparing submission %(first)s with %(second)s') % {
         'first': first_id,
@@ -174,8 +178,7 @@ def SubmissionSourceDiff(request):
     return render(request, 'submission/source-diff.html', {
         'title': title,
         'content_title': content_title,
-        'first_sub': first_sub,
-        'second_sub': second_sub,
+        'sources': (first_sub.source.source, second_sub.source.source),
     })
 
 
