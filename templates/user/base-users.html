@@ -4,43 +4,42 @@
     {% block users_js_media %}{% endblock %}
     <script>
         $(function () {
-            $('#search-handle').replaceWith($('<select>').attr({
-                id: 'search-handle',
-                name: 'handle',
-                onchange: 'form.submit()'
-            }));
-            var in_user_redirect = false;
-            $('#search-handle').select2({
-                theme: '{{ DMOJ_SELECT2_THEME }}',
-                placeholder: {{ _('Search by handle...')|htmltojs }},
-                ajax: {
-                    url: '{{ url('user_search_select2_ajax') }}',
-                    delay: 300
-                },
-                minimumInputLength: 1,
-                templateResult: function (data, container) {
-                    return $('<span>')
-                        .append($('<img>', {
-                            'class': 'user-search-image', src: data.gravatar_url,
-                            width: 24, height: 24
-                        }))
-                        .append($('<span>', {'class': data.display_rank + ' user-search-name'}).text(data.text));
-                }
-            }).on('select2:selecting', function () {
-                return !in_user_redirect;
-            });
+            var input = document.getElementById('search-handle');
+            if (input && $.fn.select2) {
+                var $select = $('<select>', {id: input.id, name: input.name, 'aria-label': input.getAttribute('aria-label')});
+                $(input).replaceWith($select);
+                $select.select2({
+                    theme: '{{ DMOJ_SELECT2_THEME }}',
+                    placeholder: {{ _('Search by handle...')|htmltojs }},
+                    width: '100%',
+                    ajax: {
+                        url: '{{ url('user_search_select2_ajax') }}',
+                        delay: 300,
+                        processResults: function (data) {
+                            return {results: data.results, pagination: {more: data.more}};
+                        }
+                    },
+                    minimumInputLength: 1,
+                    templateResult: function (data) {
+                        if (!data.id) return data.text;
+                        var $result = $('<span>')
+                            .append($('<img>', {alt: '', 'class': 'user-search-image', src: data.gravatar_url, width: 24, height: 24}))
+                            .append($('<span>', {'class': data.display_rank + ' user-search-name'}).text(data.text));
+                        {% block search_result_extra %}{% endblock %}
+                        return $result;
+                    }
+                }).on('select2:select', function () {
+                    this.form.submit();
+                });
+                $select.next('.select2').find('[role="combobox"]')
+                    .removeAttr('aria-labelledby').attr('aria-label', input.getAttribute('aria-label'));
+                $select.closest('form').find('button[type=submit]').hide();
+            }
 
-            var $last = null;
             $(window).on('hashchange', function () {
                 var hash = window.location.hash;
                 if (hash.startsWith('#!')) {
-                    var $user = $(document.getElementById('user-' + hash.substring(2)));
-                    if ($user.length) {
-                        if ($last !== null) $last.removeClass('highlight');
-                        $user.addClass('highlight');
-                        $(document).scrollTop($user.position().top - 50);
-                        $last = $user;
-                    }
+                    window.location.replace('#user-' + hash.slice(2));
                 }
             }).trigger('hashchange');
         });
@@ -58,9 +57,12 @@
                 {% include "list-pages.html" %}
             {% endif %}
             {% if not organization %}
-                <form id="search-form" name="form" action="{{ url('user_ranking_redirect') }}" method="get">
-                    <input id="search-handle" type="text" name="search"
-                           placeholder="{{ _('Search by handle...') }}">
+                <form id="search-form" action="{{ url(handle_search_route|default('user_ranking_redirect')) }}" method="get" role="search">
+                    {% if request.GET.get('order') %}<input type="hidden" name="order" value="{{ request.GET.get('order') }}">{% endif %}
+                    <input id="search-handle" type="search" name="handle" required autocomplete="off"
+                           autocapitalize="none" spellcheck="false"
+                           aria-label="{{ _('Find a user by handle') }}" placeholder="{{ _('Search by handle...') }}">
+                    <button type="submit" class="button">{{ _('Find') }}</button>
                 </form>
             {% endif %}
         </div>
