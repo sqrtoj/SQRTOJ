@@ -23,14 +23,15 @@ from django.views.generic.detail import SingleObjectMixin, SingleObjectTemplateR
 from reversion import revisions
 
 from judge.forms import OrganizationForm
-from judge.models import BlogPost, Comment, Contest, Language, Organization, OrganizationRequest, \
-    Problem, Profile, Submission
+from judge.models import BlogPost, Comment, Contest, ContestParticipation, ContestSubmission, Language, Organization, \
+    OrganizationRequest, Problem, Profile, Submission
 from judge.models.profile import OrganizationMonthlyUsage
 from judge.tasks import on_new_problem
 from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.ranker import ranker
 from judge.utils.stats import get_lines_chart
-from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin, TitleMixin, generic_message
+from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin, TitleMixin, generic_message, \
+    paginate_query_context
 from judge.views.blog import BlogPostCreate, PostListBase
 from judge.views.contests import ContestList, CreateContest
 from judge.views.problem import ProblemCreate, ProblemList
@@ -94,6 +95,13 @@ class OrganizationMixin(object):
         if not self.request.user.is_authenticated:
             return False
         return org.is_admin(self.request.profile) or self.request.user.has_perm('judge.edit_all_organization')
+
+    def teaching_contests(self):
+        contests = Contest.objects.filter(is_organization_private=True, organizations=self.organization)
+        if self.request.user.has_perm('judge.edit_all_contest'):
+            return contests
+        profile = self.request.profile
+        return contests.filter(Q(authors=profile) | Q(curators=profile)).distinct()
 
     def is_in_organization_subdomain(self):
         return hasattr(self.request, 'organization')
@@ -684,6 +692,43 @@ class ContestListOrganization(PrivateOrganizationMixin, ContestList):
         context = super(ContestListOrganization, self).get_context_data(**kwargs)
         if not self.is_in_organization_subdomain():
             context['title'] = self.organization.name
+        if self.can_edit_organization():
+            listed_ids = [p.contest_id for p in context['active_participations']]
+            for group in ('current_contests', 'future_contests', 'past_contests'):
+                listed_ids.extend(c.pk for c in context[group])
+            context['teaching_ids'] = set(self.teaching_contests().filter(pk__in=listed_ids)
+                                          .values_list('pk', flat=True))
+        return context
+
+
+class ClassworkProgress(AdminOrganizationMixin, DiggPaginatorMixin, ListView):
+    template_name = 'organization/contest-list.html'
+    context_object_name = 'learners'
+    paginate_by = 50
+
+    @cached_property
+    def classwork(self):
+        return get_object_or_404(self.teaching_contests(), key=self.kwargs['contest'])
+
+    def get_queryset(self):
+        members = self.organization.members.all()
+        if self.classwork.is_private:
+            members = members.filter(pk__in=self.classwork.private_contestants.values('pk'))
+        return members.order_by('user__username').select_related('user').only('user__username')
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        learners = list(context['learners'])
+        activity = (ContestSubmission.objects
+                    .filter(participation__contest=self.classwork, participation__virtual=ContestParticipation.LIVE,
+                            participation__user_id__in=[learner.pk for learner in learners])
+                    .values('participation__user_id')
+                    .annotate(attempted=Count('problem', distinct=True), submissions=Count('pk')))
+        totals = {row['participation__user_id']: row for row in activity}
+        context.update(paginate_query_context(self.request))
+        context.update(classwork=self.classwork, title=self.classwork.name,
+                       problem_count=self.classwork.contest_problems.count(),
+                       progress_rows=[(learner, totals.get(learner.pk)) for learner in learners])
         return context
 
 
