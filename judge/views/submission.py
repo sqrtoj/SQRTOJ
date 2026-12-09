@@ -783,8 +783,41 @@ class UserProblemSubmissions(ConditionalUserTabMixin, UserMixin, ProblemSubmissi
         if not self.is_own:
             self.access_check_contest(request)
 
+    @cached_property
+    def comparing(self):
+        return self.is_own and 'compare' in self.request.GET
+
     def _get_base_id_queryset(self):
-        return super(UserProblemSubmissions, self)._get_base_id_queryset().filter(user_id=self.profile.id)
+        queryset = super()._get_base_id_queryset().filter(user_id=self.profile.id)
+        if self.comparing:
+            queryset = queryset.filter(language__file_only=False, source__isnull=False)
+        return queryset
+
+    def _get_result_data_cache_key(self):
+        key = super()._get_result_data_cache_key()
+        return key + ':comparable' if self.comparing else key
+
+    @cached_property
+    def comparable_attempts(self):
+        attempts = Submission.objects.filter(user_id=self.profile.pk, problem_id=self.problem.pk,
+                                             language__file_only=False, source__isnull=False)
+        if self.in_contest:
+            attempts = attempts.filter(contest_object=self.contest)
+        return attempts.select_related('language').only(
+            'date', 'result', 'status', 'language__key', 'language__short_name',
+        )
+
+    def _fetch_full_submissions(self, ids):
+        if self.comparing:
+            return list(self.comparable_attempts.filter(pk__in=ids).order_by('-pk'))
+        return super()._fetch_full_submissions(ids)
+
+    def get_comparison_anchor(self):
+        value = self.request.GET['compare']
+        if not value.isascii() or not value.isdecimal() or len(value) > 19:
+            return None
+        # Keep the first choice across verdict/language filters and page changes.
+        return self.comparable_attempts.filter(pk=int(value)).first()
 
     def get_title(self):
         if self.is_own:
@@ -809,6 +842,17 @@ class UserProblemSubmissions(ConditionalUserTabMixin, UserMixin, ProblemSubmissi
     def get_context_data(self, **kwargs):
         context = super(UserProblemSubmissions, self).get_context_data(**kwargs)
         context['dynamic_user_id'] = self.profile.id
+        if self.is_own:
+            filters = self.request.GET.copy()
+            filters.pop('compare', None)
+            encoded = filters.urlencode()
+            context['can_compare_attempts'] = True
+            context['comparison_query'] = encoded + '&' if encoded else ''
+            context['leave_comparison_url'] = '.?' + encoded if encoded else '.'
+        if self.comparing:
+            context['comparing'] = True
+            context['comparison_anchor'] = self.get_comparison_anchor()
+            context['dynamic_update'] = False
         return context
 
 

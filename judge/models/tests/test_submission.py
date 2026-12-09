@@ -14,6 +14,91 @@ from judge.models.tests.util import CommonDataMixin, create_contest, create_cont
     create_contest_problem, create_problem, create_user
 
 
+@override_settings(COMPRESS_ENABLED=False, LANGUAGE_CODE='en')
+class PersonalComparisonHistoryTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.learner = create_user('history-learner')
+        cls.other = create_user('other-learner')
+        cls.problem = create_problem('history', is_public=True)
+        cls.language = Language.get_python3()
+        cls.url = reverse('user_submissions', args=[cls.problem.code, cls.learner.username])
+
+    def setUp(self):
+        self.client.force_login(self.learner)
+
+    def attempt(self, result='WA', source='sample code', **kwargs):
+        fields = {'problem': self.problem, 'user': self.learner.profile, 'language': self.language}
+        fields.update(kwargs)
+        submission = Submission.objects.create(result=result, status='D', **fields)
+        if source is not None:
+            SubmissionSource.objects.create(submission=submission, source=source)
+        return submission
+
+    def test_selection_survives_pagination_and_filter_changes(self):
+        old = self.attempt()
+        for _attempt in range(49):
+            self.attempt()
+        latest = self.attempt(result='AC')
+        # Same timestamp, then a higher-id import with an earlier submission date.
+        Submission.objects.filter(pk=latest.pk).update(date=old.date)
+        page = self.client.get(self.url, {'compare': latest.pk})
+        self.assertContains(page, '2?compare=%s' % latest.pk)
+        self.assertNotContains(page, 'Compare with #%s' % latest.pk)
+        diff = reverse('diff_submissions')
+        expected = f'{diff}?first_id={old.pk}&amp;second_id={latest.pk}'
+        page_two = self.client.get(self.url + '2', {'compare': latest.pk})
+        self.assertContains(page_two, expected)
+        filtered = self.client.get(self.url, {'status': ['WA', 'TLE'], 'compare': latest.pk})
+        self.assertContains(filtered, expected)
+        self.assertContains(filtered, f'name="compare" value="{latest.pk}"')
+        self.assertContains(filtered, 'status=WA&amp;status=TLE&amp;compare=')
+        self.assertNotContains(filtered, 'sample code')
+        Submission.objects.filter(pk=latest.pk).update(date=old.date - timezone.timedelta(days=1))
+        filtered = self.client.get(self.url, {'status': 'AC', 'compare': old.pk})
+        self.assertContains(filtered, f'{diff}?first_id={latest.pk}&amp;second_id={old.pk}')
+
+    @override_settings(CACHES={'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'history-picker-eligibility',
+    }})
+    def test_unavailable_sources_and_selection_scope(self):
+        own = self.attempt()
+        upload = self.attempt(language=Language.objects.create(key='FILE', file_only=True))
+        missing = self.attempt(source=None)
+        other = self.attempt(user=self.other.profile)
+        unrelated = self.attempt(problem=create_problem('another-history', is_public=True))
+        picker = self.client.get(self.url, {'compare': ''})
+        self.assertEqual([item.pk for item in picker.context_data['submissions']], [own.pk])
+        for anchor in [upload.pk, missing.pk, other.pk, unrelated.pk, 'not-an-id', '9' * 30]:
+            response = self.client.get(self.url, {'compare': anchor})
+            self.assertContains(response, 'That submission is unavailable here.')
+            self.assertIsNone(response.context_data['comparison_anchor'])
+        self.assertEqual(self.client.get(self.url, {'results': '', 'compare': ''}).json()['total'], 1)
+        self.assertEqual(self.client.get(self.url, {'results': ''}).json()['total'], 3)
+        self.assertContains(self.client.get(self.url, {'status': 'AC', 'compare': own.pk}),
+                            'No submissions with source code match these filters.')
+        for viewer in (self.other, None):
+            if viewer:
+                self.client.force_login(viewer)
+            else:
+                self.client.logout()
+            self.assertNotContains(self.client.get(self.url, {'compare': own.pk}), 'comparison-attempts')
+
+    def test_active_contest_picker_scopes_both_choices(self):
+        practice = self.attempt()
+        contest = create_contest('history-contest', is_visible=True)
+        create_contest_problem(contest=contest, problem=self.problem)
+        profile = self.learner.profile
+        profile.current_contest = create_contest_participation(contest=contest, user=profile)
+        profile.save(update_fields=['current_contest'])
+        attempt = self.attempt(contest_object=contest)
+        response = self.client.get(self.url, {'compare': practice.pk})
+        self.assertContains(response, 'That submission is unavailable here.')
+        self.assertEqual([item.pk for item in response.context_data['submissions']], [attempt.pk])
+        selected = self.client.get(self.url, {'compare': attempt.pk})
+        self.assertEqual(selected.context_data['comparison_anchor'].pk, attempt.pk)
+
+
 class SubmissionTestCase(CommonDataMixin, TestCase):
     @classmethod
     def setUpTestData(self):
