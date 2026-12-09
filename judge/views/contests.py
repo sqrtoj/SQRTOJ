@@ -45,13 +45,14 @@ from judge.models import CombinedContestRanking, Contest, ContestAnnouncement, C
 from judge.tasks import on_new_contest, prepare_contest_data, rescore_contest, run_moss
 from judge.utils.celery import redirect_to_task_status, task_status_by_id, task_status_url_by_id
 from judge.utils.cms import parse_csv_ranking
+from judge.utils.file_cache import export_filename
 from judge.utils.opengraph import generate_opengraph
 from judge.utils.problems import _get_result_data, user_attempted_ids, user_completed_ids
 from judge.utils.ranker import ranker
 from judge.utils.resolver import build_resolver_payload, supports_resolver
 from judge.utils.stats import get_bar_chart, get_pie_chart, get_stacked_bar_chart
 from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin, SingleObjectFormView, TitleMixin, \
-    add_file_response, generic_message
+    export_response, generic_message
 
 __all__ = ['CombinedContestRankingView', 'ContestList', 'ContestDetail', 'ContestRanking', 'ContestJoin',
            'ContestLeave', 'ContestCalendar', 'ContestClone', 'ContestStats', 'ContestMossView', 'ContestMossDelete',
@@ -1809,7 +1810,7 @@ class EditContest(ContestMixin, LoginRequiredMixin, TitleMixin, UpdateView):
 class ContestDataMixin(ContestMixin, LoginRequiredMixin):
     @cached_property
     def data_path(self):
-        return os.path.join(settings.DMOJ_CONTEST_DATA_CACHE, '%s.zip' % self.object.id)
+        return os.path.join(settings.DMOJ_CONTEST_DATA_CACHE, export_filename('contest', self.object.id))
 
     def get_object(self, queryset=None):
         if not settings.DMOJ_CONTEST_DATA_DOWNLOAD:
@@ -1898,15 +1899,6 @@ class ContestDownloadData(ContestDataMixin, SingleObjectMixin, View):
         if not os.path.exists(self.data_path):
             raise Http404()
 
-        response = HttpResponse()
-
-        internal_prefix = getattr(settings, 'DMOJ_CONTEST_DATA_INTERNAL', '')
-        if internal_prefix:
-            url_path = '%s/%s.zip' % (internal_prefix, self.object.id)
-        else:
-            url_path = None
-        add_file_response(request, response, url_path, self.data_path)
-
-        response['Content-Type'] = 'application/zip'
-        response['Content-Disposition'] = 'attachment; filename=%s-data.zip' % self.object.key
-        return response
+        internal = getattr(settings, 'DMOJ_CONTEST_DATA_INTERNAL', None)
+        url_path = internal and internal.rstrip('/') + '/' + os.path.basename(self.data_path)
+        return export_response(request, url_path, self.data_path, f'{self.object.key}-data.zip')
