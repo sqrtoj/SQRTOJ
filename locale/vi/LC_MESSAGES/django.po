@@ -4125,6 +4125,59 @@ msgstr "Bạn không có quyền truy cập bảng mở giải của kỳ thi n�
 msgid "Resolver unavailable"
 msgstr "Bảng mở giải hiện không khả dụng"
 
+
+#: templates/contest/resolver.html
+msgid "Submissions after the freeze"
+msgstr "Lượt nộp sau khi đóng băng"
+
+#: templates/contest/resolver.html
+msgid "Loading replay…"
+msgstr "Đang tải diễn biến kỳ thi…"
+
+#: templates/contest/resolver.html
+msgid "Start replay"
+msgstr "Bắt đầu công bố"
+
+#: templates/contest/resolver.html
+msgid "Try again"
+msgstr "Thử lại"
+
+#: templates/contest/resolver.html
+msgid "Manual playback"
+msgstr "Điều khiển từng bước"
+
+#: templates/contest/resolver.html
+msgid "Automatic playback"
+msgstr "Đang phát tự động"
+
+#: templates/contest/resolver.html
+msgid "Final standings"
+msgstr "Kết quả chung cuộc"
+
+#: templates/contest/resolver.html
+msgid "Replay controls"
+msgstr "Điều khiển công bố kết quả"
+
+#: templates/contest/resolver.html
+msgid "Next step"
+msgstr "Bước tiếp"
+
+#: templates/contest/resolver.html
+msgid "Play automatically"
+msgstr "Tự động"
+
+#: templates/contest/resolver.html
+msgid "Pause"
+msgstr "Tạm dừng"
+
+#: templates/contest/resolver.html
+msgid "Restart replay"
+msgstr "Phát lại"
+
+#: templates/contest/resolver.html
+msgid "Failed to load resolver data."
+msgstr "Không tải được dữ liệu công bố kết quả."
+
 #: judge/views/contests.py:1374 judge/views/contests.py:1427
 msgid "The resolver is only available after the contest ends."
 msgstr "Bảng mở giải chỉ khả dụng sau khi kỳ thi kết thúc."

@@ -89,6 +89,8 @@ class Animator {
 }
 
 const teamAnimators = new Map();
+const movingTeams = new Set();
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const teamBoxMap = new Map();
 const standingsRowHeight = 60;
 const defaultUserLogo = new URL("icons/default-user.png", document.currentScript?.src || window.location.href).href;
@@ -109,16 +111,15 @@ function stopAnimationLoop() {
 function animTick(ts) {
    const dt = ts - lastFrameTime;
    lastFrameTime = ts;
-   const total = teamAnimators.size;
-   teamAnimators.forEach((anim, name) => {
+   for (const name of movingTeams) {
+       const anim = teamAnimators.get(name);
+       if (reducedMotion.matches) anim.resetToTarget();
        anim.incrementTimeMs(dt);
        const box = teamBoxMap.get(name);
-       if (box) {
-           box.style.top = anim.getValue() * standingsRowHeight + "px";
-           box.style.zIndex = total - anim.xTarget;
-       }
-   });
-   animFrameId = requestAnimationFrame(animTick);
+       box.style.transform = "translateY(" + anim.getValue() * standingsRowHeight + "px)";
+       if (anim.t >= anim.getDurationMs()) movingTeams.delete(name);
+   }
+   animFrameId = movingTeams.size ? requestAnimationFrame(animTick) : null;
 }
 
 function getColorForScore(score, maxScore) {
@@ -351,89 +352,81 @@ function validateJSON() {
    };
    const error = validateJSONFormat(text, schema);
    if (error) {
-       alert(error);
-       return false;
+       throw new Error(error);
    }
    const { contest, problems, contestants, submissions } = JSON.parse(text);
    if (contest.durationMinutes <= 0) {
-       alert("Invalid contest duration");
-       return false;
+       throw new Error("Invalid contest duration");
    }
    if (contest.freezeDurationMinutes < 0 || contest.freezeDurationMinutes > contest.durationMinutes) {
-       alert("Invalid freeze duration");
-       return false;
+       throw new Error("Invalid freeze duration");
    }
    if (contest.penaltyMinutes < 0) {
-       alert("Invalid penalty duration");
-       return false;
+       throw new Error("Invalid penalty duration");
    }
-   const problemIndexes = new Set();
+   const pointsByIndex = new Map();
    for (const problem of problems) {
-       if (problemIndexes.has(problem.index)) {
-           alert("Duplicate problem index: " + problem.index);
-           return false;
+       if (pointsByIndex.has(problem.index)) {
+           throw new Error("Duplicate problem index: " + problem.index);
        }
-       problemIndexes.add(problem.index);
+       pointsByIndex.set(problem.index, problem.points);
        if (problem.points <= 0) {
-           alert("Invalid points for problem " + problem.index);
-           return false;
+           throw new Error("Invalid points for problem " + problem.index);
        }
    }
    const contestantNames = new Set();
    for (const contestant of contestants) {
        if (contestantNames.has(contestant.name)) {
-           alert("Duplicate contestant name: " + contestant.name);
-           return false;
+           throw new Error("Duplicate contestant name: " + contestant.name);
        }
        contestantNames.add(contestant.name);
    }
    for (const submission of submissions) {
-       if (!problemIndexes.has(submission.problemIndex)) {
-           alert("Invalid problem index: " + submission.problemIndex);
-           return false;
+       if (!pointsByIndex.has(submission.problemIndex)) {
+           throw new Error("Invalid problem index: " + submission.problemIndex);
        }
        if (!contestantNames.has(submission.name)) {
-           alert("Invalid contestant name: " + submission.name);
-           return false;
+           throw new Error("Invalid contestant name: " + submission.name);
        }
        if (submission.submitMinutes < 0 || submission.submitMinutes >= contest.durationMinutes) {
-           alert("Invalid submit time for " + submission.name + " at " + submission.problemIndex + ": " + submission.submitMinutes);
-           return false;
+           throw new Error("Invalid submit time for " + submission.name + " at " + submission.problemIndex + ": " + submission.submitMinutes);
        }
-       if (submission.points < 0 || submission.points > problems.find(problem => problem.index == submission.problemIndex).points) {
-           alert("Invalid points for " + submission.name + " at " + submission.problemIndex + ": " + submission.points);
-           return false;
+       if (submission.points < 0 || submission.points > pointsByIndex.get(submission.problemIndex)) {
+           throw new Error("Invalid points for " + submission.name + " at " + submission.problemIndex + ": " + submission.points);
        }
    }
-   return true;
 }
 
 let currentScreen = 0;
 
 function startContest() {
-   if (!validateJSON()) {
-       return;
-   }
+   validateJSON();
    loadConfig();
    document.getElementById("input-screen").classList.add("hidden");
    document.getElementById("splash-screen").classList.remove("hidden");
    currentScreen = 1;
    let pendingSubmissions = 0;
-   const { contest, submissions } = JSON.parse(document.getElementById("json-data").value);
+   const { contest, contestants, submissions } = JSON.parse(document.getElementById("json-data").value);
    submissions.forEach(submission => {
        if (submission.submitMinutes >= contest.durationMinutes - contest.freezeDurationMinutes) {
            pendingSubmissions++;
        }
    });
    document.getElementById("contest-name").textContent = contest.name;
-   document.getElementById("pending-count").textContent = pendingSubmissions + " pending submission" + (pendingSubmissions == 1 ? "" : "s");
+   const pending = document.getElementById("pending-count");
+   if (!contestants.length) {
+       pending.textContent = pending.dataset.empty;
+       return;
+   }
+   pending.textContent = pending.dataset.pending + ": " + pendingSubmissions.toLocaleString(document.documentElement.lang);
+   startButton.disabled = false;
 }
 
 const pendingSubmissionColor = "rgb(16, 16, 160)";
 const firstSolvedColor = "#105010";
 const solvedColor = "rgb(16, 160, 16)";
 const wrongSubmissionColor = "rgb(160, 16, 16)";
-const activeTeamColor = "rgb(87, 130, 87)";
+const activeTeamColor = "#284239";
 
 function isAcceptedScore(score, problemIndex) {
    return score >= problemScore[problemIndex] - 1e-9;
@@ -495,7 +488,8 @@ let currentIndex = 0;
 let currentAction = 0;
 
 function isAnimating() {
-   for (let anim of teamAnimators.values()) {
+   for (const name of movingTeams) {
+       const anim = teamAnimators.get(name);
        if (anim.t < Math.min(anim.getDurationMs(), 500)) return true;
    }
    return false;
@@ -531,12 +525,13 @@ function scrollToStandingRow(rowIndex, behavior = "smooth", align = "nearest") {
    }
   
    if (top !== null) {
-       window.scrollTo({ top: Math.max(0, top), behavior });
+       window.scrollTo({ top: Math.max(0, top), behavior: reducedMotion.matches ? "auto" : behavior });
    }
 }
 
 function processContest() {
    stopAnimationLoop();
+   movingTeams.clear();
    teamAnimators.clear();
    teamBoxMap.clear();
    isStarting = false;
@@ -560,69 +555,43 @@ function processContest() {
        problemIndex[problem.index] = index;
        problemScore[problem.index] = problem.points;
    });
-   submissions.forEach(submission => {
-       if (!isAcceptedScore(submission.points, submission.problemIndex)) return;
-       if (!(submission.problemIndex in firstSolvedProblems) ||
-               submission.submitMinutes < firstSolvedProblems[submission.problemIndex]) {
-           firstSolvedProblems[submission.problemIndex] = submission.submitMinutes;
+   const freezeStart = contest.durationMinutes - contest.freezeDurationMinutes;
+   const resultsByTeam = new Map(contestants.map(({name}) => [
+       name, problems.map(({index}) => ({
+           index, beforeFreeze: null, afterFreeze: null, submitAfterFreeze: false,
+           totalSubmissionsAll: 0, lastSubmitMinutesAll: 0,
+       })),
+   ]));
+   for (const submission of submissions) {
+       const index = submission.problemIndex;
+       const result = resultsByTeam.get(submission.name)[problemIndex[index]];
+       const maxScore = problemScore[index];
+       result.totalSubmissionsAll++;
+       result.lastSubmitMinutesAll = submission.submitMinutes;
+       if (submission.submitMinutes < freezeStart) {
+           if (!result.beforeFreeze) result.beforeFreeze = createProblemStats();
+           if (!result.beforeFreeze.accepted) applySubmissionToStats(result.beforeFreeze, submission, maxScore);
+       } else {
+           result.submitAfterFreeze = true;
        }
-   });
+       if (!result.afterFreeze) result.afterFreeze = createProblemStats();
+       if (!result.afterFreeze.accepted) applySubmissionToStats(result.afterFreeze, submission, maxScore);
+       if (isAcceptedScore(submission.points, index) &&
+           (!(index in firstSolvedProblems) || submission.submitMinutes < firstSolvedProblems[index])) {
+           firstSolvedProblems[index] = submission.submitMinutes;
+       }
+   }
    const standingsContainer = document.getElementById("standings");
    standingsContainer.innerHTML = "";
 
    standings = contestants.map(contestant => {
-       const userSubmissions = submissions.filter(submission => submission.name == contestant.name);
-       const userProblems = problems.map(problem => {
-           const userProblemSubmissions = userSubmissions.filter(submission => submission.problemIndex == problem.index);
-           const beforeFreeze = createProblemStats();
-           const afterFreeze = createProblemStats();
-           const data = {
-               index: problem.index,
-               beforeFreeze: null,
-               afterFreeze: null,
-               submitAfterFreeze: false,
-               totalSubmissionsAll: userProblemSubmissions.length,
-               lastSubmitMinutesAll: userProblemSubmissions.length > 0 ? userProblemSubmissions[userProblemSubmissions.length - 1].submitMinutes : 0
+       const userProblems = resultsByTeam.get(contestant.name);
+       for (const problem of userProblems) {
+           if (problem.beforeFreeze?.accepted) {
+               problem.submitAfterFreeze = false;
+               problem.afterFreeze = problem.beforeFreeze;
            }
-
-           const freezeStart = contest.durationMinutes - contest.freezeDurationMinutes;
-
-           for (const submission of userProblemSubmissions) {
-               if (submission.submitMinutes < freezeStart) {
-                   if (!beforeFreeze.accepted) {
-                       applySubmissionToStats(beforeFreeze, submission, problem.points);
-                   }
-               }
-           }
-
-           if (beforeFreeze.accepted) {
-               data.submitAfterFreeze = false;
-               data.beforeFreeze = beforeFreeze;
-               data.afterFreeze = beforeFreeze;
-           } else {
-               const hasAfterFreeze = userProblemSubmissions.some(submission => submission.submitMinutes >= freezeStart);
-               if (hasAfterFreeze) {
-                   data.submitAfterFreeze = true;
-                   for (const submission of userProblemSubmissions) {
-                       if (!afterFreeze.accepted) {
-                           applySubmissionToStats(afterFreeze, submission, problem.points);
-                       }
-                   }
-               } else {
-                   data.submitAfterFreeze = false;
-                   for (const submission of userProblemSubmissions) {
-                       if (!afterFreeze.accepted) {
-                           applySubmissionToStats(afterFreeze, submission, problem.points);
-                       }
-                   }
-               }
-               data.beforeFreeze = beforeFreeze.totalSubmissions ? beforeFreeze : null;
-               data.afterFreeze = afterFreeze.totalSubmissions ? afterFreeze : null;
-           }
-
-           return data;
-       });
-
+       }
        const totalScore = userProblems.reduce((acc, problem) => {
            return acc + (problem.beforeFreeze && problem.beforeFreeze.accepted ? 1 : 0);
        }, 0);
@@ -673,7 +642,8 @@ function processContest() {
    standings.forEach((user, rowIndex) => {
        const rankBox = document.createElement("div");
        rankBox.classList.add("rank-box");
-       rankBox.style.top = rowIndex * standingsRowHeight + "px";
+       rankBox.style.transform = "translateY(" + rowIndex * standingsRowHeight + "px)";
+       rankBox.style.zIndex = standings.length - rowIndex;
        teamBoxMap.set(user.name, rankBox);
        teamAnimators.set(user.name, new Animator(rowIndex, animAcc, animMaxSpeed));
        const rankDiv = document.createElement("div");
@@ -682,6 +652,7 @@ function processContest() {
        const logoDiv = document.createElement("img");
        logoDiv.classList.add("logo");
        logoDiv.src = user.logo || defaultUserLogo;
+       logoDiv.alt = "";
        logoDiv.loading = "lazy";
        logoDiv.onerror = function() { this.onerror=null; this.src=defaultUserLogo; };
        const userInfoDiv = document.createElement("div");
@@ -694,7 +665,9 @@ function processContest() {
            if (rKey.startsWith("rate-")) rKey = rKey.substring(5);
            const color = rankToColor[rKey];
            if (color) {
-               nameDiv.style.color = color;
+               nameDiv.style.borderInlineStart = "3px solid " + color;
+               nameDiv.style.paddingInlineStart = "0.35em";
+               nameDiv.title = user.name + " · " + rKey;
                nameDiv.style.fontWeight = "bold";
            }
        }
@@ -714,7 +687,7 @@ function processContest() {
            } else {
                pointBox.textContent = problem.index;
                pointBox.style.background = "#282828";
-               pointBox.style.color = "#646464";
+               pointBox.style.color = "var(--replay-muted)";
            }
            problemPointsDiv.appendChild(pointBox);
        });
@@ -734,8 +707,9 @@ function processContest() {
        standingsContainer.appendChild(rankBox);
    });
    standingsContainer.style.height = standings.length * standingsRowHeight + "px";
-   startAnimationLoop();
    isStarting = true;
+   updateControls();
+   nextButton.focus({preventScroll: true});
 }
 
 function getBoxByName(name) {
@@ -750,191 +724,165 @@ function clearTeamHighlight(box) {
    if (box) box.style.background = "";
 }
 
-function run(auto = false) {
-   return new Promise(resolve => {
-       if (currentAction == -1) {
-           resolve();
+function revealStep() {
+   if (currentAction == -1) {
+       return;
+   }
+   if (currentAction == 0) {
+       if (currentIndex < standings.length - 1 && currentIndex >= -1) {
+           const prevUser = standings[currentIndex + 1];
+           if (prevUser) {
+               const prevBox = teamBoxMap.get(prevUser.name);
+               clearTeamHighlight(prevBox);
+           }
+       }
+       scrollToStandingRow(currentIndex);
+       if (currentIndex == -1) {
+           currentAction = -1;
            return;
        }
-       if (currentAction == 0) {
-           if (currentIndex < standings.length - 1 && currentIndex >= -1) {
-               const prevUser = standings[currentIndex + 1];
-               if (prevUser) {
-                   const prevBox = teamBoxMap.get(prevUser.name);
-                   clearTeamHighlight(prevBox);
-               }
-           }
-           scrollToStandingRow(currentIndex);
-           if (currentIndex == -1) {
-               currentAction = -1;
-               resolve();
-               return;
-           }
-           const unfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
-           const currentBox = teamBoxMap.get(standings[currentIndex].name);
-           currentBox.style.background = activeTeamColor;
-           if (unfrozenIndex == -1) {
-               currentIndex--;
-               currentAction = 0;
-               scrollToStandingRow(currentIndex + 1, "smooth", "bottom");
-               setTimeout(resolve, auto ? resolverConfig.autoDelay : 0);
-               return;
-           }
-           currentAction = 1;
-           setTimeout(resolve, auto ? resolverConfig.autoDelay : 0);
-       } else if (currentAction == 1) {
-           const unfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
-           if (unfrozenIndex == -1) {
-               currentAction = 0;
-               currentIndex--;
-               setTimeout(resolve, 0);
-           } else {
-               const currentProblem = standings[currentIndex].problems[unfrozenIndex];
-               const currentBox = teamBoxMap.get(standings[currentIndex].name);
-               currentBox.querySelector(".problem-points").children[problemIndex[currentProblem.index]].style.borderColor = "lightgray";
-               currentAction = 2;
-               setTimeout(resolve, auto ? resolverConfig.autoDelay : 0);
-           }
-       } else if (currentAction == 2) {
-           const unfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
+       const unfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
+       const currentBox = teamBoxMap.get(standings[currentIndex].name);
+       currentBox.style.background = activeTeamColor;
+       if (unfrozenIndex == -1) {
+           currentIndex--;
+           currentAction = 0;
+           scrollToStandingRow(currentIndex + 1, "smooth", "bottom");
+           return;
+       }
+       currentAction = 1;
+   } else if (currentAction == 1) {
+       const unfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
+       if (unfrozenIndex == -1) {
+           currentAction = 0;
+           currentIndex--;
+       } else {
            const currentProblem = standings[currentIndex].problems[unfrozenIndex];
            const currentBox = teamBoxMap.get(standings[currentIndex].name);
-           const problemBox = currentBox.querySelector(".problem-points").children[problemIndex[currentProblem.index]];
-           const totalScoreDiv = currentBox.querySelector(".total-score");
-           const totalTimeDiv = currentBox.querySelector(".total-time");
-           problemBox.textContent = formatProblemStats(currentProblem.afterFreeze);
-           problemBox.style.background = getProblemBoxColor(currentProblem, currentProblem.afterFreeze);
-           problemBox.style.color = "#ffffff";
-           problemBox.style.borderColor = "transparent";
-           const previousSolved = currentProblem.beforeFreeze && currentProblem.beforeFreeze.accepted ? 1 : 0;
-           const nextSolved = currentProblem.afterFreeze && currentProblem.afterFreeze.accepted ? 1 : 0;
-           totalScoreDiv.textContent = standings[currentIndex].totalScore += nextSolved - previousSolved;
-           totalTimeDiv.textContent = formatTime(standings[currentIndex].totalTime += getTotalPenalty(currentProblem.afterFreeze) - getTotalPenalty(currentProblem.beforeFreeze));
-           currentProblem.submitAfterFreeze = false;
-           let newIndex = currentIndex;
-           for (let i = currentIndex; i >= 0; i--) {
-               if (standings[currentIndex].totalScore > standings[i].totalScore ||
-                   (standings[currentIndex].totalScore == standings[i].totalScore && standings[currentIndex].totalTime < standings[i].totalTime)) {
-                   newIndex = i;
-               }
-           }
-           const user = standings.splice(currentIndex, 1)[0];
-           standings.splice(newIndex, 0, user);
-           for (let i = newIndex; i < standings.length; i++) {
-               standings[i].rank = (i == 0 || !(standings[i].totalScore == standings[i - 1].totalScore && standings[i].totalTime == standings[i - 1].totalTime))
-                   ? i + 1 : standings[i - 1].rank;
-               teamBoxMap.get(standings[i].name).querySelector(".rank").textContent = standings[i].rank;
-           }
-           if (newIndex != currentIndex) {
-               const savedCurrentIndex = currentIndex;
-               for (let i = newIndex; i <= savedCurrentIndex; i++) {
-                   teamAnimators.get(standings[i].name)?.setTarget(i);
-               }
-               clearTeamHighlight(teamBoxMap.get(standings[newIndex].name));
-               teamBoxMap.get(standings[savedCurrentIndex].name).style.background = activeTeamColor;
-               const nextUnfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
-               if (nextUnfrozenIndex == -1) { currentIndex--; currentAction = 0; }
-               else { currentAction = 1; }
-               setTimeout(resolve, auto ? resolverConfig.autoDelay : 0);
-           } else {
-               const nextUnfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
-               if (nextUnfrozenIndex == -1) { currentIndex--; currentAction = 0; }
-               else { currentAction = 1; }
-               setTimeout(resolve, auto ? resolverConfig.autoDelay : 0);
+           currentBox.querySelector(".problem-points").children[problemIndex[currentProblem.index]].style.borderColor = "lightgray";
+           currentAction = 2;
+       }
+   } else if (currentAction == 2) {
+       const unfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
+       const currentProblem = standings[currentIndex].problems[unfrozenIndex];
+       const currentBox = teamBoxMap.get(standings[currentIndex].name);
+       const problemBox = currentBox.querySelector(".problem-points").children[problemIndex[currentProblem.index]];
+       const totalScoreDiv = currentBox.querySelector(".total-score");
+       const totalTimeDiv = currentBox.querySelector(".total-time");
+       problemBox.textContent = formatProblemStats(currentProblem.afterFreeze);
+       problemBox.style.background = getProblemBoxColor(currentProblem, currentProblem.afterFreeze);
+       problemBox.style.color = "#ffffff";
+       problemBox.style.borderColor = "transparent";
+       const previousSolved = currentProblem.beforeFreeze && currentProblem.beforeFreeze.accepted ? 1 : 0;
+       const nextSolved = currentProblem.afterFreeze && currentProblem.afterFreeze.accepted ? 1 : 0;
+       totalScoreDiv.textContent = standings[currentIndex].totalScore += nextSolved - previousSolved;
+       totalTimeDiv.textContent = formatTime(standings[currentIndex].totalTime += getTotalPenalty(currentProblem.afterFreeze) - getTotalPenalty(currentProblem.beforeFreeze));
+       currentProblem.submitAfterFreeze = false;
+       let newIndex = currentIndex;
+       for (let i = currentIndex; i >= 0; i--) {
+           if (standings[currentIndex].totalScore > standings[i].totalScore ||
+               (standings[currentIndex].totalScore == standings[i].totalScore && standings[currentIndex].totalTime < standings[i].totalTime)) {
+               newIndex = i;
            }
        }
-   });
-}
-
-let isRunning = false;
-let isAuto = false;
-let autoSessionId = 0;
-async function runAutoLoop(sessionId) {
-   while (isAuto && sessionId === autoSessionId && (currentIndex >= 0 || currentAction == 0)) {
-       isRunning = true;
-       await run(true);
-       if (sessionId !== autoSessionId) return;
-       isRunning = false;
-   }
-   if (sessionId === autoSessionId) {
-       isAuto = false;
-       isRunning = false;
-   }
-}
-
-document.addEventListener("keydown", async function (event) {
-   if (currentScreen == 1) {
-       if (event.key == "Enter") {
-           processContest();
+       const user = standings.splice(currentIndex, 1)[0];
+       standings.splice(newIndex, 0, user);
+       for (let i = newIndex; i < standings.length; i++) {
+           standings[i].rank = (i == 0 || !(standings[i].totalScore == standings[i - 1].totalScore && standings[i].totalTime == standings[i - 1].totalTime))
+               ? i + 1 : standings[i - 1].rank;
+           teamBoxMap.get(standings[i].name).querySelector(".rank").textContent = standings[i].rank;
        }
-       return;
-   }
-   if (!isStarting) return;
-   const key = event.key;
-   if (key == "r" || key == "R") {
-       isAuto = false;
-       autoSessionId++;
-       isRunning = false;
-       processContest();
-       return;
-   }
-   if (key == "a" || key == "A") {
-       if (event.repeat) return;
-       if (isAuto) {
-           isAuto = false;
-           autoSessionId++;
+       if (newIndex != currentIndex) {
+           const savedCurrentIndex = currentIndex;
+           for (let i = newIndex; i <= savedCurrentIndex; i++) {
+               const name = standings[i].name;
+               teamAnimators.get(name).setTarget(i);
+               teamBoxMap.get(name).style.zIndex = standings.length - i;
+               movingTeams.add(name);
+           }
+           startAnimationLoop();
+           clearTeamHighlight(teamBoxMap.get(standings[newIndex].name));
+           teamBoxMap.get(standings[savedCurrentIndex].name).style.background = activeTeamColor;
+       }
+       if (getPendingProblemIndex(standings[currentIndex]) == -1) {
+           currentIndex--;
+           currentAction = 0;
        } else {
-           isAuto = true;
-           const sessionId = ++autoSessionId;
-           runAutoLoop(sessionId);
+           currentAction = 1;
        }
-       return;
    }
-   if ((key == "n" || key == "N") && !isAuto && !isRunning) {
-       if (isAnimating()) return;
-       isRunning = true;
-       await run();
-       isRunning = false;
+}
+
+let playbackTimer = null;
+const startButton = document.getElementById("replay-start");
+const nextButton = document.getElementById("replay-next");
+const autoButton = document.getElementById("replay-auto");
+const restartButton = document.getElementById("replay-restart");
+const playbackStatus = document.getElementById("replay-status");
+
+function stopPlayback() {
+   clearTimeout(playbackTimer);
+   playbackTimer = null;
+}
+
+function updateControls() {
+   const automatic = playbackTimer !== null;
+   const finished = currentAction === -1;
+   if (finished && (document.activeElement === nextButton || document.activeElement === autoButton)) {
+       restartButton.focus({preventScroll: true});
+   }
+   nextButton.disabled = automatic || finished;
+   autoButton.disabled = finished;
+   autoButton.querySelector("span").textContent = automatic ? autoButton.dataset.pause : autoButton.dataset.play;
+   const label = finished ? playbackStatus.dataset.finished :
+       (automatic ? playbackStatus.dataset.automatic : playbackStatus.dataset.manual);
+   if (playbackStatus.textContent !== label) playbackStatus.textContent = label;
+}
+
+function advanceReplay() {
+   revealStep();
+   if (currentIndex < 0 && currentAction === 0) revealStep();
+}
+
+function playAutomatically() {
+   advanceReplay();
+   if (currentAction === -1) {
+       stopPlayback();
+   } else {
+       playbackTimer = setTimeout(playAutomatically, resolverConfig.autoDelay);
+   }
+   updateControls();
+}
+
+startButton.addEventListener("click", processContest);
+nextButton.addEventListener("click", () => {
+   if (!isAnimating()) advanceReplay();
+   updateControls();
+});
+autoButton.addEventListener("click", () => {
+   if (playbackTimer === null) {
+       playAutomatically();
+   } else {
+       stopPlayback();
+       updateControls();
    }
 });
+restartButton.addEventListener("click", () => {
+   stopPlayback();
+   processContest();
+});
 
-window.addEventListener("DOMContentLoaded", () => {
-   if (window.resolverConfig && window.resolverConfig.loadFromSession) {
-       const data = sessionStorage.getItem("resolver_data");
-       const config = sessionStorage.getItem("resolver_config");
-       if (config) {
-           resolverConfig = JSON.parse(config);
-       }
-       if (data) {
-           let jsonDataElement = document.getElementById("json-data");
-           if (!jsonDataElement) {
-               jsonDataElement = document.createElement("textarea");
-               jsonDataElement.id = "json-data";
-               jsonDataElement.style.display = "none";
-               document.body.appendChild(jsonDataElement);
-           }
-           jsonDataElement.value = data;
-           const contestData = JSON.parse(data);
-           const { contest, submissions } = contestData;
-           let pendingSubmissions = 0;
-           submissions.forEach(submission => {
-               if (submission.submitMinutes >= contest.durationMinutes - contest.freezeDurationMinutes) {
-                   pendingSubmissions++;
-               }
-           });
-           const contestNameEl = document.getElementById("contest-name");
-           if (contestNameEl) contestNameEl.textContent = contest.name;
-           const splashPendingEl = document.getElementById("splash-pending");
-           if (splashPendingEl) {
-               const pendingLabel = (window.resolverConfig.labels && window.resolverConfig.labels.pendingSubmissions) || "pending submissions";
-               splashPendingEl.textContent = pendingSubmissions + " " + pendingLabel;
-           }
-           const splashInstructionEl = document.getElementById("splash-instruction");
-           if (splashInstructionEl) {
-               const instructionLabel = (window.resolverConfig.labels && window.resolverConfig.labels.pressEnter) || "Press ENTER to start";
-               splashInstructionEl.textContent = instructionLabel;
-           }
-           currentScreen = 1;
+document.addEventListener("keydown", event => {
+   if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+   if (event.target.closest("input, textarea, select, [contenteditable=true]")) return;
+   if (currentScreen === 1 && event.key === "Enter" && !event.target.closest("button, a")) {
+       event.preventDefault();
+       startButton.click();
+   } else if (isStarting) {
+       const button = {n: nextButton, a: autoButton, r: restartButton}[event.key.toLowerCase()];
+       if (button && !button.disabled) {
+           event.preventDefault();
+           button.click();
        }
    }
 });
