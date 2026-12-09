@@ -8002,6 +8002,10 @@ msgstr "Thông tin trình chấm"
 msgid "HH:mm:ss MMMM D, YYYY"
 msgstr "HH:mm:ss D MMMM, YYYY"
 
+#: templates/status/oj-status.html
+msgid "Date range"
+msgstr "Khoảng thời gian"
+
 #: templates/status/oj-status.html:73
 msgid "Custom Range"
 msgstr "Khoảng tuỳ chọn"
@@ -8045,6 +8049,18 @@ msgstr "60 ngày qua"
 #: templates/status/oj-status.html:88
 msgid "Last 90 Days"
 msgstr "90 ngày qua"
+
+#: templates/status/oj-status.html
+msgid "Loading statistics…"
+msgstr "Đang tải thống kê…"
+
+#: templates/status/oj-status.html
+msgid "Could not load statistics for this period."
+msgstr "Không tải được thống kê cho khoảng thời gian này."
+
+#: templates/status/oj-status.html
+msgid "Retry"
+msgstr "Thử lại"
 
 #: templates/status/oj-status.html:122
 msgid "Submissions by Day"
