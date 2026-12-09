@@ -90,7 +90,7 @@
                                              ((not request.in_contest and current_test_case_count <= feedback_limit)
                                               or can_view_test or can_view_feedback) %}
             {% set curr_data = cases_data.get(case.case, None) %}
-            {% set has_extended_data = print_case_output or print_case_ext_feedback or (can_view_test and curr_data) %}
+            {% set has_extended_data = print_case_output or print_case_ext_feedback or can_view_test %}
 
             <tr id="{{ case.id }}" class="case-row{% if has_extended_data %} toggle closed{% endif %}">
                 <td>
@@ -137,6 +137,8 @@
                                 <pre class="case-output">{{ curr_data['input']|linebreaksbr }}</pre>
                                 <strong>{{ _('Answer:') }}</strong>
                                 <pre class="case-output">{{ curr_data['answer']|linebreaksbr }}</pre>
+                            {% elif can_view_test %}
+                                <p>{{ _('Testcase preview unavailable.') }}</p>
                             {% endif %}
                             {% if print_case_output %}
                                 {% set escaped_output = case.output.encode("unicode-escape").decode("utf-8") %}

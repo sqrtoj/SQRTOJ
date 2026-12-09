@@ -12,7 +12,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.utils import timezone
 
 from judge import event_poster as event
-from judge.bridge.base_handler import ZlibPacketHandler, proxy_list
+from judge.bridge.base_handler import AcknowledgementTimeout, ZlibPacketHandler, proxy_list
 from judge.caching import finished_submission
 from judge.models import Contest, Judge, Language, LanguageLimit, Problem, Profile, \
     RuntimeVersion, Submission, SubmissionTestCase
@@ -69,7 +69,7 @@ class JudgeHandler(ZlibPacketHandler):
             'handshake': self.on_handshake,
         }
         self._working = False
-        self._no_response_job = None
+        self.ack_timeout = AcknowledgementTimeout(self.close)
         self.executors = {}
         self.problems = {}
         self.latency = None
@@ -99,10 +99,8 @@ class JudgeHandler(ZlibPacketHandler):
         json_log.info(self._make_json_log(action='connect'))
 
     def on_disconnect(self):
+        self.ack_timeout.cancel()
         self._stop_ping.set()
-        if self._no_response_job is not None:
-            self._no_response_job.cancel()
-            self._no_response_job = None
         if self._working:
             logger.error('Judge %s disconnected while handling submission %s', self.name, self._working)
         self.judges.remove(self)
@@ -281,16 +279,20 @@ class JudgeHandler(ZlibPacketHandler):
         else:
             self.send({'name': 'disconnect'})
 
+    def release_failed_assignment(self):
+        self.ack_timeout.cancel()
+        self._working = False
+        try:
+            self.close()
+        except OSError:
+            pass  # The peer may already have disconnected.
+
     def submit(self, id, problem, language, source):
         data = self.get_related_submission_data(id)
         if data is None:
             return False
         self._working = id
-        if self._no_response_job is not None:
-            self._no_response_job.cancel()
-        self._no_response_job = threading.Timer(20, self._kill_if_no_response)
-        self._no_response_job.daemon = True
-        self._no_response_job.start()
+        self.ack_timeout.start(id)
         self.send({
             'name': 'submission-request',
             'submission-id': id,
@@ -310,10 +312,6 @@ class JudgeHandler(ZlibPacketHandler):
             },
         })
         return True
-
-    def _kill_if_no_response(self):
-        logger.error('Judge failed to acknowledge submission: %s: %s', self.name, self._working)
-        self.close()
 
     def on_timeout(self):
         if self.name:
@@ -344,9 +342,7 @@ class JudgeHandler(ZlibPacketHandler):
             self.close()
             return
         logger.info('Submission acknowledged: %d', self._working)
-        if self._no_response_job:
-            self._no_response_job.cancel()
-            self._no_response_job = None
+        self.ack_timeout.cancel()
         self.on_submission_processing(packet)
 
     def abort(self):
@@ -503,9 +499,7 @@ class JudgeHandler(ZlibPacketHandler):
             submission.status = 'IE'
             submission.result = 'IE'
         else:
-            sub_points = round(points / total * problem.points if total > 0 else 0, 3)
-            if not problem.partial and points < total:
-                sub_points = 0
+            sub_points = submission.calculate_problem_points(problem)
             submission.status = 'D'
             submission.result = status_codes[status]
 
@@ -705,6 +699,7 @@ class JudgeHandler(ZlibPacketHandler):
         self._update_ping()
 
     def _free_self(self, packet):
+        self.ack_timeout.cancel()
         self.update_counter.pop(packet['submission-id'], None)
         self.judges.on_judge_free(self, packet['submission-id'])
 
