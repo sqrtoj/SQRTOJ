@@ -28,7 +28,8 @@ from judge.ratings import rating_class
 from judge.utils.float_compare import float_compare_equal
 from judge.utils.two_factor import webauthn_decode
 
-__all__ = ['Organization', 'OrganizationMonthlyUsage', 'Profile', 'OrganizationRequest', 'WebAuthnCredential']
+__all__ = ['Organization', 'OrganizationMonthlyUsage', 'Profile', 'OrganizationRequest', 'WebAuthnCredential',
+           'ClassworkFeedback']
 
 
 class EncryptedNullCharField(EncryptedCharField):
@@ -516,3 +517,21 @@ class OrganizationRequest(models.Model):
     class Meta:
         verbose_name = _('organization join request')
         verbose_name_plural = _('organization join requests')
+
+
+class ClassworkFeedback(models.Model):
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE)
+    contest = models.ForeignKey('Contest', on_delete=models.CASCADE)
+    student = models.ForeignKey(Profile, related_name='classwork_feedback_received', on_delete=models.CASCADE)
+    author = models.ForeignKey(Profile, related_name='classwork_feedback_written', on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    body = models.TextField()
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=('author', 'request_id'), name='classwork_feedback_request'),
+        ]
+        indexes = [
+            models.Index(fields=('organization', 'contest', 'student', 'id'), name='classwork_feedback_thread'),
+        ]

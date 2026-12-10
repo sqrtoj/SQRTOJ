@@ -1,0 +1,13 @@
+{% set entry_id = problem.saved_entry_id(request.profile) %}
+{% if entry_id %}
+    <a href="{{ url('notebook_note', entry_id) }}" class="button notebook-action">
+        <i class="fa fa-bookmark" aria-hidden="true"></i> {{ _('Open practice note') }}
+    </a>
+{% else %}
+    <form method="post" action="{{ url('save_to_notebook', problem.code) }}" class="notebook-action">
+        {% csrf_token %}
+        <button type="submit" class="button">
+            <i class="fa fa-bookmark-o" aria-hidden="true"></i> {{ _('Save to practice notebook') }}
+        </button>
+    </form>
+{% endif %}

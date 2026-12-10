@@ -4149,6 +4149,54 @@ msgstr "trang lỗi %s"
 msgid "Runtimes"
 msgstr "Các ngôn ngữ"
 
+#: templates/organization/classwork-feedback.html
+msgid "Feedback"
+msgstr "Nhận xét"
+
+#: templates/organization/classwork-feedback.html
+msgid "Private feedback"
+msgstr "Nhận xét riêng"
+
+#: templates/organization/classwork-feedback.html
+msgid "My feedback"
+msgstr "Nhận xét dành cho tôi"
+
+#: templates/organization/classwork-feedback.html
+msgid "Feedback for %(name)s"
+msgstr "Nhận xét cho %(name)s"
+
+#: templates/organization/classwork-feedback.html
+msgid "Send feedback"
+msgstr "Gửi nhận xét"
+
+#: templates/organization/classwork-feedback.html
+msgid "No feedback yet."
+msgstr "Chưa có nhận xét."
+
+#: templates/organization/classwork-feedback.html
+msgid "This form has already been sent. Reload the page to write another note."
+msgstr "Nhận xét đã được gửi. Hãy tải lại trang để viết nhận xét mới."
+
+#: templates/organization/contest-list.html
+msgid "Class progress"
+msgstr "Tiến độ lớp"
+
+#: templates/organization/contest-list.html
+msgid "Submissions during the official attempt"
+msgstr "Bài nộp trong lượt làm chính thức"
+
+#: templates/organization/contest-list.html
+msgid "Problems attempted"
+msgstr "Số bài đã thử"
+
+#: templates/organization/contest-list.html
+msgid "No students assigned yet."
+msgstr "Chưa có học sinh được giao bài."
+
+#: templates/organization/contest-list.html
+msgid "Assign a problem set"
+msgstr "Giao bộ bài tập"
+
 #: judge/views/organization.py:77
 msgid "Cannot view other organizations"
 msgstr "Không thể xem các tổ chức khác"
@@ -8751,6 +8799,54 @@ msgstr "Nhắc đến người dùng"
 #: martor/templates/martor/guide.html:6
 msgid "Markdown shortcuts"
 msgstr "Phím tắt Markdown"
+
+msgid "Open practice note"
+msgstr "Mở ghi chú riêng"
+
+msgid "Practice notebook"
+msgstr "Sổ bài luyện tập"
+
+msgid "Private practice note"
+msgstr "Ghi chú riêng"
+
+msgid "Your note changed in another tab. Review the saved version below before continuing."
+msgstr "Ghi chú đã thay đổi ở một thẻ khác. Hãy xem lại bản đã lưu bên dưới trước khi tiếp tục."
+
+msgid "Save to practice notebook"
+msgstr "Lưu vào sổ bài"
+
+msgid "Currently saved note"
+msgstr "Ghi chú đang được lưu"
+
+msgid "Save note"
+msgstr "Lưu ghi chú"
+
+msgid "Back to notebook"
+msgstr "Về sổ bài"
+
+msgid "Remove from notebook"
+msgstr "Bỏ khỏi sổ bài"
+
+msgid "Remove this problem and its private note?"
+msgstr "Bỏ bài này khỏi sổ và xóa ghi chú riêng đi kèm?"
+
+msgid "Confirm removal"
+msgstr "Xác nhận bỏ bài"
+
+msgid "Edit note"
+msgstr "Sửa ghi chú"
+
+msgid "Add note"
+msgstr "Thêm ghi chú"
+
+msgid "Your notebook is empty"
+msgstr "Sổ bài của bạn đang trống"
+
+msgid "Save a problem from its statement or a submission result to practice it later."
+msgstr "Bạn có thể lưu bài ngay tại đề bài hoặc trang kết quả chấm để quay lại luyện tập."
+
+msgid "Browse problems"
+msgstr "Xem danh sách bài"
 
 #, python-brace-format
 #~ msgid "{time}"

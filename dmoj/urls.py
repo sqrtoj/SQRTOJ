@@ -110,6 +110,8 @@ urlpatterns = [
 
     path('problems', include([
         path('/', problem.ProblemList.as_view(), name='problem_list'),
+        path('/notebook/', problem.ProblemNotebook.as_view(), name='problem_notebook'),
+        path('/notebook/<int:pk>/', problem.NotebookNote.as_view(), name='notebook_note'),
         path('/random/', problem.RandomProblem.as_view(), name='problem_random'),
         path('/suggest_list/', problem.SuggestList.as_view(), name='problem_suggest_list'),
         path('/suggest', problem.ProblemSuggest.as_view(), name='problem_suggest'),
@@ -119,6 +121,7 @@ urlpatterns = [
 
     path('problem/<str:problem>', include([
         path('', problem.ProblemDetail.as_view(), name='problem_detail'),
+        path('/notebook', problem.save_to_notebook, name='save_to_notebook'),
         path('/edit', problem.ProblemEdit.as_view(), name='problem_edit'),
         path('/translate/<str:language>', problem.ProblemTranslationEdit.as_view(), name='problem_translate'),
         path('/editorial', problem.ProblemSolution.as_view(), name='problem_editorial'),
@@ -293,6 +296,10 @@ urlpatterns = [
         path('/submissions/',
              paged_list_view(organization.SubmissionListOrganization, 'submission_list_organization')),
         path('/problem-create', organization.ProblemCreateOrganization.as_view(), name='problem_create_organization'),
+        path('/classwork/<slug:contest>/feedback/<int:student>', organization.ClassworkFeedbackView.as_view(),
+             name='classwork_feedback'),
+        path('/classwork/<slug:contest>/progress', organization.ClassworkProgress.as_view(),
+             name='classwork_progress'),
         path('/contest-create', organization.ContestCreateOrganization.as_view(), name='contest_create_organization'),
 
         path('/request', organization.RequestJoinOrganization.as_view(), name='request_organization'),

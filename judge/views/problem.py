@@ -17,10 +17,10 @@ from django.core.cache import cache
 from django.core.cache.utils import make_template_fragment_key
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.db import transaction
-from django.db.models import BooleanField, Case, IntegerField, OuterRef, Prefetch, Q, Subquery, Value, When
+from django.db.models import BooleanField, Case, F, IntegerField, OuterRef, Prefetch, Q, Subquery, Value, When
 from django.db.utils import ProgrammingError
 from django.http import Http404, HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.template.loader import get_template
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone, translation
@@ -35,11 +35,11 @@ from django.views.generic.detail import SingleObjectMixin
 from reversion import revisions
 
 from judge.comments import CommentedDetailView
-from judge.forms import LanguageLimitFormSet, ProblemCloneForm, ProblemEditForm, ProblemImportPolygonForm, \
-    ProblemImportPolygonStatementFormSet, ProblemSubmitForm, ProposeProblemSolutionFormSet
+from judge.forms import LanguageLimitFormSet, NotebookNoteForm, ProblemCloneForm, ProblemEditForm, \
+    ProblemImportPolygonForm, ProblemImportPolygonStatementFormSet, ProblemSubmitForm, ProposeProblemSolutionFormSet
 from judge.models import ContestParticipation, ContestSubmission, EFFECTIVE_MATH_ENGINES, Judge, Language, \
-    LanguageLimit, Problem, ProblemGroup, ProblemTranslation, ProblemType, RuntimeVersion, Solution, Submission, \
-    SubmissionSource
+    LanguageLimit, Problem, ProblemGroup, ProblemTranslation, ProblemType, RuntimeVersion, SavedProblem, Solution, \
+    Submission, SubmissionSource
 from judge.tasks import on_new_problem, rescore_problem
 from judge.template_context import misc_config
 from judge.utils.codeforces_polygon import ImportPolygonError, PolygonImporter
@@ -50,7 +50,8 @@ from judge.utils.problems import hot_problems, user_attempted_ids, \
     user_completed_ids
 from judge.utils.strings import safe_float_or_none, safe_int_or_none
 from judge.utils.tickets import own_ticket_filter
-from judge.utils.views import QueryStringSortMixin, SingleObjectFormView, TitleMixin, add_file_response, generic_message
+from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin, SingleObjectFormView, TitleMixin, \
+    add_file_response, generic_message
 from judge.views.widgets import pdf_statement_uploader, submission_uploader
 from judge.widgets import MartorWidget
 
@@ -345,6 +346,59 @@ class ProblemPdfView(ProblemMixin, SingleObjectMixin, View):
             response.content = render_problem_pdf()
 
         return response
+
+
+class ProblemNotebook(LoginRequiredMixin, DiggPaginatorMixin, TitleMixin, ListView):
+    title = gettext_lazy('Practice notebook')
+    template_name = 'problem/notebook.html'
+    context_object_name = 'problems'
+    paginate_by = 20
+
+    def get_queryset(self):
+        return (SavedProblem.available_problems(self.request.user).filter(savedproblem__profile=self.request.profile)
+                .add_i18n_name(self.request.LANGUAGE_CODE)
+                .values('code', 'i18n_name', entry_id=F('savedproblem__id'), note=F('savedproblem__note'))
+                .order_by('-savedproblem__id'))
+
+
+@login_required
+@require_POST
+def save_to_notebook(request, problem):
+    problem = get_object_or_404(SavedProblem.available_problems(request.user), code=problem)
+    entry, _created = SavedProblem.objects.get_or_create(profile=request.profile, problem=problem)
+    return redirect('notebook_note', pk=entry.pk)
+
+
+class NotebookNote(LoginRequiredMixin, TitleMixin, UpdateView):
+    title = gettext_lazy('Private practice note')
+    template_name = 'problem/notebook.html'
+    form_class = NotebookNoteForm
+    success_url = reverse_lazy('problem_notebook')
+
+    def get_queryset(self):
+        return SavedProblem.for_user(self.request.user).select_related('problem').defer('problem__description')
+
+    def form_valid(self, form):
+        entry = self.object
+        revision = form.cleaned_data['revision']
+        # Compare and update the row under one lock, including when another tab removes it.
+        with transaction.atomic():
+            current = get_object_or_404(self.get_queryset().select_for_update(), pk=entry.pk)
+            if current.revision == revision:
+                if self.request.POST.get('action') == 'remove':
+                    current.delete()
+                else:
+                    current.note = form.cleaned_data['note']
+                    current.revision += 1
+                    current.save(update_fields=['note', 'revision'])
+                return HttpResponseRedirect(self.success_url)
+
+        self.object = current
+        data = form.data.copy()
+        data['revision'] = current.revision
+        form = self.form_class(data=data, instance=entry)
+        form.add_error(None, _('Your note changed in another tab. Review the saved version below before continuing.'))
+        return self.render_to_response(self.get_context_data(form=form, changed=True), status=409)
 
 
 class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView):

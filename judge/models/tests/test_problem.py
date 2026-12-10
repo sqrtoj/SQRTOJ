@@ -1,8 +1,9 @@
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone, translation
 
-from judge.models import ContestParticipation, Language, LanguageLimit, Problem
+from judge.models import ContestParticipation, Language, LanguageLimit, Problem, SavedProblem, Submission
 from judge.models.problem import ProblemTestcaseAccess, disallowed_characters_validator
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
     create_contest_problem, create_organization, create_problem, create_problem_type, create_solution, \
@@ -571,3 +572,95 @@ class DisallowedCharactersValidatorTestCase(SimpleTestCase):
                 disallowed_characters_validator('“')
             with self.assertRaisesRegex(ValidationError, 'Disallowed characters: (?=.*‘)(?=.*’)'):
                 disallowed_characters_validator('‘’')
+
+
+class PracticeNotebookTests(TestCase):
+    fixtures = ['language_all.json']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.learner = create_user('learner')
+        cls.other = create_user('classmate')
+        cls.problem = create_problem('notebooksum', is_public=True)
+        cls.notebook = reverse('problem_notebook')
+        cls.save_url = reverse('save_to_notebook', args=[cls.problem.code])
+
+    def setUp(self):
+        self.client.force_login(self.learner)
+
+    def test_save_from_statement_and_result_then_revisit(self):
+        self.assertContains(self.client.get(self.notebook), 'Your notebook is empty')
+        self.assertContains(self.client.get(self.problem.get_absolute_url()), self.save_url)
+        submission = Submission.objects.create(user=self.learner.profile, problem=self.problem,
+                                               language=Language.get_python3(), status='D', result='WA')
+        self.assertContains(self.client.get(reverse('submission_status', args=[submission.pk])), self.save_url)
+        editor = self.client.post(self.save_url).url
+        self.assertRedirects(self.client.post(editor, {'revision': 0, 'note': 'Repeat <sums>.'}), self.notebook)
+        self.assertRedirects(self.client.post(self.save_url), editor)
+        self.assertContains(self.client.get(self.problem.get_absolute_url()), editor)
+        self.assertEqual(SavedProblem.objects.count(), 1)
+        self.assertContains(self.client.get(self.notebook), 'Repeat &lt;sums&gt;.')
+        self.assertRedirects(self.client.post(editor, {'revision': 1, 'action': 'remove'}), self.notebook)
+        self.assertContains(self.client.get(self.notebook), 'Your notebook is empty')
+
+    def test_owner_scope_and_permission_revocation(self):
+        editor = self.client.post(self.save_url).url
+        self.client.post(editor, {'revision': 0, 'note': 'Private reminder'})
+        self.client.force_login(self.other)
+        self.assertNotContains(self.client.get(self.notebook), 'Private reminder')
+        self.assertEqual(self.client.get(editor).status_code, 404)
+        self.assertEqual(self.client.post(editor, {'revision': 1, 'action': 'remove'}).status_code, 404)
+        self.client.force_login(self.learner)
+        Problem.objects.filter(pk=self.problem.pk).update(is_public=False)
+        self.assertNotContains(self.client.get(self.notebook), self.problem.code)
+        self.assertEqual(self.client.post(self.save_url).status_code, 404)
+        self.assertEqual(self.client.get(editor).status_code, 404)
+
+    def test_contest_only_problem_follows_participation(self):
+        problem = create_problem('contestsave', is_public=False)
+        contest = create_contest('notebookcontest', is_visible=True)
+        create_contest_problem(contest, problem)
+        participant = create_contest_participation(contest, self.learner.profile)
+        profile = self.learner.profile
+        profile.current_contest = participant
+        profile.save(update_fields=['current_contest'])
+        editor = self.client.post(reverse('save_to_notebook', args=[problem.code])).url
+        self.assertContains(self.client.get(self.notebook), problem.code)
+        profile.current_contest = None
+        profile.save(update_fields=['current_contest'])
+        self.assertNotContains(self.client.get(self.notebook), problem.code)
+        self.assertEqual(self.client.get(editor).status_code, 404)
+
+    def test_validation_and_stale_edits(self):
+        editor = self.client.post(self.save_url).url
+        self.client.post(editor, {'revision': 0, 'note': 'First edit'})
+        for action in ('save', 'remove'):
+            response = self.client.post(editor, {'revision': 0, 'note': 'New draft', 'action': action})
+            self.assertContains(response, 'First edit', status_code=409)
+            self.assertContains(response, 'New draft', status_code=409)
+            self.assertEqual(SavedProblem.objects.get().note, 'First edit')
+        response = self.client.post(editor, {'revision': 1, 'note': 'A' * 2001})
+        self.assertTrue(response.context_data['form'].has_error('note', 'max_length'))
+        self.assertRedirects(self.client.post(editor, {'revision': 1, 'note': ''}), self.notebook)
+        self.assertEqual(SavedProblem.objects.get().note, '')
+
+    def test_pagination_includes_each_saved_problem_once(self):
+        for n in range(21):
+            problem = create_problem('practice%d' % n, is_public=True)
+            SavedProblem.objects.create(profile=self.learner.profile, problem=problem)
+        page = self.client.get(self.notebook)
+        self.assertContains(page, '?page=2')
+        self.assertContains(page, 'practice20')
+        self.assertNotContains(page, '>practice0<')
+        self.assertContains(self.client.get(self.notebook + '?page=2'), '>practice0<')
+
+    def test_authentication_csrf_and_methods(self):
+        self.assertEqual(self.client.get(self.save_url).status_code, 405)
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.learner)
+        self.assertEqual(client.post(self.save_url, HTTP_X_REQUESTED_WITH='XMLHttpRequest').status_code, 403)
+        self.assertFalse(SavedProblem.objects.exists())
+        self.client.logout()
+        for url in (self.notebook, self.save_url):
+            self.assertIn(reverse('auth_login'), self.client.get(url).url)
+        self.assertFalse(SavedProblem.objects.exists())
