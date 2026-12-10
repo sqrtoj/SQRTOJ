@@ -2,7 +2,7 @@
     <h3><label for="search">{{ _('Problem search') }}</label> <i class="fa fa-search"></i>
     </h3>
     <div class="sidebox-content">
-        <form id="filter-form" name="form" action="" method="get">
+        <form id="filter-form" name="form" action="{{ request.path }}#problem-table" method="get">
             <div>
                 <input id="search" type="text" name="search" value="{{ search_query or '' }}"
                        placeholder="{{ _('Search problems...') }}">

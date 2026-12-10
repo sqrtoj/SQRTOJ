@@ -1,12 +1,72 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone, translation
+from lxml import html
 
 from judge.models import ContestParticipation, Language, LanguageLimit, Problem
 from judge.models.problem import ProblemTestcaseAccess, disallowed_characters_validator
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
     create_contest_problem, create_organization, create_problem, create_problem_type, create_solution, \
     create_user
+
+
+class ProblemSearchNavigationTests(TestCase):
+    fixtures = ['language_all.json']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.school = create_organization('school')
+        cls.member = create_user('member')
+        cls.member.profile.organizations.add(cls.school)
+        cls.problems_url = reverse('problem_list')
+        cls.school_url = reverse('problem_list_organization', args=[cls.school.slug])
+
+    def search_links(self, response):
+        self.assertEqual(response.status_code, 200)
+        return html.fromstring(response.content).xpath('//nav//a[contains(@class,"nav-problem-search")]/@href')
+
+    def test_public_search_and_existing_filters(self):
+        self.assertEqual(self.search_links(self.client.get('/')), [self.problems_url + '#search'])
+        response = self.client.get(self.problems_url, {'search': 'pair', 'show_types': '1'})
+        self.assertEqual(self.search_links(response), ['#search'])
+        self.assertContains(response, 'name="search" value="pair"')
+        page = html.fromstring(response.content)
+        self.assertEqual(page.get_element_by_id('filter-form').get('action'), self.problems_url + '#problem-table')
+        self.assertEqual(page.get_element_by_id('problem-table').get('tabindex'), '-1')
+        self.assertEqual(page.get_element_by_id('random').get('formaction'), reverse('problem_random'))
+
+    def test_organization_search_follows_list_access(self):
+        home = self.school.get_absolute_url()
+        guest = Client()
+        self.assertEqual(self.search_links(guest.get(home)), [])
+        self.assertEqual(guest.get(self.school_url).status_code, 403)
+        outsider = create_user('outsider')
+        self.client.force_login(outsider)
+        self.assertEqual(self.search_links(self.client.get(home)), [])
+        self.assertEqual(self.client.get(self.school_url).status_code, 403)
+        for user in (self.member, create_user('reviewer', user_permissions=['see_organization_problem'])):
+            self.client.force_login(user)
+            self.assertEqual(self.search_links(self.client.get(home)), [self.school_url + '#search'])
+            self.assertEqual(self.search_links(self.client.get(self.school_url)), ['#search'])
+
+    @override_settings(MIDDLEWARE=[*settings.MIDDLEWARE, 'judge.middleware.OrganizationSubdomainMiddleware'],
+                       ALLOWED_HOSTS=['school.example.test'])
+    def test_organization_subdomain_and_active_contest(self):
+        self.client.force_login(self.member)
+        host = {'HTTP_HOST': 'school.example.test'}
+        self.assertEqual(self.search_links(self.client.get(self.problems_url, **host)), [self.school_url + '#search'])
+        contest = create_contest('navcontest', is_visible=True)
+        create_contest_problem(contest, create_problem('navcontesttask', is_public=False))
+        create_problem('navpublictask', is_public=True)
+        profile = self.member.profile
+        profile.current_contest = create_contest_participation(contest, profile)
+        profile.save(update_fields=['current_contest'])
+        self.assertEqual(self.search_links(self.client.get(self.school_url, **host)), [self.problems_url + '#search'])
+        response = self.client.get(self.problems_url, {'search': 'nav'}, **host)
+        self.assertEqual(self.search_links(response), ['#search'])
+        self.assertEqual([p.code for p in response.context_data['problems']], ['navcontesttask'])
 
 
 class ProblemTestCase(CommonDataMixin, TestCase):
