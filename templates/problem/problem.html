@@ -164,6 +164,9 @@
         </a>
     {% endif %}
 
+    {% if request.user.is_authenticated %}
+        {% include "problem/notebook-action.html" %}
+    {% endif %}
     <hr style="padding-bottom: 0.3em">
     {% if request.in_contest and contest_problem %}
         {% set contest = contest_problem.contest %}

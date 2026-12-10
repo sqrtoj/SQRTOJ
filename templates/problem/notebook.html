@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title_row %}
+    {% set tab = 'notebook' %}
+    {% include "problem/problem-list-tabs.html" %}
+{% endblock %}
+{% block title_ruler %}{% endblock %}
+
+{% block body %}
+    <div class="practice-notebook">
+        {% if form %}
+            <article class="notebook-entry">
+                <h3><a href="{{ url('problem_detail', object.problem.code) }}">{{ object.problem.translated_name(LANGUAGE_CODE) }}</a></h3>
+                <form method="post">
+                    {% csrf_token %}
+                    {{ form.revision }}
+                    <label for="id_note">{{ _('Private practice note') }}</label>
+                    <div id="note-errors" role="alert">{{ form.non_field_errors() }}{{ form.note.errors }}{{ form.revision.errors }}</div>
+                    {% if changed %}
+                        <p>{{ _('Currently saved note') }}</p>
+                        <blockquote class="notebook-text">{{ object.note }}</blockquote>
+                    {% endif %}
+                    {{ form.note }}
+                    <div class="notebook-actions">
+                        <button type="submit" class="button">{{ _('Save note') }}</button>
+                        <a href="{{ url('problem_notebook') }}">{{ _('Back to notebook') }}</a>
+                    </div>
+                </form>
+                <details>
+                    <summary>{{ _('Remove from notebook') }}</summary>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="revision" value="{{ object.revision }}">
+                        <p>{{ _('Remove this problem and its private note?') }}</p>
+                        <button type="submit" name="action" value="remove" class="button danger">{{ _('Confirm removal') }}</button>
+                    </form>
+                </details>
+            </article>
+        {% else %}
+            {% for problem in problems %}
+                <article class="notebook-entry">
+                    <span class="notebook-code">{{ problem.code }}</span>
+                    <h3><a href="{{ url('problem_detail', problem.code) }}">{{ problem.i18n_name }}</a></h3>
+                    {% if problem.note %}<p class="notebook-text">{{ problem.note }}</p>{% endif %}
+                    <a href="{{ url('notebook_note', problem.entry_id) }}" aria-label="{{ _('Edit note') if problem.note else _('Add note') }} · {{ problem.i18n_name }}">
+                        {{ _('Edit note') if problem.note else _('Add note') }}
+                    </a>
+                </article>
+            {% else %}
+                <div class="notebook-entry">
+                    <h3>{{ _('Your notebook is empty') }}</h3>
+                    <p>{{ _('Save a problem from its statement or a submission result to practice it later.') }}</p>
+                    <a class="button" href="{{ url('problem_list') }}">{{ _('Browse problems') }}</a>
+                </div>
+            {% endfor %}
+            {% if page_obj.has_other_pages() %}
+                {% with page_prefix='?page=', first_page_href=url('problem_notebook') %}{% include "list-pages.html" %}{% endwith %}
+            {% endif %}
+        {% endif %}
+    </div>
+{% endblock %}
