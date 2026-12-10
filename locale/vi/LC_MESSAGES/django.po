@@ -143,6 +143,30 @@ msgstr "Các kỳ thi"
 msgid "Ranking URL"
 msgstr "Liên kết bảng xếp hạng"
 
+#: templates/contest/contest.html
+msgid "Practice after the contest"
+msgstr "Luyện lại sau kỳ thi"
+
+#: templates/contest/contest.html
+msgid "Official score"
+msgstr "Điểm thi chính thức"
+
+#: templates/contest/contest.html
+msgid "Virtual attempt %(number)s"
+msgstr "Lượt thi ảo %(number)s"
+
+#: templates/contest/contest.html
+msgid "%(done)s of %(total)s available problems solved"
+msgstr "Đã giải %(done)s/%(total)s bài có thể luyện"
+
+#: templates/contest/contest.html
+msgid "Problems to revisit"
+msgstr "Bài còn lại để luyện"
+
+#: templates/contest/contest.html
+msgid "No problems are available for practice yet."
+msgstr "Hiện chưa có bài nào có thể luyện lại."
+
 #: judge/admin/contest.py:95 judge/forms.py:645
 #: templates/contest/contest.html:205 templates/contest/contest.html:326
 #: templates/contest/moss.html:41 templates/contest/ranking.html:380
