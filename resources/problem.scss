@@ -662,3 +662,44 @@ ul.problem-list {
         box-shadow: var(--shadow-1);
     }
 }
+
+.notebook-action {
+    margin-block: var(--space-2);
+}
+
+.practice-notebook {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 48rem;
+    margin: var(--space-5) auto;
+
+    .notebook-entry {
+        min-width: 0;
+        padding: var(--space-4) var(--space-5);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-lg);
+        background: var(--color-surface-raised);
+        overflow-wrap: anywhere;
+    }
+
+    .notebook-code {
+        color: var(--color-text-secondary);
+        font-family: var(--font-mono);
+    }
+
+    h3 { margin-block: var(--space-1); }
+    .notebook-text { white-space: pre-wrap; }
+    textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+    summary { cursor: pointer; }
+    label { display: block; margin-top: var(--space-3); }
+    a, button, summary { align-content: center; min-height: 44px; }
+    a { display: inline-block; }
+
+    .notebook-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-4);
+        margin-block: var(--space-3);
+    }
+}

@@ -25,7 +25,7 @@ from judge.user_translations import gettext as user_gettext
 from judge.utils.url import get_absolute_pdf_url
 
 __all__ = [
-    'ProblemGroup', 'ProblemType', 'Problem', 'ProblemTranslation',
+    'ProblemGroup', 'ProblemType', 'Problem', 'ProblemTranslation', 'SavedProblem',
     'ProblemClarification', 'ProblemClarificationTranslation', 'License',
     'Solution', 'SubmissionSourceAccess', 'TranslatedProblemQuerySet',
 ]
@@ -460,6 +460,9 @@ class Problem(models.Model):
     def get_absolute_url(self):
         return reverse('problem_detail', args=(self.code,))
 
+    def saved_entry_id(self, profile):
+        return self.savedproblem_set.filter(profile=profile).values_list('pk', flat=True).first()
+
     @cached_property
     def author_ids(self):
         return Problem.authors.through.objects.filter(problem=self).values_list('profile_id', flat=True)
@@ -664,6 +667,31 @@ class Problem(models.Model):
         )
         verbose_name = _('problem')
         verbose_name_plural = _('problems')
+
+
+class SavedProblem(models.Model):
+    profile = models.ForeignKey(Profile, on_delete=CASCADE)
+    problem = models.ForeignKey(Problem, on_delete=CASCADE)
+    note = models.TextField(max_length=2000, blank=True)
+    revision = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['profile', 'problem'], name='unique_saved_problem')]
+        indexes = [models.Index(fields=['profile', 'id'], name='notebook_profile_id')]
+
+    @classmethod
+    def available_problems(cls, user):
+        problems = Problem.get_visible_problems(user)
+        if user.has_perm('judge.suggest_new_problem'):
+            problems |= Problem.objects.filter(is_public=False, suggester__isnull=False)
+        participation = user.profile.current_contest
+        if participation and participation.contest.can_join:
+            problems |= Problem.objects.filter(pk__in=participation.contest.contest_problems.values('problem_id'))
+        return problems
+
+    @classmethod
+    def for_user(cls, user):
+        return cls.objects.filter(profile=user.profile, problem__in=cls.available_problems(user))
 
 
 class ProblemTranslation(models.Model):

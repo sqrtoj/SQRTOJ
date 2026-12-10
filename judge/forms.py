@@ -25,11 +25,21 @@ from django.utils.translation import gettext_lazy as _, ngettext_lazy
 
 from django_ace import AceWidget
 from judge.models import BlogPost, Contest, ContestAnnouncement, ContestProblem, Language, LanguageLimit, \
-    Organization, Problem, Profile, Solution, Submission, Tag, WebAuthnCredential
+    Organization, Problem, Profile, SavedProblem, Solution, Submission, Tag, WebAuthnCredential
 from judge.utils.subscription import newsletter_id
 from judge.utils.upload_security import validate_pdf_upload, validate_zip_upload
 from judge.widgets import HeavySelect2MultipleWidget, HeavySelect2Widget, MartorWidget, \
     Select2MultipleWidget, Select2Widget
+
+
+class NotebookNoteForm(ModelForm):
+    revision = forms.IntegerField(min_value=0, widget=forms.HiddenInput())
+
+    class Meta:
+        model = SavedProblem
+        fields = ['note', 'revision']
+        widgets = {'note': forms.Textarea(attrs={'rows': 5, 'aria-describedby': 'note-errors'})}
+
 
 TOTP_CODE_LENGTH = 6
 
