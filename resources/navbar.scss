@@ -269,6 +269,11 @@
         color: #ffe066;
     }
 
+    .nav-problem-search {
+        min-width: calc(var(--space-6) + var(--space-3));
+        min-height: calc(var(--space-6) + var(--space-3));
+    }
+
     > ul > li {
         position: relative;
     }
@@ -366,6 +371,17 @@
 #navicon,
 #mobile-nav-logo {
     display: none;
+}
+
+@media (min-width: 961px) and (max-width: 1199px) {
+    #nav-list > li > a {
+        padding-inline: var(--space-2);
+        font-size: var(--text-base);
+    }
+
+    #user-links .nav-username {
+        max-width: var(--space-8);
+    }
 }
 
 @media (min-width: 961px) {

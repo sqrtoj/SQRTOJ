@@ -46,6 +46,7 @@
 
 #problem-table {
     width: 100%;
+    scroll-margin-top: calc(var(--nav-height) + var(--space-3));
 
     td, th {
         // Text columns are left-aligned
@@ -182,6 +183,7 @@
 #search {
     width: 100%;
     height: 2.3em;
+    scroll-margin-top: calc(var(--nav-height) + var(--space-7));
 }
 
 label[for="category"], label[for="type"] {

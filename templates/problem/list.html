@@ -235,7 +235,7 @@
             </div>
         </div>
         <div id="content-left" class="problems h-scrollable-table">
-            <table id="problem-table" class="table striped">
+            <table id="problem-table" class="table striped" tabindex="-1" aria-label="{{ _('Problem list') }}">
                 <thead>
                 <tr>
                     {% if request.user.is_authenticated %}

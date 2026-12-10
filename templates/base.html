@@ -312,6 +312,18 @@
             </ul>
 
             <div id="user-links">
+                {% set search_org = request.organization|default(organization) %}
+                {% if request.in_contest or not search_org %}
+                    {% set problem_search_path = url('problem_list') %}
+                {% elif can_search_org_problems or (can_search_org_problems is undefined and search_org.can_view_problem_list(request.user)) %}
+                    {% set problem_search_path = url('problem_list_organization', search_org.slug) %}
+                {% endif %}
+                {% if problem_search_path %}
+                    <a class="nav-utility nav-problem-search" href="{{ problem_search_path if request.path != problem_search_path else '' }}#search"
+                       aria-label="{{ _('Problem search') }}" title="{{ _('Problem search') }}">
+                        <i class="fa fa-search" aria-hidden="true"></i>
+                    </a>
+                {% endif %}
                 <a class="nav-utility nav-report" href="{% if request.resolver_match.view_name == 'problem_detail' and problem %}{{ url('new_problem_ticket', problem.code) }}{% else %}{{ url('new_issue_ticket') }}?issue_url={{ request.build_absolute_uri()|urlencode }}{% endif %}"
                     title="{{ _('Report issue') }}" aria-label="{{ _('Report issue') }}">
                     <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
