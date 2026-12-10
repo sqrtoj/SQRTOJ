@@ -1,5 +1,12 @@
 {% extends "admin/base_site.html" %}
 
+{% load static %}
+
+{% block extrahead %}{{ block.super }}
+    <link rel="icon" type="image/png" sizes="32x32" href="{% static 'icons/favicon-32x32.png' %}">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="{% static 'icons/icon.svg' %}">
+{% endblock %}
+
 {% block pretitle %}{{ block.super }}
     <form style="display: none" id="empty-action-form" method="post">
         {% csrf_token %}
