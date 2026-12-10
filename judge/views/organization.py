@@ -563,9 +563,8 @@ class OrganizationHome(TitleMixin, PublicOrganizationMixin, PostListBase):
                 organization=self.object).count()
 
         user = self.request.user
-        if context['is_member'] or \
-           user.has_perm('judge.see_organization_problem') or \
-           user.has_perm('judge.edit_all_problem'):
+        context['can_search_org_problems'] = self.object.can_view_problem_list(user, context['is_member'])
+        if context['can_search_org_problems']:
             context['new_problems'] = Problem.objects.filter(
                 is_public=True, is_organization_private=True,
                 organizations=self.object) \
@@ -592,13 +591,16 @@ class OrganizationHome(TitleMixin, PublicOrganizationMixin, PostListBase):
 class ProblemListOrganization(PrivateOrganizationMixin, ProblemList):
     context_object_name = 'problems'
     template_name = 'organization/problem-list.html'
-    permission_bypass = ['judge.see_organization_problem', 'judge.edit_all_problem']
+
+    def can_access_this_view(self):
+        return self.organization.can_view_problem_list(self.request.user)
 
     def get_hot_problems(self):
         return None
 
     def get_context_data(self, **kwargs):
         context = super(ProblemListOrganization, self).get_context_data(**kwargs)
+        context['can_search_org_problems'] = True
         if not self.is_in_organization_subdomain():
             context['title'] = self.organization.name
         return context

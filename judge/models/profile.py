@@ -96,6 +96,13 @@ class Organization(models.Model):
     def is_admin(self, user):
         return user in self.admins_list
 
+    def can_view_problem_list(self, user, is_member=None):
+        if not user.is_authenticated:
+            return False
+        if is_member is None:
+            is_member = user.profile in self
+        return is_member or user.has_perm('judge.see_organization_problem') or user.has_perm('judge.edit_all_problem')
+
     def __contains__(self, item):
         if item is None:
             return False
