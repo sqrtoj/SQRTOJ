@@ -326,10 +326,12 @@
                 {% if request.user.is_authenticated %}
                 <ul>
                     <li>
-                        <button id="user-menu-toggle" type="button" aria-controls="user-menu" aria-expanded="false">
+                        <button id="user-menu-toggle" type="button" aria-controls="user-menu" aria-expanded="false"
+                                aria-labelledby="user-menu-greeting user-menu-label">
                             <span>
+                                <span id="user-menu-label" hidden>{{ _('Account menu') }}</span>
                                 <img src="{{ gravatar(request.user, 32) }}" height="28" width="28" alt="">{# -#}
-                                <span class="nav-username">{{ _('Hello, %(username)s.', username=bold(request.user.first_name or
+                                <span class="nav-username" id="user-menu-greeting">{{ _('Hello, %(username)s.', username=bold(request.user.first_name or
                                     request.profile.display_name)) }}</span>
                                 <i class="fa fa-angle-down" aria-hidden="true"></i>
                             </span>
