@@ -381,3 +381,139 @@ $(function () {
         e.stopPropagation();
     } );
 });
+
+// Submission forms are also imported into two contest dialogs, where the source is a plain textarea.
+function setupSubmissionDraft(form, editor) {
+    var language = form.elements.language;
+    var source = form.elements.source;
+    var controls = form.querySelector('[data-draft-controls]');
+    if (!source || !language || !controls) return;
+
+    var session = editor && editor.getSession();
+    var status = controls.querySelector('[role=status]');
+    var saveButton = controls.querySelector('button');
+    var input = form.querySelector('[data-source-file]');
+    var prefix = form.dataset.draftPrefix + ':';
+    var current, saved, timer, revision = 0, applying = false, dirty = false;
+    var buffers = Object.create(null);
+
+    function setSource(code) {
+        applying = true;
+        if (session) session.setValue(code);
+        else source.value = code;
+        applying = false;
+    }
+
+    function flush(manual) {
+        clearTimeout(timer);
+        window.removeEventListener('pagehide', flushOnExit);
+        if (!current || (!dirty && !manual)) return true;
+        var code = source.value;
+        buffers[current] = code;
+        try {
+            var other = localStorage.getItem(prefix + current);
+            if (other !== saved && other !== code && (!manual || !window.confirm(controls.dataset.replace))) {
+                status.textContent = controls.dataset.conflict;
+                return false;
+            }
+            localStorage.setItem(prefix + current, code);
+            saved = code;
+            delete buffers[current];
+            status.textContent = controls.dataset.saved;
+        } catch (error) {
+            status.textContent = controls.dataset.unavailable;
+        }
+        dirty = false;
+        return true;
+    }
+
+    function flushOnExit() { flush(false); }
+
+    function changed() {
+        if (applying || !current) return;
+        ++revision;
+        dirty = true;
+        clearTimeout(timer);
+        timer = setTimeout(flushOnExit, 500);
+        window.addEventListener('pagehide', flushOnExit);
+    }
+
+    function selectLanguage(initial) {
+        if (!initial && !flush(false)) {
+            $(language).val(current).trigger('change');
+            return false;
+        }
+        var generation = ++revision;
+        var option = language.options[language.selectedIndex];
+        var fileOnly = !option || option.dataset.fileonly === 'True';
+        current = fileOnly ? null : option.value;
+        source.disabled = fileOnly;
+        var upload = form.elements.submission_file;
+        if (upload) upload.disabled = !fileOnly;
+        if (!current) return true;
+
+        status.textContent = '';
+        saved = null;
+        try {
+            saved = localStorage.getItem(prefix + current);
+        } catch (error) {
+            status.textContent = controls.dataset.unavailable;
+        }
+        if (session) session.setMode('ace/mode/' + option.dataset.ace);
+        if (initial && (form.hasAttribute('data-bound-source') || source.value)) return true;
+        if (Object.prototype.hasOwnProperty.call(buffers, current)) {
+            setSource(buffers[current]);
+            status.textContent = controls.dataset.unavailable;
+        } else if (saved !== null) {
+            setSource(saved);
+            status.textContent = controls.dataset.restored;
+        } else {
+            setSource('');
+            if (session) {
+                $.get(form.dataset.templateUrl, {id: current}).done(function (code) {
+                    if (revision === generation) setSource(code);
+                });
+            }
+        }
+        return true;
+    }
+
+    function importFile() {
+        var file = input.files && input.files[0];
+        if (!file || !current || !window.FileReader) return;
+        var generation = ++revision;
+        var reader = new FileReader();
+        reader.onload = function () {
+            if (generation !== revision || input.files[0] !== file) return;
+            var extension = file.name.match(/\.([^.]+)$/);
+            if (session && extension) {
+                for (var i = language.options.length - 1; i >= 0; --i) {
+                    var option = language.options[i];
+                    if (option.dataset.fileonly === 'False' && option.dataset.ext === extension[1]) {
+                        if (current !== option.value) $(language).val(option.value).trigger('change');
+                        if (current !== option.value) return;
+                        break;
+                    }
+                }
+            }
+            setSource(reader.result);
+            changed();
+        };
+        reader.readAsText(file);
+    }
+
+    if (session) session.on('change', changed);
+    else source.addEventListener('input', changed);
+    $(language).on('change', function () {
+        if (language.value !== current) selectLanguage(false);
+    });
+    input.addEventListener('change', importFile);
+    saveButton.onclick = function () { flush(true); };
+    if (editor) {
+        editor.commands.addCommand({
+            name: 'save', bindKey: {win: 'Ctrl-S', mac: 'Command-S'}, exec: saveButton.onclick
+        });
+    }
+    selectLanguage(true);
+    controls.hidden = false;
+}

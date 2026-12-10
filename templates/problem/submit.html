@@ -11,58 +11,6 @@
                     return state.text;
                 }
 
-                var session;
-                var sourceRevision = 0;
-                var previousTemplate = '';
-
-                function updateLanguage() {
-                    var revision = ++sourceRevision;
-                    var option = $('#id_language option:selected');
-                    if (!session || !option.length || option.attr('data-fileonly') === 'True') return;
-                    session.setMode('ace/mode/' + option.attr('data-ace'));
-                    var source = session.getValue();
-                    if (source && source !== previousTemplate) return;
-
-                    function applyTemplate(code) {
-                        if (revision !== sourceRevision) return;
-                        session.setValue(code);
-                        previousTemplate = session.getValue();
-                    }
-
-                    var language = option.val();
-                    var code = localStorage.getItem('submit:' + language);
-                    if (code !== null) {
-                        applyTemplate(code);
-                    } else {
-                        $.get('{{ url('language_template_ajax') }}', {id: language}).done(applyTemplate);
-                    }
-                }
-
-                function handleFileSelect() {
-                    var input = $('#file_select')[0];
-                    var file = input.files && input.files[0];
-                    if (!file || !session || !window.FileReader) return;
-                    var revision = ++sourceRevision;
-                    var reader = new FileReader();
-                    reader.onload = function () {
-                        if (revision !== sourceRevision || input.files[0] !== file) return;
-                        var languages = $('#id_language')[0].options;
-                        var extension = file.name.match(/\.([^.]+)$/);
-                        for (var i = languages.length - 1; extension && i >= 0; i--) {
-                            if (languages[i].getAttribute('data-fileonly') === 'False' &&
-                                    languages[i].getAttribute('data-ext') === extension[1]) {
-                                $('#id_language').val(languages[i].value).change();
-                                break;
-                            }
-                        }
-                        ++sourceRevision;
-                        session.setValue(reader.result);
-                    };
-                    reader.readAsText(file);
-                }
-
-                $('#file_select').on('change', handleFileSelect);
-
                 function makeDisplayData(data) {
                     var site_data = data.attr('data-info');
                     var judge_data = data.attr('data-judge-info');
@@ -114,18 +62,8 @@
                     dropdown.attr('id', 'judge-select2');
                 });
 
-                $('#id_language').change(updateLanguage);
-                $('#ace_source').on('ace_load', function (e, editor) {
-                    session = editor.getSession();
-                    session.on('change', function () { ++sourceRevision; });
-                    updateLanguage();
-                    editor.commands.addCommand({
-                        name: 'save',
-                        bindKey: {win: 'Ctrl-S', mac: 'Command-S'},
-                        exec: function () {
-                            localStorage.setItem('submit:' + $('#id_language').val(), editor.getSession().getValue());
-                        }
-                    });
+                function setupEditor(editor) {
+                    setupSubmissionDraft(document.getElementById('problem_submit'), editor);
                     editor.commands.addCommand({
                         name: 'open',
                         bindKey: {win: 'Ctrl-O', mac: 'Command-O'},
@@ -149,16 +87,21 @@
                     $(editor.container).on('drop', function (e) {
                         e.preventDefault();
                         $('#file_select').prop('files', e.originalEvent.dataTransfer.files);
-                        handleFileSelect();
+                        $('#file_select')[0].dispatchEvent(new Event('change'));
                     });
-                });
+                }
+                if (window.ace_source && window.ace_source.getSession) {
+                    setupEditor(window.ace_source);
+                } else {
+                    $('#ace_source').one('ace_load', function (e, editor) { setupEditor(editor); });
+                }
 
                 $(window).resize(function () {
                     $('#ace_source').height(Math.max($(window).height() - 353, 100));
                 }).resize();
 
                 $('#problem_submit').submit(function (event) {
-                    if ($('#id_source').val().length > 1048576) {
+                    if (!$('#id_source').prop('disabled') && $('#id_source').val().length > 1048576) {
                         alert({{ _('Your source code must contain at most 1048576 characters.')|htmltojs }});
                         event.preventDefault();
                         $('#problem_submit').find(':submit').attr('disabled', false);
@@ -289,17 +232,74 @@
         {% endif %}
     {% endif %}
 
-    <form id="problem_submit" action="" method="post" class="form-area" enctype="multipart/form-data">
+    {% if workspace %}
+    <div class="solve-workspace">
+        <details class="solve-workspace__statement" open>
+            <summary>{{ _('Problem statement') }}</summary>
+            <div class="content-description">
+                {% with problem=object %}
+                    {% include "problem/problem-detail.html" %}
+                {% endwith %}
+                {% for kind, title, copy_label, sample in [
+                    ('input', _('Sample input'), _('Copy sample input'), sample_input),
+                    ('output', _('Sample output'), _('Copy sample output'), sample_output)
+                ] if sample %}
+                    <section class="workspace-sample">
+                        <header>
+                            <h3 id="sample-{{ kind }}-title">{{ title }}</h3>
+                            <span data-sample-tools hidden>
+                                <button type="button" aria-controls="sample-{{ kind }}">{{ copy_label }}</button>
+                            </span>
+                        </header>
+                        <pre id="sample-{{ kind }}"><code>{{ sample }}</code></pre>
+                        <textarea hidden readonly rows="3" spellcheck="false" dir="ltr"
+                                  id="sample-{{ kind }}-selection" aria-labelledby="sample-{{ kind }}-title"></textarea>
+                        <span role="status"></span>
+                    </section>
+                {% endfor %}
+                {% if sample_output %}
+                    <details id="sample-compare" hidden>
+                        <summary>{{ _('Compare my output with the sample') }}</summary>
+                        <label for="sample-actual">{{ _('Paste your program output') }}</label>
+                        <textarea id="sample-actual" rows="4" spellcheck="false" dir="ltr"
+                                  aria-describedby="sample-compare-rules"></textarea>
+                        <p id="sample-compare-rules">{{ _('Spaces and blank lines count. A final line break is optional.') }}</p>
+                        <button type="button">{{ _('Compare text') }}</button>
+                        <span role="status"></span>
+                    </details>
+                {% endif %}
+            </div>
+        </details>
+        <section class="solve-workspace__editor" aria-labelledby="workspace-editor-heading">
+            <header>
+                <h2 id="workspace-editor-heading">{{ _('Source code') }}</h2>
+                {% if latest_submission_id %}
+                    <a href="{{ url('submission_status', latest_submission_id) }}">{{ _('Latest submission') }}</a>
+                {% endif %}
+            </header>
+    {% endif %}
+    <form id="problem_submit" data-template-url="{{ url('language_template_ajax') }}"
+          data-draft-prefix="submit:v2:{{ request.user.pk }}:{{ object.pk }}:{{ draft_participation_id }}"
+          {% if form.is_bound %}data-bound-source{% endif %} action="" method="post" class="form-area" enctype="multipart/form-data">
         {% csrf_token %}
         {{ form.non_field_errors() }}
         <div id="submit-wrapper">
             <div id="editor" class="hidden">
                 <div>
                     <label for="file_select"><i>{{ _('Paste your source code here or load it from a file:') }}</i></label>
-                    <input id="file_select" type="file">
+                    <input id="file_select" data-source-file type="file">
                 </div>
                 {{ form.source.errors }}
                 {{ form.source }}
+                <div data-draft-controls hidden
+                     data-saved="{{ _('Draft saved on this device.') }}"
+                     data-restored="{{ _('Draft restored.') }}"
+                     data-unavailable="{{ _('Draft storage is unavailable. Copy your code before leaving.') }}"
+                     data-conflict="{{ _('Another tab saved a different draft. Use Save draft to replace it with this code.') }}"
+                     data-replace="{{ _('Replace the draft saved in another tab?') }}">
+                    <button type="button" class="button">{{ _('Save draft') }}</button>
+                    <span role="status"></span>
+                </div>
             </div>
             <div id="file-submit" class="hidden">
                 <div class="alert alert-warning alert-dismissable">
@@ -315,13 +315,13 @@
                 <div id="language">
                     {{ form.language.errors }}
                     <div id="language-select">
-                        <select id="id_language" name="language">
+                        <select id="id_language" name="language" aria-label="{{ _('Language') }}">
                             {% for lang in form.fields.language.queryset %}
                                 <option value="{{ lang.id }}" data-id="{{ lang.id }}" data-name="{{ lang.name }}"
                                         data-info="{{ lang.info }}" data-ace="{{ lang.ace }}" data-fileonly="{{ lang.file_only }}"
                                         data-ext="{{ lang.extension }}" data-file-size="{{ lang.file_size_limit }}"
                                         data-judge-info="{{ runtime_versions(lang.runtime_versions()) }}"
-                                        {% if lang.id == default_lang.id %}selected{% endif %}>{{ lang.name }}</option>
+                                        {% if lang.id|string == form.language.value()|string %}selected{% endif %}>{{ lang.name }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -341,4 +341,71 @@
             </div>
         {% endif %}
     </form>
+    {% if workspace %}
+        </section>
+    </div>
+    {% endif %}
+{% endblock %}
+
+{% block bodyend %}
+    {{ super() }}
+    {% if workspace and (sample_input or sample_output) %}
+        <script>
+            document.querySelectorAll('.workspace-sample').forEach(function (section) {
+                var tools = section.querySelector('[data-sample-tools]');
+                var sample = section.querySelector('pre');
+                var status = section.querySelector('[role=status]');
+                tools.hidden = false;
+                tools.querySelector('button').addEventListener('click', async function () {
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        try {
+                            await navigator.clipboard.writeText(sample.textContent);
+                            status.textContent = {{ _('Copied!')|htmltojs }};
+                            return;
+                        } catch (error) {
+                            // Some browsers expose the API while blocking clipboard access.
+                        }
+                    }
+                    var manual = section.querySelector('textarea');
+                    manual.value = sample.textContent;
+                    manual.hidden = false;
+                    sample.hidden = true;
+                    this.setAttribute('aria-controls', manual.id);
+                    manual.focus();
+                    manual.select();
+                    status.textContent = {{ _('Sample selected. Use your device’s copy command.')|htmltojs }};
+                });
+            });
+        </script>
+    {% endif %}
+    {% if workspace and sample_output %}
+        <script>
+            (function () {
+                var compare = document.getElementById('sample-compare');
+                var actual = compare.querySelector('textarea');
+                var status = compare.querySelector('[role=status]');
+
+                function lines(text) {
+                    return text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+                }
+
+                var expected = lines(document.getElementById('sample-output').textContent);
+                compare.hidden = false;
+                actual.addEventListener('input', function () { status.textContent = ''; });
+                compare.querySelector('button').addEventListener('click', function () {
+                    var submitted = lines(actual.value);
+                    var count = Math.max(expected.length, submitted.length);
+                    for (var index = 0; index < count; index++) {
+                        if (expected[index] !== submitted[index]) {
+                            var message = {{ _('First difference on line {line}.')|htmltojs }};
+                            status.textContent = message.replace('{line}', index + 1);
+                            return;
+                        }
+                    }
+                    status.textContent = {{ _('Your text matches the sample output.')|htmltojs }};
+                });
+            })();
+        </script>
+    {% endif %}
+    {% if workspace and REQUIRE_JAX %}{% include "mathjax-load.html" %}{% endif %}
 {% endblock %}

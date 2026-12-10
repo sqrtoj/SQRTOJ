@@ -394,6 +394,91 @@ ul.problem-list {
     margin-top: var(--space-4);
 }
 
+.solve-workspace {
+    display: grid;
+    gap: var(--space-4);
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+
+    @media (min-width: 960px) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    }
+
+    .solve-workspace__statement, .solve-workspace__editor {
+        min-width: 0;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+        padding: var(--space-4);
+    }
+
+    summary {
+        cursor: pointer;
+        font-weight: var(--weight-semibold);
+        padding-block: var(--space-2);
+    }
+
+    .workspace-sample {
+        margin-block: var(--space-3);
+
+        h3, pre {
+            margin-block: var(--space-1);
+        }
+
+        button {
+            min-height: 2.75rem;
+        }
+
+        textarea {
+            width: 100%;
+            box-sizing: border-box;
+            font-family: var(--font-mono);
+        }
+
+        pre {
+            overflow-x: auto;
+        }
+    }
+
+    #sample-compare {
+        margin-block: var(--space-4);
+        padding: var(--space-3);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+
+        label, textarea {
+            display: block;
+            margin-block: var(--space-2);
+        }
+
+        textarea {
+            box-sizing: border-box;
+            width: 100%;
+            resize: vertical;
+            font-family: var(--font-mono);
+        }
+
+        button, summary {
+            min-height: 2.75rem;
+            box-sizing: border-box;
+        }
+    }
+
+    .content-description {
+        max-height: 64vh;
+        overflow: auto;
+        overflow-wrap: anywhere;
+    }
+
+    header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+}
+
 #problem_submit {
     width: 100%;
     box-sizing: border-box;
