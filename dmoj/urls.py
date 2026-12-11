@@ -110,8 +110,10 @@ urlpatterns = [
 
     path('problems', include([
         path('/', problem.ProblemList.as_view(), name='problem_list'),
-        path('/random/', problem.RandomProblem.as_view(), name='problem_random'),
+        path('/random/', problem.ProblemList.as_view(random_source_route='problem_list'), name='problem_random'),
         path('/suggest_list/', problem.SuggestList.as_view(), name='problem_suggest_list'),
+        path('/suggest_list/random/', problem.SuggestList.as_view(random_source_route='problem_suggest_list'),
+             name='problem_suggest_random'),
         path('/suggest', problem.ProblemSuggest.as_view(), name='problem_suggest'),
         path('/create', problem.ProblemCreate.as_view(), name='problem_create'),
         path('/import-polygon', problem.ProblemImportPolygon.as_view(), name='problem_import_polygon'),
@@ -289,6 +291,9 @@ urlpatterns = [
         path('/kick', organization.KickUserWidgetView.as_view(), name='organization_user_kick'),
         path('/usage', organization.MonthlyCreditUsageOrganization.as_view(), name='organization_monthly_usage'),
         path('/problems/', organization.ProblemListOrganization.as_view(), name='problem_list_organization'),
+        path('/problems/random/',
+             organization.ProblemListOrganization.as_view(random_source_route='problem_list_organization'),
+             name='problem_random_organization'),
         path('/contests/', organization.ContestListOrganization.as_view(), name='contest_list_organization'),
         path('/submissions/',
              paged_list_view(organization.SubmissionListOrganization, 'submission_list_organization')),
