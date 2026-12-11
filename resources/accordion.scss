@@ -1,40 +1,52 @@
-@import "vars";
+.tag-browser {
+    display: grid;
+    gap: var(--space-2);
 
-.accordion {
-    padding: 0;
-}
+    details {
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+        color: var(--color-text);
+        overflow-wrap: anywhere;
+    }
 
-.accordion .card {
-    margin-bottom: var(--space-2);
-    padding: 0;
-    overflow: hidden;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    box-shadow: none;
-}
+    summary, a {
+        box-sizing: border-box;
+        min-height: 44px;
+        padding: var(--space-3);
+        cursor: pointer;
 
-.accordion .card-body {
-    display: none;
-    border: none;
-    border-top: 1px solid var(--color-border);
-    background: var(--color-surface-alt);
-    overflow: hidden;
-    padding: var(--space-3);
-}
+        &:hover {
+            background: var(--color-surface-hover);
+        }
 
-.accordion .card-toggle {
-    color: var(--color-text);
-    background: var(--color-surface-alt);
-    border-radius: 0;
-    display: block;
-    font-size: var(--text-base);
-    font-weight: var(--weight-medium);
-    padding: var(--space-2) var(--space-3);
-    text-decoration: none;
-    transition: background-color var(--motion-fast) var(--ease-standard);
-}
+        &:focus-visible {
+            outline: 2px solid var(--color-focus-ring);
+            outline-offset: -2px;
+        }
+    }
 
-.accordion .card-toggle:hover {
-    background: var(--color-surface-hover);
+    summary {
+        border-radius: var(--radius-md);
+        font-weight: var(--weight-medium);
+    }
+
+    ul {
+        list-style: none;
+        margin: 0;
+        padding: var(--space-1);
+        border-top: 1px solid var(--color-border);
+    }
+
+    a {
+        display: block;
+        border-radius: var(--radius-sm);
+    }
+
+    a[aria-current="true"] {
+        background: var(--color-surface-alt);
+        color: var(--color-text);
+        box-shadow: inset 3px 0 var(--color-accent);
+        font-weight: var(--weight-bold);
+    }
 }

@@ -1,16 +1,11 @@
 {% extends "common-content.html" %}
 
 {% macro make_tag_url(tag) -%}
-<a href="{{ url('tagproblem_list') }}?tag_id={{ tag.code }}{% if tag_prefix %}&{{ tag_prefix }}{% endif %}" tag_id="{{ tag.code }}">{{ tag.name }}</a>
+<a href="{{ url('tagproblem_list') }}?tag_id={{ tag.code|urlencode }}{% if tag_prefix %}&{{ tag_prefix }}{% endif %}"{% if selected_tag == tag.code %} aria-current="true"{% endif %}>{{ tag.name }}</a>
 {%- endmacro -%}
 
 {% block media %}
     <style>
-        .row-selected {
-            background: var(--color-surface-hover, #dff0d8);
-            color: var(--color-accent) !important;
-        }
-
         #judges {
             width: 100%;
         }
@@ -20,38 +15,6 @@
             display: block;
         }
     </style>
-{% endblock %}
-
-{% block js_media %}
-    <script type="text/javascript" src="{{ static('accordion.js') }}"></script>
-
-    {% if selected_tag %}
-        <script>
-            $(function () {
-                var selectedTag = {{ selected_tag|tojson }};
-                var el = $('.accordion .card-body a').filter(function () {
-                    return $(this).attr('tag_id') === selectedTag;
-                })[0];
-                if (el) {
-                    el = $(el);
-                    el.parent().addClass('row-selected');
-                    el.parent().parent().addClass('show');
-                    el.parent().parent().slideDown(0);
-                }
-            });
-        </script>
-    {% else %}
-        <script>
-            $(function () {
-                var el = $('.accordion .card-toggle')[0];
-                if (el) {
-                    el = $(el);
-                    el.next().addClass('show');
-                    el.next().slideDown(0);
-                }
-            });
-        </script>
-    {% endif %}
 {% endblock %}
 
 {% block title_ruler %}{% endblock %}
@@ -71,20 +34,20 @@
         <div id="content-right" class="problems">
             <div class="info-float">
                 {% include "tag/search-form.html" %}
-                <div class="accordion">
+                <nav class="tag-browser" aria-label="{{ _('Tags') }}">
                     {% for group in groups %}
-                        <div class="card">
-                            <a class="card-toggle" href="#">{{ group.name }}</a>
-                            <div class="card-body">
-                                {% for tag in group.tags.all() %}
-                                    <div>
-                                        {{ make_tag_url(tag) }}<br>
-                                    </div>
+                        {% set tags = group.tags.all() %}
+                        {% set selected = selected_tag and tags|selectattr('code', 'equalto', selected_tag)|first is defined %}
+                        <details name="tag-groups"{% if selected or (not selected_tag and loop.first) %} open{% endif %}>
+                            <summary>{{ group.name }}</summary>
+                            <ul>
+                                {% for tag in tags %}
+                                    <li>{{ make_tag_url(tag) }}</li>
                                 {% endfor %}
-                            </div>
-                        </div>
+                            </ul>
+                        </details>
                     {% endfor %}
-                </div>
+                </nav>
             </div>
         </div>
         <div id="content-left" class="problems h-scrollable-table">
