@@ -1,5 +1,6 @@
 from collections import defaultdict
 from math import e
+from random import randrange
 
 from django.core.cache import cache
 from django.db.models import Case, Count, ExpressionWrapper, F, Value, When
@@ -10,6 +11,19 @@ from django.utils.translation import gettext_noop
 from judge.models import Problem, Submission
 
 __all__ = ['contest_completed_ids', 'get_result_data', 'user_completed_ids', 'user_editable_ids', 'user_tester_ids']
+
+
+def random_problem_code(queryset):
+    codes = queryset.order_by('code').values_list('code', flat=True)
+    count = codes.count()
+    if not count:
+        return None
+    offset = randrange(count)
+    code = codes[offset:offset + 1].first()
+    if code is None and offset:
+        # A matching problem disappeared between the count and the lookup.
+        return codes.first()
+    return code
 
 
 def user_tester_ids(profile):

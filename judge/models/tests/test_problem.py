@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone, translation
 from lxml import html
 
-from judge.models import ContestParticipation, Language, LanguageLimit, Problem
+from judge.models import ContestParticipation, Language, LanguageLimit, Problem, TagProblem
 from judge.models.problem import ProblemTestcaseAccess, disallowed_characters_validator
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
     create_contest_problem, create_organization, create_problem, create_problem_type, create_solution, \
@@ -127,6 +127,25 @@ class RandomPracticeTests(TestCase):
         self.assertRedirects(self.client.get(pick, {'point_end': 5}), first.get_absolute_url(),
                              fetch_redirect_response=False)
 
+    def test_tag_picker_preserves_filters_if_last_match_disappears(self):
+        match = TagProblem.objects.create(code='pair', name='Pair', judge='cf')
+        TagProblem.objects.create(code='pair2', name='Pair 2', judge='outside')
+        catalog = reverse('tagproblem_list')
+        pick = self.random_button_url(catalog)
+        filters = {'search': 'pair', 'judge': ['cf', 'abc']}
+        self.assertRedirects(self.client.get(pick, filters), match.get_absolute_url(), fetch_redirect_response=False)
+
+        def delete_match(count):
+            self.assertEqual(count, 1)
+            match.delete()
+            return 0
+
+        with patch('judge.utils.problems.randrange', side_effect=delete_match):
+            response = self.client.get(pick, filters, follow=True)
+        self.assertEqual(response.request['PATH_INFO'], catalog)
+        self.assertEqual(response.wsgi_request.GET.getlist('judge'), filters['judge'])
+        self.assertContains(response, 'No problems match your filters.')
+
     def test_selection_survives_a_change_between_count_and_lookup(self):
         remaining = create_problem('a', is_public=True)
         removed = create_problem('b', is_public=True)
@@ -136,7 +155,7 @@ class RandomPracticeTests(TestCase):
             removed.delete()
             return count - 1
 
-        with patch('judge.views.problem.randrange', side_effect=remove_last):
+        with patch('judge.utils.problems.randrange', side_effect=remove_last):
             self.assertRedirects(self.client.get(reverse('problem_random')), remaining.get_absolute_url(),
                                  fetch_redirect_response=False)
 

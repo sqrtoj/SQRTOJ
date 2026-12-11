@@ -1,5 +1,3 @@
-from random import randrange
-
 import requests
 from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -20,6 +18,7 @@ from judge.models import Tag, TagData, TagGroup, TagProblem
 from judge.tasks import on_new_tag, on_new_tag_problem
 from judge.utils.diggpaginator import DiggPaginator
 from judge.utils.judge_api import APIError, OJAPI
+from judge.utils.problems import random_problem_code
 from judge.utils.views import SingleObjectFormView, TitleMixin, generic_message, paginate_query_context
 
 
@@ -112,12 +111,12 @@ class TagProblemList(TitleMixin, ListView):
 
 class TagRandomProblem(TagProblemList):
     def get(self, request, *args, **kwargs):
-        queryset = self.get_queryset()
-        count = queryset.count()
-        if not count:
-            return HttpResponseRedirect('%s%s%s' % (reverse('tagproblem_list'), request.META['QUERY_STRING'] and '?',
-                                                    request.META['QUERY_STRING']))
-        return HttpResponseRedirect(queryset[randrange(count)].get_absolute_url())
+        code = random_problem_code(self.get_queryset())
+        if code is not None:
+            return HttpResponseRedirect(reverse('tagproblem_detail', args=(code,)))
+        list_url = reverse('tagproblem_list')
+        query = request.GET.urlencode()
+        return HttpResponseRedirect('%s?%s' % (list_url, query) if query else list_url)
 
 
 class TagFindProblem(View):
