@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -7,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone, translation
 from lxml import html
 
-from judge.models import ContestParticipation, Language, LanguageLimit, Problem, TagProblem
+from judge.models import ContestParticipation, Language, LanguageLimit, Problem, Tag, TagData, TagGroup, TagProblem
 from judge.models.problem import ProblemTestcaseAccess, disallowed_characters_validator
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
     create_contest_problem, create_organization, create_problem, create_problem_type, create_solution, \
@@ -69,6 +70,40 @@ class ProblemSearchNavigationTests(TestCase):
         response = self.client.get(self.problems_url, {'search': 'nav'}, **host)
         self.assertEqual(self.search_links(response), ['#search'])
         self.assertEqual([p.code for p in response.context_data['problems']], ['navcontesttask'])
+
+
+class TagBrowserTests(TestCase):
+    fixtures = ['language_all.json']
+
+    def test_tag_links_round_trip_keywords_and_select_the_correct_group(self):
+        first = TagGroup.objects.create(code='a', name='Algorithms')
+        Tag.objects.create(code='graph', name='Graph', group=first)
+        languages = TagGroup.objects.create(code='lang', name='Languages')
+        tag = Tag.objects.create(code='C++ & C#', name='Compiled languages', group=languages)
+        problem = TagProblem.objects.create(code='pair', name='Find a pair', judge='abc',
+                                            link='https://example.org/pair')
+        TagData.objects.create(tag=tag, problem=problem, assigner=create_user('author').profile)
+
+        catalog = reverse('tagproblem_list')
+        TagProblem.objects.bulk_create([
+            TagProblem(code='pair%d' % i, name='Pair', judge='cf') for i in range(50)
+        ])
+        query = {'search': 'pair', 'judge': ['abc', 'cf']}
+        first_page = html.fromstring(self.client.get(catalog, query).content)
+        page_two = first_page.xpath('//ul[@class="pagination"]//a[text()="2"]/@href')[0]
+        self.assertEqual(parse_qs(urlsplit(page_two).query), dict(query, search=['pair'], page=['2']))
+        page = html.fromstring(self.client.get(page_two).content)
+        href, = page.xpath('//details//a[text()=$name]/@href', name=tag.name)
+        self.assertEqual(parse_qs(urlsplit(href).query), dict(query, search=['pair'], tag_id=[tag.code]))
+        filtered = self.client.get(href)
+        self.assertEqual(list(filtered.context_data['tagproblems']), [problem])
+        selected = html.fromstring(filtered.content)
+        self.assertEqual(selected.xpath('//details[@open]/summary/text()'), [languages.name])
+        self.assertEqual(selected.xpath('//details//a[@aria-current="true"]/text()'), [tag.name])
+
+        detail = html.fromstring(self.client.get(problem.get_absolute_url()).content)
+        href, = detail.xpath('//table[@id="tag-table"]//a[text()=$name]/@href', name=tag.name)
+        self.assertEqual(parse_qs(urlsplit(href).query), {'tag_id': [tag.code]})
 
 
 class RandomPracticeTests(TestCase):
