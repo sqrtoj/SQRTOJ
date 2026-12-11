@@ -53,12 +53,19 @@
                     {% endfor %}
                 </select>
             </div>
-            {% if point_values %}
-                <div class="form-label">{{ _('Point range') }}</div>
-                <div id="point-slider"></div>
-            {% endif %}
-            <input id="point-start" type="hidden" name="point_start" {% if point_start and point_start != point_values.min %}value="{{ point_start }}"{% else %}disabled{% endif %}>
-            <input id="point-end" type="hidden" name="point_end" {% if point_end and point_end != point_values.max %}value="{{ point_end }}"{% else %}disabled{% endif %}>
+            <fieldset class="problem-point-range">
+                <legend>{{ _('Point range') }}</legend>
+                <div class="point-range-fields">
+                    <label for="point-start">{{ _('From') }}
+                        <input id="point-start" type="number" name="point_start" step="any" inputmode="decimal"
+                               value="{{ point_start if point_start is not none else '' }}">
+                    </label>
+                    <label for="point-end">{{ _('To') }}
+                        <input id="point-end" type="number" name="point_end" step="any" inputmode="decimal"
+                               value="{{ point_end if point_end is not none else '' }}">
+                    </label>
+                </div>
+            </fieldset>
             <div class="form-submit-group">
                 <button id="go" type="submit" class="button">{{ _('Go') }}</button>
                 <button id="random" type="submit" formaction="{{ random_problem_url }}" formtarget="_blank" class="button btn-secondary">{{ _('Random') }}</button>
