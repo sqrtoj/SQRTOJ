@@ -39,6 +39,23 @@ class ProblemSearchNavigationTests(TestCase):
         self.assertEqual(page.get_element_by_id('problem-table').get('tabindex'), '-1')
         self.assertEqual(page.get_element_by_id('random').get('formaction'), reverse('problem_random'))
 
+    def test_point_fields_retain_zero_and_fractional_bounds_with_a_search(self):
+        matches = create_problem('pairlow', is_public=True, points=2.5)
+        create_problem('pairhigh', is_public=True, points=5)
+        query = {'search': 'pair', 'point_start': '0', 'point_end': '2.5'}
+        response = self.client.get(self.problems_url, query)
+        self.assertEqual(list(response.context_data['problems']), [matches])
+        form = html.fromstring(response.content).get_element_by_id('filter-form')
+        for name in ('point_start', 'point_end'):
+            field, = form.xpath('.//input[@name=$name]', name=name)
+            self.assertEqual(field.get('type'), 'number')
+            self.assertNotIn('disabled', field.attrib)
+            self.assertEqual(float(field.value), float(query[name]))
+        response = self.client.get(self.problems_url, dict(query, point_end='0'))
+        self.assertFalse(response.context_data['problems'])
+        field = html.fromstring(response.content).get_element_by_id('point-end')
+        self.assertEqual(float(field.value), 0)
+
     def test_organization_search_follows_list_access(self):
         home = self.school.get_absolute_url()
         guest = Client()
