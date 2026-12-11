@@ -406,6 +406,8 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
     title = gettext_lazy('Problem list')
     context_object_name = 'problems'
     template_name = 'problem/list.html'
+    random_url_name = 'problem_random'
+    random_source_route = None
     paginate_by = 50
     sql_sort = frozenset(('points', 'ac_rate', 'user_count', 'code', 'date'))
     manual_sort = frozenset(('name', 'group', 'solved', 'type', 'editorial'))
@@ -534,6 +536,7 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
         context['problem_types'] = ProblemType.objects.all()
         context['has_fts'] = settings.ENABLE_FTS
         context['search_query'] = self.search_query
+        context['random_problem_url'] = reverse(self.random_url_name, kwargs=self.kwargs)
         context['completed_problem_ids'] = self.get_completed_problems()
         context['attempted_problems'] = self.get_attempted_problems()
         context['hot_problems'] = self.get_hot_problems()
@@ -596,9 +599,29 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
         self.setup_problem_list(request)
 
         try:
+            if self.random_source_route:
+                return self.pick_random_problem()
             return super(ProblemList, self).get(request, *args, **kwargs)
         except ProgrammingError as e:
             return generic_message(request, 'FTS syntax error', e.args[1], status=400)
+
+    def pick_random_problem(self):
+        codes = self.get_queryset().order_by('code').values_list('code', flat=True)
+        count = codes.count()
+        if count:
+            offset = randrange(count)
+            code = codes[offset:offset + 1].first()
+            if code is None and offset:
+                # A matching problem disappeared between the count and the lookup.
+                code = codes.first()
+            if code is not None:
+                return HttpResponseRedirect(reverse('problem_detail', args=(code,)))
+
+        if self.random_source_route == 'problem_list' and not self.request.GET and self.in_contest:
+            return HttpResponseRedirect(self.contest.get_absolute_url())
+        list_url = reverse(self.random_source_route, kwargs=self.kwargs)
+        query = self.request.GET.urlencode()
+        return HttpResponseRedirect('%s?%s' % (list_url, query) if query else list_url)
 
     def post(self, request, *args, **kwargs):
         to_update = ('hide_solved', 'show_types', 'has_public_editorial', 'full_text')
@@ -614,6 +637,7 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
 class SuggestList(ProblemList):
     title = gettext_lazy('Suggested problem list')
     template_name = 'problem/suggest-list.html'
+    random_url_name = 'problem_suggest_random'
     permission_required = 'superuser'
 
     def get_filter(self):
@@ -632,27 +656,6 @@ class LanguageTemplateAjax(View):
         except ValueError:
             raise Http404()
         return HttpResponse(language.template, content_type='text/plain')
-
-
-class RandomProblem(ProblemList):
-    def get(self, request, *args, **kwargs):
-        self.setup_problem_list(request)
-        if self.in_contest:
-            return self.get_random_contest_problem()
-
-        queryset = self.get_normal_queryset()
-        count = queryset.count()
-        if not count:
-            return HttpResponseRedirect('%s%s%s' % (reverse('problem_list'), request.META['QUERY_STRING'] and '?',
-                                                    request.META['QUERY_STRING']))
-        return HttpResponseRedirect(queryset[randrange(count)].get_absolute_url())
-
-    def get_random_contest_problem(self):
-        problem_codes = list(self.contest.contest_problems.values_list('problem__code', flat=True))
-        if not problem_codes:
-            return HttpResponseRedirect(self.contest.get_absolute_url())
-        code = problem_codes[randrange(len(problem_codes))]
-        return HttpResponseRedirect(reverse('problem_detail', args=(code,)))
 
 
 user_logger = logging.getLogger('judge.user')

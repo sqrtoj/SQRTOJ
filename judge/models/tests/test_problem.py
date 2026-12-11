@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.test import Client, SimpleTestCase, TestCase, override_settings
@@ -67,6 +69,76 @@ class ProblemSearchNavigationTests(TestCase):
         response = self.client.get(self.problems_url, {'search': 'nav'}, **host)
         self.assertEqual(self.search_links(response), ['#search'])
         self.assertEqual([p.code for p in response.context_data['problems']], ['navcontesttask'])
+
+
+class RandomPracticeTests(TestCase):
+    fixtures = ['language_all.json']
+
+    def random_button_url(self, list_url):
+        response = self.client.get(list_url)
+        self.assertEqual(response.status_code, 200)
+        return html.fromstring(response.content).get_element_by_id('random').get('formaction')
+
+    def test_organization_random_uses_its_list_and_preserves_empty_filters(self):
+        school = create_organization('school')
+        member = create_user('student')
+        member.profile.organizations.add(school)
+        self.client.force_login(member)
+        task = create_problem('schoolpair', is_public=True, is_organization_private=True, organizations=['school'])
+        create_problem('outsidepair', is_public=True)
+        catalog = reverse('problem_list_organization', args=[school.slug])
+        pick = self.random_button_url(catalog)
+        self.assertRedirects(self.client.get(pick, {'search': 'pair'}), task.get_absolute_url(),
+                             fetch_redirect_response=False)
+        query = {'search': 'không khớp', 'type': ['1', '2']}
+        response = self.client.get(pick, query, follow=True)
+        self.assertEqual(response.request['PATH_INFO'], catalog)
+        self.assertEqual(response.wsgi_request.GET.getlist('type'), query['type'])
+        self.assertEqual(response.context_data['search_query'], query['search'])
+        self.assertContains(response, 'No problems match your filters.')
+        self.client.logout()
+        self.assertEqual(self.client.get(pick).status_code, 403)
+
+    def test_suggested_random_uses_the_reviewers_list(self):
+        reviewer = create_user('reviewer', user_permissions=['suggest_new_problem'])
+        self.client.force_login(reviewer)
+        suggested = create_problem('proposal', is_public=False, suggester=reviewer.profile)
+        create_problem('publictask', is_public=True)
+        pick = self.random_button_url(reverse('problem_suggest_list'))
+        self.assertRedirects(self.client.get(pick), suggested.get_absolute_url(), fetch_redirect_response=False)
+        self.client.logout()
+        self.assertEqual(self.client.get(pick).status_code, 404)
+
+    def test_contest_random_respects_filters_and_the_unfiltered_empty_contest(self):
+        user = create_user('contestant')
+        contest = create_contest('practice', is_visible=True)
+        profile = user.profile
+        profile.current_contest = create_contest_participation(contest, profile)
+        profile.save(update_fields=['current_contest'])
+        self.client.force_login(user)
+        pick = reverse('problem_random')
+        self.assertRedirects(self.client.get(pick), contest.get_absolute_url(), fetch_redirect_response=False)
+        first = create_problem('smalltask', is_public=False, points=5)
+        create_contest_problem(contest, first)
+        create_contest_problem(contest, create_problem('bigtask', is_public=False, points=50))
+        create_problem('outside', is_public=True, points=5)
+        self.assertRedirects(self.client.get(pick, {'point_end': 4}), reverse('problem_list') + '?point_end=4',
+                             fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(pick, {'point_end': 5}), first.get_absolute_url(),
+                             fetch_redirect_response=False)
+
+    def test_selection_survives_a_change_between_count_and_lookup(self):
+        remaining = create_problem('a', is_public=True)
+        removed = create_problem('b', is_public=True)
+
+        def remove_last(count):
+            self.assertEqual(count, 2)
+            removed.delete()
+            return count - 1
+
+        with patch('judge.views.problem.randrange', side_effect=remove_last):
+            self.assertRedirects(self.client.get(reverse('problem_random')), remaining.get_absolute_url(),
+                                 fetch_redirect_response=False)
 
 
 class ProblemTestCase(CommonDataMixin, TestCase):
