@@ -580,6 +580,7 @@ class OrganizationHome(TitleMixin, PublicOrganizationMixin, PostListBase):
 class ProblemListOrganization(PrivateOrganizationMixin, ProblemList):
     context_object_name = 'problems'
     template_name = 'organization/problem-list.html'
+    random_url_name = 'problem_random_organization'
 
     def can_access_this_view(self):
         return self.organization.can_view_problem_list(self.request.user)
