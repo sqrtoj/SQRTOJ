@@ -7,7 +7,6 @@ import time
 from datetime import timedelta
 from hashlib import sha256
 from operator import itemgetter
-from random import randrange
 
 from django import forms
 from django.conf import settings
@@ -46,7 +45,7 @@ from judge.utils.codeforces_polygon import ImportPolygonError, PolygonImporter
 from judge.utils.diggpaginator import DiggPaginator
 from judge.utils.opengraph import generate_opengraph
 from judge.utils.pdfoid import PDF_RENDERING_ENABLED, render_pdf
-from judge.utils.problems import hot_problems, user_attempted_ids, \
+from judge.utils.problems import hot_problems, random_problem_code, user_attempted_ids, \
     user_completed_ids
 from judge.utils.strings import safe_float_or_none, safe_int_or_none
 from judge.utils.tickets import own_ticket_filter
@@ -584,16 +583,9 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
             return generic_message(request, 'FTS syntax error', e.args[1], status=400)
 
     def pick_random_problem(self):
-        codes = self.get_queryset().order_by('code').values_list('code', flat=True)
-        count = codes.count()
-        if count:
-            offset = randrange(count)
-            code = codes[offset:offset + 1].first()
-            if code is None and offset:
-                # A matching problem disappeared between the count and the lookup.
-                code = codes.first()
-            if code is not None:
-                return HttpResponseRedirect(reverse('problem_detail', args=(code,)))
+        code = random_problem_code(self.get_queryset())
+        if code is not None:
+            return HttpResponseRedirect(reverse('problem_detail', args=(code,)))
 
         if self.random_source_route == 'problem_list' and not self.request.GET and self.in_contest:
             return HttpResponseRedirect(self.contest.get_absolute_url())
