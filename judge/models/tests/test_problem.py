@@ -1,7 +1,9 @@
+import warnings
 from unittest.mock import patch
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.paginator import UnorderedObjectListWarning
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone, translation
@@ -701,6 +703,20 @@ class SolutionTestCase(CommonDataMixin, TestCase):
             },
         }
         self._test_object_methods_with_users(self.unpublished_solution, data)
+
+
+class ProblemListOrderingTests(TestCase):
+    def test_anonymous_solved_sort_uses_default_order(self):
+        now = timezone.now()
+        older = create_problem('older', is_public=True, date=now - timezone.timedelta(days=1))
+        newer = create_problem('newer', is_public=True, date=now)
+        undated = create_problem('undated', is_public=True)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', UnorderedObjectListWarning)
+            response = self.client.get('/problems/', {'order': 'solved'})
+        paginator = response.context_data['page_obj'].paginator
+        self.assertTrue(paginator.object_list.ordered)
+        self.assertEqual(list(paginator.object_list.values_list('pk', flat=True)), [newer.pk, older.pk, undated.pk])
 
 
 class DisallowedCharactersValidatorTestCase(SimpleTestCase):

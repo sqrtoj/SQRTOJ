@@ -33,6 +33,7 @@ from judge.tasks import on_new_problem
 from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.ranker import ranker
 from judge.utils.stats import get_lines_chart
+from judge.utils.strings import safe_int_or_none
 from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin, TitleMixin, generic_message, \
     paginate_query_context
 from judge.views.blog import BlogPostCreate, PostListBase
@@ -711,20 +712,34 @@ class ContestListOrganization(PrivateOrganizationMixin, ContestList):
         return context
 
 
-class ClassworkProgress(AdminOrganizationMixin, DiggPaginatorMixin, ListView):
+@method_decorator(never_cache, name='dispatch')
+class ClassworkReport(AdminOrganizationMixin, DiggPaginatorMixin, ListView):
     template_name = 'organization/contest-list.html'
-    context_object_name = 'learners'
     paginate_by = 50
 
     @cached_property
     def classwork(self):
         return get_object_or_404(self.teaching_contests(), key=self.kwargs['contest'])
 
-    def get_queryset(self):
+    def get_learners(self):
         members = self.organization.members.all()
         if self.classwork.is_private:
             members = members.filter(pk__in=self.classwork.private_contestants.values('pk'))
-        return members.order_by('user__username').select_related('user').only('user__username')
+        return members
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context.update(classwork=self.classwork, title=self.classwork.name,
+                       verdict_names=dict(Submission.USER_DISPLAY_CODES, _AC=_('Partial credit')))
+        context.update(paginate_query_context(self.request))
+        return context
+
+
+class ClassworkProgress(ClassworkReport):
+    context_object_name = 'learners'
+
+    def get_queryset(self):
+        return self.get_learners().order_by('user__username').select_related('user').only('user__username')
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -735,10 +750,57 @@ class ClassworkProgress(AdminOrganizationMixin, DiggPaginatorMixin, ListView):
                     .values('participation__user_id')
                     .annotate(attempted=Count('problem', distinct=True), submissions=Count('pk')))
         totals = {row['participation__user_id']: row for row in activity}
-        context.update(paginate_query_context(self.request))
-        context.update(classwork=self.classwork, title=self.classwork.name,
-                       problem_count=self.classwork.contest_problems.count(),
+        context.update(problem_count=self.classwork.contest_problems.count(),
                        progress_rows=[(learner, totals.get(learner.pk)) for learner in learners])
+        return context
+
+
+class ClassworkProblemReview(ClassworkReport):
+    context_object_name = 'problem_rows'
+
+    @cached_property
+    def learner_ids(self):
+        return list(self.get_learners().order_by().values_list('pk', flat=True))
+
+    def get_queryset(self):
+        if not self.learner_ids:
+            return []
+        return self.classwork.classwork_problem_review(self.learner_ids, self.request.LANGUAGE_CODE)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        codes = [row['code'] for row in context['problem_rows']]
+        context['readable_codes'] = set(Problem.get_visible_problems(self.request.user)
+                                        .filter(code__in=codes).values_list('code', flat=True))
+        context['review_by_problem'] = True
+        context['has_learners'] = bool(self.learner_ids)
+        return context
+
+
+class ClassworkReviewLearners(ClassworkReport):
+    context_object_name = 'review_learners'
+
+    @cached_property
+    def task(self):
+        problems = Problem.objects.filter(contests__contest=self.classwork, contests__pk=self.kwargs['task'])
+        return get_object_or_404(problems.add_i18n_name(self.request.LANGUAGE_CODE)
+                                 .values('i18n_name', task_id=F('contests__pk')))
+
+    def get_queryset(self):
+        return ContestSubmission.learners_to_review(self.classwork, self.task['task_id'],
+                                                    self.get_learners().values('pk'))
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        rows = context['review_learners']
+        latest = ContestSubmission.latest_classwork_outcomes(self.classwork, self.task['task_id'], rows)
+        for row in rows:
+            row['latest_outcome'] = latest.get(row['participation_id'])
+        back = reverse('classwork_problem_review', args=[self.organization.slug, self.classwork.key])
+        origin_page = safe_int_or_none(self.request.GET.get('from_page', ''))
+        if origin_page and origin_page > 1:
+            back += '?page=%d' % origin_page
+        context.update(review_task=self.task, review_back=back + '#task-%d' % self.task['task_id'])
         return context
 
 

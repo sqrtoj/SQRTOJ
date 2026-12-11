@@ -43,6 +43,55 @@
     }
 }
 
+.history-comparison,
+.comparison-attempts li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+
+    a {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: 44px;
+        padding-inline: var(--space-2);
+    }
+}
+
+.history-comparison {
+    margin-block: var(--space-3);
+
+    &--active {
+        padding: var(--space-3) var(--space-4);
+        border-inline-start: 3px solid var(--color-accent);
+        background: var(--color-surface-alt);
+    }
+
+    h3, p { margin: 0; }
+    p { margin-top: var(--space-1); }
+}
+
+.history-comparison__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.comparison-attempts {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+
+    li { padding: var(--space-2) var(--space-3); }
+    li + li { border-top: 1px solid var(--color-border); }
+    time { display: block; color: var(--color-text-muted); }
+}
+
 #submissions-table {
     background: rgba($color_primary100, .01);
 }
@@ -554,6 +603,26 @@ $source-line-height: 20px;
 }
 
 #test-cases {
+    .case-review-jump,
+    label[for="case-review-only"] {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        margin-inline-end: var(--space-3);
+    }
+
+    #case-review-only:checked ~ .no-review-cases,
+    #case-review-only:checked ~ .case-group .case-row:not(.needs-review),
+    #case-review-only:checked ~ .case-group .case-row:not(.needs-review) + .case-feedback {
+        display: none !important;
+    }
+
+    .case-row:target {
+        scroll-margin-top: 5rem;
+        outline: 2px solid var(--color-focus-ring);
+        outline-offset: -2px;
+    }
+
     // Batch group: indented, with an accent guide line so cases read as a
     // nested block under their batch header.
     .batch-cases {
@@ -697,6 +766,35 @@ $source-line-height: 20px;
     margin-right: auto;
     border: 0;
     border-top: 1px solid var(--color-border);
+}
+
+.submission-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-block: var(--space-3);
+
+    a {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: 44px;
+        box-sizing: border-box;
+        padding-inline: var(--space-3);
+        color: var(--color-text);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+
+        &:hover {
+            background: var(--color-surface-hover);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--color-focus-ring);
+            outline-offset: 2px;
+        }
+    }
 }
 
 .submission-info {

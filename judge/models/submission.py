@@ -187,6 +187,13 @@ class Submission(models.Model):
 
         return False
 
+    def calculate_problem_points(self, problem):
+        total = self.case_total or 0
+        points = self.case_points or 0
+        if total <= 0 or (not problem.partial and points < total):
+            return 0
+        return round(points / total * problem.points, 3)
+
     def update_contest(self):
         try:
             contest = self.contest
@@ -335,6 +342,12 @@ class SubmissionTestCase(models.Model):
     feedback = models.CharField(max_length=50, verbose_name=_('judging feedback'), blank=True)
     extended_feedback = models.TextField(verbose_name=_('extended judging feedback'), blank=True)
     output = models.TextField(verbose_name=_('program output'), blank=True)
+
+    @property
+    def needs_review(self):
+        if self.status == 'AC':
+            return self.points is not None and self.total is not None and self.points < self.total
+        return self.status != 'SC'
 
     @property
     def long_status(self):

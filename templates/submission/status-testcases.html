@@ -1,5 +1,5 @@
 {% macro make_status(case) %}
-    {% set partial = (case.status == 'AC' and  case.points < case.total) %}
+    {% set partial = (case.status == 'AC' and case.points is not none and case.total is not none and case.points < case.total) %}
     <span title="{{ case.long_status }}" class="case-{%- if partial -%}_AC{% else %}{{- case.result_class -}}{%- endif -%}">
         {%- if case.status == 'SC' %}&mdash;{% elif partial %}{{_("Partial Accepted")}}{% else %}{{ case.long_status }}{% endif -%}
     </span>
@@ -52,10 +52,12 @@
                     <span class="fa fa-check case-AC"></span>
                 {% elif case.status == "SC" %}
                     <span class="case-SC">&ndash;</span>
-                {% else %}
-                    <a href="#{{ case.id }}">
+                {% elif can_view_testcase_status %}
+                    <a href="#{{ case.id }}" aria-label="{{ _('Jump to test result (%(status)s)', status=case.status) }}">
                         <span class="fa fa-times case-{{ case.status }} case-bad"></span>
                     </a>
+                {% else %}
+                    <span class="case-{{ case.status }}">{{ case.status }}</span>
                 {% endif %}
                 {% if case.num_combined > 1 %}
                     <sup class="case-{{ case.status }}">&times;{{ case.num_combined }}</sup>
@@ -72,9 +74,15 @@
                 </div>
             </div>
         {% endif %}
+        {% if first_review_case %}
+            <a class="case-review-jump" href="#{{ first_review_case.id }}">{{ _('Jump to the first failing or partial test') }}</a>
+            <input type="checkbox" id="case-review-only">
+            <label for="case-review-only">{{ _('Show only failing or partial tests') }}</label>
+        {% endif %}
         {% set test_case_id = counter() %}
         {% set test_case_counter = counter() %}
         {% for batch in batches %}
+            <div class="case-group{% if first_review_case and not batch.has_review_cases %} no-review-cases{% endif %}">
             {% if batch.id %}
                 {{ make_batch_status(batch, test_case_id()) }}
                 <br>
@@ -90,9 +98,9 @@
                                              ((not request.in_contest and current_test_case_count <= feedback_limit)
                                               or can_view_test or can_view_feedback) %}
             {% set curr_data = cases_data.get(case.case, None) %}
-            {% set has_extended_data = print_case_output or print_case_ext_feedback or (can_view_test and curr_data) %}
+            {% set has_extended_data = print_case_output or print_case_ext_feedback or can_view_test %}
 
-            <tr id="{{ case.id }}" class="case-row{% if has_extended_data %} toggle closed{% endif %}">
+            <tr id="{{ case.id }}" tabindex="-1" class="case-row{% if first_review_case and case.needs_review %} needs-review{% endif %}{% if has_extended_data %} toggle closed{% endif %}">
                 <td>
                     {%- if has_extended_data -%}
                         <i class="fa fa-chevron-right fa-fw"></i>
@@ -137,6 +145,8 @@
                                 <pre class="case-output">{{ curr_data['input']|linebreaksbr }}</pre>
                                 <strong>{{ _('Answer:') }}</strong>
                                 <pre class="case-output">{{ curr_data['answer']|linebreaksbr }}</pre>
+                            {% elif can_view_test %}
+                                <p>{{ _('Testcase preview unavailable.') }}</p>
                             {% endif %}
                             {% if print_case_output %}
                                 {% set escaped_output = case.output.encode("unicode-escape").decode("utf-8") %}
@@ -162,6 +172,7 @@
 
         {% if batch.id %}</div>{% endif %}
             <br>
+            </div>
         {% endfor %}
         {% if statuses and submission.is_graded %}
             <br>

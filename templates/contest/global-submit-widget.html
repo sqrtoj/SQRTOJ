@@ -1255,7 +1255,7 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
     form.appendChild(submit);
     form.addEventListener("submit", function (ev) {
       ev.preventDefault();
-      if (!canSubmit) return;
+      if (submit.disabled) return;
       submit.disabled = true;
       submitText.textContent = STR.submitting;
       fetch(form.action, {

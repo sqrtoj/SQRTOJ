@@ -11,7 +11,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, PermissionDenied
 from django.core.files.storage import default_storage
-from django.db.models import Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseNotFound, HttpResponseRedirect, \
     JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -27,6 +27,7 @@ from django.views.generic import DetailView, ListView
 from judge.highlight_code import highlight_code
 from judge.models import Contest, Language, Organization, Problem, ProblemTranslation, Profile, Submission
 from judge.models.problem import ProblemTestcaseResultAccess, SubmissionSourceAccess
+from judge.models.submission import SubmissionSource as SourceRecord
 from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.lazy import memo_lazy
 from judge.utils.problem_data import get_problem_testcases_data
@@ -79,6 +80,18 @@ class SubmissionDetailBase(LoginRequiredMixin, TitleMixin, SubmissionMixin, Deta
         except SubmissionPermissionDenied as e:
             return self.no_permission(e.submission)
 
+    @cached_property
+    def previous_source_id(self):
+        submission = self.object
+        if submission.user_id != self.request.user.profile.id or submission.language.file_only:
+            return None
+
+        return Submission.objects.filter(
+            Q(date__lt=submission.date) | Q(date=submission.date, pk__lt=submission.pk),
+            problem_id=submission.problem_id, user_id=submission.user_id, language__file_only=False,
+            source__isnull=False,
+        ).order_by('-date', '-pk').values_list('pk', flat=True).first()
+
     def no_permission(self, submission):
         problem = submission.problem
         if problem.is_accessible_by(self.request.user) and \
@@ -122,6 +135,8 @@ class SubmissionSource(SubmissionDetailBase):
         submission = super().get_object(queryset)
         if submission.language.file_only and not self.request.user.is_superuser:
             raise SubmissionSourcePermissionDenied()
+        if not hasattr(submission, 'source'):
+            raise Http404()
         return submission
 
     def get_context_data(self, **kwargs):
@@ -155,11 +170,15 @@ def SubmissionSourceDiff(request):
     except ValueError:
         raise Http404()
 
-    first_sub = get_object_or_404(Submission, id=first_id, language__file_only=False)
-    second_sub = get_object_or_404(Submission, id=second_id, language__file_only=False)
+    comparable = Submission.objects.filter(language__file_only=False).select_related('problem', 'source')
+    first_sub = get_object_or_404(comparable, pk=first_id)
+    second_sub = get_object_or_404(comparable, pk=second_id)
 
     if not first_sub.can_see_detail(request.user) or not second_sub.can_see_detail(request.user):
         raise PermissionDenied()
+
+    if not hasattr(first_sub, 'source') or not hasattr(second_sub, 'source'):
+        raise Http404()
 
     title = _('Comparing submission %(first)s with %(second)s') % {
         'first': first_id,
@@ -174,8 +193,7 @@ def SubmissionSourceDiff(request):
     return render(request, 'submission/source-diff.html', {
         'title': title,
         'content_title': content_title,
-        'first_sub': first_sub,
-        'second_sub': second_sub,
+        'sources': (first_sub.source.source, second_sub.source.source),
     })
 
 
@@ -252,7 +270,9 @@ class SubmissionStatus(SubmissionDetailBase):
     template_name = 'submission/status.html'
 
     def get_queryset(self):
-        return super().get_queryset().select_related('contest', 'contest_object', 'contest__problem')
+        return super().get_queryset().select_related('contest', 'contest_object', 'contest__problem').annotate(
+            has_source=Exists(SourceRecord.objects.filter(submission_id=OuterRef('pk'))),
+        )
 
     def get_context_data(self, **kwargs):
         context = super(SubmissionStatus, self).get_context_data(**kwargs)
@@ -273,7 +293,7 @@ class SubmissionStatus(SubmissionDetailBase):
         context['statuses'] = combine_statuses(statuses, submission)
         context['can_view_test'] = submission.problem.is_testcase_accessible_by(self.request.user)
         if context['can_view_test']:
-            context['cases_data'] = get_problem_testcases_data(submission.problem)
+            context['cases_data'] = get_problem_testcases_data(submission.problem, submission.is_pretested)
         else:
             context['cases_data'] = {}
 
@@ -282,6 +302,13 @@ class SubmissionStatus(SubmissionDetailBase):
             submission.problem.testcase_result_visibility_mode == ProblemTestcaseResultAccess.ALL_TEST_CASE
         context['can_view_batch_status'] = submission.problem.testcase_result_visibility_mode \
             == ProblemTestcaseResultAccess.ONLY_BATCH_RESULT
+
+        if submission.is_graded and context['can_view_testcase_status']:
+            for batch in context['batches']:
+                first = next((case for case in batch['cases'] if case.needs_review), None)
+                batch['has_review_cases'] = first is not None
+                if first is not None:
+                    context.setdefault('first_review_case', first)
 
         context['can_view_feedback'] = self.request.user.is_superuser or can_edit_problem or \
             submission.problem.allow_view_feedback
@@ -322,7 +349,7 @@ class SubmissionSourceDownload(SubmissionDetailBase):
     def get(self, request, *args, **kwargs):
         try:
             submission = self.get_object()
-            if not submission.language.file_only:
+            if not submission.language.file_only or not hasattr(submission, 'source'):
                 return HttpResponseNotFound()
 
             problem_code = submission.problem.code
@@ -756,8 +783,41 @@ class UserProblemSubmissions(ConditionalUserTabMixin, UserMixin, ProblemSubmissi
         if not self.is_own:
             self.access_check_contest(request)
 
+    @cached_property
+    def comparing(self):
+        return self.is_own and 'compare' in self.request.GET
+
     def _get_base_id_queryset(self):
-        return super(UserProblemSubmissions, self)._get_base_id_queryset().filter(user_id=self.profile.id)
+        queryset = super()._get_base_id_queryset().filter(user_id=self.profile.id)
+        if self.comparing:
+            queryset = queryset.filter(language__file_only=False, source__isnull=False)
+        return queryset
+
+    def _get_result_data_cache_key(self):
+        key = super()._get_result_data_cache_key()
+        return key + ':comparable' if self.comparing else key
+
+    @cached_property
+    def comparable_attempts(self):
+        attempts = Submission.objects.filter(user_id=self.profile.pk, problem_id=self.problem.pk,
+                                             language__file_only=False, source__isnull=False)
+        if self.in_contest:
+            attempts = attempts.filter(contest_object=self.contest)
+        return attempts.select_related('language').only(
+            'date', 'result', 'status', 'language__key', 'language__short_name',
+        )
+
+    def _fetch_full_submissions(self, ids):
+        if self.comparing:
+            return list(self.comparable_attempts.filter(pk__in=ids).order_by('-pk'))
+        return super()._fetch_full_submissions(ids)
+
+    def get_comparison_anchor(self):
+        value = self.request.GET['compare']
+        if not value.isascii() or not value.isdecimal() or len(value) > 19:
+            return None
+        # Keep the first choice across verdict/language filters and page changes.
+        return self.comparable_attempts.filter(pk=int(value)).first()
 
     def get_title(self):
         if self.is_own:
@@ -782,6 +842,17 @@ class UserProblemSubmissions(ConditionalUserTabMixin, UserMixin, ProblemSubmissi
     def get_context_data(self, **kwargs):
         context = super(UserProblemSubmissions, self).get_context_data(**kwargs)
         context['dynamic_user_id'] = self.profile.id
+        if self.is_own:
+            filters = self.request.GET.copy()
+            filters.pop('compare', None)
+            encoded = filters.urlencode()
+            context['can_compare_attempts'] = True
+            context['comparison_query'] = encoded + '&' if encoded else ''
+            context['leave_comparison_url'] = '.?' + encoded if encoded else '.'
+        if self.comparing:
+            context['comparing'] = True
+            context['comparison_anchor'] = self.get_comparison_anchor()
+            context['dynamic_update'] = False
         return context
 
 
@@ -925,6 +996,8 @@ class AllContestSubmissions(ForceContestMixin, AllSubmissions):
 
 
 class UserAllContestSubmissions(ForceContestMixin, AllUserSubmissions):
+    attempt = None
+
     def get_title(self):
         if self.is_own:
             return _('My submissions in %(contest)s') % {'contest': self.contest.name}
@@ -942,6 +1015,31 @@ class UserAllContestSubmissions(ForceContestMixin, AllUserSubmissions):
         super().access_check(request)
         if not self.is_own and not self.contest.can_see_full_submission_list(self.request.user):
             raise Http404()
+
+        if 'attempt' in request.GET:
+            number = request.GET['attempt']
+            if (not self.is_own or request.in_contest or not self.contest.ended or
+                    not number.isascii() or not number.isdecimal() or len(number) > 10):
+                raise Http404()
+            self.attempt = get_object_or_404(self.contest.virtual_attempts_for(self.profile), virtual=int(number))
+
+    def _get_base_id_queryset(self):
+        queryset = super()._get_base_id_queryset()
+        if self.attempt:
+            queryset = queryset.filter(contest__participation=self.attempt)
+        return queryset
+
+    def _get_result_data_cache_key(self):
+        key = super()._get_result_data_cache_key()
+        return f'{key}:attempt:{self.attempt.pk}' if self.attempt else key
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        if self.attempt:
+            context['virtual_attempt'] = self.attempt.virtual
+            context['attempt_history_url'] = self.contest.get_absolute_url()
+            context['dynamic_update'] = False
+        return context
 
     def get_content_title(self):
         if self.is_own:

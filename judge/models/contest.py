@@ -1,7 +1,10 @@
 import hashlib
 import hmac
+from collections import Counter
 from datetime import date, timedelta
 from functools import lru_cache
+from itertools import groupby
+from operator import itemgetter
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -316,6 +319,9 @@ class Contest(models.Model):
             return True
         return False
 
+    def virtual_attempts_for(self, profile):
+        return self.users.filter(user=profile, virtual__gt=0, is_disqualified=False).order_by('-virtual')
+
     def can_see_full_submission_list(self, user):
         """Logic:
             - If scoreboard is not visible -> False
@@ -381,6 +387,10 @@ class Contest(models.Model):
     @property
     def contest_window_length(self):
         return self.end_time - self.start_time
+
+    @property
+    def virtual_duration(self):
+        return self.time_limit or self.contest_window_length
 
     @cached_property
     def _now(self):
@@ -462,6 +472,27 @@ class Contest(models.Model):
 
     def get_absolute_url(self):
         return reverse('contest_view', args=(self.key,))
+
+    @transaction.atomic
+    def join_virtual(self, profile):
+        current_id = Profile.objects.select_for_update().values_list('current_contest_id', flat=True).get(pk=profile.pk)
+        attempts = self.users.filter(user=profile, virtual__gt=0)
+        if current_id is not None:
+            active = attempts.filter(pk=current_id).first()
+            if active and not active.ended:
+                profile.current_contest = active
+                return
+
+        # Lock the contest before inserting a child row so concurrent starts cannot
+        # both hold a shared foreign-key lock and then try to update its counts.
+        Contest.objects.select_for_update().values_list('pk', flat=True).get(pk=self.pk)
+        previous = attempts.order_by('-virtual').values_list('virtual', flat=True).first()
+        profile.current_contest = self.users.create(user=profile, virtual=(previous or 0) + 1)
+        profile.save(update_fields=['current_contest'])
+        self._updating_stats_only = True
+        self.update_user_count()
+
+    join_virtual.alters_data = True
 
     def update_user_count(self):
         self.user_count = self.users.filter(virtual=0).count()
@@ -559,6 +590,31 @@ class Contest(models.Model):
             return True
 
         return False
+
+    def classwork_problem_review(self, learner_ids, language):
+        problems = (Problem.objects.filter(contests__contest=self).add_i18n_name(language)
+                    .order_by('contests__order', 'contests__pk').values_list('contests__pk', 'code', 'i18n_name'))
+        rows = {
+            pk: {'task_id': pk, 'code': code, 'name': name, 'solved': 0, 'unresolved': 0, 'issues': Counter()}
+            for pk, code, name in problems
+        }
+        outcomes = ContestSubmission.classwork_outcomes(self, rows.keys(), learner_ids)
+        # Count each learner once per task, even when they submit the same verdict repeatedly.
+        for (problem_id, _learner_id), attempts in groupby(outcomes.iterator(), key=itemgetter(0, 1)):
+            verdicts = {attempt[2] for attempt in attempts}
+            row = rows[problem_id]
+            if 'AC' in verdicts:
+                row['solved'] += 1
+            else:
+                row['unresolved'] += 1
+                row['issues'].update(verdicts)
+
+        for row in rows.values():
+            row['ungraded'] = len(learner_ids) - row['solved'] - row['unresolved']
+            issues = row.pop('issues')
+            peak = max(issues.values(), default=0)
+            row['common_issues'] = [(code, peak) for code in sorted(issues) if issues[code] == peak]
+        return sorted(rows.values(), key=itemgetter('unresolved'), reverse=True)
 
     @classmethod
     def get_public_contests(cls):
@@ -738,10 +794,7 @@ class ContestParticipation(models.Model):
         if self.spectate:
             return contest.end_time
         if self.virtual:
-            if contest.time_limit:
-                return self.real_start + contest.time_limit
-            else:
-                return self.real_start + (contest.end_time - contest.start_time)
+            return self.real_start + contest.virtual_duration
         if self.pre_registered:
             return contest.end_time
         return contest.end_time if contest.time_limit is None else \
@@ -822,6 +875,47 @@ class ContestSubmission(models.Model):
     is_pretest = models.BooleanField(verbose_name=_('is pretested'),
                                      help_text=_('Whether this submission was ran only on pretests.'),
                                      default=False)
+
+    @classmethod
+    def graded_classwork(cls, contest, problem_ids):
+        graded = [code for code, _label in Submission.RESULT if code not in ('IE', 'AB')]
+        outcome = models.Case(
+            models.When(submission__status='CE', then=models.Value('CE')),
+            models.When(submission__result='AC', submission__case_points__lt=models.F('submission__case_total'),
+                        then=models.Value('_AC')),
+            default=models.F('submission__result'), output_field=models.CharField(),
+        )
+        completed = Q(submission__status='CE') | Q(submission__status='D', submission__result__in=graded)
+        return (cls.objects.filter(completed,
+                                   participation__contest=contest, participation__virtual=ContestParticipation.LIVE,
+                                   participation__is_disqualified=False,
+                                   problem_id__in=problem_ids, is_pretest=False, submission__is_pretested=False)
+                .annotate(outcome=outcome))
+
+    @classmethod
+    def classwork_outcomes(cls, contest, problem_ids, learner_ids):
+        fields = ('problem_id', 'participation__user_id', 'outcome')
+        return (cls.graded_classwork(contest, problem_ids).filter(participation__user_id__in=learner_ids)
+                .values_list(*fields).order_by(*fields).distinct())
+
+    @classmethod
+    def learners_to_review(cls, contest, task_id, learner_ids):
+        graded = cls.graded_classwork(contest, [task_id])
+        return (graded.filter(participation__user_id__in=learner_ids)
+                .values('participation_id', learner_id=models.F('participation__user_id'),
+                        username=models.F('participation__user__user__username'))
+                .annotate(attempts=models.Count('pk'), solves=models.Count('pk', filter=Q(outcome='AC')),
+                          latest_date=models.Max('submission__date'))
+                .filter(solves=0).order_by('-attempts', 'username', 'learner_id'))
+
+    @classmethod
+    def latest_classwork_outcomes(cls, contest, task_id, rows):
+        # Fetch only the paginated learners' latest timestamps. Imported attempts can share a timestamp.
+        dates = {row['participation_id']: row['latest_date'] for row in rows}
+        matches = (cls.graded_classwork(contest, [task_id])
+                   .filter(participation_id__in=dates, submission__date__in=set(dates.values()))
+                   .order_by('submission_id').values_list('participation_id', 'submission__date', 'outcome'))
+        return {pk: outcome for pk, date, outcome in matches if date == dates[pk]}
 
     class Meta:
         verbose_name = _('contest submission')

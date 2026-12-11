@@ -1,6 +1,6 @@
 import json
 import os
-from calendar import Calendar, SUNDAY
+from calendar import Calendar, SUNDAY, monthrange
 from collections import defaultdict, namedtuple
 from datetime import date, datetime, time, timedelta
 from functools import partial
@@ -12,6 +12,7 @@ from django.contrib.auth.context_processors import PermWrapper
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, PermissionDenied
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import BooleanField, Case, Count, F, FloatField, IntegerField, Max, Min, Q, Sum, Value, When
 from django.db.models.expressions import CombinedExpression
@@ -22,6 +23,7 @@ from django.template.defaultfilters import date as date_filter, floatformat
 from django.template.loader import get_template
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_cache_control
 from django.utils.crypto import constant_time_compare
 from django.utils.functional import cached_property
 from django.utils.html import escape, format_html
@@ -31,7 +33,6 @@ from django.utils.translation import gettext as _, gettext_lazy
 from django.views.generic import FormView, ListView, TemplateView, View
 from django.views.generic.detail import DetailView, SingleObjectMixin
 from django.views.generic.edit import CreateView, UpdateView
-from django.views.generic.list import BaseListView
 from icalendar import Calendar as ICalendar, Event
 from reversion import revisions
 
@@ -108,6 +109,13 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
     def _now(self):
         return timezone.now()
 
+    def get(self, request, *args, **kwargs):
+        if 'page' in kwargs:
+            query = request.GET.copy()
+            query['page'] = kwargs['page']
+            return HttpResponseRedirect('%s?%s#past-contests' % (reverse('contest_list'), query.urlencode()))
+        return super().get(request, *args, **kwargs)
+
     def _get_queryset(self):
         return super().get_queryset().prefetch_related('tags', 'organizations', 'authors', 'curators', 'testers')
 
@@ -119,8 +127,11 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
         return query_set
 
     def get_queryset(self):
+        self.virtual_only = self.request.GET.get('virtual') == '1'
         self.search_query = None
         query_set = self._get_filtered_queryset().order_by(self.order, 'key').filter(end_time__lt=self._now)
+        if self.virtual_only:
+            query_set = query_set.filter(disallow_virtual=False)
         if 'search' in self.request.GET:
             self.search_query = search_query = ' '.join(self.request.GET.getlist('search')).strip()
             if search_query:
@@ -129,7 +140,7 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
 
     def get_paginator(self, queryset, per_page, orphans=0, allow_empty_first_page=True, **kwargs):
         return super().get_paginator(queryset, per_page, orphans, allow_empty_first_page,
-                                     count=self.get_queryset().values('id').count(), **kwargs)
+                                     count=queryset.values('id').count(), **kwargs)
 
     def get_context_data(self, **kwargs):
         context = super(ContestList, self).get_context_data(**kwargs)
@@ -165,8 +176,14 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
         context['future_contests'] = future
         context['finished_contests'] = finished
         context['now'] = self._now
-        context['first_page_href'] = '.'
         context['page_suffix'] = '#past-contests'
+        context['virtual_only'] = self.virtual_only
+        if self.search_query or self.virtual_only:
+            query = self.request.GET.copy()
+            for key in ('virtual', 'search', 'page'):
+                query.pop(key, None)
+            query_string = '?' + query.urlencode() if query else ''
+            context['clear_archive_url'] = self.request.path + query_string + '#past-contests'
         context['search_query'] = self.search_query
         context['tag_filter'] = self.tag_filter
         visible_for_tags = Contest.get_visible_contests(self.request.user)
@@ -177,6 +194,7 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
         ).distinct().order_by('name')
         context.update(self.get_sort_context())
         context.update(self.get_sort_paginate_context())
+        context['first_page_href'] += context['page_suffix']
         return context
 
 
@@ -365,13 +383,11 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
         live = context['live_participation']
         if live and (live.pre_registered or live.is_disqualified):
             live = None
-        virtual = (self.request.profile.contest_history
-                   .filter(contest=self.object, virtual__gt=0, is_disqualified=False).order_by('-virtual').first())
-        if virtual:
-            virtual.contest = self.object
-            if not virtual.ended:
-                virtual = None
-        if not (live or virtual):
+        attempts = self.object.virtual_attempts_for(self.request.profile).only(
+            'contest_id', 'virtual', 'real_start', 'score',
+        )
+        attempt_page = Paginator(attempts, 5).get_page(self.request.GET.get('attempt_page'))
+        if not (live or attempt_page):
             return
 
         visible = Problem.get_visible_problems(self.request.user).filter(contests__contest=self.object)
@@ -380,7 +396,7 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
                      if problem.pk in available_ids and problem.pk not in context['completed_problem_ids']]
         return {
             'live': live,
-            'virtual': virtual,
+            'attempts': attempt_page,
             'show_scores': (self.object.show_scoreboard and not self.object.is_frozen and
                             not self.object.format.has_hidden_subtasks and not self.object.csv_ranking),
             'available_count': len(available_ids),
@@ -563,11 +579,12 @@ class ContestAccessDenied(Exception):
 
 
 class ContestAccessCodeForm(forms.Form):
-    access_code = forms.CharField(max_length=255)
+    access_code = forms.CharField(max_length=255, widget=forms.PasswordInput(attrs={
+        'autocomplete': 'off', 'autocapitalize': 'none', 'spellcheck': 'false',
+    }))
 
-    def __init__(self, *args, **kwargs):
-        super(ContestAccessCodeForm, self).__init__(*args, **kwargs)
-        self.fields['access_code'].widget.attrs.update({'autocomplete': 'off'})
+    def mark_invalid(self):
+        self.fields['access_code'].widget.attrs.update({'aria-invalid': 'true', 'aria-describedby': 'code-error'})
 
 
 class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
@@ -582,7 +599,7 @@ class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View)
         try:
             return self.register_contest(request)
         except ContestAccessDenied:
-            if request.POST.get('access_code'):
+            if 'access_code' in request.POST:
                 return self.ask_for_access_code(ContestAccessCodeForm(request.POST))
             else:
                 return HttpResponseRedirect(request.path)
@@ -647,8 +664,10 @@ class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View)
                 wrong_code = True
         else:
             form = ContestAccessCodeForm()
+        if wrong_code or form.errors:
+            form.mark_invalid()
         return render(self.request, 'contest/access_code.html', {
-            'form': form, 'wrong_code': wrong_code,
+            'form': form, 'wrong_code': wrong_code, 'contest': contest, 'submit_label': _('Register'),
             'title': _('Enter access code for "%s"') % contest.name,
         })
 
@@ -656,6 +675,12 @@ class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View)
 class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
+        if self.object.ended:
+            if self.object.disallow_virtual or self.is_in_contest:
+                return HttpResponseRedirect(self.object.get_absolute_url())
+            if not request.user.is_superuser and self.object.banned_users.filter(pk=request.profile.pk).exists():
+                return HttpResponseRedirect(self.object.get_absolute_url())
+            return self.ask_for_access_code()
         if not self.object.access_code:
             return HttpResponseRedirect(reverse('contest_view', args=(self.object.key,)))
         return self.ask_for_access_code()
@@ -665,7 +690,7 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
         try:
             return self.join_contest(request)
         except ContestAccessDenied:
-            if request.POST.get('access_code'):
+            if 'access_code' in request.POST:
                 return self.ask_for_access_code(ContestAccessCodeForm(request.POST))
             else:
                 return HttpResponseRedirect(request.path)
@@ -707,19 +732,8 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
             if requires_access_code:
                 raise ContestAccessDenied()
 
-            while True:
-                virtual_id = max((ContestParticipation.objects.filter(contest=contest, user=profile)
-                                  .aggregate(virtual_id=Max('virtual'))['virtual_id'] or 0) + 1, 1)
-                try:
-                    participation = ContestParticipation.objects.create(
-                        contest=contest, user=profile, virtual=virtual_id,
-                        real_start=timezone.now(),
-                    )
-                # There is obviously a race condition here, so we keep trying until we win the race.
-                except IntegrityError:
-                    pass
-                else:
-                    break
+            contest.join_virtual(profile)
+            return HttpResponseRedirect(contest.get_absolute_url())
         else:
             SPECTATE = ContestParticipation.SPECTATE
             LIVE = ContestParticipation.LIVE
@@ -762,7 +776,7 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
                     )[0]
 
         profile.current_contest = participation
-        profile.save()
+        profile.save(update_fields=['current_contest'])
         contest._updating_stats_only = True
         contest.update_user_count()
         return HttpResponseRedirect(reverse('contest_view', args=(contest.key,)))
@@ -777,9 +791,14 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
                 wrong_code = True
         else:
             form = ContestAccessCodeForm()
+        virtual = contest.ended and not contest.disallow_virtual
+        if wrong_code or form.errors:
+            form.mark_invalid()
         return render(self.request, 'contest/access_code.html', {
-            'form': form, 'wrong_code': wrong_code,
-            'title': _('Enter access code for "%s"') % contest.name,
+            'form': form if not virtual or (contest.access_code and not self.can_edit) else None,
+            'wrong_code': wrong_code, 'contest': contest, 'virtual': virtual,
+            'submit_label': _('Start virtual contest') if virtual else _('Join Contest'),
+            'title': _('Virtual contest') if virtual else _('Enter access code for "%s"') % contest.name,
         })
 
 
@@ -798,8 +817,10 @@ class ContestLeave(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
             return generic_message(request, _('No such contest'),
                                    _('You are not in contest "%s".') % contest.key, 404)
 
-        profile.remove_contest()
-        return HttpResponseRedirect(reverse('contest_view', args=(contest.key,)))
+        expected = request.POST.get('participation')
+        if expected is None or expected == str(profile.current_contest_id):
+            profile.remove_contest()
+        return HttpResponseRedirect(contest.get_absolute_url())
 
 
 ContestDay = namedtuple('ContestDay', 'date is_pad is_today starts ends oneday')
@@ -856,7 +877,8 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
         else:
             context['title'] = _('Contests in %(month)s') % {'month': date_filter(month, _('F Y'))}
 
-        dates = Contest.objects.aggregate(min=Min('start_time'), max=Max('end_time'))
+        visible_contests = self.get_queryset()
+        dates = visible_contests.aggregate(min=Min('start_time'), max=Max('end_time'))
         min_month = (self.today.year, self.today.month)
         if dates['min'] is not None:
             min_date = timezone.localtime(dates['min'])
@@ -871,9 +893,17 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
             # 404 is valid because it merely declares the lack of existence, without any reason
             raise Http404()
 
-        context['now'] = timezone.now()
-        context['calendar'] = self.get_table()
-        context['curr_month'] = date(self.year, self.month, 1)
+        context['now'] = self.today
+        first_day = context['curr_month'] = date(self.year, self.month, 1)
+        context['grid_view'] = self.request.GET.get('view') == 'grid'
+        if context['grid_view']:
+            context['calendar'] = self.get_table()
+        else:
+            start = make_aware(datetime.combine(first_day, time.min))
+            last_day = first_day.replace(day=monthrange(self.year, self.month)[1])
+            end = make_aware(datetime.combine(last_day + timedelta(days=1), time.min))
+            context['agenda'] = visible_contests.filter(start_time__lt=end, end_time__gt=start) \
+                .order_by('start_time', 'key').values('key', 'name', 'start_time', 'end_time')
 
         if month > min_month:
             context['prev_month'] = date(self.year - (self.month == 1), 12 if self.month == 1 else self.month - 1, 1)
@@ -887,27 +917,39 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
         return context
 
 
-class ContestICal(TitleMixin, ContestListMixin, BaseListView):
-    def generate_ical(self):
-        cal = ICalendar()
-        cal.add('prodid', '-//DMOJ//NONSGML Contests Calendar//')
-        cal.add('version', '2.0')
+def contest_calendar_response(request, contests):
+    cal = ICalendar()
+    cal.add('prodid', '-//DMOJ//NONSGML Contests Calendar//')
+    cal.add('version', '2.0')
+    now = timezone.now().astimezone(timezone.utc)
+    domain = request.get_host()
+    for contest in contests:
+        event = Event()
+        event.add('uid', f'contest-{contest.key}@{domain}')
+        event.add('summary', contest.name)
+        location = request.build_absolute_uri(contest.get_absolute_url())
+        event.add('location', location)
+        event.add('url', location)
+        event.add('dtstart', contest.start_time.astimezone(timezone.utc))
+        event.add('dtend', contest.end_time.astimezone(timezone.utc))
+        event.add('dtstamp', now)
+        cal.add_component(event)
+    response = HttpResponse(cal.to_ical(), content_type='text/calendar')
+    patch_cache_control(response, private=True)
+    return response
 
-        now = timezone.now().astimezone(timezone.utc)
-        domain = self.request.get_host()
-        for contest in self.get_queryset():
-            event = Event()
-            event.add('uid', f'contest-{contest.key}@{domain}')
-            event.add('summary', contest.name)
-            event.add('location', self.request.build_absolute_uri(contest.get_absolute_url()))
-            event.add('dtstart', contest.start_time.astimezone(timezone.utc))
-            event.add('dtend', contest.end_time.astimezone(timezone.utc))
-            event.add('dtstamp', now)
-            cal.add_component(event)
-        return cal.to_ical()
 
-    def render_to_response(self, context, **kwargs):
-        return HttpResponse(self.generate_ical(), content_type='text/calendar')
+class ContestICal(ContestListMixin, View):
+    def get(self, request):
+        return contest_calendar_response(request, self.get_queryset())
+
+
+class ContestEventDownload(ContestMixin, SingleObjectMixin, View):
+    def get(self, request, *args, **kwargs):
+        contest = self.get_object()
+        response = contest_calendar_response(request, [contest])
+        response['Content-Disposition'] = f'attachment; filename="contest-{contest.key}.ics"'
+        return response
 
 
 class ContestStats(TitleMixin, ContestMixin, DetailView):

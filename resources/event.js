@@ -19,7 +19,11 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
 
         this.fire = function (data) {
             this.callbacks.forEach((callback) => {
-                callback(data);
+                try {
+                    callback(data);
+                } catch (error) {
+                    console.error('Live update callback failed', error);
+                }
             });
         }
     }
@@ -109,6 +113,15 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
         long_poll();
     }
 
+    function send_websocket_filters() {
+        if (receiver.websocket && receiver.websocket.readyState === WebSocket.OPEN && receiver.channels.length) {
+            receiver.websocket.send(JSON.stringify({
+                command: 'set-filter',
+                filter: receiver.channels,
+            }));
+        }
+    }
+
     function init_websocket() {
         if (is_closed) {
             return;
@@ -120,7 +133,8 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
                 command: 'start-msg',
                 start: receiver.last_msg,
             }));
-            receiver.websocket.readyForData = true;
+            clear_filter_timer();
+            send_websocket_filters();
         };
         receiver.websocket.onmessage = function (event) {
             try {
@@ -138,7 +152,6 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
                     reconnect_timeout = null;
                     init_websocket();
                 }, 1000);
-                set_filters();
             } else if (!is_closed && event.code !== 1000) {
                 receiver.dispatch(onwsclose_secret, event);
             }
@@ -157,22 +170,12 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
             return;
         }
         if (window.WebSocket) {
-            filter_timeout = setTimeout(function () {
-                filter_timeout = null;
-                if (is_closed) {
-                    return;
-                }
-                if (receiver.websocket &&
-                    receiver.websocket.readyState === WebSocket.OPEN &&
-                    receiver.websocket.readyForData === true) {
-                    receiver.websocket.send(JSON.stringify({
-                        command: 'set-filter',
-                        filter: receiver.channels,
-                    }));
-                } else if (receiver.websocket || receiver.auto_reconnect) {
-                    set_filters();
-                }
-            }, 200);
+            if (receiver.websocket && receiver.websocket.readyState === WebSocket.OPEN) {
+                filter_timeout = setTimeout(function () {
+                    filter_timeout = null;
+                    send_websocket_filters();
+                }, 0);
+            }
         } else {
             clear_poll_timer();
             if (receiver.polling_request) {
@@ -219,7 +222,6 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
             this.events[event_name] = new Event();
             this.channels.push(event_name);
 
-            clearTimeout(filter_timeout);
             set_filters();
         }
         this.events[event_name].registerCallback(callback);

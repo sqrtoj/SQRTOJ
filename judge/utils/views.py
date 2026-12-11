@@ -116,12 +116,13 @@ class QueryStringSortMixin(object):
     def get_default_sort_order(self, request):
         return self.default_sort
 
-    def get(self, request, *args, **kwargs):
+    def get_sort_order(self, request):
         order = request.GET.get('order', '')
-        if not ((not order.startswith('-') or order.count('-') == 1) and (order.lstrip('-') in self.all_sorts)):
-            order = self.get_default_sort_order(request)
-        self.order = order
+        field = order[1:] if order.startswith('-') else order
+        return order if field in self.all_sorts else self.get_default_sort_order(request)
 
+    def get(self, request, *args, **kwargs):
+        self.order = self.get_sort_order(request)
         return super(QueryStringSortMixin, self).get(request, *args, **kwargs)
 
     def get_sort_context(self):

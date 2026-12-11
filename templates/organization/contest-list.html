@@ -11,28 +11,106 @@
             <h2>{{ _('Class progress') }}</h2>
             <a href="{{ url('contest_view', classwork.key) }}">{{ classwork.name }}</a>
         </div>
-        <div class="h-scrollable-table">
-            <table class="table striped">
-                <caption>{{ _('Submissions during the official attempt') }}</caption>
-                <thead><tr>
-                    <th scope="col">{{ _('Username') }}</th>
-                    <th scope="col">{{ _('Problems attempted') }}</th>
-                    <th scope="col">{{ _('Submissions') }}</th>
-                    <th scope="col">{{ _('Feedback') }}</th>
-                </tr></thead>
-                <tbody>
-                    {% for learner, activity in progress_rows %}
-                        <tr><th scope="row">{{ learner.user.username }}</th>
-                            <td>{{ activity.attempted if activity else 0 }} / {{ problem_count }}</td>
-                            <td>{{ activity.submissions if activity else 0 }}</td>
-                            <td><a href="{{ url('classwork_feedback', organization.slug, classwork.key, learner.pk) }}">{{ _('Private feedback') }}</a></td>
-                        </tr>
-                    {% else %}
-                        <tr><td colspan="4">{{ _('No students assigned yet.') }}</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+        {% if review_task %}
+            <a class="classwork-review-link" href="{{ review_back }}">
+                <i class="fa fa-arrow-left" aria-hidden="true"></i> {{ _('Back to problems to review') }}
+            </a>
+        {% else %}
+            <nav class="classwork-views" aria-label="{{ _('Class progress') }}">
+                <a href="{{ url('classwork_progress', organization.slug, classwork.key) }}"
+                   {% if not review_by_problem %}aria-current="page"{% endif %}>{{ _('By student') }}</a>
+                <a href="{{ url('classwork_problem_review', organization.slug, classwork.key) }}"
+                   {% if review_by_problem %}aria-current="page"{% endif %}>{{ _('By problem') }}</a>
+            </nav>
+        {% endif %}
+        {% if review_task %}
+            <section class="classwork-review" aria-labelledby="review-heading">
+                <h3 id="review-heading">{{ _('Students still working on %(problem)s', problem=review_task.i18n_name) }}</h3>
+                {% if review_learners %}
+                    <p>{{ _('Students with the most graded attempts appear first.') }}</p>
+                    <ul class="classwork-learner-list">
+                        {% for learner in review_learners %}
+                            <li>
+                                <div>
+                                    <h4>{{ learner.username }}</h4>
+                                    <dl>
+                                        <div><dt>{{ _('Graded attempts') }}</dt><dd>{{ learner.attempts }}</dd></div>
+                                        <div><dt>{{ _('Latest graded result') }}</dt><dd>{{ verdict_names.get(learner.latest_outcome, _('Awaiting updated result')) }}</dd></div>
+                                    </dl>
+                                </div>
+                                <a class="classwork-review-link" href="{{ url('classwork_feedback', organization.slug, classwork.key, learner.learner_id) }}"
+                                   aria-label="{{ _('Private feedback for %(name)s', name=learner.username) }}">{{ _('Private feedback') }}</a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p>{{ _('No assigned student has an unresolved graded attempt on this problem.') }}</p>
+                {% endif %}
+            </section>
+        {% elif review_by_problem %}
+            <section class="classwork-review" aria-labelledby="review-heading">
+                <h3 id="review-heading">{{ _('Problems to review') }}</h3>
+                <p>{{ _('Problems with the most students who tried but have yet to solve them appear first. Only graded official attempts count.') }}</p>
+                {% if not has_learners %}
+                    <p>{{ _('No students assigned yet.') }}</p>
+                {% elif problem_rows %}
+                    <ol class="classwork-review-list">
+                        {% for row in problem_rows %}
+                            <li id="task-{{ row.task_id }}">
+                                <div>
+                                    <h4>{% if row.code in readable_codes %}
+                                        <a href="{{ url('problem_detail', row.code) }}">{{ row.name }}</a>
+                                    {% else %}{{ row.name }}{% endif %}</h4>
+                                    {% if row.common_issues %}
+                                        <p>{{ _('Most common verdict among these students') }}</p>
+                                        <ul class="classwork-verdicts">
+                                            {% for code, count in row.common_issues %}
+                                                <li>{{ verdict_names[code] }} <strong>{{ count }}</strong></li>
+                                            {% endfor %}
+                                        </ul>
+                                        <a class="classwork-review-link"
+                                           href="{{ url('classwork_review_learners', organization.slug, classwork.key, row.task_id) }}{% if page_obj.number > 1 %}?from_page={{ page_obj.number }}{% endif %}"
+                                           aria-label="{{ _('View students still working on %(problem)s', problem=row.name) }}">{{ _('View students') }}
+                                            <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                                        </a>
+                                    {% endif %}
+                                </div>
+                                <dl class="classwork-review-counts">
+                                    <div><dt>{{ _('Still working') }}</dt><dd>{{ row.unresolved }}</dd></div>
+                                    <div><dt>{{ _('Solved') }}</dt><dd>{{ row.solved }}</dd></div>
+                                    <div><dt>{{ _('No graded attempt') }}</dt><dd>{{ row.ungraded }}</dd></div>
+                                </dl>
+                            </li>
+                        {% endfor %}
+                    </ol>
+                {% else %}
+                    <p>{{ _('No problems assigned yet.') }}</p>
+                {% endif %}
+            </section>
+        {% else %}
+            <div class="h-scrollable-table">
+                <table class="table striped">
+                    <caption>{{ _('Submissions during the official attempt') }}</caption>
+                    <thead><tr>
+                        <th scope="col">{{ _('Username') }}</th>
+                        <th scope="col">{{ _('Problems attempted') }}</th>
+                        <th scope="col">{{ _('Submissions') }}</th>
+                        <th scope="col">{{ _('Feedback') }}</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for learner, activity in progress_rows %}
+                            <tr><th scope="row">{{ learner.user.username }}</th>
+                                <td>{{ activity.attempted if activity else 0 }} / {{ problem_count }}</td>
+                                <td>{{ activity.submissions if activity else 0 }}</td>
+                                <td><a href="{{ url('classwork_feedback', organization.slug, classwork.key, learner.pk) }}">{{ _('Private feedback') }}</a></td>
+                            </tr>
+                        {% else %}
+                            <tr><td colspan="4">{{ _('No students assigned yet.') }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
         {% if page_obj.has_other_pages() %}{% include "list-pages.html" %}{% endif %}
     {% else %}
         {% if organization.is_admin(request.profile) and perms.judge.create_private_contest %}

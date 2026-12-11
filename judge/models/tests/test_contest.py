@@ -5,12 +5,41 @@ from django.urls import reverse
 from django.utils import timezone
 from lxml import html
 
-from judge.models import CombinedContestRanking, Contest, ContestParticipation, ContestTag, Language, Submission
+from judge.models import CombinedContestRanking, Contest, ContestParticipation, ContestSubmission, ContestTag, \
+    Language, Submission
 from judge.models.contest import MinValueOrNoneValidator
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
     create_contest_problem, create_problem, create_solution, create_user
 from judge.views.api.api_v2 import APIContestDetail
 from judge.views.contests import CombinedContestRankingView
+
+
+class ContestAgendaTests(TestCase):
+    def test_month_overlap_visibility_and_view_navigation(self):
+        # Midnight in Vietnam falls on the preceding UTC date.
+        start = timezone.datetime(2031, 5, 31, 17, tzinfo=timezone.utc)
+        for key, first, last, visible in [
+            ('spanning', -10, 40, True), ('inside', 5, 8, True), ('previous', -4, 0, True),
+            ('july', 30, 31, True), ('hidden', 4, 6, False),
+        ]:
+            create_contest(key=key, start_time=start + timezone.timedelta(days=first),
+                           end_time=start + timezone.timedelta(days=last), is_visible=visible)
+        path = reverse('contest_calendar', args=(2031, 6))
+        with self.settings(DEFAULT_USER_TIME_ZONE='Asia/Ho_Chi_Minh'):
+            response = self.client.get(path)
+            self.assertEqual([c['key'] for c in response.context_data['agenda']], ['spanning', 'inside'])
+            self.assertContains(response, reverse('contest_view', args=('spanning',)), count=1)
+            self.assertNotContains(response, 'id="contest-calendar"')
+            grid = self.client.get(path, {'view': 'grid'})
+            self.assertContains(grid, 'id="contest-calendar"')
+            self.assertContains(grid, reverse('contest_calendar', args=(2031, 7)) + '?view=grid')
+
+    def test_empty_current_month(self):
+        today = timezone.now().date()
+        with self.settings(DEFAULT_USER_TIME_ZONE='UTC'):
+            response = self.client.get(reverse('contest_calendar', args=(today.year, today.month)))
+        self.assertEqual(list(response.context_data['agenda']), [])
+        self.assertContains(response, 'aria-current="page"')
 
 
 class ContestTestCase(CommonDataMixin, TestCase):
@@ -210,6 +239,34 @@ class ContestTestCase(CommonDataMixin, TestCase):
 
     def setUp(self):
         self.users['normal'].profile.refresh_from_db()
+
+    def test_download_contest_event(self):
+        from icalendar import Calendar
+
+        contest = self.visible_scoreboard_contest
+        url = reverse('contest_event_download', args=(contest.key,))
+        self.assertContains(self.client.get(contest.get_absolute_url()), url)
+        response = self.client.get(url)
+        self.assertEqual(response['Content-Disposition'], f'attachment; filename="contest-{contest.key}.ics"')
+        self.assertEqual(response['Content-Type'], 'text/calendar')
+        self.assertIn('private', response['Cache-Control'])
+        events = Calendar.from_ical(response.content).walk('VEVENT')
+        self.assertEqual(len(events), 1)
+        event = events[0]
+        self.assertEqual(event['summary'], contest.name)
+        self.assertEqual(event.decoded('dtstart'), contest.start_time.replace(microsecond=0))
+        self.assertEqual(event.decoded('dtend'), contest.end_time.replace(microsecond=0))
+        self.assertTrue(event['url'].endswith(contest.get_absolute_url()))
+        feed = Calendar.from_ical(self.client.get(reverse('contest_ical')).content)
+        self.assertIn(event['uid'], [item['uid'] for item in feed.walk('VEVENT')])
+
+    def test_download_contest_event_access(self):
+        contest = self.private_contest
+        url = reverse('contest_event_download', args=(contest.key,))
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.get(reverse('contest_event_download', args=('missing',))).status_code, 404)
+        self.client.force_login(self.users['superuser'])
+        self.assertEqual(self.client.get(url)['Content-Type'], 'text/calendar')
 
     def test_basic_contest(self):
         self.assertTrue(self.basic_contest.show_scoreboard)
@@ -441,6 +498,19 @@ class ContestTestCase(CommonDataMixin, TestCase):
             },
         }
         self._test_object_methods_with_users(self.particip_hidden_scoreboard_contest, data)
+
+    def test_resolver_controls_and_empty_replay(self):
+        contest = self.basic_contest
+        contest.format_name = 'icpc'
+        contest.save(update_fields=['format_name'])
+        self.client.force_login(self.users['staff_contest_edit_own'])
+        page = self.client.get(reverse('contest_resolver', args=[contest.key]), {'show_virtual': '1'})
+        self.assertContains(page, 'aria-keyshortcuts="Enter"')
+        for shortcut in ('N', 'A', 'R'):
+            self.assertContains(page, 'aria-keyshortcuts="%s"' % shortcut)
+        data = self.client.get(page.context_data['resolver_data_url'])
+        self.assertEqual(data.status_code, 200)
+        self.assertEqual(data.json()['contestants'], [])
 
     def test_visible_scoreboard_contest_methods(self):
         data = {
@@ -915,6 +985,56 @@ class ContestListTagFilterTestCase(TestCase):
         self.assertEqual(response.context['current_contests'], [])
         self.assertEqual(response.context['future_contests'], [])
 
+    def test_virtual_filter_only_limits_the_archive(self):
+        Contest.objects.filter(pk__in=[
+            self.other_past_contest.pk, self.current_contest.pk, self.future_contest.pk,
+        ]).update(disallow_virtual=True)
+        response = self.client.get(reverse('contest_list'), {'virtual': '1'})
+
+        self.assertEqual(list(response.context['past_contests']), [self.past_contest])
+        self.assertEqual(response.context['current_contests'], [self.current_contest])
+        self.assertEqual(response.context['future_contests'], [self.future_contest])
+        self.assertContains(response, 'name="virtual" value="1" checked')
+        self.assertIn('virtual=1', response.context['sort_links']['user_count'])
+        self.assertIn('virtual=1', response.context['page_prefix'])
+
+    def test_clear_archive_filters_keeps_tag_order_and_privacy(self):
+        query = {'virtual': '1', 'search': 'absent', 'tag': 'algorithm', 'order': 'name',
+                 'hide_private_contests': 'true', 'page': '1'}
+        response = self.client.get(reverse('contest_list'), query)
+        self.assertEqual(list(response.context['past_contests']), [])
+        self.assertContains(response, 'name="virtual" value="1" checked')
+
+        clear_url = response.context['clear_archive_url']
+        self.assertURLEqual(clear_url, reverse('contest_list') +
+                            '?tag=algorithm&order=name&hide_private_contests=true#past-contests')
+        restored = self.client.get(clear_url)
+        self.assertEqual(list(restored.context['past_contests']), [self.past_contest])
+
+    def test_virtual_archive_paginates_filtered_rows(self):
+        Contest.objects.bulk_create([
+            Contest(key='archive%d' % i, name='Archive %d' % i, is_visible=True,
+                    start_time=self.past_contest.start_time, end_time=self.past_contest.end_time)
+            for i in range(19)
+        ])
+        create_contest(key='aaa_locked', end_time=self.past_contest.end_time, is_visible=True, disallow_virtual=True)
+        create_contest(key='zzz_locked', end_time=self.past_contest.end_time, is_visible=True, disallow_virtual=True)
+        response = self.client.get(reverse('contest_list'), {'virtual': '1', 'order': 'name', 'page': '2'})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['paginator'].count, 21)
+        self.assertEqual(list(response.context['past_contests']), [self.past_contest])
+        first = self.client.get(response.context['first_page_href'])
+        self.assertEqual(len(first.context['past_contests']), 20)
+        self.assertIn(self.other_past_contest, first.context['past_contests'])
+        self.assertContains(first, 'name="virtual" value="1" checked')
+
+    def test_legacy_page_uses_canonical_archive_controls(self):
+        query = {'virtual': '1', 'tag': 'algorithm'}
+        response = self.client.get(reverse('contest_list', args=[2]), query)
+        self.assertRedirects(response, reverse('contest_list') + '?virtual=1&tag=algorithm&page=2#past-contests',
+                             fetch_redirect_response=False)
+
     def test_filter_is_preserved_in_search_sort_and_pagination(self):
         response = self.client.get(reverse('contest_list'), {
             'tag': self.algorithm_tag.name,
@@ -977,6 +1097,157 @@ class ContestTagTestCase(TestCase):
         self.assertEqual(self.dark_tag.text_color, '#fff')
 
 
+class VirtualContestJoinTests(TestCase):
+    fixtures = ['language_all.json']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = create_user('virtual_runner')
+        now = timezone.now()
+        cls.contest = create_contest('practice', is_visible=True, start_time=now - timezone.timedelta(days=2),
+                                     end_time=now - timezone.timedelta(days=1))
+
+    def setUp(self):
+        self.client.force_login(self.user)
+        self.join_url = reverse('contest_join', args=[self.contest.key])
+        self.history = self.contest.users.filter(user=self.user.profile)
+
+    def test_preview_and_back_link_leave_history_untouched(self):
+        archive = self.client.get(reverse('contest_list'))
+        detail = self.client.get(self.contest.get_absolute_url())
+        for response in (archive, detail):
+            self.assertContains(response, 'href="%s"' % self.join_url)
+            self.assertNotContains(response, 'action="%s"' % self.join_url)
+
+        self.contest.time_limit = timezone.timedelta(minutes=35, seconds=17)
+        self.contest.save(update_fields=['time_limit'])
+        preview = self.client.get(self.join_url)
+        self.assertTrue(preview.context['virtual'])
+        self.assertContains(preview, '35:17')
+        self.assertContains(preview, 'href="%s"' % self.contest.get_absolute_url())
+        self.assertNotContains(preview, 'name="access_code"')
+        self.client.get(self.contest.get_absolute_url())
+        self.assertFalse(self.history.exists())
+        self.assertIsNone(self.user.profile.current_contest_id)
+
+        self.client.post(self.join_url)
+        attempt = self.history.get()
+        self.assertEqual(attempt.end_time - attempt.real_start, self.contest.time_limit)
+        self.assertRedirects(self.client.get(self.join_url), self.contest.get_absolute_url(),
+                             fetch_redirect_response=False)
+
+    def test_preview_keeps_other_contest_until_confirmation(self):
+        other = create_contest('another', is_visible=True)
+        self.client.post(reverse('contest_join', args=[other.key]))
+        preview = self.client.get(self.join_url)
+        self.assertContains(preview, 'Joining this contest will leave another.')
+        self.assertEqual(preview.context['contest'].virtual_duration, self.contest.contest_window_length)
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.current_contest.contest_id, other.pk)
+        self.assertFalse(self.history.exists())
+
+    def test_code_errors_keep_the_virtual_preview(self):
+        self.contest.access_code = 'example code'
+        self.contest.save(update_fields=['access_code'])
+        preview = self.client.get(self.join_url)
+        self.assertContains(preview, 'name="access_code"')
+        for value in ('wrong', ''):
+            response = self.client.post(self.join_url, {'access_code': value})
+            self.assertTrue(response.context['virtual'])
+            self.assertContains(response, 'aria-describedby="code-error"')
+            self.assertNotContains(response, 'value="wrong"')
+        self.assertFalse(self.history.exists())
+        self.client.post(self.join_url, {'access_code': self.contest.access_code})
+        self.assertEqual(self.history.count(), 1)
+
+    def test_closed_virtual_and_anonymous_requests_cannot_start_the_clock(self):
+        self.contest.disallow_virtual = True
+        self.contest.save(update_fields=['disallow_virtual'])
+        self.assertRedirects(self.client.get(self.join_url), self.contest.get_absolute_url(),
+                             fetch_redirect_response=False)
+        self.client.logout()
+        self.assertIn('next=', self.client.get(self.join_url).url)
+        self.assertFalse(self.history.exists())
+
+    def test_code_protected_registration_uses_registration_action(self):
+        now = timezone.now()
+        contest = create_contest('registration', is_visible=True, start_time=now + timezone.timedelta(days=1),
+                                 end_time=now + timezone.timedelta(days=2), registration_start=now,
+                                 registration_end=now + timezone.timedelta(hours=12), access_code='invite')
+        register = reverse('contest_register', args=[contest.key])
+        form = self.client.get(register)
+        self.assertContains(form, '>Register</button>')
+        self.assertNotContains(form, 'Start virtual contest')
+        self.client.post(register, {'access_code': contest.access_code})
+        self.assertTrue(contest.users.get(user=self.user.profile).pre_registered)
+
+    def test_repeated_join_preserves_attempt_score_and_start(self):
+        self.assertEqual(self.client.post(self.join_url).status_code, 302)
+        first = self.history.get()
+        self.history.update(score=27)
+
+        self.assertEqual(self.client.post(self.join_url).status_code, 302)
+        self.user.profile.refresh_from_db()
+        self.contest.refresh_from_db()
+        self.assertEqual(self.history.count(), 1)
+        self.assertEqual(self.user.profile.current_contest_id, first.pk)
+        self.assertEqual(self.user.profile.current_contest.real_start, first.real_start)
+        self.assertEqual(self.user.profile.current_contest.score, 27)
+        self.assertEqual(self.contest.virtual_count, 1)
+
+    def test_leaving_and_expiry_each_allow_a_new_attempt(self):
+        self.client.post(self.join_url)
+        self.client.post(reverse('contest_leave', args=[self.contest.key]))
+        self.client.post(self.join_url)
+        self.history.filter(virtual=2).update(real_start=self.contest.start_time)
+        self.client.post(self.join_url)
+        self.user.profile.refresh_from_db()
+        self.contest.refresh_from_db()
+        self.assertEqual(sorted(self.history.values_list('virtual', flat=True)), [1, 2, 3])
+        self.assertEqual(self.user.profile.current_contest.virtual, 3)
+        self.assertEqual(self.contest.virtual_count, 3)
+
+    def test_access_code_and_closed_virtual_entry_are_checked_before_start(self):
+        self.contest.access_code = 'practice code'
+        self.contest.save(update_fields=['access_code'])
+        self.assertEqual(self.client.post(self.join_url).url, self.join_url)
+        self.assertEqual(self.client.post(self.join_url, {'access_code': 'wrong'}).status_code, 200)
+        self.assertFalse(self.history.exists())
+        self.assertEqual(self.client.post(self.join_url, {'access_code': self.contest.access_code}).status_code, 302)
+        self.client.post(reverse('contest_leave', args=[self.contest.key]))
+        self.contest.disallow_virtual = True
+        self.contest.save(update_fields=['disallow_virtual'])
+        self.assertEqual(self.client.post(self.join_url, {'access_code': self.contest.access_code}).status_code, 200)
+        self.assertEqual(self.history.count(), 1)
+
+    def test_old_leave_form_cannot_end_the_new_attempt(self):
+        self.client.post(self.join_url)
+        first = self.history.get()
+        leave_url = reverse('contest_leave', args=[self.contest.key])
+        self.assertContains(self.client.get(self.contest.get_absolute_url()),
+                            'name="participation" value="%d"' % first.pk)
+        self.client.post(leave_url, {'participation': first.pk})
+        self.client.post(self.join_url)
+        second = self.history.get(virtual=2)
+        self.client.post(leave_url, {'participation': first.pk})
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.current_contest_id, second.pk)
+
+    def test_late_cleanup_preserves_a_newer_attempt(self):
+        self.client.post(self.join_url)
+        profile = self.user.profile
+        profile.refresh_from_db()
+        old_attempt = profile.current_contest_id
+        self.client.post(reverse('contest_leave', args=[self.contest.key]))
+        self.client.post(self.join_url)
+        profile.remove_contest()
+        new_attempt = self.history.get(virtual=2)
+        self.assertNotEqual(old_attempt, new_attempt.pk)
+        self.assertEqual(profile.current_contest_id, new_attempt.pk)
+        profile.refresh_from_db()
+        self.assertEqual(profile.current_contest_id, new_attempt.pk)
+
+
 class MinValueOrNoneValidatorTestCase(SimpleTestCase):
     def test_both_integers(self):
         self.assertIsNone(MinValueOrNoneValidator(-1)(100))
@@ -1036,13 +1307,83 @@ class PracticeReviewTests(TestCase):
                                             real_start=self.contest.start_time)
         section, = self.review()
         self.assertIn('1 of 3', section.text_content())
-        self.assertEqual(section.xpath('.//dd/text()'), ['31', '22'])
-        self.assertEqual(set(section.xpath('.//a/@href')), {
+        self.assertEqual(section.xpath('.//dd/text()'), ['31'])
+        self.assertEqual(section.xpath('.//ul[@class="virtual-attempts"]//b/text()'), ['22'])
+        self.assertEqual(set(section.xpath('.//details//a/@href')), {
             '/problem/remaining', '/problem/remaining/editorial', '/problem/upcoming',
         })
         self.contest.scoreboard_visibility = Contest.SCOREBOARD_HIDDEN
         self.contest.save(update_fields=['scoreboard_visibility'])
-        self.assertFalse(self.review()[0].xpath('.//dd'))
+        section, = self.review()
+        self.assertFalse(section.xpath('.//dd | .//ul[@class="virtual-attempts"]//b'))
+
+    def attempt(self, number, user=None, **kwargs):
+        return ContestParticipation.objects.create(contest=self.contest, user=(user or self.user).profile,
+                                                   virtual=number, **kwargs)
+
+    def test_personal_history_pages_and_empty_attempt(self):
+        for number in range(1, 8):
+            self.attempt(number)
+        self.attempt(8, is_disqualified=True)
+        self.attempt(9, user=create_user('another'))
+        self.attempt(ContestParticipation.SPECTATE)
+        section, = self.review()
+        links = './/ul[@class="virtual-attempts"]/li/a'
+        self.assertEqual([item.find('.//strong').text for item in section.xpath(links)],
+                         ['Virtual attempt %d' % number for number in range(7, 2, -1)])
+        older_url, = section.xpath('.//a[text()="Older attempts"]/@href')
+        older = html.fromstring(self.client.get(self.route + older_url).content)
+        self.assertEqual(older.xpath(links + '//strong/text()'), ['Virtual attempt 2', 'Virtual attempt 1'])
+        self.assertTrue(older.xpath('.//a[text()="Newer attempts"]'))
+        page = self.client.get(older.xpath(links)[0].get('href'))
+        self.assertContains(page, 'No submissions to display.')
+        self.assertContains(page, '?attempt_page=2#virtual-attempt-history')
+        self.assertFalse(page.context_data['dynamic_update'])
+
+    def test_early_exit_lists_attempt_but_holds_score_until_window_ends(self):
+        self.attempt(1, score=88)
+        section, = self.review()
+        row, = section.xpath('.//ul[@class="virtual-attempts"]/li')
+        self.assertIn('Virtual attempt 1', row.text_content())
+        self.assertFalse(row.xpath('.//b'))
+
+    def test_attempt_rows_stats_and_filters_agree(self):
+        attempt = self.attempt(1)
+        second = self.attempt(2)
+        problem = create_contest_problem(self.contest, create_problem('attempts', is_public=True))
+        submissions = []
+        for participation, result in ((attempt, 'AC'), (second, 'WA'), (self.live, 'TLE')):
+            sub = Submission.objects.create(user=self.user.profile, contest_object=self.contest,
+                                            problem=problem.problem, result=result, status='D',
+                                            language=Language.get_python3())
+            ContestSubmission.objects.create(submission=sub, problem=problem, participation=participation)
+            submissions.append(sub.pk)
+        path = reverse('contest_all_user_submissions', args=(self.contest.key, self.user.username))
+        for query, expected in (({}, submissions[::-1]), ({'attempt': 1}, submissions[:1]),
+                                ({'attempt': 2}, submissions[1:2]), ({'attempt': 2, 'status': 'AC'}, [])):
+            page = self.client.get(path, query)
+            self.assertEqual([s.pk for s in page.context_data['submissions']], expected)
+            result = self.client.get(path, dict(query, results='')).json()
+            self.assertEqual(result['total'], len(expected))
+            if 'attempt' in query:
+                self.assertContains(page, 'name="attempt" value="%s"' % query['attempt'])
+
+    def test_attempt_drilldown_requires_own_inactive_history(self):
+        self.attempt(1)
+        self.attempt(2, is_disqualified=True)
+        path = reverse('contest_all_user_submissions', args=(self.contest.key, self.user.username))
+        for number in ('', 'invalid', -1, 0, 2, 99):
+            self.assertEqual(self.client.get(path, {'attempt': number}).status_code, 404)
+        self.client.force_login(create_user('reader'))
+        self.assertEqual(self.client.get(path, {'attempt': 1}).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(path, {'attempt': 1, 'results': ''}).status_code, 404)
+        self.client.force_login(self.user)
+        another = create_contest('active', is_visible=True)
+        profile = self.user.profile
+        profile.current_contest = create_contest_participation(another, profile)
+        profile.save(update_fields=['current_contest'])
+        self.assertEqual(self.client.get(path, {'attempt': 1}).status_code, 404)
 
     def test_no_history_or_active_attempt(self):
         self.client.force_login(create_user('observer'))

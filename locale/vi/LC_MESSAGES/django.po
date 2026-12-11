@@ -41,6 +41,10 @@ msgstr "Người dùng bị cấm"
 #: templates/contest/contest-list-tabs.html:34
 #: templates/contest/ranking-table.html:28
 #: templates/problem/problem-list-tabs.html:15
+#: templates/submission/info-base.html
+msgid "Source code is unavailable for this submission."
+msgstr "Bài nộp này không có mã nguồn để xem."
+
 #: templates/submission/info-base.html:15
 #: templates/submission/submission-list-tabs.html:15
 #: templates/tag/problem.html:30 templates/tag/tag-list-tabs.html:9
@@ -147,6 +151,18 @@ msgstr "Liên kết bảng xếp hạng"
 msgid "Practice after the contest"
 msgstr "Luyện lại sau kỳ thi"
 
+#: templates/contest/contest.html templates/submission/list.html
+msgid "Your virtual attempts"
+msgstr "Lịch sử thi ảo của bạn"
+
+#: templates/contest/contest.html
+msgid "Newer attempts"
+msgstr "Lượt mới hơn"
+
+#: templates/contest/contest.html
+msgid "Older attempts"
+msgstr "Lượt cũ hơn"
+
 #: templates/contest/contest.html
 msgid "Official score"
 msgstr "Điểm thi chính thức"
@@ -168,6 +184,10 @@ msgid "No problems are available for practice yet."
 msgstr "Hiện chưa có bài nào có thể luyện lại."
 
 #: judge/admin/contest.py:95 judge/forms.py:645
+#: templates/contest/contest.html
+msgid "Add this contest to my calendar"
+msgstr "Thêm kỳ thi này vào lịch của tôi"
+
 #: templates/contest/contest.html:205 templates/contest/contest.html:326
 #: templates/contest/moss.html:41 templates/contest/ranking.html:380
 #: templates/problem/list.html:162
@@ -353,6 +373,38 @@ msgstr "Mạng Xã hội"
 #: judge/admin/problem.py:142
 msgid "Taxonomy"
 msgstr "Phân loại"
+
+#: templates/problem/list.html
+msgid "Sort by solving status"
+msgstr "Sắp xếp theo trạng thái giải"
+
+#: templates/problem/list.html
+msgid "Sort by editorial availability"
+msgstr "Sắp xếp theo trạng thái lời giải"
+
+#: templates/problem/list.html
+msgid "%(status)s — view submissions for %(code)s"
+msgstr "%(status)s — xem các bài nộp cho %(code)s"
+
+#: templates/problem/list.html
+msgid "Attempted"
+msgstr "Đã thử"
+
+#: templates/problem/list.html
+msgid "Unattempted"
+msgstr "Chưa thử"
+
+#: templates/problem/list.html
+msgid "Private, unattempted"
+msgstr "Bài riêng tư, chưa thử"
+
+#: templates/problem/list.html
+msgid "Read editorial for %(code)s"
+msgstr "Đọc lời giải cho %(code)s"
+
+#: templates/problem/list.html
+msgid "Clear filters"
+msgstr "Xóa bộ lọc"
 
 #: judge/admin/problem.py:143 templates/contest/contest.html:209
 #: templates/contest/edit.html:117
@@ -4089,6 +4141,59 @@ msgstr "Bạn không có quyền truy cập bảng mở giải của kỳ thi n�
 msgid "Resolver unavailable"
 msgstr "Bảng mở giải hiện không khả dụng"
 
+
+#: templates/contest/resolver.html
+msgid "Submissions after the freeze"
+msgstr "Lượt nộp sau khi đóng băng"
+
+#: templates/contest/resolver.html
+msgid "Loading replay…"
+msgstr "Đang tải diễn biến kỳ thi…"
+
+#: templates/contest/resolver.html
+msgid "Start replay"
+msgstr "Bắt đầu công bố"
+
+#: templates/contest/resolver.html
+msgid "Try again"
+msgstr "Thử lại"
+
+#: templates/contest/resolver.html
+msgid "Manual playback"
+msgstr "Điều khiển từng bước"
+
+#: templates/contest/resolver.html
+msgid "Automatic playback"
+msgstr "Đang phát tự động"
+
+#: templates/contest/resolver.html
+msgid "Final standings"
+msgstr "Kết quả chung cuộc"
+
+#: templates/contest/resolver.html
+msgid "Replay controls"
+msgstr "Điều khiển công bố kết quả"
+
+#: templates/contest/resolver.html
+msgid "Next step"
+msgstr "Bước tiếp"
+
+#: templates/contest/resolver.html
+msgid "Play automatically"
+msgstr "Tự động"
+
+#: templates/contest/resolver.html
+msgid "Pause"
+msgstr "Tạm dừng"
+
+#: templates/contest/resolver.html
+msgid "Restart replay"
+msgstr "Phát lại"
+
+#: templates/contest/resolver.html
+msgid "Failed to load resolver data."
+msgstr "Không tải được dữ liệu công bố kết quả."
+
 #: judge/views/contests.py:1374 judge/views/contests.py:1427
 msgid "The resolver is only available after the contest ends."
 msgstr "Bảng mở giải chỉ khả dụng sau khi kỳ thi kết thúc."
@@ -4224,6 +4329,85 @@ msgstr "Số bài đã thử"
 #: templates/organization/contest-list.html
 msgid "No students assigned yet."
 msgstr "Chưa có học sinh được giao bài."
+
+#: templates/organization/contest-list.html
+msgid "By student"
+msgstr "Theo học sinh"
+
+#: templates/organization/contest-list.html
+msgid "By problem"
+msgstr "Theo bài tập"
+
+#: templates/organization/contest-list.html
+msgid "Back to problems to review"
+msgstr "Quay lại danh sách bài nên chữa"
+
+#: templates/organization/contest-list.html
+#, python-format
+msgid "Students still working on %(problem)s"
+msgstr "Học sinh chưa giải được bài %(problem)s"
+
+#: templates/organization/contest-list.html
+msgid "Students with the most graded attempts appear first."
+msgstr "Học sinh có nhiều lượt nộp đã chấm nhất đứng đầu danh sách."
+
+#: templates/organization/contest-list.html
+msgid "Graded attempts"
+msgstr "Lượt nộp đã chấm"
+
+#: templates/organization/contest-list.html
+msgid "Awaiting updated result"
+msgstr "Đang cập nhật kết quả"
+
+#: templates/organization/contest-list.html
+msgid "Latest graded result"
+msgstr "Kết quả gần nhất"
+
+#: templates/organization/contest-list.html
+#, python-format
+msgid "Private feedback for %(name)s"
+msgstr "Nhận xét riêng cho %(name)s"
+
+#: templates/organization/contest-list.html
+msgid "No assigned student has an unresolved graded attempt on this problem."
+msgstr "Hiện không có học sinh nào đã có kết quả chấm mà vẫn chưa giải được bài này."
+
+#: templates/organization/contest-list.html
+#, python-format
+msgid "View students still working on %(problem)s"
+msgstr "Xem học sinh chưa giải được bài %(problem)s"
+
+#: templates/organization/contest-list.html
+msgid "View students"
+msgstr "Xem học sinh"
+
+#: templates/organization/contest-list.html
+msgid "Problems to review"
+msgstr "Bài nên chữa"
+
+#: templates/organization/contest-list.html
+msgid "Problems with the most students who tried but have yet to solve them appear first. Only graded official attempts count."
+msgstr "Bài có nhiều học sinh đã thử nhưng chưa giải được sẽ đứng trước. Thống kê dựa trên các lượt nộp chính thức đã có kết quả."
+
+#: templates/organization/contest-list.html
+msgid "Most common verdict among these students"
+msgstr "Lỗi thường gặp ở nhóm chưa giải được"
+
+#: templates/organization/contest-list.html
+msgid "Still working"
+msgstr "Chưa giải được"
+
+#: templates/organization/contest-list.html
+msgid "No graded attempt"
+msgstr "Chưa có kết quả"
+
+#: templates/organization/contest-list.html
+msgid "No problems assigned yet."
+msgstr "Chưa có bài tập nào được giao."
+
+#: judge/views/organization.py
+msgid "Partial credit"
+msgstr "Đạt một phần điểm"
 
 #: templates/organization/contest-list.html
 msgid "Assign a problem set"
@@ -4821,6 +5005,26 @@ msgstr "Từ chối quyền."
 #, python-format
 msgid "Submission of %(problem)s by %(user)s"
 msgstr "Bài nộp %(problem)s của %(user)s"
+
+#: templates/submission/source-diff.html
+msgid "Comparison layout"
+msgstr "Cách hiển thị thay đổi"
+
+#: templates/submission/source-diff.html
+msgid "Line by line"
+msgstr "Theo từng dòng"
+
+#: templates/submission/source-diff.html
+msgid "Side by side"
+msgstr "Hai cột song song"
+
+#: templates/submission/source-diff.html
+msgid "These submissions have identical source code."
+msgstr "Hai bài nộp có mã nguồn giống hệt nhau."
+
+#: templates/submission/source-diff.html
+msgid "Enable JavaScript to highlight changes, or open either submission above to read its source."
+msgstr "Bật JavaScript để làm nổi bật thay đổi hoặc mở một trong hai bài nộp ở trên để đọc mã nguồn."
 
 #: judge/views/submission.py:155 judge/views/submission.py:160
 #, python-format
@@ -5723,6 +5927,22 @@ msgstr "Mã truy cập không hợp lệ."
 msgid "Please enter your access code:"
 msgstr "Hãy nhập mã truy cập của bạn:"
 
+#: judge/views/contests.py templates/contest/access_code.html
+msgid "Virtual contest"
+msgstr "Thi ảo"
+
+#: judge/views/contests.py
+msgid "Start virtual contest"
+msgstr "Bắt đầu thi ảo"
+
+#: templates/contest/access_code.html
+msgid "Your timer starts when you confirm and keeps running if you close this page."
+msgstr "Thời gian làm bài tính từ lúc bạn bấm bắt đầu và vẫn tiếp tục nếu bạn đóng trang."
+
+#: templates/contest/access_code.html
+msgid "Back to contest"
+msgstr "Quay lại kỳ thi"
+
 #: templates/contest/access_code.html:32
 msgid "Join Contest"
 msgstr "Tham gia kỳ thi"
@@ -5865,6 +6085,33 @@ msgstr "Thêm kỳ thi"
 #: templates/tag/tag-list-tabs.html:7
 msgid "List"
 msgstr "Danh sách"
+
+msgid "Calendar navigation"
+msgstr "Điều hướng lịch thi"
+
+msgid "Previous month"
+msgstr "Tháng trước"
+
+msgid "Next month"
+msgstr "Tháng sau"
+
+msgid "Calendar view"
+msgstr "Cách xem lịch thi"
+
+msgid "Monthly agenda"
+msgstr "Lịch thi theo danh sách"
+
+msgid "Month grid"
+msgstr "Lịch dạng lưới"
+
+msgid "Starts"
+msgstr "Bắt đầu"
+
+msgid "Ends"
+msgstr "Kết thúc"
+
+msgid "No contests scheduled this month."
+msgstr "Tháng này chưa có kỳ thi nào."
 
 #: templates/contest/contest-list-tabs.html:32
 msgid "Calendar"
@@ -6313,6 +6560,22 @@ msgstr "Chưa có kỳ thi được lên lịch trong tương lai."
 #: templates/contest/list.html:375
 msgid "Past contests"
 msgstr "Các kỳ thi đã qua"
+
+#: templates/contest/list.html
+msgid "Contest name or key"
+msgstr "Tên hoặc mã kỳ thi"
+
+#: templates/contest/list.html
+msgid "Allows virtual participation"
+msgstr "Cho phép thi ảo"
+
+#: templates/contest/list.html
+msgid "Clear archive filters"
+msgstr "Xóa bộ lọc kỳ thi đã qua"
+
+#: templates/contest/list.html
+msgid "No past contests match these filters."
+msgstr "Không có kỳ thi đã qua nào khớp với bộ lọc."
 
 #: templates/contest/list.html:382
 msgid "Search contest..."
@@ -8006,6 +8269,10 @@ msgstr "Thông tin trình chấm"
 msgid "HH:mm:ss MMMM D, YYYY"
 msgstr "HH:mm:ss D MMMM, YYYY"
 
+#: templates/status/oj-status.html
+msgid "Date range"
+msgstr "Khoảng thời gian"
+
 #: templates/status/oj-status.html:73
 msgid "Custom Range"
 msgstr "Khoảng tuỳ chọn"
@@ -8049,6 +8316,18 @@ msgstr "60 ngày qua"
 #: templates/status/oj-status.html:88
 msgid "Last 90 Days"
 msgstr "90 ngày qua"
+
+#: templates/status/oj-status.html
+msgid "Loading statistics…"
+msgstr "Đang tải thống kê…"
+
+#: templates/status/oj-status.html
+msgid "Could not load statistics for this period."
+msgstr "Không tải được thống kê cho khoảng thời gian này."
+
+#: templates/status/oj-status.html
+msgid "Retry"
+msgstr "Thử lại"
 
 #: templates/status/oj-status.html:122
 msgid "Submissions by Day"
@@ -8179,6 +8458,48 @@ msgstr "quản trị"
 msgid "View status"
 msgstr "Xem kết quả"
 
+#: templates/submission/info-base.html
+msgid "Compare with previous submission"
+msgstr "So sánh với lần nộp trước"
+
+#: templates/submission/info-base.html
+msgid "Submission actions"
+msgstr "Thao tác với bài nộp"
+
+#: templates/submission/list.html
+msgid "Selected submission"
+msgstr "Bài nộp đã chọn"
+
+#: templates/submission/list.html
+msgid "Choose another attempt. The older code appears first in the comparison."
+msgstr "Chọn thêm một lần nộp. Khi so sánh, bản cũ hơn sẽ đứng trước."
+
+#: templates/submission/list.html
+msgid "That submission is unavailable here. Choose a new starting point."
+msgstr "Không tìm thấy bài nộp đó trong lịch sử này. Hãy chọn lại."
+
+#: templates/submission/list.html
+msgid "Choose a starting submission, then choose another to see what changed."
+msgstr "Chọn hai lần nộp để xem mã nguồn đã thay đổi ở những dòng nào."
+
+#: templates/submission/list.html
+msgid "Change selection"
+msgstr "Chọn lại"
+
+#: templates/submission/list.html
+#, python-format
+msgid "Select #%(id)s"
+msgstr "Chọn #%(id)s"
+
+#: templates/submission/list.html
+#, python-format
+msgid "Compare with #%(id)s"
+msgstr "So sánh với #%(id)s"
+
+#: templates/submission/list.html
+msgid "No submissions with source code match these filters."
+msgstr "Không có bài nộp nào có mã nguồn phù hợp với bộ lọc."
+
 #: templates/submission/source.html:67
 msgid "View raw source"
 msgstr "Xem mã nguồn thô"
@@ -8211,6 +8532,16 @@ msgstr "Biên dịch gặp lỗi"
 #: templates/submission/status-testcases.html:38
 msgid "Compilation Warnings"
 msgstr "Các cảnh báo biên dịch"
+
+#, python-format
+msgid "Jump to test result (%(status)s)"
+msgstr "Đến kết quả test (%(status)s)"
+
+msgid "Jump to the first failing or partial test"
+msgstr "Đến test đầu tiên sai hoặc chỉ đạt một phần điểm"
+
+msgid "Show only failing or partial tests"
+msgstr "Chỉ hiện test sai hoặc đạt một phần điểm"
 
 #: templates/submission/status-testcases.html:43
 msgid "Pretest Execution Results"

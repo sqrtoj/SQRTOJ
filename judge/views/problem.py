@@ -38,8 +38,8 @@ from judge.comments import CommentedDetailView
 from judge.forms import LanguageLimitFormSet, NotebookNoteForm, ProblemCloneForm, ProblemEditForm, \
     ProblemImportPolygonForm, ProblemImportPolygonStatementFormSet, ProblemSubmitForm, ProposeProblemSolutionFormSet
 from judge.models import ContestParticipation, ContestSubmission, EFFECTIVE_MATH_ENGINES, Judge, Language, \
-    LanguageLimit, Problem, ProblemGroup, ProblemTranslation, ProblemType, RuntimeVersion, SavedProblem, Solution, \
-    Submission, SubmissionSource
+    LanguageLimit, Problem, ProblemGroup, ProblemTranslation, ProblemType, Profile, RuntimeVersion, SavedProblem, \
+    Solution, Submission, SubmissionSource
 from judge.tasks import on_new_problem, rescore_problem
 from judge.template_context import misc_config
 from judge.utils.codeforces_polygon import ImportPolygonError, PolygonImporter
@@ -418,9 +418,7 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
 
     def get_paginator(self, queryset, per_page, orphans=0,
                       allow_empty_first_page=True, **kwargs):
-        paginator = DiggPaginator(queryset, per_page, body=6, padding=2, orphans=orphans,
-                                  count=queryset.values('pk').count(),
-                                  allow_empty_first_page=allow_empty_first_page, **kwargs)
+        count = queryset.values('pk').count()
         queryset = queryset.add_i18n_name(self.request.LANGUAGE_CODE)
         sort_key = self.order.lstrip('-')
         if sort_key in self.sql_sort:
@@ -433,31 +431,29 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
         elif sort_key == 'editorial':
             queryset = queryset.order_by(self.order.replace('editorial', 'has_public_editorial'), 'id')
         elif sort_key == 'solved':
-            if self.request.user.is_authenticated:
-                profile = self.request.profile
-                solved = user_completed_ids(profile)
-                attempted = user_attempted_ids(profile)
+            profile = self.request.profile
+            solved = user_completed_ids(profile)
+            attempted = user_attempted_ids(profile)
 
-                queryset = queryset.annotate(
-                    solved_order=Case(
-                        When(id__in=solved, then=Value(1)),
-                        When(id__in=attempted, then=Value(0)),
-                        default=Value(-1),
-                        output_field=IntegerField(),
-                    ),
-                ).order_by(('-' if self.order.startswith('-') else '') + 'solved_order', 'id')
+            queryset = queryset.annotate(
+                solved_order=Case(
+                    When(id__in=solved, then=Value(1)),
+                    When(id__in=attempted, then=Value(0)),
+                    default=Value(-1),
+                    output_field=IntegerField(),
+                ),
+            ).order_by(('-' if self.order.startswith('-') else '') + 'solved_order', 'id')
         elif sort_key == 'type':
-            if self.show_types:
-                first_type_name = (
-                    Problem.types.through.objects.filter(problem=OuterRef('pk'))
-                    .order_by('problemtype__full_name')
-                    .values('problemtype__full_name')[:1]
-                )
-                queryset = queryset.annotate(
-                    first_type=Subquery(first_type_name),
-                ).order_by(('-' if self.order.startswith('-') else '') + 'first_type', 'id')
-        paginator.object_list = queryset
-        return paginator
+            first_type_name = (
+                Problem.types.through.objects.filter(problem=OuterRef('pk'))
+                .order_by('problemtype__full_name')
+                .values('problemtype__full_name')[:1]
+            )
+            queryset = queryset.annotate(
+                first_type=Subquery(first_type_name),
+            ).order_by(('-' if self.order.startswith('-') else '') + 'first_type', 'id')
+        return DiggPaginator(queryset, per_page, body=6, padding=2, orphans=orphans, count=count,
+                             allow_empty_first_page=allow_empty_first_page, **kwargs)
 
     @cached_property
     def profile(self):
@@ -564,6 +560,8 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
         self.all_sorts = set(self.all_sorts)
         if not self.show_types:
             self.all_sorts.discard('type')
+        if not request.user.is_authenticated:
+            self.all_sorts.discard('solved')
 
         self.category = safe_int_or_none(request.GET.get('category'))
         if 'type' in request.GET:
@@ -723,7 +721,8 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
     def get_success_url(self):
         return reverse('submission_status', args=(self.new_submission.id,))
 
-    def form_valid(self, form):
+    def _admit_submission(self, form):
+        Profile.objects.select_for_update().only('id').get(pk=self.request.profile.pk)
         if (
             not self.request.user.has_perm('judge.spam_submission') and
             Submission.objects.filter(user=self.request.profile, rejudged_date__isnull=True)
@@ -769,45 +768,50 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
                         % org_name,
                     )
 
-        with transaction.atomic():
-            self.new_submission = form.save(commit=False)
+        self.new_submission = form.save(commit=False)
 
-            contest_problem = self.contest_problem
-            if contest_problem is not None:
-                participation = ContestParticipation.objects.select_for_update().get(
-                    pk=self.request.profile.current_contest_id,
-                )
-                if contest_problem.max_submissions is not None and get_contest_submission_count(
-                    self.object, self.request.profile, participation.virtual,
-                ) >= contest_problem.max_submissions:
-                    return generic_message(self.request, _('Too many submissions'),
-                                           _('You have exceeded the submission limit for this problem.'))
-                # Use the contest object from current_contest.contest because we already use it
-                # in profile.update_contest().
-                self.new_submission.contest_object = self.request.profile.current_contest.contest
-                if participation.live:
-                    self.new_submission.locked_after = self.new_submission.contest_object.locked_after
-                self.new_submission.save()
-                ContestSubmission(
-                    submission=self.new_submission,
-                    problem=contest_problem,
-                    participation=participation,
-                ).save()
-            else:
-                self.new_submission.save()
+        contest_problem = self.contest_problem
+        if contest_problem is not None:
+            participation = ContestParticipation.objects.select_for_update().get(
+                pk=self.request.profile.current_contest_id,
+            )
+            if contest_problem.max_submissions is not None and get_contest_submission_count(
+                self.object, self.request.profile, participation.virtual,
+            ) >= contest_problem.max_submissions:
+                return generic_message(self.request, _('Too many submissions'),
+                                       _('You have exceeded the submission limit for this problem.'))
+            # Use the contest object from current_contest.contest because we already use it
+            # in profile.update_contest().
+            self.new_submission.contest_object = self.request.profile.current_contest.contest
+            if participation.live:
+                self.new_submission.locked_after = self.new_submission.contest_object.locked_after
+            self.new_submission.save()
+            ContestSubmission(
+                submission=self.new_submission,
+                problem=contest_problem,
+                participation=participation,
+            ).save()
+        else:
+            self.new_submission.save()
 
-            submission_file = form.files.get('submission_file', None)
-            source_url = submission_uploader(
-                submission_file=submission_file,
-                problem_code=self.new_submission.problem.code,
-                user_id=self.new_submission.user.user.id,
-            ) if submission_file else ''
+        submission_file = form.files.get('submission_file', None)
+        source_url = submission_uploader(
+            submission_file=submission_file,
+            problem_code=self.new_submission.problem.code,
+            user_id=self.new_submission.user.user.id,
+        ) if submission_file else ''
 
-            source = SubmissionSource(submission=self.new_submission, source=form.cleaned_data['source'] + source_url)
-            source.save()
+        source = SubmissionSource(submission=self.new_submission, source=form.cleaned_data['source'] + source_url)
+        source.save()
 
         # Save a query.
         self.new_submission.source = source
+
+    def form_valid(self, form):
+        with transaction.atomic():
+            rejection = self._admit_submission(form)
+            if rejection is not None:
+                return rejection
         self.new_submission.judge(force_judge=True, judge_id=form.cleaned_data['judge'])
 
         # In contest mode, we should log the ip

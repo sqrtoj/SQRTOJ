@@ -353,6 +353,11 @@
             {% endwith %}
         </div>
         </div>
+        <p class="contest-calendar-download">
+            <a href="{{ url('contest_event_download', contest.key) }}">
+                <i class="fa fa-calendar-plus-o" aria-hidden="true"></i> {{ _('Add this contest to my calendar') }}
+            </a>
+        </p>
         {% if contest.show_short_display %}
             <div id="details">
                 <ul>
@@ -466,16 +471,35 @@
     {% if practice_review %}
         <section class="contest-practice-review" aria-labelledby="practice-review-heading">
             <h2 id="practice-review-heading">{{ _('Practice after the contest') }}</h2>
-            {% if practice_review.show_scores %}
-                <dl>
-                    {% if practice_review.live %}
-                        <dt>{{ _('Official score') }}</dt><dd>{{ practice_review.live.score|floatformat(-2) }}</dd>
+            {% if practice_review.show_scores and practice_review.live %}
+                <dl><dt>{{ _('Official score') }}</dt><dd>{{ practice_review.live.score|floatformat(-2) }}</dd></dl>
+            {% endif %}
+            {% if practice_review.attempts %}
+                {% with page=practice_review.attempts %}
+                    <h3 id="virtual-attempt-history">{{ _('Your virtual attempts') }}</h3>
+                    <ul class="virtual-attempts">
+                        {% for attempt in page %}
+                            <li>
+                                <a href="{{ url('contest_all_user_submissions', contest.key, request.user.username) }}?attempt={{ attempt.virtual }}&amp;attempt_page={{ page.number }}">
+                                    <span>
+                                        <strong>{{ _('Virtual attempt %(number)s', number=attempt.virtual) }}</strong>
+                                        <time datetime="{{ attempt.real_start.isoformat() }}">{{ attempt.real_start|date('SHORT_DATETIME_FORMAT') }}</time>
+                                    </span>
+                                    {% if practice_review.show_scores and attempt.ended %}
+                                        <span>{{ _('Score') }} <b>{{ attempt.score|floatformat(-2) }}</b></span>
+                                    {% endif %}
+                                    <span class="virtual-attempt-link">{{ _('View submissions') }} <i class="fa fa-angle-right" aria-hidden="true"></i></span>
+                                </a>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    {% if page.has_other_pages() %}
+                        <nav class="virtual-attempt-pages" aria-label="{{ _('Your virtual attempts') }}">
+                            {% if page.has_previous() %}<a href="?attempt_page={{ page.previous_page_number() }}#virtual-attempt-history">{{ _('Newer attempts') }}</a>{% endif %}
+                            {% if page.has_next() %}<a href="?attempt_page={{ page.next_page_number() }}#virtual-attempt-history">{{ _('Older attempts') }}</a>{% endif %}
+                        </nav>
                     {% endif %}
-                    {% if practice_review.virtual %}
-                        <dt>{{ _('Virtual attempt %(number)s', number=practice_review.virtual.virtual) }}</dt>
-                        <dd>{{ practice_review.virtual.score|floatformat(-2) }}</dd>
-                    {% endif %}
-                </dl>
+                {% endwith %}
             {% endif %}
             {% if practice_review.available_count %}
                 <p>{{ _('%(done)s of %(total)s available problems solved', done=practice_review.solved_count, total=practice_review.available_count) }}</p>
@@ -964,6 +988,7 @@
                         event.preventDefault();
                         return;
                     }
+                    activeFormSubmittable = false;
                     footerButton.disabled = true;
                     footerLabel(STR_SUBMITTING);
                 });
@@ -989,10 +1014,8 @@
                         return;
                     }
                 }
-                footerButton.disabled = true;
-                footerLabel(STR_SUBMITTING);
                 if (activeForm.requestSubmit) activeForm.requestSubmit();
-                else activeForm.submit();
+                else activeForm.querySelector('input[type="submit"]').click();
             }
 
             function openOverlay(button) {
