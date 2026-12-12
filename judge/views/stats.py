@@ -24,7 +24,7 @@ def generate_day_labels(start_date, end_date, utc_offset):
     return [(start_day + datetime.timedelta(days=i)).isoformat() for i in range(num_days)]
 
 
-def submission_data(start_date, end_date, utc_offset):
+def submission_data(start_date, end_date, utc_offset, days_labels):
     queryset = Submission.objects.filter(date__gte=start_date, date__lte=end_date)
 
     submissions = (
@@ -52,7 +52,6 @@ def submission_data(start_date, end_date, utc_offset):
         .order_by('queue_time').values_list('queue_time', flat=True)
     )
 
-    days_labels = generate_day_labels(start_date, end_date, utc_offset)
     day_index = {label: i for i, label in enumerate(days_labels)}
     num_days = len(days_labels)
     result_order = ['AC', 'WA', 'TLE', 'CE', 'ERR']
@@ -95,7 +94,7 @@ def submission_data(start_date, end_date, utc_offset):
     }
 
 
-def organization_data(start_date, end_date, utc_offset):
+def organization_data(start_date, end_date, utc_offset, days_labels):
     submissions = (
         Submission.objects.filter(date__gte=start_date, date__lte=end_date)
         .filter(Q(problem__is_organization_private=True) | Q(contest_object__is_organization_private=True))
@@ -103,7 +102,6 @@ def organization_data(start_date, end_date, utc_offset):
         .values('date_only', 'result').annotate(count=Count('result')).values_list('date_only', 'result', 'count')
     )
 
-    days_labels = generate_day_labels(start_date, end_date, utc_offset)
     day_index = {label: i for i, label in enumerate(days_labels)}
     num_days = len(days_labels)
     result_order = ['AC', 'WA', 'TLE', 'CE', 'ERR']
@@ -156,22 +154,28 @@ def all_data(request):
     if not start_date or not end_date or not utc_offset:
         return HttpResponseBadRequest()
 
-    start_date = parse_datetime(start_date)
-    end_date = parse_datetime(end_date)
-    if not start_date or not end_date:
-        return HttpResponseBadRequest()
-
     try:
-        if start_date > end_date or (end_date - start_date) > MAX_STATS_SPAN:
+        start_date = parse_datetime(start_date)
+        end_date = parse_datetime(end_date)
+        if start_date is None or end_date is None or (start_date.tzinfo is None) != (end_date.tzinfo is None):
+            return HttpResponseBadRequest()
+        if start_date.tzinfo is None:
+            start_date = start_date.replace(tzinfo=datetime.timezone.utc)
+            end_date = end_date.replace(tzinfo=datetime.timezone.utc)
+        else:
+            start_date = start_date.astimezone(datetime.timezone.utc)
+            end_date = end_date.astimezone(datetime.timezone.utc)
+        if not datetime.timedelta(0) <= end_date - start_date <= MAX_STATS_SPAN:
             return HttpResponseBadRequest()
         offset_minutes = int(utc_offset)
         if not -840 <= offset_minutes <= 840:
             return HttpResponseBadRequest()
         utc_offset = datetime.timedelta(minutes=offset_minutes)
-    except (ValueError, TypeError):
+        days_labels = generate_day_labels(start_date, end_date, utc_offset)
+    except (ValueError, OverflowError):
         return HttpResponseBadRequest()
 
     return JsonResponse({
-        **submission_data(start_date, end_date, utc_offset),
-        **organization_data(start_date, end_date, utc_offset),
+        **submission_data(start_date, end_date, utc_offset, days_labels),
+        **organization_data(start_date, end_date, utc_offset, days_labels),
     })
