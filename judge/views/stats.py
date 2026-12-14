@@ -1,8 +1,7 @@
-import bisect
 import datetime
 
 from django.conf import settings
-from django.db.models import Count, DateField, F, FloatField, Q
+from django.db.models import Case, Count, DateField, F, Q, Value, When
 from django.db.models.functions import Cast
 from django.http import HttpResponseForbidden, JsonResponse
 from django.http.response import HttpResponseBadRequest
@@ -22,6 +21,22 @@ def generate_day_labels(start_date, end_date, utc_offset):
     num_days = (end_day - start_day).days + 1
 
     return [(start_day + datetime.timedelta(days=i)).isoformat() for i in range(num_days)]
+
+
+def queue_time_chart(submissions):
+    bounds = (1, 2, 5, 10, 30, 60, 120, 300, 600)
+    labels = ('0s - 1s', '1s - 2s', '2s - 5s', '5s - 10s', '10s - 30s',
+              '30s - 1min', '1min - 2min', '2min - 5min', '5min - 10min', '> 10min')
+    bucket = Case(*(
+        When(elapsed__lte=datetime.timedelta(seconds=limit), then=Value(index))
+        for index, limit in enumerate(bounds)
+    ), default=Value(len(bounds)))
+    counts = dict(
+        submissions.filter(judged_date__gte=F('date'), rejudged_date__isnull=True)
+        .annotate(elapsed=F('judged_date') - F('date'), bucket=bucket)
+        .values('bucket').annotate(total=Count('pk')).order_by().values_list('bucket', 'total'),
+    )
+    return get_bar_chart([(label, counts.get(index, 0)) for index, label in enumerate(labels)])
 
 
 def submission_data(start_date, end_date, utc_offset, days_labels):
@@ -45,13 +60,6 @@ def submission_data(start_date, end_date, utc_offset, days_labels):
     )
     results = [(str(Submission.USER_DISPLAY_CODES[res]), count) for (res, count) in results]
 
-    queue_time = (
-        # Divide by 1000000 to convert microseconds to seconds
-        queryset.filter(judged_date__isnull=False, rejudged_date__isnull=True)
-        .annotate(queue_time=Cast(F('judged_date') - F('date'), FloatField()) / 1000000.0)
-        .order_by('queue_time').values_list('queue_time', flat=True)
-    )
-
     day_index = {label: i for i, label in enumerate(days_labels)}
     num_days = len(days_labels)
     result_order = ['AC', 'WA', 'TLE', 'CE', 'ERR']
@@ -62,35 +70,11 @@ def submission_data(start_date, end_date, utc_offset, days_labels):
         if idx is not None:
             result_data[result if result in result_order else 'ERR'][idx] += count
 
-    queue_time_ranges = [0, 1, 2, 5, 10, 30, 60, 120, 300, 600]
-    queue_time_labels = [
-        '',
-        '0s - 1s',
-        '1s - 2s',
-        '2s - 5s',
-        '5s - 10s',
-        '10s - 30s',
-        '30s - 1min',
-        '1min - 2min',
-        '2min - 5min',
-        '5min - 10min',
-        '> 10min',
-    ]
-
-    def binning(x):
-        return bisect.bisect_left(queue_time_ranges, x, lo=0, hi=len(queue_time_ranges))
-
-    queue_time_count = [0] * len(queue_time_labels)
-    for group in map(binning, list(queue_time)):
-        queue_time_count[group] += 1
-
-    queue_time_data = [(queue_time_labels[i], queue_time_count[i]) for i in range(1, len(queue_time_labels))]
-
     return {
         'by_day': get_stacked_bar_chart(days_labels, result_data, settings.DMOJ_STATS_SUBMISSION_RESULT_COLORS),
         'by_language': get_pie_chart(languages),
         'result': get_pie_chart(results),
-        'queue_time': get_bar_chart(queue_time_data),
+        'queue_time': queue_time_chart(queryset),
     }
 
 
