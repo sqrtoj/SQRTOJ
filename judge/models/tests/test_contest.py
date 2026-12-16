@@ -206,6 +206,34 @@ class ContestTestCase(CommonDataMixin, TestCase):
     def setUp(self):
         self.users['normal'].profile.refresh_from_db()
 
+    def test_download_contest_event(self):
+        from icalendar import Calendar
+
+        contest = self.visible_scoreboard_contest
+        url = reverse('contest_event_download', args=(contest.key,))
+        self.assertContains(self.client.get(contest.get_absolute_url()), url)
+        response = self.client.get(url)
+        self.assertEqual(response['Content-Disposition'], f'attachment; filename="contest-{contest.key}.ics"')
+        self.assertEqual(response['Content-Type'], 'text/calendar')
+        self.assertIn('private', response['Cache-Control'])
+        events = Calendar.from_ical(response.content).walk('VEVENT')
+        self.assertEqual(len(events), 1)
+        event = events[0]
+        self.assertEqual(event['summary'], contest.name)
+        self.assertEqual(event.decoded('dtstart'), contest.start_time.replace(microsecond=0))
+        self.assertEqual(event.decoded('dtend'), contest.end_time.replace(microsecond=0))
+        self.assertTrue(event['url'].endswith(contest.get_absolute_url()))
+        feed = Calendar.from_ical(self.client.get(reverse('contest_ical')).content)
+        self.assertIn(event['uid'], [item['uid'] for item in feed.walk('VEVENT')])
+
+    def test_download_contest_event_access(self):
+        contest = self.private_contest
+        url = reverse('contest_event_download', args=(contest.key,))
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.get(reverse('contest_event_download', args=('missing',))).status_code, 404)
+        self.client.force_login(self.users['superuser'])
+        self.assertEqual(self.client.get(url)['Content-Type'], 'text/calendar')
+
     def test_basic_contest(self):
         self.assertTrue(self.basic_contest.show_scoreboard)
         self.assertEqual(self.basic_contest.contest_window_length, timezone.timedelta(days=101))
