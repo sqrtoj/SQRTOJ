@@ -35,11 +35,15 @@ def create_ticket(user, linked_item, title, body, assignees=()):
         }
         transaction.on_commit(lambda: event.post('tickets', payload))
 
-    def notify_webhook():
-        try:
-            on_new_ticket.delay(ticket.pk, ticket.content_type_id, ticket.object_id, body)
-        except (OperationalError, OSError):
-            logging.getLogger(__name__).exception('Could not enqueue webhook for ticket %s', ticket.pk)
-
-    transaction.on_commit(notify_webhook)
+    enqueue_ticket_webhook(on_new_ticket, ticket.pk, ticket.content_type_id, ticket.object_id, body)
     return ticket
+
+
+def enqueue_ticket_webhook(task, *args):
+    def enqueue():
+        try:
+            task.delay(*args)
+        except (OperationalError, OSError):
+            logging.getLogger(__name__).exception('Could not enqueue %s for record %s', task.name, args[0])
+
+    transaction.on_commit(enqueue)

@@ -23,7 +23,7 @@ from judge import event_poster as event
 from judge.models import GeneralIssue, Problem, Profile, Ticket, TicketMessage
 from judge.tasks import on_new_ticket_message
 from judge.utils.diggpaginator import DiggPaginator
-from judge.utils.tickets import create_ticket, filter_visible_tickets, own_ticket_filter
+from judge.utils.tickets import create_ticket, enqueue_ticket_webhook, filter_visible_tickets, own_ticket_filter
 from judge.utils.views import SingleObjectFormView, TitleMixin, paginate_query_context
 from judge.views.problem import ProblemMixin
 from judge.widgets import MartorWidget
@@ -156,15 +156,18 @@ class TicketView(TitleMixin, TicketMixin, SingleObjectFormView):
                                 ticket=self.object)
         message.save()
         if event.real:
-            event.post('tickets', {
+            payload = {
                 'type': 'ticket-message', 'id': self.object.id,
                 'message': message.id, 'user': self.object.user_id,
                 'assignees': list(self.object.assignees.values_list('id', flat=True)),
-            })
-            event.post('ticket-%d' % self.object.id, {
-                'type': 'ticket-message', 'message': message.id,
-            })
-        on_new_ticket_message.delay(message.pk, message.ticket.pk, message.body)
+            }
+
+            def publish_message():
+                event.post('tickets', payload)
+                event.post('ticket-%d' % self.object.id, {'type': 'ticket-message', 'message': message.id})
+
+            transaction.on_commit(publish_message)
+        enqueue_ticket_webhook(on_new_ticket_message, message.pk, message.ticket_id, message.body)
         return HttpResponseRedirect('%s#message-%d' % (reverse('ticket', args=[self.object.id]), message.id))
 
     def get_title(self):
