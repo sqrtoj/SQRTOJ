@@ -51,18 +51,32 @@ class LatestList(list):
     __slots__ = ('versions', 'is_latest')
 
 
-def compare_version_list(x, y):
-    if sorted(x.keys()) != sorted(y.keys()):
-        return False
-    for k in x.keys():
-        if len(x[k]) != len(y[k]):
-            return False
-        for a, b in zip(x[k], y[k]):
-            if a.name != b.name:
-                return False
-            if a.version != b.version:
-                return False
-    return True
+def group_runtime_columns(groups, judge_names):
+    columns = {}
+    for group, members in groups.items():
+        if len(members) == 1:
+            name, data = members[0]
+            columns[name] = data
+            continue
+
+        by_version = defaultdict(list)
+        for name, data in sorted(members):
+            signature = tuple(
+                (language, tuple((runtime.name, runtime.version) for runtime in versions))
+                for language, versions in sorted(data.items())
+            )
+            by_version[signature].append((name, data))
+
+        # A real judge can have the same name as a group, including a nested group.
+        majority = max(by_version.values(), key=len)
+        label, versions = majority[0]
+        if group not in judge_names or any(name == group for name, _ in majority):
+            label = group
+        columns[label] = versions
+        for members_with_version in by_version.values():
+            if members_with_version is not majority:
+                columns.update(members_with_version)
+    return columns
 
 
 def version_matrix(request):
@@ -82,36 +96,14 @@ def version_matrix(request):
     judges = {judge.id: judge.name for judge in Judge.objects.filter(online=True)}
     languages = Language.objects.filter(judges__online=True).distinct()
 
-    for runtime in RuntimeVersion.objects.filter(judge_id__in=judges.keys()).order_by('priority'):
+    for runtime in RuntimeVersion.objects.filter(judge_id__in=judges.keys()).order_by('priority', 'pk'):
         matrix[runtime.judge_id][runtime.language_id].append(runtime)
 
     for judge, data in matrix.items():
         name_tuple = judges[judge].rpartition('.')
         groups[name_tuple[0] or name_tuple[-1]].append((judges[judge], data))
 
-    matrix = {}
-    for group, data in groups.items():
-        if len(data) == 1:
-            judge, data = data[0]
-            matrix[judge] = data
-            continue
-
-        ds = list(range(len(data)))
-        size = [1] * len(data)
-        for i, (p, x) in enumerate(data):
-            if ds[i] != i:
-                continue
-            for j, (q, y) in enumerate(data):
-                if i != j and compare_version_list(x, y):
-                    ds[j] = i
-                    size[i] += 1
-                    size[j] = 0
-
-        rep = max(range(len(data)), key=size.__getitem__)
-        matrix[group] = data[rep][1]
-        for i, (j, x) in enumerate(data):
-            if ds[i] != rep:
-                matrix[j] = x
+    matrix = group_runtime_columns(groups, set(judges.values()))
 
     for data in matrix.values():
         for language, versions in data.items():
