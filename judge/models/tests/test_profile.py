@@ -4,11 +4,14 @@ import struct
 
 from django.conf import settings
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes
+from lxml import html
 
-from judge.models import Profile
-from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation
+from judge.models import ContestParticipation, ContestSubmission, Language, Profile, Submission
+from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, \
+    create_contest_problem, create_organization, create_user
 
 
 class OrganizationTestCase(CommonDataMixin, TestCase):
@@ -126,3 +129,47 @@ class ProfileTestCase(CommonDataMixin, TestCase):
             Profile.get_user_css_class(display_rank='random', rating=1299, rating_colors=False),
             'random',
         )
+
+
+class ClassworkProgressTests(TestCase):
+    fixtures = ['language_all.json']
+
+    def setUp(self):
+        self.teacher = create_user('teacher')
+        self.student = create_user('learner')
+        self.org = create_organization('classroom', admins=['teacher'])
+        self.org.members.add(self.teacher.profile, self.student.profile, create_user('waiting').profile)
+        self.contest = create_contest('lesson', is_visible=True, is_organization_private=True,
+                                      organizations=[self.org.name], authors=['teacher'])
+        self.route = reverse('classwork_progress', args=[self.org.slug, self.contest.key])
+        self.client.force_login(self.teacher)
+
+    def test_roster_counts_official_attempts_only(self):
+        problem = create_contest_problem(self.contest, 'exercise')
+        for virtual in (0, 1):
+            participation = ContestParticipation.objects.create(user=self.student.profile,
+                                                                contest=self.contest, virtual=virtual)
+            for _ in range(2):
+                submission = Submission.objects.create(user=self.student.profile, language=Language.get_python3(),
+                                                       problem=problem.problem)
+                ContestSubmission.objects.create(submission=submission, participation=participation, problem=problem)
+        self.contest.is_private = True
+        self.contest.save(update_fields=['is_private'])
+        self.contest.private_contestants.add(self.student.profile, create_user('waiting').profile)
+        page = self.client.get(self.route)
+        self.assertEqual(page.status_code, 200)
+        rows = html.fromstring(page.content).xpath('//table[caption]/tbody/tr')
+        self.assertEqual([row.xpath('./th/text() | ./td/text()') for row in rows],
+                         [['learner', '1 / 1', '2'], ['waiting', '0 / 1', '0']])
+        listing = self.client.get(reverse('contest_list_organization', args=[self.org.slug]))
+        self.assertContains(listing, self.route)
+
+    def test_only_class_and_contest_managers(self):
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(self.route).status_code, 403)
+        self.client.force_login(self.teacher)
+        self.contest.authors.clear()
+        self.assertEqual(self.client.get(self.route).status_code, 404)
+        other = create_organization('anotherclass', admins=['teacher'])
+        self.assertEqual(self.client.get(reverse('classwork_progress', args=[other.slug, self.contest.key]))
+                         .status_code, 404)
