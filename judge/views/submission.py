@@ -366,37 +366,6 @@ def filter_submissions_by_visible_problems(queryset, user):
     )
 
 
-def get_visible_submission_contest_ids(user):
-    """Return IDs of contests whose submissions may be shown to `user` in submission lists."""
-    now = timezone.now()
-    contests = Contest.get_visible_contests(user)
-
-    non_editor_filter = (
-        ~Q(scoreboard_visibility=Contest.SCOREBOARD_HIDDEN) & (
-            Q(end_time__lt=now) |
-            Q(scoreboard_visibility=Contest.SCOREBOARD_VISIBLE, show_submission_list=True, start_time__lte=now)
-        )
-    )
-    if user.is_authenticated:
-        editor_ids = set(
-            Contest.objects.filter(Q(authors=user.profile) | Q(curators=user.profile)).values_list('id', flat=True),
-        )
-        scoreboard_viewer_filter = (
-            Q(view_contest_scoreboard=user.profile) &
-            (Q(end_time__lt=now) | Q(show_submission_list=True, start_time__lte=now))
-        )
-        candidate_contests = contests.filter(non_editor_filter | scoreboard_viewer_filter | Q(id__in=editor_ids))
-    else:
-        editor_ids = set()
-        candidate_contests = contests.filter(non_editor_filter)
-
-    visible_ids = []
-    for contest in candidate_contests.only('id', 'end_time', 'frozen_last_minutes', 'format_name', 'format_config'):
-        if contest.id in editor_ids or not contest.is_frozen:
-            visible_ids.append(contest.id)
-    return visible_ids
-
-
 def _get_visible_problem_filter(user):
     """Return a Q filter for visible problems, used in the fast two-step query."""
     if (user.is_superuser or user.has_perm('judge.see_private_problem') or
@@ -500,16 +469,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         else:
             queryset = self._apply_visible_problem_filter(queryset)
 
-            if not (self.request.user.has_perm('judge.see_private_contest') or
-                    self.request.user.has_perm('judge.edit_all_contest')):
-                visible_contest_ids = get_visible_submission_contest_ids(self.request.user)
-                if self.request.user.is_authenticated:
-                    queryset = queryset.filter(Q(user=self.request.profile) |
-                                               Q(contest_object_id__in=visible_contest_ids) |
-                                               Q(contest_object__isnull=True))
-                else:
-                    queryset = queryset.filter(Q(contest_object_id__in=visible_contest_ids) |
-                                               Q(contest_object__isnull=True))
+            queryset = queryset.filter(Contest.submission_list_filter(self.request.user))
 
         if self.selected_languages:
             queryset = queryset.filter(language__in=list(
