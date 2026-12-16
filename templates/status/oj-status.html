@@ -10,17 +10,27 @@
             var result_chart = null;
             var queue_time_chart = null;
             var org_by_day_chart = null;
+            var stats_request = null;
 
             function draw_charts(start_date, end_date) {
-                $.ajax({
+                if (stats_request) {
+                    stats_request.abort();
+                }
+                $('#stats-charts').hide().attr('aria-busy', 'true');
+                $('#stats-retry').prop('hidden', true).off('click');
+                $('#stats-status').text({{ _('Loading statistics…')|htmltojs }});
+                stats_request = $.ajax({
                     url: '{{ url('stats_data_all') }}',
                     type: 'POST',
+                    dataType: 'json',
                     data: {
                         start_date: start_date.toISOString(),
                         end_date: end_date.toISOString(),
                         utc_offset: moment().utcOffset()
                     },
                     success: function (stats) {
+                        $('#stats-charts').show().attr('aria-busy', 'false');
+                        $('#stats-status').empty();
                         if (by_day_chart == null) {
                             by_day_chart = draw_vertical_stacked_bar_chart(stats.by_day, $('#by-day'));
                         } else {
@@ -52,8 +62,16 @@
                             org_by_day_chart.update();
                         }
                     },
-                    error: function (data) {
-                        console.log('Could not load OJ stats');
+                    error: function (xhr, status) {
+                        if (status === 'abort') return;
+                        $('#stats-charts').attr('aria-busy', 'false');
+                        $('#stats-status').text({{ _('Could not load statistics for this period.')|htmltojs }});
+                        $('#stats-retry').prop('hidden', false).one('click', function () {
+                            draw_charts(start_date, end_date);
+                        });
+                    },
+                    complete: function () {
+                        stats_request = null;
                     }
                 });
             }
@@ -122,7 +140,9 @@
         <i class="fa fa-calendar"></i>&nbsp;
         <span></span> <i class="fa fa-caret-down"></i>
     </div>
-    <div class="h-scrollable-table">
+    <p role="status" id="stats-status"></p>
+    <button type="button" id="stats-retry" hidden>{{ _('Retry') }}</button>
+    <div id="stats-charts" class="h-scrollable-table">
     <table id="stats-table" class="table">
         <tr>
             <th colspan="2">{{ _('Submissions by Day') }}</th>
