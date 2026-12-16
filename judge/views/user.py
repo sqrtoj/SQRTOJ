@@ -21,6 +21,7 @@ from django.db.models.functions import Cast, Coalesce
 from django.forms import Form
 from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -695,6 +696,7 @@ class CustomPasswordResetView(PasswordResetView):
                                 content_type='text/plain', status=429)
 
         self.extra_email_context = {
+            'logo_url': request.build_absolute_uri(static('icons/apple-touch-icon-180x180.png')),
             'misc_config': request.misc_config,
         }
 

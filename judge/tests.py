@@ -2,7 +2,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from django.test import SimpleTestCase, override_settings
+from django.contrib.auth.models import User
+from django.core import mail
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
+from lxml import html
 
 from judge.utils.file_cache import export_archive, export_filename, write_submission
 
@@ -30,3 +34,23 @@ class ExportArchiveTests(SimpleTestCase):
                 write_submission(archive, 'program.bin', '/uploads/sum/4/program.bin', True, 'sum', 4)
             with ZipFile(Path(root, 'user-3.zip')) as archive:
                 self.assertEqual(archive.read('program.bin'), upload.read_bytes())
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class PasswordResetEmailTests(TestCase):
+    def test_reset_message_uses_an_absolute_site_logo_and_keeps_the_reset_link(self):
+        account = User.objects.create_user('reset_reader', email='reset@example.org', password='test-password')
+        for static_url, expected in [('/assets/', 'https://testserver/assets/'),
+                                     ('https://static.example.org/ui/', 'https://static.example.org/ui/')]:
+            with self.subTest(static_url=static_url), self.settings(STATIC_URL=static_url):
+                response = self.client.post(reverse('password_reset'), {'email': account.email},
+                                            secure=True, REMOTE_ADDR='192.0.2.43')
+                self.assertEqual(response.status_code, 302)
+                email = mail.outbox[-1]
+                content, mimetype = email.alternatives[0]
+                self.assertEqual(mimetype, 'text/html')
+                doc = html.fromstring(content)
+                self.assertEqual(doc.xpath('//img/@src'), [expected + 'icons/apple-touch-icon-180x180.png'])
+                self.assertTrue(doc.xpath('//img/@alt')[0])
+                reset_url, = doc.xpath('//a/@href')
+                self.assertIn(reset_url, email.body)
