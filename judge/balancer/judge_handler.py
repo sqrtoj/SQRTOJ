@@ -5,7 +5,7 @@ import time
 
 from django.conf import settings
 
-from judge.bridge.base_handler import ZlibPacketHandler, proxy_list
+from judge.bridge.base_handler import AcknowledgementTimeout, ZlibPacketHandler, proxy_list
 
 logger = logging.getLogger('judge.balancer')
 
@@ -44,7 +44,7 @@ class JudgeHandler(ZlibPacketHandler):
             'handshake': self.on_handshake,
         }
         self.current_submission_id = None
-        self._no_response_job = None
+        self.ack_timeout = AcknowledgementTimeout(self.close)
         self.name = None
         self._stop_ping = threading.Event()
 
@@ -53,10 +53,8 @@ class JudgeHandler(ZlibPacketHandler):
         logger.info('Judge connected from: %s', self.client_address)
 
     def on_disconnect(self):
+        self.ack_timeout.cancel()
         self._stop_ping.set()
-        if self._no_response_job is not None:
-            self._no_response_job.cancel()
-            self._no_response_job = None
         if self.current_submission_id:
             self.internal_error_packet('Judge disconnected while handling submission')
             logger.error('Judge %s disconnected while handling submission %s', self.name, self.current_submission_id)
@@ -100,16 +98,8 @@ class JudgeHandler(ZlibPacketHandler):
 
     def submit(self, packet):
         self.current_submission_id = packet['submission-id']
-        if self._no_response_job is not None:
-            self._no_response_job.cancel()
-        self._no_response_job = threading.Timer(20, self._kill_if_no_response)
-        self._no_response_job.daemon = True
-        self._no_response_job.start()
+        self.ack_timeout.start(self.current_submission_id)
         self.send(packet)
-
-    def _kill_if_no_response(self):
-        logger.error('Judge failed to acknowledge submission: %s: %s', self.name, self.current_submission_id)
-        self.close()
 
     def on_timeout(self):
         if self.name:
@@ -122,9 +112,7 @@ class JudgeHandler(ZlibPacketHandler):
             self.close()
             return
         logger.info('Submission acknowledged: %d', self.current_submission_id)
-        if self._no_response_job:
-            self._no_response_job.cancel()
-            self._no_response_job = None
+        self.ack_timeout.cancel()
         self.balancer.forward_packet_to_bridge(self.name, packet)
 
     def abort(self):
@@ -166,6 +154,7 @@ class JudgeHandler(ZlibPacketHandler):
         self.balancer.forward_packet_to_bridge(self.name, packet)
 
     def forward_packet_and_free_self(self, packet):
+        self.ack_timeout.cancel()
         self.balancer.forward_packet_to_bridge(self.name, packet)
         self.current_submission_id = None
         self.balancer.free_judge(self)

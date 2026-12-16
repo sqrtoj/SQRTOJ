@@ -1,7 +1,9 @@
 import json
+import logging
 import os
 import re
 import zipfile
+from pathlib import Path
 
 import yaml
 from django.conf import settings
@@ -47,67 +49,53 @@ class ProblemDataError(Exception):
         self.message = message
 
 
-def get_visible_content(archive, filename):
-    if archive.getinfo(filename).file_size <= settings.VNOJ_TESTCASE_VISIBLE_LENGTH:
-        data = archive.read(filename)
-    else:
-        with archive.open(filename) as file_obj:
-            data = file_obj.read(settings.VNOJ_TESTCASE_VISIBLE_LENGTH) + b'...'
-    return data.decode('utf-8', errors='ignore')
+logger = logging.getLogger(__name__)
 
 
-def get_testcase_data(archive, case):
-    return {
-        'input': get_visible_content(archive, case.input_file),
-        'answer': get_visible_content(archive, case.output_file),
-    }
+def _case_preview(archive, filename):
+    limit = settings.VNOJ_TESTCASE_VISIBLE_LENGTH
+    with archive.open(filename) as member:
+        data = member.read(limit + 1)
+    return data[:limit].decode('utf-8', errors='ignore') + ('...' if len(data) > limit else '')
 
 
-def get_problem_testcases_data(problem):
-    """ Read test data of a problem and store
-    result in a dictionary.
-
-    If an error occurs, this method will return an empty dict.
-    """
+def get_problem_testcases_data(problem, pretested=False):
     from judge.models import problem_data_storage
 
-    init_path = '%s/init.yml' % problem.code
-    if not problem_data_storage.exists(init_path):
-        return {}
-
+    directory = Path(problem_data_storage.path(problem.code)).resolve()
     try:
-        with problem_data_storage.open(init_path) as init_file:
-            init_content = yaml.safe_load(init_file.read()) or {}
-    except (OSError, yaml.YAMLError):
+        with (directory / 'init.yml').open('rb') as manifest:
+            config = yaml.safe_load(manifest)
+        if not isinstance(config, dict) or not isinstance(config.get('archive'), str):
+            return {}
+        archive_path = (directory / config['archive']).resolve()
+        if not archive_path.is_relative_to(directory):
+            return {}
+        cases = config.get('pretest_test_cases' if pretested else 'test_cases', [])
+        if not isinstance(cases, list):
+            return {}
+        result = {}
+        number = 0
+        with zipfile.ZipFile(archive_path) as archive:
+            for entry in cases:
+                batch = entry.get('batched', [entry]) if isinstance(entry, dict) else [entry]
+                if not isinstance(batch, list):
+                    return {}  # Subsequent judge case numbers cannot be inferred.
+                for case in batch:
+                    number += 1
+                    if not isinstance(case, dict) or not all(isinstance(case.get(k), str) for k in ('in', 'out')):
+                        continue
+                    try:
+                        result[number] = {
+                            'input': _case_preview(archive, case['in']),
+                            'answer': _case_preview(archive, case['out']),
+                        }
+                    except (KeyError, OSError, RuntimeError, zipfile.BadZipFile):
+                        logger.warning('Testcase preview unavailable for %s case %d', problem.code, number)
+        return result
+    except (OSError, ValueError, yaml.YAMLError, zipfile.BadZipFile):
+        logger.warning('Testcase manifest or archive unavailable for %s', problem.code)
         return {}
-    if not isinstance(init_content, dict):
-        return {}
-
-    archive_path = init_content.get('archive', None)
-    if not archive_path:
-        return {}
-
-    archive_path = '%s/%s' % (problem.code, archive_path)
-    if not problem_data_storage.exists(archive_path):
-        return {}
-
-    testcases_data = {}
-
-    # TODO:
-    # - Support manually managed problems
-    # - Support pretest
-    try:
-        with problem_data_storage.open(archive_path) as archive_file, zipfile.ZipFile(archive_file) as archive:
-            order = 0
-            for case in problem.cases.all().order_by('order'):
-                if not case.input_file:
-                    continue
-                order += 1
-                testcases_data[order] = get_testcase_data(archive, case)
-    except Exception:
-        return {}
-
-    return testcases_data
 
 
 class ProblemDataCompiler(object):

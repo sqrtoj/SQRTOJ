@@ -34,7 +34,7 @@ class JudgeList(object):
 
     def _handle_free_judge(self, judge):
         with self.lock:
-            if self.min_tier is None or judge.tier is None or judge.tier > self.min_tier:
+            if self.min_tier is None or judge.is_disabled or judge.tier != self.min_tier:
                 return
 
             node = self.queue.first
@@ -48,18 +48,15 @@ class JudgeList(object):
                 else:
                     id, problem, language, source, judge_id, banned_judges = node.value
                     if judge.name not in banned_judges and judge.can_judge(problem, language, judge_id):
-                        self.submission_map[id] = judge
-                        try:
-                            submitted = judge.submit(id, problem, language, source)
-                        except Exception:
-                            logger.exception('Failed to dispatch %d (%s, %s) to %s', id, problem, language, judge.name)
-                            self.submission_map.pop(id, None)
-                            self.judges.discard(judge)
+                        submitted = self._dispatch(judge, id, problem, language, source)
+                        if submitted is None:
+                            for candidate in self.current_tier_judges():
+                                if not candidate.working:
+                                    self._handle_free_judge(candidate)
                             return
                         self.queue.remove(node)
                         del self.node_map[id]
-                        if submitted is False:
-                            self.submission_map.pop(id, None)
+                        if not submitted:
                             node = next_node
                             continue
                         logger.info('Dispatched queued submission %d: %s', id, judge.name)
@@ -119,7 +116,7 @@ class JudgeList(object):
         with self.lock:
             self.problems = problems
             self.problem_ids = problem_ids
-            for judge in self.judges:
+            for judge in tuple(self.judges):
                 judge.update_problems(problems, problem_ids)
                 if not judge.working:
                     self._handle_free_judge(judge)
@@ -152,11 +149,8 @@ class JudgeList(object):
     def remove(self, judge):
         with self.lock:
             sub = judge.get_current_submission()
-            if sub is not None:
-                try:
-                    del self.submission_map[sub]
-                except KeyError:
-                    pass
+            if self.submission_map.get(sub) is judge:
+                del self.submission_map[sub]
             self.judges.discard(judge)
             self._update_min_tier()
 
@@ -194,6 +188,22 @@ class JudgeList(object):
                     del self.node_map[submission]
                 return False
 
+    def _dispatch(self, judge, id, problem, language, source):
+        self.submission_map[id] = judge
+        try:
+            submitted = judge.submit(id, problem, language, source)
+        except Exception:
+            logger.exception('Failed to dispatch %d (%s, %s) to %s', id, problem, language, judge.name)
+            del self.submission_map[id]
+            self.judges.discard(judge)
+            judge.release_failed_assignment()
+            self._update_min_tier()
+            return None  # Retry this submission on another judge.
+        if submitted is False:  # A submission deleted from the database can leave the queue.
+            self.submission_map.pop(id, None)
+            return False
+        return True
+
     def check_priority(self, priority):
         return 0 <= priority < self.priorities
 
@@ -222,16 +232,8 @@ class JudgeList(object):
                 # Schedule the submission on the judge reporting least load.
                 judge = min(available, key=lambda judge: (judge.load, random()))
                 logger.info('Dispatched submission %d to: %s', id, judge.name)
-                self.submission_map[id] = judge
-                try:
-                    submitted = judge.submit(id, problem, language, source)
-                except Exception:
-                    logger.exception('Failed to dispatch %d (%s, %s) to %s', id, problem, language, judge.name)
-                    self.submission_map.pop(id, None)
-                    self.judges.discard(judge)
+                if self._dispatch(judge, id, problem, language, source) is None:
                     return self.judge(id, problem, language, source, judge_id, priority, banned_judges)
-                if submitted is False:
-                    self.submission_map.pop(id, None)
             else:
                 self.node_map[id] = self.queue.insert(
                     (id, problem, language, source, judge_id, banned_judges),
