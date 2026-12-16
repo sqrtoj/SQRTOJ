@@ -3,6 +3,7 @@ import os
 from datetime import datetime
 from datetime import timedelta
 from operator import attrgetter
+from urllib.parse import quote, urlencode
 
 import pytz
 from django.conf import settings
@@ -592,6 +593,7 @@ class ContribList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ListView
     all_sorts = frozenset(('contribution_points', ))
     default_desc = all_sorts
     default_sort = '-contribution_points'
+    extra_context = {'handle_search_route': 'user_contributor_redirect'}
 
     def get_queryset(self):
         return (Profile.objects.filter(is_unlisted=False).order_by(self.order, 'id')
@@ -632,43 +634,49 @@ def users(request):
     return user_list_view(request)
 
 
-def user_ranking_redirect(request):
+def find_ranked_user(request, list_view, list_route):
     username = request.GET.get('handle', '').strip()
     if not username:
         return generic_message(request, _('Find user'), _('Enter a handle...'))
 
+    listed = Profile.objects.filter(is_unlisted=False)
     try:
-        user = Profile.objects.select_related('user').get(user__username__iexact=username, is_unlisted=False)
+        profile = listed.select_related('user').get(user__username__iexact=username)
     except Profile.DoesNotExist:
         return generic_message(request, _('No such user'), _('No user handle "%s".') % username, status=404)
 
-    # Assume using MySQL. NULL is considered smaller than any non-NULL value.
-    if user.rating is None:
-        rank = Profile.objects.filter(is_unlisted=False, rating__isnull=False).count()
-    else:
-        rank = Profile.objects.filter(is_unlisted=False, rating__gt=user.rating).count()
-    rank += Profile.objects.filter(
-        is_unlisted=False, rating__exact=user.rating, id__lt=user.id,
-    ).count()
-    page = rank // UserList.paginate_by
-    return HttpResponseRedirect('%s%s#!%s' % (
-        reverse('user_list'), '?page=%d' % (page + 1) if page else '', user.user.username,
-    ))
+    order = list_view.get_sort_order(request)
+    descending = order.startswith('-')
+    field = order.lstrip('-')
+    value = getattr(profile, field)
+    preceding = Q(**{field: value}, pk__lt=profile.pk)
+    # Match MySQL ordering: null ratings come first ascending and last descending.
+    if value is not None:
+        comparison = '__gt' if descending else '__lt'
+        preceding |= Q(**{field + comparison: value})
+    if value is None and descending:
+        preceding |= Q(**{field + '__isnull': False})
+    elif value is not None and not descending:
+        preceding |= Q(**{field + '__isnull': True})
+
+    page = listed.filter(preceding).count() // list_view.paginate_by + 1
+    query = {}
+    if order != list_view.default_sort:
+        query['order'] = order
+    if page > 1:
+        query['page'] = page
+    location = reverse(list_route)
+    if query:
+        location += '?' + urlencode(query)
+    return HttpResponseRedirect(location + '#user-' + quote(profile.user.username, safe=''))
+
+
+def user_ranking_redirect(request):
+    return find_ranked_user(request, UserList(), 'user_list')
 
 
 def user_contributor_redirect(request):
-    try:
-        username = request.GET['handle']
-    except KeyError:
-        raise Http404()
-    user = get_object_or_404(Profile, user__username=username)
-    rank = Profile.objects.filter(is_unlisted=False, contribution_points__gt=user.contribution_points).count()
-    rank += Profile.objects.filter(
-        is_unlisted=False, contribution_points__exact=user.contribution_points, id__lt=user.id,
-    ).count()
-    page = rank // ContribList.paginate_by
-    return HttpResponseRedirect('%s%s#!%s' % (reverse('contributors_list'), '?page=%d' % (page + 1) if page else '',
-                                              username))
+    return find_ranked_user(request, ContribList(), 'contributors_list')
 
 
 class UserLogoutView(TitleMixin, TemplateView):
