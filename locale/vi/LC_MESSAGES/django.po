@@ -5218,6 +5218,15 @@ msgstr "Xem các bài nộp"
 msgid "Edit user"
 msgstr "Cập nhật người dùng"
 
+#: templates/base.html
+msgid "Account menu"
+msgstr "Menu tài khoản"
+
+#: templates/base.html
+#, python-format
+msgid "Hello, %(username)s."
+msgstr "Xin chào, %(username)s."
+
 #: templates/base.html:235
 msgid "Open navigation menu"
 msgstr "Mở menu điều hướng"
