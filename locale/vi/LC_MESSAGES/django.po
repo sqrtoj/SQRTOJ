@@ -8845,3 +8845,21 @@ msgstr "Phím tắt Markdown"
 
 #~ msgid "Maximum single-case runtime:"
 #~ msgstr "Thời gian chạy test lâu nhất:"
+
+msgid "Draft saved on this device."
+msgstr "Đã lưu bản nháp trên thiết bị này."
+
+msgid "Draft restored."
+msgstr "Đã khôi phục bản nháp."
+
+msgid "Draft storage is unavailable. Copy your code before leaving."
+msgstr "Không thể lưu bản nháp trên thiết bị này. Hãy sao chép mã trước khi rời trang."
+
+msgid "Another tab saved a different draft. Use Save draft to replace it with this code."
+msgstr "Một thẻ khác đã lưu bản nháp khác. Chọn Lưu bản nháp để ghi đè bằng mã hiện tại."
+
+msgid "Replace the draft saved in another tab?"
+msgstr "Ghi đè bản nháp đã lưu ở thẻ khác?"
+
+msgid "Save draft"
+msgstr "Lưu bản nháp"

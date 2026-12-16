@@ -1187,7 +1187,6 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
     var editor = form.querySelector("#cw-editor"),
       src = form.querySelector("#cw-id_source"),
       fileSubmit = form.querySelector("#cw-file-submit"),
-      fileSelect = form.querySelector("#cw-file_select"),
       fileUpload = form.querySelector("#cw-file_upload"),
       fileDrag = form.querySelector("#cw-file_drag"),
       langWrap = form.querySelector("#cw-language"),
@@ -1203,19 +1202,7 @@ html.sqrtoj-cw-popup #sqrtoj-contest-widget .sqrtoj-cw-panel {
       src.style.display = "block";
       src.placeholder = STR.pasteSource;
     }
-    if (fileSelect) {
-      fileSelect.removeAttribute("onchange");
-      fileSelect.onchange = function () {
-        var f = fileSelect.files && fileSelect.files[0];
-        if (f && src) {
-          var reader = new FileReader();
-          reader.onload = function (ev) {
-            src.value = ev.target.result;
-          };
-          reader.readAsText(f);
-        }
-      };
-    }
+    setupSubmissionDraft(form);
     if (fileUpload) {
       fileUpload.removeAttribute("onchange");
       fileUpload.onchange = function () {
