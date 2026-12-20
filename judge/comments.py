@@ -31,7 +31,8 @@ class CommentForm(ModelForm):
             'parent': forms.HiddenInput(),
         }
 
-        widgets['body'] = MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('comment_preview')})
+        widgets['body'] = MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('comment_preview')},
+                                       defer_editor=True)
 
     def __init__(self, request, *args, **kwargs):
         self.request = request
@@ -43,7 +44,7 @@ class CommentForm(ModelForm):
             profile = self.request.profile
             if profile.mute:
                 suffix_msg = '' if profile.ban_reason is None else _(' Reason: ') + profile.ban_reason
-                raise ValidationError(_('Your part is silent, little toad.') + suffix_msg)
+                raise ValidationError(_('Your account cannot post comments.') + suffix_msg)
             elif profile.is_new_user:
                 raise ValidationError(_('You need to have solved at least %d problems '
                                         'before your voice can be heard.') % settings.VNOJ_INTERACT_MIN_PROBLEM_COUNT)
@@ -95,7 +96,7 @@ class CommentedDetailView(TemplateResponseMixin, SingleObjectMixin, View):
                 revisions.set_user(request.user)
                 revisions.set_comment(_('Posted comment'))
                 comment.save()
-            return HttpResponseRedirect(request.path)
+            return HttpResponseRedirect('%s#comment-%d' % (request.path, comment.pk))
 
         context = self.get_context_data(object=self.object, comment_form=form)
         return self.render_to_response(context)

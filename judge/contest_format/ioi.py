@@ -241,7 +241,7 @@ class IOIContestFormat(LegacyIOIContestFormat):
                  self.best_solution_state(raw_points, contest_problem.points))
         points = floatformat(raw_points, -self.contest.points_precision)
         time = nice_repr(timedelta(seconds=raw_time), 'noday') if show_time else ''
-        pending = format_html(' <small style="color:black;">[{pending}]</small>',
+        pending = format_html(' <small class="pending-count">[{pending}]</small>',
                               pending=floatformat(format_data['pending'])) if has_pending else ''
 
         if has_pending:

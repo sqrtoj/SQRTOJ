@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% set page_styles = ['submission'] %}
+{% from "ui-icons.html" import icon %}
+
+{% block title_row %}
+    <a class="back-link" href="{{ return_url }}">{{ icon('back', 18) }} {{ return_label }}</a>
+    <h1 class="page-title">{{ title }}</h1>
+{% endblock %}
+
+{% block body %}
+    <section class="rejudge-review" aria-labelledby="rejudge-scope">
+        {% if error %}<p role="alert" class="field-error">{{ error }}</p>{% endif %}
+        <h2 id="rejudge-scope">{{ _('Matching submissions on all pages') if scope else _('All visible submissions on this site') }}</h2>
+        <dl>
+            {% for name, value in scope %}
+                <div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>
+            {% endfor %}
+            {% if last_id %}
+                <div><dt>{{ _('Through submission') }}</dt><dd>#{{ last_id }}</dd></div>
+            {% endif %}
+            <div><dt>{{ _('Skipped') }}</dt><dd>{{ skipped }}</dd></div>
+            <div><dt>{{ _('To rejudge') }}</dt><dd>{{ eligible }}</dd></div>
+        </dl>
+        {% if skipped %}
+            <p>{{ _('Locked, pending, missing-source and non-editable submissions are skipped.') }}</p>
+        {% endif %}
+        {% if selection %}
+            <p>{{ _('Rejudging can change scores and contest rankings.') }}</p>
+            <form method="post" data-guard-submit>
+                {% csrf_token %}
+                <input type="hidden" name="selection" value="{{ selection }}">
+                <a class="button btn-secondary" href="{{ return_url }}">{{ _('Cancel') }}</a>
+                <button type="submit" class="btn-danger">{{ icon('rejudge', 18) }} {{ _('Rejudge') }} ({{ eligible }})</button>
+            </form>
+        {% else %}
+            {% if not eligible %}<p>{{ _('No submissions are eligible for rejudging.') }}</p>{% endif %}
+            <a class="button btn-secondary" href="{{ return_url }}">{{ icon('back', 18) }} {{ return_label }}</a>
+        {% endif %}
+    </section>
+{% endblock %}

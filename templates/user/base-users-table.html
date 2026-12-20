@@ -1,12 +1,13 @@
 {% spaceless %}
-<table {% if table_id %}id="{{ table_id }}"{% endif %} class="users-table table striped">
+<table {% if table_id %}id="{{ table_id }}"{% endif %} class="users-table table"{% if is_frozen %} data-frozen{% endif %}{% if contest and contest.ended %} data-ended{% endif %}>
     <thead>
         <tr>
-            <th class="header rank">{{ rank_header or _("Rank") }}</th>
+            <th scope="col" class="header rank">{{ rank_header or _("Rank") }}</th>
+            <th scope="col" class="header username">{{ _('Username') }}</th>
             {% block after_rank_head %}{% endblock %}
-            <th class="header username">{{ _('Username') }}</th>
             {% block before_point_head %}{% endblock %}
-            <th class="header points">
+            <th scope="col" class="header points"{% if sort_order and (sort_order.performance_points or sort_order.contribution_points) %}
+                aria-sort="{{ 'descending' if '▾' in (sort_order.performance_points or sort_order.contribution_points) else 'ascending' }}"{% endif %}>
                 {%- block point_head %}
                     {% if sort_links %}<a href="{{ sort_links.performance_points }}">{% endif -%}
                     {{ _('Points') }}
@@ -20,11 +21,7 @@
     <tbody>
     {% for rank, user in users %}
         <tr id="user-{{ user.user.username }}{% if user.virtual %}-v{{ user.virtual }}{% endif %}" {% block row_extra scoped %}{% endblock %}>
-            <td class="rank-cell{% if rank is number and rank <= 3 %} rank-cell--medal rank-cell--{{ rank }}{% endif %}">
-                {%- if rank is number and rank <= 3 %}<i class="fa fa-trophy rank-medal" aria-hidden="true"></i> {% endif -%}
-                {{ rank }}
-            </td>
-            {% block after_rank scoped %}{% endblock %}
+            <td class="rank-cell">{{ rank }}</td>
             <td class="user-name">
                 <div class="user-name-wrapper">
                     <div class="user-name-left">
@@ -34,6 +31,7 @@
                                 <span>{{ user.user.first_name }}</span>
                             {% endblock %}
                         </div>
+                        {% block compact_stats scoped %}{% endblock %}
                     </div>
                     <div class="user-name-right">
                         {% block user_name_data scoped %}{% endblock %}
@@ -51,6 +49,7 @@
                     </div>
                 </div>
             </td>
+            {% block after_rank scoped %}{% endblock %}
             {% block before_point scoped %}{% endblock %}
             {% block point scoped %}
                 <td title="{{ user.performance_points|floatformat(2) }}" class="user-points">
@@ -63,7 +62,6 @@
         <tr>
             <td colspan="10">
                 <div class="empty-state">
-                    <i class="empty-state-icon fa fa-users" aria-hidden="true"></i>
                     <div class="empty-state-message">{{ _('No users found.') }}</div>
                 </div>
             </td>

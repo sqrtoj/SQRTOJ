@@ -3,7 +3,7 @@ import json
 import os
 import zipfile
 from datetime import timedelta
-from operator import attrgetter, itemgetter
+from operator import attrgetter
 
 import pyotp
 import webauthn
@@ -15,7 +15,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, RegexValidator
 from django.db import transaction
 from django.db.models import Q
-from django.forms import BooleanField, CharField, ChoiceField, DateInput, Form, ModelForm, MultipleChoiceField, \
+from django.forms import BooleanField, CharField, ChoiceField, Form, ModelForm, MultipleChoiceField, \
     formset_factory, inlineformset_factory
 from django.forms.widgets import DateTimeInput
 from django.template.defaultfilters import filesizeformat
@@ -72,14 +72,7 @@ class ProfileForm(ModelForm):
         model = Profile
         fields = ['about', 'display_badge', 'organizations', 'timezone', 'language', 'ace_theme',
                   'site_theme', 'site_palette', 'quick_submit_enabled']
-        widgets = {
-            'display_badge': Select2Widget(attrs={'style': 'width:200px'}),
-            'timezone': Select2Widget(attrs={'style': 'width:200px'}),
-            'language': Select2Widget(attrs={'style': 'width:200px'}),
-            'ace_theme': Select2Widget(attrs={'style': 'width:200px'}),
-            'site_theme': Select2Widget(attrs={'style': 'width:200px'}),
-            'site_palette': Select2Widget(attrs={'style': 'width:200px'}),
-        }
+        widgets = {'about': MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('profile_preview')})}
 
         # Make sure that users cannot change their `about` in contest mode
         # because the user can put the solution in that profile
@@ -89,9 +82,6 @@ class ProfileForm(ModelForm):
         has_math_config = bool(settings.MATHOID_URL)
         if has_math_config:
             fields.append('math_engine')
-            widgets['math_engine'] = Select2Widget(attrs={'style': 'width:200px'})
-
-        widgets['about'] = MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('profile_preview')})
 
     def clean_about(self):
         if 'about' in self.changed_data and self.instance.is_new_user:
@@ -162,6 +152,10 @@ class UserForm(ModelForm):
         return first_name
 
 
+def local_datetime_input():
+    return DateTimeInput(format='%Y-%m-%dT%H:%M:%S', attrs={'type': 'datetime-local', 'step': 1})
+
+
 class ProposeProblemSolutionForm(ModelForm):
     class Meta:
         model = Solution
@@ -169,7 +163,7 @@ class ProposeProblemSolutionForm(ModelForm):
         widgets = {
             'authors': HeavySelect2MultipleWidget(data_view='profile_select2', attrs={'style': 'width: 100%'}),
             'content': MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('solution_preview')}),
-            'publish_on': DateInput(attrs={'type': 'date'}),
+            'publish_on': local_datetime_input(),
         }
 
 
@@ -190,39 +184,84 @@ class LanguageLimitForm(ModelForm):
     class Meta:
         model = LanguageLimit
         fields = ('language', 'time_limit', 'memory_limit')
-        widgets = {
-            'language': Select2Widget(attrs={'style': 'width:200px'}),
-        }
 
 
-class ProblemEditForm(ModelForm):
+class UserListForm(ModelForm):
+    additional_usernames = CharField(
+        required=False, label=_('Usernames'), widget=forms.Textarea(attrs={'rows': 2}),
+        help_text=_('Separate usernames with commas, spaces or line breaks.'),
+    )
+    user_list_field = None
+
+    def __init__(self, *args, org_pk=None, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.org_pk = org_pk
+        self.can_add_users = True
+        if org_pk is not None:
+            self.organization = Organization.objects.get(pk=org_pk)
+            self.can_add_users = user is not None and self.organization.can_search_members(user)
+            field = self.fields[self.user_list_field]
+            field.widget.data_view = None
+            field.widget.data_url = reverse('organization_profile_select2', args=(org_pk,))
+            # A former member can remain selected, but cannot be newly added.
+            current = getattr(self.instance, self.user_list_field).values('pk') if self.instance.pk else ()
+            allowed = Q(pk__in=current)
+            if self.can_add_users:
+                allowed |= Q(pk__in=self.organization.members.values('pk'))
+            field.queryset = field.queryset.filter(allowed)
+
+    def clean(self):
+        cleaned = super().clean()
+        text = cleaned.get('additional_usernames', '')
+        names = {name.lower(): name for name in text.replace(',', ' ').split()}
+        if not names:
+            return cleaned
+        if not self.can_add_users:
+            self.add_error('additional_usernames', _('Permission denied'))
+            return cleaned
+        if self.user_list_field not in cleaned:
+            return cleaned
+
+        # With Select2 enabled the browser resolves these into ordinary selected IDs.
+        candidates = self.fields[self.user_list_field].queryset
+        if self.org_pk is not None:
+            candidates = candidates.filter(organizations=self.organization)
+        matches = candidates.filter(user__username__in=names.values()).values_list('user__username', 'pk')
+        matched = {username.lower(): pk for username, pk in matches if username.lower() in names}
+        missing = [name for key, name in names.items() if key not in matched]
+        if missing:
+            self.add_error('additional_usernames', ValidationError(
+                _('Could not match these usernames: %(names)s'), code='unmatched', params={'names': ', '.join(missing)},
+            ))
+        else:
+            selected = cleaned[self.user_list_field]
+            cleaned[self.user_list_field] = selected | candidates.filter(pk__in=matched.values())
+        return cleaned
+
+
+class ProblemEditForm(UserListForm):
+    user_list_field = 'testers'
     statement_file = forms.FileField(
         required=False,
         validators=[FileExtensionValidator(allowed_extensions=settings.PDF_STATEMENT_SAFE_EXTS)],
-        help_text=_('Maximum file size is %s.') % filesizeformat(settings.PDF_STATEMENT_MAX_FILE_SIZE),
         widget=forms.FileInput(attrs={'accept': 'application/pdf'}),
         label=_('Statement file'),
     )
     required_css_class = 'required'
 
     def __init__(self, *args, **kwargs):
-        self.org_pk = org_pk = kwargs.pop('org_pk', None)
-        self.user = kwargs.pop('user', None)
         super(ProblemEditForm, self).__init__(*args, **kwargs)
+        self.fields['statement_file'].help_text = _('Maximum file size is %s.') % filesizeformat(
+            settings.PDF_STATEMENT_MAX_FILE_SIZE,
+        )
 
         # Only allow to public/private problem in organization
-        if org_pk is None:
+        if self.org_pk is None:
             self.fields.pop('is_public')
         else:
             self.fields['testers'].label = _('Private users')
             self.fields['testers'].help_text = _('If private, only these users may see the problem.')
-            self.fields['testers'].widget.data_view = None
-            self.fields['testers'].widget.data_url = reverse('organization_profile_select2',
-                                                             args=(org_pk, ))
-
-        self.fields['testers'].help_text = \
-            str(self.fields['testers'].help_text) + ' ' + \
-            str(_('You can paste a list of usernames into this box.'))
 
     def clean_code(self):
         code = self.cleaned_data['code']
@@ -230,8 +269,7 @@ class ProblemEditForm(ModelForm):
             return code
         if not getattr(settings, 'VNOJ_REQUIRE_ORG_PROBLEM_PREFIX', False):
             return code
-        org = Organization.objects.get(pk=self.org_pk)
-        prefix = ''.join(x for x in org.slug.lower() if x.isalnum()) + '_'
+        prefix = ''.join(x for x in self.organization.slug.lower() if x.isalnum()) + '_'
         if not code.startswith(prefix):
             raise forms.ValidationError(_('Problem id code must starts with `%s`') % (prefix, ),
                                         'problem_id_invalid_prefix')
@@ -264,8 +302,6 @@ class ProblemEditForm(ModelForm):
         widgets = {
             'types': Select2MultipleWidget,
             'group': Select2Widget,
-            'submission_source_visibility_mode': Select2Widget,
-            'testcase_visibility_mode': Select2Widget,
             'description': MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('problem_preview')}),
             'testers': HeavySelect2MultipleWidget(
                 data_view='profile_select2',
@@ -292,7 +328,9 @@ class ProblemEditForm(ModelForm):
 
 
 class ProblemImportPolygonForm(Form):
-    code = CharField(max_length=32, validators=[RegexValidator('^[a-z0-9_]+$', _('Problem code must be ^[a-z0-9_]+$'))])
+    code = CharField(label=_('Problem code'), max_length=32,
+                     help_text=_('Use lowercase letters, numbers and underscores.'),
+                     validators=[RegexValidator('^[a-z0-9_]+$', _('Problem code must be ^[a-z0-9_]+$'))])
     package = forms.FileField(
         label=_('Package'),
         widget=forms.FileInput(attrs={'accept': 'application/zip'}),
@@ -301,13 +339,13 @@ class ProblemImportPolygonForm(Form):
     ignore_zero_point_cases = forms.BooleanField(required=False, label=_('Ignore zero-point cases'))
     append_main_solution_to_tutorial = forms.BooleanField(required=False, initial=True,
                                                           label=_('Append main solution to tutorial'))
-    main_tutorial_language = forms.CharField(required=False)
+    main_tutorial_language = forms.CharField(label=_('Tutorial language'), required=False, max_length=100)
     do_update = forms.BooleanField(required=False, initial=False, disabled=True, widget=forms.HiddenInput())
 
     def clean_package(self):
         package = self.cleaned_data.get('package')
-        if package:
-            validate_zip_upload(package)
+        if package and 'problem.xml' not in validate_zip_upload(package):
+            raise ValidationError(_('Not valid Polygon package'))
         return package
 
     def __init__(self, code=None, *args, **kwargs):
@@ -319,79 +357,62 @@ class ProblemImportPolygonForm(Form):
 
 
 class ProblemImportPolygonStatementForm(Form):
-    polygon_language = forms.CharField()
-    site_language = forms.CharField()
+    polygon_language = CharField(label=_('Statement language'), max_length=100)
+    site_language = ChoiceField(label=_('Corresponding site language'),
+                                choices=(('', '—'), *settings.LANGUAGES))
 
 
-class ProblemImportPolygonStatementFormSet(formset_factory(ProblemImportPolygonStatementForm)):
-    pass
+class ProblemImportPolygonStatementFormSet(formset_factory(
+    ProblemImportPolygonStatementForm, extra=len(settings.LANGUAGES),
+)):
+    def clean(self):
+        if any(self.errors):
+            return
+        rows = [row for row in self.cleaned_data if row]
+        if not rows:
+            return
+        for key in ('polygon_language', 'site_language'):
+            if len({row[key] for row in rows}) != len(rows):
+                raise ValidationError(_('Choose each language only once.'))
+        if not any(row['site_language'] == settings.LANGUAGE_CODE for row in rows):
+            raise ValidationError(_('Choose a statement for the default site language.'))
 
 
 class ProposeProblemSolutionFormSet(inlineformset_factory(Problem, Solution, form=ProposeProblemSolutionForm)):
     pass
 
 
-class LanguageLimitFormSet(inlineformset_factory(Problem, LanguageLimit, form=LanguageLimitForm, can_delete=True)):
+class LanguageLimitFormSet(inlineformset_factory(Problem, LanguageLimit, form=LanguageLimitForm, extra=1)):
     pass
 
 
-class UserDownloadDataForm(Form):
-    comment_download = BooleanField(required=False, label=_('Download comments?'))
-    submission_download = BooleanField(required=False, label=_('Download submissions?'))
-    submission_problem_glob = CharField(initial='*', label=_('Filter by problem code glob:'), max_length=100)
+class DownloadDataForm(Form):
+    submission_download = BooleanField(required=False, label=_('Submissions'))
+    submission_problem_glob = CharField(
+        initial='*', required=False, label=_('Problem code'), max_length=100,
+        help_text=_('Use * for all problems or a pattern such as sum*.'),
+    )
     submission_results = MultipleChoiceField(
-        required=False,
-        widget=Select2MultipleWidget(
-            attrs={'style': 'width: 260px', 'data-placeholder': _('Leave empty to include all submissions')},
-        ),
-        choices=sorted(map(itemgetter(0, 0), Submission.RESULT)),
-        label=_('Filter by result:'),
+        required=False, widget=forms.CheckboxSelectMultiple, choices=Submission.RESULT, label=_('Results'),
     )
 
     def clean(self):
-        can_download = ('comment_download', 'submission_download')
-        if not any(self.cleaned_data[v] for v in can_download):
-            raise ValidationError(_('Please select at least one thing to download.'))
-        return self.cleaned_data
-
-    def clean_submission_problem_glob(self):
-        if not self.cleaned_data.get('submission_download'):
-            return '*'
-        return self.cleaned_data['submission_problem_glob']
-
-    def clean_submission_results(self):
-        if not self.cleaned_data.get('submission_download'):
-            return ()
-        return self.cleaned_data['submission_results']
+        data = super().clean()
+        if not data.get('submission_download'):
+            if not data.get('comment_download'):
+                raise ValidationError(_('Please select at least one thing to download.'))
+            data.update(submission_problem_glob='*', submission_results=[])
+        elif 'submission_problem_glob' in data and not data['submission_problem_glob']:
+            self.add_error('submission_problem_glob', _('Enter a problem code or * for all problems.'))
+        return data
 
 
-class ContestDownloadDataForm(Form):
-    submission_download = BooleanField(required=False, initial=True, label=_('Download submissions?'))
-    submission_problem_glob = CharField(initial='*', label=_('Filter by problem code glob:'), max_length=100)
-    submission_results = MultipleChoiceField(
-        required=False,
-        widget=Select2MultipleWidget(
-            attrs={'style': 'width: 260px', 'data-placeholder': _('Leave empty to include all submissions')},
-        ),
-        choices=sorted(map(itemgetter(0, 0), Submission.RESULT)),
-        label=_('Filter by result:'),
-    )
+class UserDownloadDataForm(DownloadDataForm):
+    comment_download = BooleanField(required=False, label=_('Comments'))
 
-    def clean(self):
-        can_download = ('submission_download',)
-        if not any(self.cleaned_data[v] for v in can_download):
-            raise ValidationError(_('Please select at least one thing to download.'))
-        return self.cleaned_data
 
-    def clean_submission_problem_glob(self):
-        if not self.cleaned_data.get('submission_download'):
-            return '*'
-        return self.cleaned_data['submission_problem_glob']
-
-    def clean_submission_results(self):
-        if not self.cleaned_data.get('submission_download'):
-            return ()
-        return self.cleaned_data['submission_results']
+class ContestDownloadDataForm(DownloadDataForm):
+    submission_download = BooleanField(initial=True, disabled=True, required=False, label=_('Submissions'))
 
 
 class ProblemSubmitForm(ModelForm):
@@ -456,10 +477,8 @@ class ProblemSubmitForm(ModelForm):
         self.fields['language'].queryset = Language.objects.filter(judges__online=True).distinct()
 
         if judge_choices:
-            self.fields['judge'].widget = Select2Widget(
-                attrs={'style': 'width: 150px', 'data-placeholder': _('Any judge')},
-            )
-            self.fields['judge'].choices = judge_choices
+            self.fields['judge'].widget = forms.Select()
+            self.fields['judge'].choices = (('', _('Any judge')),) + judge_choices
 
     class Meta:
         model = Submission
@@ -668,7 +687,9 @@ class TwoFactorLoginForm(TOTPForm):
 
 
 class ProblemCloneForm(Form):
-    code = CharField(max_length=32, validators=[RegexValidator('^[a-z0-9_]+$', _('Problem code must be ^[a-z0-9_]+$'))])
+    code = CharField(label=_('New problem code'), max_length=32,
+                     help_text=_('Use lowercase letters, numbers and underscores.'),
+                     validators=[RegexValidator('^[a-z0-9_]+$', _('Problem code must be ^[a-z0-9_]+$'))])
 
     def clean_code(self):
         code = self.cleaned_data['code']
@@ -687,7 +708,9 @@ class ContestAnnouncementForm(forms.ModelForm):
 
 
 class ContestCloneForm(Form):
-    key = CharField(max_length=32, validators=[RegexValidator('^[a-z0-9_]+$', _('Contest id must be ^[a-z0-9_]+$'))])
+    key = CharField(label=_('New contest key'), max_length=32,
+                    help_text=_('Use lowercase letters, numbers and underscores.'),
+                    validators=[RegexValidator('^[a-z0-9_]+$', _('Contest id must be ^[a-z0-9_]+$'))])
 
     def clean_key(self):
         key = self.cleaned_data['key']
@@ -726,6 +749,7 @@ class ProposeContestProblemFormSet(
             ContestProblem,
             form=ProposeContestProblemForm,
             can_delete=True,
+            extra=1,
         )):
 
     def clean(self) -> None:
@@ -760,19 +784,18 @@ class BlogPostForm(ModelForm):
         widgets = {
             'content': MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('blog_preview')}),
             'summary': MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('blog_preview')}),
-            'publish_on': DateTimeInput(format='%Y-%m-%d %H:%M:%S', attrs={'class': 'datetimefield'}),
+            'publish_on': local_datetime_input(),
         }
 
 
-class ContestForm(ModelForm):
+class ContestForm(UserListForm):
+    user_list_field = 'private_contestants'
     required_css_class = 'required'
 
     def __init__(self, *args, **kwargs):
-        self.org_pk = org_pk = kwargs.pop('org_pk', None)
-        self.user = kwargs.pop('user', None)
         super(ContestForm, self).__init__(*args, **kwargs)
 
-        is_org_private = org_pk is not None or (
+        is_org_private = self.org_pk is not None or (
             self.instance is not None and self.instance.pk and self.instance.is_organization_private
         )
         is_private_instance = self.instance is not None and self.instance.pk and self.instance.is_private
@@ -780,18 +803,6 @@ class ContestForm(ModelForm):
                 not is_org_private and not is_private_instance and
                 not self.user.has_perm('judge.create_private_contest')):
             self.fields.pop('is_visible', None)
-
-        # cannot use fields[].widget = ...
-        # because it will remove the old values
-        # just update the data url is fine
-        if org_pk:
-            self.fields['private_contestants'].widget.data_view = None
-            self.fields['private_contestants'].widget.data_url = reverse('organization_profile_select2',
-                                                                         args=(org_pk, ))
-
-        self.fields['private_contestants'].help_text = \
-            str(self.fields['private_contestants'].help_text) + ' ' + \
-            str(_('You can paste a list of usernames into this box.'))
 
     def clean(self):
         cleaned_data = super().clean()
@@ -808,8 +819,9 @@ class ContestForm(ModelForm):
         is_org_private = self.org_pk is not None or (
             self.instance is not None and self.instance.pk and self.instance.is_organization_private
         )
+        already_public = self.instance.pk and self.instance.is_visible and not self.instance.is_private
         if (cleaned_data.get('is_visible') and self.user is not None and
-                not self.user.has_perm('judge.change_contest_visibility') and
+                not self.user.has_perm('judge.change_contest_visibility') and not already_public and
                 not is_org_private and not cleaned_data.get('is_private')):
             raise forms.ValidationError(
                 _('You do not have permission to make a public contest visible.'),
@@ -821,8 +833,7 @@ class ContestForm(ModelForm):
         key = self.cleaned_data['key']
         if self.org_pk is None:
             return key
-        org = Organization.objects.get(pk=self.org_pk)
-        prefix = ''.join(x for x in org.slug.lower() if x.isalnum()) + '_'
+        prefix = ''.join(x for x in self.organization.slug.lower() if x.isalnum()) + '_'
         if not key.startswith(prefix):
             raise forms.ValidationError(_('Contest id must starts with `%s`') % (prefix, ),
                                         'contest_id_invalid_prefix')
@@ -845,11 +856,9 @@ class ContestForm(ModelForm):
         ]
 
         widgets = {
-            'start_time': DateTimeInput(format='%Y-%m-%d %H:%M:%S', attrs={'class': 'datetimefield'}),
-            'end_time': DateTimeInput(format='%Y-%m-%d %H:%M:%S', attrs={'class': 'datetimefield'}),
+            'start_time': local_datetime_input(),
+            'end_time': local_datetime_input(),
             'description': MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('contest_preview')}),
-            'scoreboard_visibility': Select2Widget(),
-            'format_name': Select2Widget(),
             'private_contestants': HeavySelect2MultipleWidget(
                 data_view='profile_select2',
                 attrs={'style': 'width: 100%'},
@@ -866,8 +875,37 @@ class ContestForm(ModelForm):
         }
 
 
-class CompareSubmissionsForm(Form):
-    user = forms.ModelMultipleChoiceField(
-        queryset=Profile.objects.all(),
-        widget=HeavySelect2MultipleWidget(data_view='profile_select2', attrs={'style': 'width: 100%'}),
-    )
+class ProblemRejudgeForm(Form):
+    start = forms.IntegerField(label=_('First ID'), required=False, min_value=1, max_value=2 ** 63 - 1)
+    end = forms.IntegerField(label=_('Last ID'), required=False, min_value=1, max_value=2 ** 63 - 1)
+    language = forms.TypedMultipleChoiceField(label=_('Language'), required=False, coerce=int)
+    result = MultipleChoiceField(label=_('Result'), required=False, choices=Submission.RESULT)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['language'].choices = [(pk, name or key) for pk, key, name in
+                                           Language.objects.order_by('key').values_list('pk', 'key', 'short_name')]
+        self.fields['result'].choices = [(code, '%s · %s' % (code, label)) for code, label in Submission.RESULT]
+
+    def clean(self):
+        data = super().clean()
+        if hasattr(self.data, 'getlist') and any(len(self.data.getlist(key)) > 1 for key in ('start', 'end')):
+            raise ValidationError(_('Use a single range of submission IDs.'))
+        if 'start' not in data or 'end' not in data:
+            return data
+        start, end = data['start'], data['end']
+        if (start is None) != (end is None) or (self.data.get('use_range') == 'on' and start is None):
+            self.add_error('start' if start is None else 'end', _('Enter both IDs or leave both blank.'))
+        elif start is not None and end < start:
+            self.add_error('end', _('The ending ID must be at least the starting ID.'))
+        return data
+
+    def filter_submissions(self, queryset):
+        data = self.cleaned_data
+        if data['start'] is not None:
+            queryset = queryset.filter(pk__range=(data['start'], data['end']))
+        if data['language']:
+            queryset = queryset.filter(language_id__in=data['language'])
+        if data['result']:
+            queryset = queryset.filter(result__in=data['result'])
+        return queryset

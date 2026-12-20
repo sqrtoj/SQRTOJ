@@ -1,20 +1,8 @@
 {% extends "admin/change_form.html" %}
 {% load i18n %}
-
-{% block extrahead %}{{ block.super }}
-    <script>
-        django.jQuery(function ($) {
-            $('.profilelink').appendTo('div#bottombar').show();
-        });
-    </script>
-{% endblock extrahead %}
-
-{% block after_field_sets %}{{ block.super }}
-    {% if original %}
-        <a style="display: none" title="{% trans "Edit profile" %}" href="{% url 'admin:judge_profile_change' original.profile.pk %}"
-           class="button profilelink">
-            <i class="fa fa-lg fa-user-plus"></i>
-            <span class="text">{% trans "Edit profile" %}</span>
-        </a>
+{% block object-tools-items %}
+    {{ block.super }}
+    {% if original.profile and perms.judge.change_profile %}
+        <li><a href="{% url 'admin:judge_profile_change' original.profile.pk %}">{% trans "Edit profile" %}</a></li>
     {% endif %}
 {% endblock %}

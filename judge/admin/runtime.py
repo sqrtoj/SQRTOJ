@@ -6,7 +6,6 @@ from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
 from django.utils.decorators import method_decorator
 from django.utils.html import format_html
-from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 from reversion.admin import VersionAdmin
@@ -46,21 +45,11 @@ class LanguageAdmin(VersionAdmin):
 
 class GenerateKeyTextInput(TextInput):
     def render(self, name, value, attrs=None, renderer=None):
-        text = super(TextInput, self).render(name, value, attrs)
-        return mark_safe(text + format_html(
-            """\
-<a href="#" onclick="return false;" class="button" id="id_{0}_regen">{1}</a>
-<script type="text/javascript">
-django.jQuery(document).ready(function ($) {{
-    $('#id_{0}_regen').click(function () {{
-        var rand = new Uint8Array(75);
-        window.crypto.getRandomValues(rand);
-        var key = btoa(String.fromCharCode.apply(null, rand));
-        $('#id_{0}').val(key);
-    }});
-}});
-</script>
-""", name, _('Regenerate')))
+        return format_html(
+            '{}<button type="button" data-regenerate="{}" data-confirm="{}" hidden>{}</button>',
+            super().render(name, value, attrs, renderer), attrs['id'],
+            _('Replace this judge key? The new key takes effect when you save.'), _('Regenerate'),
+        )
 
 
 class JudgeAdminForm(ModelForm):
@@ -85,10 +74,12 @@ class JudgeAdmin(VersionAdmin):
     }
 
     def get_urls(self):
-        return ([path('<int:id>/disconnect/', self.disconnect_view, name='judge_judge_disconnect'),
-                 path('<int:id>/terminate/', self.terminate_view, name='judge_judge_terminate'),
-                 path('<int:id>/disable/', self.disable_view, name='judge_judge_disable')] +
-                super(JudgeAdmin, self).get_urls())
+        staff = self.admin_site.admin_view
+        return [
+            path('<int:id>/disconnect/', staff(self.disconnect_view), name='judge_judge_disconnect'),
+            path('<int:id>/terminate/', staff(self.terminate_view), name='judge_judge_terminate'),
+            path('<int:id>/disable/', staff(self.disable_view), name='judge_judge_disable'),
+        ] + super().get_urls()
 
     def disconnect_judge(self, id, force=False):
         judge = get_object_or_404(Judge, id=id)

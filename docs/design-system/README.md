@@ -1,5 +1,12 @@
 # SQRTOJ Modern Competitive-Programming Design System
 
+For the current user journey, component decisions and acceptance checklist, start
+with [23 — Practice and contest experience](23-practice-and-contests.md).
+Follow [24 — UX review cycles](24-ux-review-cycles.md) for the active work,
+acceptance criteria and findings from each follow-up audit.
+The staff workspace has its own [administration journey and checks](25-administration.md).
+Earlier proposals document the evolution of the site.
+
 This directory contains the specification, requirements, technical design, and
 task breakdown for the **Modern Competitive-Programming (MCP)** UI overhaul of
 SQRTOJ.

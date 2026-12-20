@@ -1,6 +1,6 @@
 import functools
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from urllib.parse import urljoin
 
 from ansi2html import Ansi2HTMLConverter
@@ -133,6 +133,32 @@ def reference(text):
 
 
 @registry.filter
+def indexed_article(content):
+    """Add jump targets only for long, already-rendered reading pages."""
+    article = lxml_tree.fromstring(content)
+    headings = [(node, node.text_content().strip()) for node in article.xpath('./h2')]
+    headings = [(node, title) for node, title in headings if title]
+    if len(headings) < 4:
+        return article, []
+    ids = Counter(article.xpath('.//@id'))
+    ids['article-title'] += 1
+    sections = []
+    for index, (node, title) in enumerate(headings, start=1):
+        target = node.get('id')
+        if not target or ids[target] != 1 or any(char.isspace() for char in target):
+            if target:
+                ids[target] -= 1
+            target = 'section-%d' % index
+            while target in ids:
+                target += '-'
+            ids[target] = 1
+            node.set('id', target)
+        node.set('tabindex', '-1')
+        sections.append((target, title))
+    return article, sections
+
+
+@registry.filter
 def item_title(item):
     if isinstance(item, Problem):
         return item.name
@@ -162,8 +188,7 @@ def link_user(user):
         display_badge_img = ''
 
     return mark_safe(f'<span class="{profile.css_class}">'
-                     f'<a href="{escape(reverse("user_page", args=[user.username]))}"'
-                     f' style="display: inline-block;">'
+                     f'<a class="user-link" href="{escape(reverse("user_page", args=[user.username]))}">'
                      f'{escape(profile.display_name)}</a>{display_badge_img}</span>')
 
 

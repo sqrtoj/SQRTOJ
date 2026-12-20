@@ -1,31 +1,25 @@
 {% extends "base.html" %}
+{% set uses_select2 = true %}
+{% from "form-fields.html" import field_row, hidden_fields with context %}
 
-{% block js_media %}{{ form.media.js }}{% endblock %}
-
-{% block media %}
-    {{ form.media.css }}
-    <style>
-        #id_name, #id_slug, #id_about, #id_logo_override_image {
-            width: 100%;
-        }
-        .django-as-table th {
-            width: 10em;
-        }
-    </style>
+{% block js_media %}
+    {{ form.media.js }}
+    {% include "editor-scripts.html" %}
 {% endblock %}
+{% block media %}{{ form.media.css }}{% endblock %}
 
 {% block body %}
-    <form action="" method="post" class="form-area" style="display: flex; justify-content: center; flex-direction: column;">
+    <form method="post" class="card editor-form editor-form-compact" data-guard-draft data-remove="{{ _('Remove') }}">
         {% csrf_token %}
-        <table border="0" class="django-as-table">{{ form.as_table() }}</table>
-        <div style="display: flex; justify-content: flex-end;">
-            <button class="submit-bar" type="submit">
-                {% if request.resolver_match.url_name == 'organization_create' %}
-                    {{ _('Create') }}
-                {% else %}
-                    {{ _('Update') }}
-                {% endif %}
-            </button>
+        <div class="editor-fields">
+            {{ hidden_fields(form) }}
+            {% for field in form.visible_fields() %}
+                {{ field_row(field, wide=field.name not in ('name', 'slug')) }}
+            {% endfor %}
+        </div>
+        <div class="editor-actions">
+            <a href="{{ object.get_absolute_url() if object else url('organization_list') }}" class="button btn-secondary">{{ _('Cancel') }}</a>
+            <button type="submit">{{ _('Update') if object else _('Create') }}</button>
         </div>
     </form>
 {% endblock %}

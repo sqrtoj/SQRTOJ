@@ -1,379 +1,288 @@
 {% extends "common-content.html" %}
-{% block content_media %}
-    {% if not comment_lock %}
-        {% include "comments/media-css.html" %}
-    {% endif %}
-    <style>
-        .title-state {
-            font-size: 2em;
-            float: left;
-            width: 1.1em;
-            display: block;
-            margin-top: 0.16em;
-        }
-
-        .info-float a {
-            vertical-align: middle;
-        }
-
-        .problem-clarification {
-            border-bottom: 1px solid var(--color-border, #ccc);
-            margin-top: 1em;
-            margin-bottom: 1em;
-        }
-
-        .clarifications-area h2 {
-            margin-bottom: 20px;
-        }
-
-        .problem-clarification .body {
-            display: inline-block;
-            padding-left: 3em;
-        }
-
-        @media (min-width: 700px) {
-            #content-right {
-                max-width: 12.5em;
-                min-width: 12.5em;
-            }
-        }
-
-        #problem-types, #allowed-langs, #available-judges {
-            padding-top: 1em;
-        }
-
-        .problem-info-entry {
-            padding-top: 0.5em;
-        }
-
-        #raw_problem {
-            visibility: hidden;
-            width: 0;
-            height: 0;
-            position: absolute;
-            left: -999em;
-        }
-    </style>
-{% endblock %}
-
+{% set page_styles = ['problem'] %}
+{% from "ui-icons.html" import icon %}
+{% set pdf_only = problem.pdf_url and not description|trim %}
+{% set browser_print = not pdf_only and not has_pdf_render %}
+{% set at_limit = contest_problem and submission_limit is not none and not submissions_left %}
+{% set available = not at_limit and problem.usable_languages.exists() %}
+{% set submit_url = url('problem_submit', problem.code) %}
+{% if not request.user.is_authenticated %}
+    {% set submit_url = url('auth_login') ~ '?next=' ~ submit_url|urlencode %}
+{% endif %}
+{% set submit_label = _('Submit solution') if request.user.is_authenticated else _('Log in to submit') %}
 {% block content_js_media %}
-    {% if not comment_lock %}
-        {% include "comments/media-js.html" %}
+    {% include "comments/media-js.html" %}
+    {% if browser_print %}
+        <script src="{{ static('statement-print.js') }}" defer></script>
     {% endif %}
-    <script type="text/javascript">
-        $(function() {
-            var isPrinting = false;
-            $('#pdf_button').click(async function(e) {
-                e.preventDefault();
-                if (isPrinting) return;
-                isPrinting = true;
-                try {
-                    if (!$('#raw_problem').attr('src')) {
-                        $('#raw_problem').attr('src', {{ url('problem_raw', problem.code)|htmltojs }});
-                    }
-
-                    var maxWaitMs = 15000;
-                    var waitedMs = 0;
-                    while (waitedMs < maxWaitMs) {
-                        var rawFrame = frames['raw_problem'];
-                        if (rawFrame && rawFrame.document && $('.math-loaded', rawFrame.document).length) {
-                            break;
-                        }
-                        await new Promise(function (resolve) { setTimeout(resolve, 200); });
-                        waitedMs += 200;
-                    }
-                    if (frames['raw_problem']) {
-                        frames['raw_problem'].print();
-                    }
-                } finally {
-                    isPrinting = false;
-                }
-            });
-        });
-    </script>
 {% endblock %}
 
 {% block title_row %}
     <div class="problem-title">
-        {% if request.user.is_authenticated %}
-            {% if problem.id in completed_problem_ids %}
-                <a href="{{ url('user_submissions', problem.code, request.user.username) }}">
-                    {% if problem.is_public or request.in_contest %}
-                        <i class="solved-problem-color title-state fa fa-check-circle"></i>
-                    {% else %}
-                        <i class="solved-problem-color title-state fa fa-lock"></i>
-                    {% endif %}
-                </a>
-            {% elif problem.id in attempted_problems %}
-                <a href="{{ url('user_submissions', problem.code, request.user.username) }}">
-                    {% if problem.is_public or request.in_contest %}
-                        <i class="attempted-problem-color title-state fa fa-frown-o"></i>
-                    {% else %}
-                        <i class="attempted-problem-color title-state fa fa-lock"></i>
-                    {% endif %}
-                </a>
-            {% endif %}
-        {% endif %}
-        <h2 style="display: inline-block">{{ title }}</h2>
+        <div class="problem-identity">
+            <h1>{{ title }}</h1>
+            <div class="problem-progress">
+                <code>{{ problem.code }}</code>
+                {% if request.user.is_authenticated and (problem.id in completed_problem_ids or problem.id in attempted_problems) %}
+                    {% set solved = problem.id in completed_problem_ids %}
+                    {% set history = url('contest_user_submissions', contest_problem.contest.key, request.user.username, problem.code)
+                                     if request.in_contest and contest_problem else url('user_submissions', problem.code, request.user.username) %}
+                    <a href="{{ history }}">
+                        {{ icon('check' if solved else 'partial', 16) }} {{ _('Solved') if solved else _('Attempted') }}
+                    </a>
+                {% endif %}
+            </div>
+        </div>
         {% if problem.is_organization_private %}
             <span class="organization-tags">
                 {% for org in problem.organizations.all() %}
                     <span class="organization-tag">
                         <a href="{{ org.get_absolute_url() }}">
-                            <i class="fa fa-lock"></i> {{ org.name }}
+                            {{ icon('lock', 16) }} {{ org.name }}
                         </a>
                     </span>
                 {% endfor %}
             </span>
         {% endif %}
-        <span class="spacer"></span>
-        {% if has_pdf_render %}
-            <a href="{{ url('problem_pdf', problem.code) }}" class="view-pdf">
+        {% if pdf_only %}
+            {% if problem.absolute_pdf_url %}
+                <a href="{{ problem.absolute_pdf_url }}" class="button btn-ghost view-pdf">
+                    {{ icon('file', 18) }} <span>{{ _('View as PDF') }}</span>
+                </a>
+            {% endif %}
+        {% elif has_pdf_render %}
+            <a href="{{ url('problem_pdf', problem.code) }}" class="button btn-ghost view-pdf">
+                {{ icon('file', 18) }} <span>{{ _('View as PDF') }}</span>
+            </a>
         {% else %}
-        <a id="pdf_button" class="view-pdf" href='#'>
+            <a id="pdf_button" class="button btn-ghost view-pdf" href="{{ url('problem_raw', problem.code) }}"
+               data-title="{{ _('Printable problem statement') }}" title="{{ _('Print') }}">
+                {{ icon('print', 18) }} <span>{{ _('Print') }}</span>
+            </a>
         {% endif %}
-            <span class="pdf-icon">
-                <span class="fa fa-file-pdf-o pdf-icon-logo"></span>
-                <span class="pdf-icon-bar"></span>
-            </span>
-            {{ _('View as PDF') }}
-        </a>
     </div>
+    {% if browser_print %}
+        <p id="print-progress" role="status" hidden>{{ _('Preparing the statement for printing…') }}</p>
+        <p id="print-error" role="alert" hidden>
+            {{ _('The printable statement could not be loaded.') }}
+            <a href="{{ url('problem_raw', problem.code) }}">{{ _('Open statement') }}</a>
+        </p>
+    {% endif %}
 {% endblock %}
 
 {% block info_float %}
-    {% if request.user.is_authenticated and request.in_contest and submission_limit %}
-        {% if submissions_left > 0 %}
-            <a href="{{ url('problem_submit', problem.code) }}" class="unselectable button full">
-                {{ _('Submit solution') }}
-            </a>
+    {% if at_limit %}
+        <button disabled type="button" class="button full">{{ _('Submit solution') }}</button>
+        <div class="no-submissions-left submissions-left">{{ _('0 submissions left') }}</div>
+    {% elif not available %}
+        <div class="judge-unavailable">
+            {{ _('No judge is available for this problem.') }}
+            <a href="{{ url('status_all') }}">{{ _('Judge status') }}</a>
+        </div>
+    {% else %}
+        <a href="{{ submit_url }}" class="button full">{{ submit_label }}</a>
+        {% if request.user.is_authenticated and contest_problem and submission_limit is not none %}
             <div class="submissions-left">
                 {% trans trimmed counter=submissions_left %}
                     {{ counter }} submission left
-                    {% pluralize %}
+                {% pluralize %}
                     {{ counter }} submissions left
                 {% endtrans %}
             </div>
-        {% else %}
-            <a class="unselectable button full disabled">{{ _('Submit solution') }}</a>
-            <div class="no-submissions-left submissions-left">{{ _('0 submissions left') }}</div>
         {% endif %}
-    {% else %}
-        <a href="{{ url('problem_submit', problem.code) }}" class="unselectable button full">
-            {{ _('Submit solution') }}
-        </a>
     {% endif %}
-
-    <hr style="padding-bottom: 0.3em">
-    {% if request.in_contest and contest_problem %}
-        {% set contest = contest_problem.contest %}
-        <div><a href="{{ url('contest_user_submissions', contest.key, request.user.username, problem.code) }}">{{ _('My submissions') }}</a></div>
-        {% if contest.can_see_full_submission_list(request.user) %}
-            <div><a href="{{ url('chronological_submissions', problem.code) }}">{{ _('All submissions') }}</a></div>
-            <div><a href="{{ url('contest_ranked_submissions', contest.key, problem.code) }}">{{ _('Best submissions') }}</a></div>
-        {% endif %}
-    {% else %}
-        {% if request.user.is_authenticated and has_submissions %}
-            <div>
-                <a href="{{ url('user_submissions', problem.code, request.user.username) }}">{{ _('My submissions') }}</a>
-            </div>
-        {% endif %}
-        <div><a href="{{ url('chronological_submissions', problem.code) }}">{{ _('All submissions') }}</a></div>
-        <div><a href="{{ url('ranked_submissions', problem.code) }}">{{ _('Best submissions') }}</a></div>
-    {% endif %}
-    {% if (editorial and editorial.is_accessible_by(request.user)) and not request.in_contest %}
-        <hr>
-        <div><a href="{{ url('problem_editorial', problem.code) }}">{{ _('Read editorial') }}</a></div>
-    {% endif %}
-
-    {% if can_edit_problem %}
-        <hr>
-        <div>
-            <a href="{{ url('problem_ticket_list', problem.code) }}">{{ _('Manage tickets') }}
-                {% if num_open_tickets %}<span class="badge">{{ num_open_tickets }}</span>{% endif %}
-            </a>
-        </div>
-        <div><a href="{{ url('problem_edit', problem.code) }}">{{ _('Edit problem') }}</a></div>
-        {% if not problem.is_manually_managed %}
-            <div><a href="{{ url('problem_data', problem.code) }}">{{ _('Edit test data') }}</a></div>
-        {% endif %}
-    {% elif request.user.is_authenticated and has_tickets %}
-        <hr>
-        <div>
-            <a href="{{ url('problem_ticket_list', problem.code) }}">{{ _('My tickets') }}
-                {% if num_open_tickets %}<span class="badge">{{ num_open_tickets }}</span>{% endif %}
-            </a>
-        </div>
-    {% endif %}
-
-    {% if problem.is_subs_manageable_by(request.user) %}
-        <div>
-            <a href="{{ url('problem_manage_submissions', problem.code) }}">{{ _('Manage submissions') }}</a>
-        </div>
-    {% endif %}
-
-    {% if perms.judge.clone_problem and can_edit_problem %}
-        <div>
-            <a href="{{ url('problem_clone', problem.code) }}">{{ _('Clone problem') }}</a>
-        </div>
-    {% endif %}
-
-    <hr style="padding-top: 0.3em">
-
-    <div class="problem-info-entry">
-        <i class="fa fa-check fa-fw"></i><span class="pi-name">{{ _('Points:') }}</span>
-        <span class="pi-value">
-            {% if contest_problem %}
-                {{ contest_problem.points }}{% if contest_problem.partial %} {{ _('(partial)') }}{% endif %}
-            {% else %}
-                {{ problem.points|floatformat(-2) }}{% if problem.partial %} {{ _('(partial)') }}{% endif %}
-            {% endif %}
-        </span>
-    </div>
-    <div class="problem-info-entry">
-        <i class="fa fa-clock-o fa-fw"></i><span class="pi-name">{{ _('Time limit:') }}</span>
-        <span class="pi-value">{{ problem.time_limit }}s</span>
-    </div>
-    <div class="problem-lang-limits">
-        {% for name, limit in problem.language_time_limit %}
-            <div class="lang-limit">
-                <span class="lang-name">{{ name }}</span>
-                <span class="lang-tl">{{ limit }}s</span>
-            </div>
-        {% endfor %}
-    </div>
-    <div class="problem-info-entry">
-        <i class="fa fa-server fa-fw"></i><span class="pi-name">{{ _('Memory limit:') }}</span>
-        <span class="pi-value">{{ problem.memory_limit|kbsimpleformat }}</span>
-    </div>
-    <div class="problem-lang-limits">
-        {% for name, limit in problem.language_memory_limit %}
-            <div class="lang-limit">
-                <span class="lang-name">{{ name }}</span>
-                <span class="lang-ml">{{ limit|kbsimpleformat }}</span>
-            </div>
-        {% endfor %}
-    </div>
-    {% if problem.io_method.method == 'standard' %}
+    <dl class="problem-limits">
         <div class="problem-info-entry">
-            <i class="fa fa-keyboard-o fa-fw"></i><span class="pi-name">{{ _('Input:') }}</span>
-            <span class="pi-value">stdin</span>
-        </div>
-        <div class="problem-info-entry">
-            <i class="fa fa-print fa-fw"></i><span class="pi-name">{{ _('Output:') }}</span>
-            <span class="pi-value">stdout</span>
-        </div>
-    {% elif problem.io_method.method == 'file' %}
-        <div class="problem-info-entry">
-            <i class="fa fa-keyboard-o fa-fw"></i><span class="pi-name">{{ _('Input:') }}</span>
-            <span class="pi-value"><i>{{ problem.io_method.input }}</i></span>
-        </div>
-        <div class="problem-info-entry">
-            <i class="fa fa-print fa-fw"></i><span class="pi-name">{{ _('Output:') }}</span>
-            <span class="pi-value"><i>{{ problem.io_method.output }}</i></span>
-        </div>
-    {% endif %}
-
-    <hr style="padding-top: 0.7em">
-
-    {% if not contest_problem or not contest_problem.contest.hide_problem_authors %}
-        {% cache 86400 'problem_authors' problem.id LANGUAGE_CODE %}
-            {% with authors=problem.authors.all() %}
-                {% if authors %}
-                    <div class="problem-info-entry">
-                        <i class="fa fa-pencil-square-o fa-fw"></i><span
-                            class="pi-name">{% trans trimmed count=authors|length %}
-                        Author:
-                        {% pluralize count %}
-                        Authors:
-                    {% endtrans %}</span>
-                        <div class="pi-value authors-value">{{ link_users(authors) }}</div>
-                    </div>
-                {% endif %}
-                {% if problem.suggester %}
-                <div class="problem-info-entry">
-                    <i class="fa fa-pencil-square-o fa-fw"></i><span
-                        class="pi-name">{{ _("Suggester:") }}</span>
-                        <div class="pi-value authors-value">{{ link_user(problem.suggester) }}</div>
-                    </div>
-                {% endif %}
-            {% endwith %}
-        {% endcache %}
-    {% endif %}
-
-    {% if problem.source %}
-        <div class="problem-info-entry">
-            <i class="fa fa-pencil-square-o fa-fw"></i><span
-                class="pi-name">{{ _('Problem source:') }}</span>
-            <div class="pi-value authors-value">{{ problem.source }}</div>
-        </div>
-    {% endif %}
-
-    {% if not contest_problem or not contest_problem.contest.hide_problem_tags %}
-        <div id="problem-types">
-            {% with types=problem.types_list %}
-                <div class="toggle closed unselectable">
-                    <i class="fa fa-chevron-right fa-fw"></i>{% trans trimmed count=problem.types_list|length %}
-                    Problem type
-                    {% pluralize count %}
-                    Problem types
-                {% endtrans %}
-                </div>
-                <div style="display:none" class="toggled">{{ problem.types_list|join(", ") }}</div>
-            {% endwith %}
-        </div>
-    {% endif %}
-    {% if show_languages %}
-        <div id="allowed-langs">
-            <div class="toggle closed unselectable">
-                <i class="fa fa-chevron-right fa-fw"></i>{{ _('Allowed languages') }}
-            </div>
-            <div style="display:none" class="toggled">
-                {% with usable=problem.usable_common_names, langs=problem.languages_list() %}
-                    {% for lang in langs %}
-                        {%- if lang in usable -%}
-                            {{ lang }}
-                        {%- else -%}
-                            <s title="{{ _('No %(lang)s judge online', lang=lang) }}">{{ lang }}</s>
-                        {%- endif -%}
-                        {% if not loop.last %}, {% endif -%}
-                    {% endfor %}
-                {% endwith %}
-            </div>
-        </div>
-    {% endif %}
-    {% if problem.is_editable_by(request.user) %}
-        <div id="available-judges">
-            <i class="fa fa-database fa-fw"></i><span
-                class="pi-name">{% trans trimmed count=available_judges|length %}
-                Judge:
-                {% pluralize count %}
-                Judges:
-            {% endtrans %}
-            </span>
-            <div class="pi-value judges-value">
-                {% if available_judges %}
-                    {% if perms.judge.change_judge %}
-                        {% for judge in available_judges %}
-                            <a href="{{ url('admin:judge_judge_change', judge.id) }}">{{ judge.name }}</a>
-                            {%- if not loop.last %}, {% endif %}
-                        {% endfor %}
-                    {% else %}
-                        {{ available_judges|join(", ") }}
-                    {% endif %}
+            <dt class="pi-name">{{ _('Points:') }}</dt>
+            <dd class="pi-value">
+                {% if contest_problem %}
+                    {{ contest_problem.points }}{% if contest_problem.partial %} {{ _('(partial)') }}{% endif %}
                 {% else %}
-                    <i>{{ _('none available') }}</i>
+                    {{ problem.points|floatformat(-2) }}{% if problem.partial %} {{ _('(partial)') }}{% endif %}
                 {% endif %}
-            </div>
+            </dd>
         </div>
-    {% endif %}
+        <div class="problem-info-entry">
+            <dt class="pi-name">{{ _('Time limit:') }}</dt>
+            <dd>
+                <span class="pi-value">{{ problem.time_limit }}s</span>
+                {% for name, limit in problem.language_time_limit %}
+                    <span class="lang-limit"><span class="lang-name">{{ name }}</span> {{ limit }}s</span>
+                {% endfor %}
+            </dd>
+        </div>
+        <div class="problem-info-entry">
+            <dt class="pi-name">{{ _('Memory limit:') }}</dt>
+            <dd>
+                <span class="pi-value">{{ problem.memory_limit|kbsimpleformat }}</span>
+                {% for name, limit in problem.language_memory_limit %}
+                    <span class="lang-limit"><span class="lang-name">{{ name }}</span> {{ limit|kbsimpleformat }}</span>
+                {% endfor %}
+            </dd>
+        </div>
+        {% if problem.io_method.method == 'standard' %}
+            <div class="problem-info-entry">
+                <dt class="pi-name">{{ _('Input:') }}</dt>
+                <dd class="pi-value">stdin</dd>
+            </div>
+            <div class="problem-info-entry">
+                <dt class="pi-name">{{ _('Output:') }}</dt>
+                <dd class="pi-value">stdout</dd>
+            </div>
+        {% elif problem.io_method.method == 'file' %}
+            <div class="problem-info-entry">
+                <dt class="pi-name">{{ _('Input:') }}</dt>
+                <dd class="pi-value"><i>{{ problem.io_method.input }}</i></dd>
+            </div>
+            <div class="problem-info-entry">
+                <dt class="pi-name">{{ _('Output:') }}</dt>
+                <dd class="pi-value"><i>{{ problem.io_method.output }}</i></dd>
+            </div>
+        {% endif %}
+    </dl>
+    <details class="problem-links" data-open-when="(min-width: 841px)" open>
+        <summary>{{ _('Submissions and resources') }}</summary>
+        <script>setupResponsiveDisclosure(document.currentScript.parentElement);</script>
+        <div class="problem-actions">
+            {% if request.in_contest and contest_problem %}
+                {% set contest = contest_problem.contest %}
+                <div><a href="{{ url('contest_user_submissions', contest.key, request.user.username, problem.code) }}">{{ _('My submissions') }}</a></div>
+                {% if contest.can_see_full_submission_list(request.user) %}
+                    <div><a href="{{ url('chronological_submissions', problem.code) }}">{{ _('All submissions') }}</a></div>
+                    <div><a href="{{ url('contest_ranked_submissions', contest.key, problem.code) }}">{{ _('Best submissions') }}</a></div>
+                {% endif %}
+            {% else %}
+                {% if request.user.is_authenticated and has_submissions %}
+                    <div>
+                        <a href="{{ url('user_submissions', problem.code, request.user.username) }}">{{ _('My submissions') }}</a>
+                    </div>
+                {% endif %}
+                <div><a href="{{ url('chronological_submissions', problem.code) }}">{{ _('All submissions') }}</a></div>
+                <div><a href="{{ url('ranked_submissions', problem.code) }}">{{ _('Best submissions') }}</a></div>
+            {% endif %}
+            {% if (editorial and editorial.is_accessible_by(request.user)) and not request.in_contest %}
+                <div><a href="{{ url('problem_editorial', problem.code) }}">{{ _('Read editorial') }}</a></div>
+            {% endif %}
+
+            {% if can_edit_problem %}
+                <div>
+                    <a href="{{ url('problem_ticket_list', problem.code) }}">{{ _('Manage tickets') }}
+                        {% if num_open_tickets %}<span class="badge">{{ num_open_tickets }}</span>{% endif %}
+                    </a>
+                </div>
+                <div><a href="{{ url('problem_edit', problem.code) }}">{{ _('Edit problem') }}</a></div>
+                {% if not problem.is_manually_managed %}
+                    <div><a href="{{ url('problem_data', problem.code) }}">{{ _('Edit test data') }}</a></div>
+                {% endif %}
+            {% elif request.user.is_authenticated and has_tickets %}
+                <div>
+                    <a href="{{ url('problem_ticket_list', problem.code) }}">{{ _('My tickets') }}
+                        {% if num_open_tickets %}<span class="badge">{{ num_open_tickets }}</span>{% endif %}
+                    </a>
+                </div>
+            {% endif %}
+
+            {% if problem.is_subs_manageable_by(request.user) %}
+                <div>
+                    <a href="{{ url('problem_manage_submissions', problem.code) }}">{{ _('Manage submissions') }}</a>
+                </div>
+            {% endif %}
+
+            {% if perms.judge.clone_problem and can_edit_problem %}
+                <div>
+                    <a href="{{ url('problem_clone', problem.code) }}">{{ _('Clone problem') }}</a>
+                </div>
+            {% endif %}
+        </div>
+    </details>
+    <details class="task-info">
+        <summary>{{ _('Problem details') }}</summary>
+        {% if not contest_problem or not contest_problem.contest.hide_problem_authors %}
+            {% cache 86400 'problem_authors' problem.id LANGUAGE_CODE %}
+                {% with authors=problem.authors.all() %}
+                    {% if authors %}
+                        <div class="problem-info-entry">
+                            <span
+                                class="pi-name">{% trans trimmed count=authors|length %}
+                            Author:
+                            {% pluralize count %}
+                            Authors:
+                        {% endtrans %}</span>
+                            <div class="pi-value authors-value">{{ link_users(authors) }}</div>
+                        </div>
+                    {% endif %}
+                    {% if problem.suggester %}
+                    <div class="problem-info-entry">
+                        <span
+                            class="pi-name">{{ _("Suggester:") }}</span>
+                            <div class="pi-value authors-value">{{ link_user(problem.suggester) }}</div>
+                        </div>
+                    {% endif %}
+                {% endwith %}
+            {% endcache %}
+        {% endif %}
+
+        {% if problem.source %}
+            <div class="problem-info-entry">
+                <span
+                    class="pi-name">{{ _('Problem source:') }}</span>
+                <div class="pi-value authors-value">{{ problem.source }}</div>
+            </div>
+        {% endif %}
+
+        {% if (not contest_problem or not contest_problem.contest.hide_problem_tags) and problem.types_list %}
+            <details id="problem-types">
+                <summary>{{ _('Problem types') }}</summary>
+                {{ problem.types_list|join(', ') }}
+            </details>
+        {% endif %}
+        {% if show_languages %}
+            <details id="allowed-langs">
+                <summary>{{ _('Allowed languages') }}</summary>
+                    {% with usable=problem.usable_common_names, langs=problem.languages_list() %}
+                        {% for lang in langs %}
+                            {%- if lang in usable -%}
+                                {{ lang }}
+                            {%- else -%}
+                                <s title="{{ _('No %(lang)s judge online', lang=lang) }}">{{ lang }}</s>
+                            {%- endif -%}
+                            {% if not loop.last %}, {% endif -%}
+                        {% endfor %}
+                    {% endwith %}
+            </details>
+        {% endif %}
+        {% if problem.is_editable_by(request.user) %}
+            <div id="available-judges">
+                <span
+                    class="pi-name">{% trans trimmed count=available_judges|length %}
+                    Judge:
+                    {% pluralize count %}
+                    Judges:
+                {% endtrans %}
+                </span>
+                <div class="pi-value judges-value">
+                    {% if available_judges %}
+                        {% if perms.judge.change_judge %}
+                            {% for judge in available_judges %}
+                                <a href="{{ url('admin:judge_judge_change', judge.id) }}">{{ judge.name }}</a>
+                                {%- if not loop.last %}, {% endif %}
+                            {% endfor %}
+                        {% else %}
+                            {{ available_judges|join(", ") }}
+                        {% endif %}
+                    {% else %}
+                        <i>{{ _('none available') }}</i>
+                    {% endif %}
+                </div>
+            </div>
+        {% endif %}
+    </details>
 {% endblock %}
 
 {% block description %}
-    <iframe name="raw_problem" id="raw_problem" title="{{ _('Printable problem statement') }}"></iframe>
     {% if problem.is_suggesting %}
         <div class="alert alert-warning alert-dismissable">
-            <a class="close">x</a>
+            <button type="button" class="close" aria-label="{{ _('Close') }}">×</button>
             <b>{{ _('This problem is only a suggestion!') }}</b>
             <br>
             {{ _('This problem cannot be accessed by normal users until it is approved by an admin or staff. Please make sure that all the data for this problem is correct.') }}
@@ -382,13 +291,17 @@
     {% include "problem/problem-detail.html" %}
 {% endblock %}
 
-{% block post_description_end %}{% endblock %}
+{% block post_description_end %}
+    {% if available %}
+        <a class="button btn-secondary statement-submit" href="{{ submit_url }}">{{ icon('send', 16) }} {{ submit_label }}</a>
+    {% endif %}
+{% endblock %}
 
 {% block comments %}
     {% if comment_lock %}
         <div class="clarifications-area">
             <div class="comments-heading-wrap">
-                <h2><i class="fa fa-question-circle"></i> {{ _('Clarifications') }}</h2>
+                <h2>{{ _('Clarifications') }}</h2>
                 {% if request.user.is_authenticated and not request.profile.mute %}
                     <a href="{{ url('new_problem_ticket', problem.code) }}" class="button clarify">
                         {%- if request.profile.current_contest.live -%}
@@ -401,12 +314,12 @@
             </div>
             {% if has_clarifications %}
                 {% for clarification in clarifications %}
-                    <div class="problem-clarification">
+                    <article class="problem-clarification">
                         <div class="time">{{ relative_time(clarification.date) }}</div>
-                        <span class="body">
-                            {{ clarification.get_description|markdown('problem', MATH_ENGINE)|reference }}
-                        </span>
-                    </div>
+                        <div class="content-description">
+                            {{ clarification.i18n_description|markdown('problem', MATH_ENGINE, first_heading=3)|reference }}
+                        </div>
+                    </article>
                 {% endfor %}
             {% else %}
                 <p class="no-comments-message">{{ _('No clarifications have been made at this time.') }}</p>

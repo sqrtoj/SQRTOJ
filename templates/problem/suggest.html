@@ -1,31 +1,22 @@
 {% extends "problem/editor.html" %}
 
 {% block body %}
-<div class="form-shell form-shell--wide">
-
-    {% if request.path == url('problem_suggest') %}
-        <div class="alert alert-warning alert-dismissable">
-            <a class="close">x</a>
-            <b>{{ _('Thanks for suggesting problem!') }}</b>
-            <br>
-            {{ _('Please keep in mind that this form is only for creating new problems. Spamming and using for wrong purposes is not allowed.') }}
-            <br>
-            {{ (_('If you don\'t know how to suggest a problem, please read [guide][0].') + '\n\n  [0]: /about/suggest_guide/')|markdown('blog', strip_paragraphs=True) }}
+    {% if request.path == url('problem_suggest') or perms.judge.import_polygon_package %}
+        <div class="editor-links">
+            {% if request.path == url('problem_suggest') %}
+                <a href="/about/suggest_guide/">{{ _('How to suggest a problem') }}</a>
+            {% endif %}
+            {% if perms.judge.import_polygon_package %}
+                <a href="{{ url('problem_import_polygon') }}">{{ _('Import problem from Codeforces Polygon package') }}</a>
+            {% endif %}
         </div>
     {% endif %}
-    {% if perms.judge.import_polygon_package %}
-        <div class="alert alert-info alert-dismissable">
-            <a class="close">x</a>
-            <a href="{{ url('problem_import_polygon') }}">{{ _('Import problem from Codeforces Polygon package') }}</a>
-        </div>
-    {% endif %}
-    <form action="" method="post" class="form-area form-shell__body" enctype="multipart/form-data">
+    <form data-guard-draft method="post" class="problem-editor editor-form" data-remove="{{ _('Remove') }}" enctype="multipart/form-data">
         {% csrf_token %}
-        <table class="django-as-table">{{ form.as_table() }}</table>
-        <div class="form-shell__actions">
-            <a href="{{ url('problem_list') }}" class="button btn-secondary">{{ _('Cancel') }}</a>
-            <input type="submit" value="{{ _('Create') }}" class="button">
+        {{ self.problem_fields() }}
+        <div class="editor-actions">
+            <a href="{{ url('problem_list_organization', organization.slug) if organization else url('problem_list') }}" class="button btn-secondary">{{ _('Cancel') }}</a>
+            <button type="submit">{{ _('Create') }}</button>
         </div>
     </form>
-</div>
 {% endblock %}

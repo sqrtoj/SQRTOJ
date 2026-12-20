@@ -1,48 +1,61 @@
 {% extends "base.html" %}
-{% block title_ruler %}{% endblock %}
+{% set page_styles = ['contest'] %}
 
 {% block title_row %}
     {% set tab = 'calendar' %}
     {% include "contest/contest-list-tabs.html" %}
 {% endblock %}
 
+{% macro events(day) %}
+    {% for event in day.events %}
+        <a class="calendar-entry" href="{{ url('contest_view', event.contest.key) }}">
+            <span>
+                {% if event.kind == 'ongoing' %}
+                    {{ _('Ongoing') }}
+                {% else %}
+                    {% if event.kind == 'start' %}{{ _('Starts') }} {% elif event.kind == 'end' %}{{ _('Ends') }} {% endif %}
+                    <time datetime="{{ event.instant.isoformat() }}">{{ event.instant|date('H:i') }}</time>
+                    {% if event.kind == 'single' %} – <time datetime="{{ event.contest.end_time.isoformat() }}">{{ event.contest.end_time|date('H:i') }}</time>{% endif %}
+                {% endif %}
+            </span>
+            {{ event.contest.name }}
+        </a>
+    {% endfor %}
+{% endmacro %}
+
 {% block body %}
-    <div class="h-scrollable-table">
-    <table id="contest-calendar">
-        <tr>
-            <th>{{ _('Sunday') }}</th>
-            <th>{{ _('Monday') }}</th>
-            <th>{{ _('Tuesday') }}</th>
-            <th>{{ _('Wednesday') }}</th>
-            <th>{{ _('Thursday') }}</th>
-            <th>{{ _('Friday') }}</th>
-            <th>{{ _('Saturday') }}</th>
-        </tr>
-        {% for week in calendar %}
-            <tr>{% for day in week %}
-                <td class="{% if day.is_today %}today{% endif %}{% if day.is_pad %} noday{% endif %}">
-                    <span class="num">{{ day.date.day }}</span>
-                    <ul class="fa-ul">
-                        {% for contest in day.starts %}
-                            <li class="start"><i class="fa fa-li fa-lg fa-step-forward"></i>
-                                <a href="{{ url('contest_view', contest.key) }}">{{ contest.name }}</a>
-                            </li>
-                        {% endfor %}
-                        {% for contest in day.oneday %}
-                            <li class="oneday">
-                                <i class="fa fa-li fa-lg fa-play"></i>
-                                <a href="{{ url('contest_view', contest.key) }}">{{ contest.name }}</a>
-                            </li>
-                        {% endfor %}
-                        {% for contest in day.ends %}
-                            <li class="end"><i class="fa fa-li fa-lg fa-step-backward"></i>
-                                <a href="{{ url('contest_view', contest.key) }}">{{ contest.name }}</a>
-                            </li>
-                        {% endfor %}
-                    </ul>
-                </td>
-            {% endfor %}</tr>
-        {% endfor %}
+    <table id="contest-calendar" aria-label="{{ title }}">
+        <thead>
+            <tr>
+                {% for label in [_('Sunday'), _('Monday'), _('Tuesday'), _('Wednesday'), _('Thursday'), _('Friday'), _('Saturday')] %}
+                    <th scope="col">{{ label }}</th>
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody>
+            {% for week in calendar %}
+                <tr>
+                    {% for day in week %}
+                        <td{% if day.is_today %} class="today"{% elif day.is_pad %} class="noday"{% endif %}>
+                            <time datetime="{{ day.date.isoformat() }}"{% if day.is_today %} aria-current="date"{% endif %}>{{ day.date.day }}</time>
+                            {{ events(day) }}
+                        </td>
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+        </tbody>
     </table>
+    <div class="calendar-agenda">
+        {% set listed = namespace(any=false) %}
+        {% for week in calendar %}
+            {% for day in week if not day.is_pad and day.events %}
+                {% set listed.any = true %}
+                <section>
+                    <h2><time datetime="{{ day.date.isoformat() }}"{% if day.is_today %} aria-current="date"{% endif %}>{{ day.label }}</time></h2>
+                    {{ events(day) }}
+                </section>
+            {% endfor %}
+        {% endfor %}
+        {% if not listed.any %}<p class="empty-state card">{{ _('No contests this month.') }}</p>{% endif %}
     </div>
 {% endblock %}

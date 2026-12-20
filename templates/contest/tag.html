@@ -1,9 +1,14 @@
-{% extends "base.html" %}
+{% extends "common-content.html" %}
+{% set page_styles = ['contest'] %}
 
-{% block content_title %}
-    {% include "contest/tag-title.html" %}
-{% endblock %}
+{% block content_title %}{% include "contest/tag-title.html" %}{% endblock %}
 
 {% block body %}
+    <div class="editor-links">
+        <a href="{{ url('contest_list') }}">{{ _('Contests') }}</a>
+        {% if perms.judge.change_contesttag %}
+            <a href="{{ url('admin:judge_contesttag_change', tag.id) }}">{{ _('Edit') }}</a>
+        {% endif %}
+    </div>
     {% include "contest/tag-ajax.html" %}
 {% endblock %}

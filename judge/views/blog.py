@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Count, FilteredRelation, Max, Prefetch, Q
+from django.db.models import Count, FilteredRelation, Prefetch, Q
 from django.db.models.expressions import F, Value
 from django.db.models.functions import Coalesce
 from django.http import (Http404, HttpResponseBadRequest,
@@ -21,12 +21,15 @@ from judge.forms import BlogPostForm
 from judge.models import (BlogPost, BlogVote, Comment, Contest, Language,
                           Problem, Profile, Submission, Ticket)
 from judge.tasks import on_new_blogpost
-from judge.utils.cachedict import CacheDict
 from judge.utils.diggpaginator import DiggPaginator
 from judge.utils.opengraph import generate_opengraph
 from judge.utils.tickets import filter_visible_tickets
 from judge.utils.unicode import remove_accents
 from judge.utils.views import TitleMixin, generic_message
+
+
+def _vote_requirement():
+    return _('You must solve at least %d problems before you can vote.') % settings.VNOJ_INTERACT_MIN_PROBLEM_COUNT
 
 
 @login_required
@@ -41,13 +44,11 @@ def vote_blog(request, delta):
         return HttpResponseBadRequest()
 
     if request.profile.is_new_user:
-        return HttpResponseBadRequest(_('You must solve at least %d problems before you can vote.')
-                                      % settings.VNOJ_INTERACT_MIN_PROBLEM_COUNT,
-                                      content_type='text/plain')
+        return HttpResponseBadRequest(_vote_requirement(), content_type='text/plain')
 
     if request.profile.mute:
         suffix_msg = '' if request.profile.ban_reason is None else _(' Reason: ') + request.profile.ban_reason
-        return HttpResponseBadRequest(_('Your part is silent, little toad.') + suffix_msg, content_type='text/plain')
+        return HttpResponseBadRequest(_('Your account cannot vote.') + suffix_msg, content_type='text/plain')
 
     try:
         blog_id = int(request.POST['id'])
@@ -135,12 +136,15 @@ class PostListBase(ListView):
         context = super(PostListBase, self).get_context_data(**kwargs)
         context['first_page_href'] = None
         context['title'] = self.title or _('Page %d of Posts') % context['page_obj'].number
+        if self.request.user.is_authenticated and self.request.profile.is_new_user:
+            context['vote_requirement'] = _vote_requirement()
+        context['show_comments'] = not self.request.official_contest_mode or self.request.user.is_superuser
         context['post_comment_counts'] = {
             int(page[2:]): count for page, count in
             Comment.objects
                    .filter(page__in=['b:%d' % post.id for post in context['posts']], hidden=False)
                    .values_list('page').annotate(count=Count('page')).order_by()
-        }
+        } if context['show_comments'] else {}
         return context
 
 
@@ -157,12 +161,12 @@ def _get_or_set_cache(key, producer, timeout=HOMEPAGE_CACHE_TTL):
 
 def _get_cached_homepage_stats():
     return _get_or_set_cache(
-        'homepage:stats:v1',
+        'homepage:counts:v2',
         lambda: {
             'user_count': Profile.objects.count(),
+            'contest_count': Contest.get_public_contests().count(),
             'problem_count': Problem.get_public_problems().count(),
-            'submission_count': Submission.objects.aggregate(max_id=Max('id'))['max_id'] or 0,
-            'language_count': Language.objects.count(),
+            'submission_count': Submission.objects.count(),
         },
     )
 
@@ -172,7 +176,7 @@ def _get_cached_top_rated_users():
     return _get_or_set_cache(
         f'homepage:top_rating:{limit}:v3',
         lambda: list(
-            Profile.objects.order_by('-rating')
+            Profile.objects.order_by('-rating', 'id')
             .filter(rating__isnull=False, is_unlisted=False)
             .select_related('user', 'display_badge')
             .only('performance_points', 'display_rank', 'rating', 'username_display_override', 'mute',
@@ -187,7 +191,7 @@ def _get_cached_top_contributors():
     return _get_or_set_cache(
         f'homepage:top_contrib:{limit}:v2',
         lambda: list(
-            Profile.objects.order_by('-contribution_points')
+            Profile.objects.order_by('-contribution_points', 'id')
             .filter(contribution_points__gt=0, is_unlisted=False)
             .select_related('user', 'display_badge')
             .only('contribution_points', 'display_rank', 'rating', 'username_display_override', 'mute',
@@ -195,6 +199,21 @@ def _get_cached_top_contributors():
                   'display_badge__mini', 'display_badge__name')[:limit],
         ),
     )
+
+
+def _home_schedule(user):
+    now = timezone.now()
+    contests = Contest.get_visible_contests(user).filter(is_visible=True, end_time__gt=now).only(
+        'key', 'name', 'start_time', 'end_time',
+    )
+    # Even on a busy day keep the next start in view.
+    current = list(contests.filter(start_time__lte=now).order_by('end_time', 'id')[:4])
+    upcoming = list(contests.filter(start_time__gt=now).order_by('start_time', 'id')[:max(1, 4 - len(current))])
+    return {
+        'today': timezone.localdate(now),
+        'current_contests': current[:4 - len(upcoming)],
+        'future_contests': upcoming,
+    }
 
 
 class PostList(PostListBase):
@@ -214,42 +233,35 @@ class PostList(PostListBase):
 
         if self.show_all_blogs:
             self.tab = 'blog_list'
-            queryset = queryset.order_by('-publish_on')
+            queryset = queryset.order_by('-publish_on', '-id')
         else:
-            queryset = queryset.filter(global_post=True).order_by('-sticky', '-publish_on')
+            queryset = queryset.filter(global_post=True).order_by('-sticky', '-publish_on', '-id')
 
         return queryset
 
     def get_context_data(self, **kwargs):
         context = super(PostList, self).get_context_data(**kwargs)
-        context['first_page_href'] = reverse('home')
-
-        context['newsfeed_link'] = f"{reverse('home')}?show_all_blogs=false"
-        context['all_blogs_link'] = f"{reverse('home')}?show_all_blogs=true"
+        context['home_feed'] = home_feed = self.template_name == 'home.html'
+        feed = reverse('home' if home_feed else 'blog_post_list')
+        context['newsfeed_link'] = f'{feed}?show_all_blogs=false'
+        context['all_blogs_link'] = f'{feed}?show_all_blogs=true'
 
         context['show_all_blogs'] = self.show_all_blogs
 
         context['page_prefix'] = reverse('blog_post_list')
-        context['comments'] = Comment.most_recent(self.request.user, 10)
-        context['page_titles'] = CacheDict(lambda page: Comment.get_page_title(page))
+        context['page_suffix'] = '?show_all_blogs=' + str(self.show_all_blogs).lower()
+        context['first_page_href'] = context['page_prefix'] + context['page_suffix']
+        if context['show_comments']:
+            context['comments'] = Comment.most_recent(self.request.user, 10)
 
-        stats = _get_cached_homepage_stats()
-        context['user_count'] = stats['user_count']
-        context['problem_count'] = stats['problem_count']
-        context['submission_count'] = stats['submission_count']
-        context['language_count'] = stats['language_count']
-
-        now = timezone.now()
-
-        visible_contests = list(
-            Contest.get_visible_contests(self.request.user)
-            .filter(Q(start_time__gt=now) | Q(start_time__lte=now, end_time__gt=now), is_visible=True)
-            .only('key', 'name', 'start_time', 'end_time')
-            .order_by('start_time'),
-        )
-
-        context['current_contests'] = [contest for contest in visible_contests if contest.start_time <= now]
-        context['future_contests'] = [contest for contest in visible_contests if contest.start_time > now]
+        if home_feed:
+            has_header = self.request.misc_config['home_page_top']
+            if not self.request.in_contest:
+                context.update(_home_schedule(self.request.user))
+            if has_header or not self.request.in_contest:
+                context.update(_get_cached_homepage_stats())
+            if has_header:
+                context['language_count'] = _get_or_set_cache('homepage:languages', Language.objects.count)
 
         context['top_rated_users'] = self.get_top_rated_users()
         context['top_contrib'] = self.get_top_contributors()
@@ -306,6 +318,8 @@ class PostView(TitleMixin, CommentedDetailView):
     def get_context_data(self, **kwargs):
         context = super(PostView, self).get_context_data(**kwargs)
 
+        if self.request.user.is_authenticated and self.request.profile.is_new_user:
+            context['vote_requirement'] = _vote_requirement()
         metadata = generate_opengraph('generated-meta-blog:%d' % self.object.id,
                                       self.object.summary or self.object.content, 'blog')
         context['meta_description'] = metadata[0]

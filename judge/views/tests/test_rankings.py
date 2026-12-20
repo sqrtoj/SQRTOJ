@@ -1,0 +1,157 @@
+from unittest.mock import patch
+
+from django.test import TestCase
+from django.urls import reverse
+from django.utils.translation import override
+
+from judge.contest_format.icpc import ICPCContestFormat
+from judge.models import CombinedContestRanking, Contest
+from judge.models.tests.util import create_contest, create_contest_participation, create_contest_problem, \
+    create_organization, create_user
+
+
+class RankingDisplayTestCase(TestCase):
+    fixtures = ['language_all.json']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.contest = create_contest('round', is_visible=True, scoreboard_visibility=Contest.SCOREBOARD_HIDDEN)
+        cls.task = create_contest_problem(cls.contest, 'ranges')
+        cls.entry = create_contest_participation(cls.contest, 'contestant')
+        cls.entry.format_data = {str(cls.task.pk): {
+            'points': 100, 'time': 241, 'tries': 3, 'frozen_points': 0, 'frozen_tries': 1, 'is_frozen': True,
+        }}
+
+    def test_hidden_scoreboard_has_no_page_or_ajax_fragment_for_guest(self):
+        url = reverse('contest_ranking', args=[self.contest.key])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(url, {'raw': 1}).status_code, 404)
+
+    def test_lookup_stays_in_contest_and_totals_have_a_scope(self):
+        contest = create_contest('visible', is_visible=True)
+        create_contest_problem(contest, 'visible_task')
+        create_contest_participation(contest, 'member')
+        url = reverse('contest_ranking', args=[contest.key])
+        response = self.client.get(url, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertContains(response, 'hidden data-local="true"')
+        self.assertContains(response, 'id="reveal-participant"')
+        self.assertContains(response, '<noscript>Use your browser')
+        self.assertNotContains(response, 'action="%s"' % reverse('user_ranking_redirect'))
+        self.assertContains(response, 'data-no-organizations')
+        self.assertContains(response, 'id="user-member"')
+        fragment = self.client.get(url, {'raw': 1})
+        self.assertContains(fragment, 'data-ranking-totals', count=1)
+        self.assertNotContains(fragment, 'id="user-search"')
+
+    def test_combined_groups_follow_visible_problem_order_and_keep_qualified_codes(self):
+        first = create_contest('first', name='Opening round', is_visible=True)
+        second = create_contest('second', name='Final round', is_visible=True, start_time=first.start_time)
+        empty = create_contest('empty', name='Unused round', is_visible=True)
+        create_contest_problem(first, 'repeat', order=2)
+        create_contest_problem(first, 'start', order=1)
+        create_contest_problem(second, 'repeat')
+        create_contest_participation(second, 'member')
+        ranking = CombinedContestRanking.objects.create(key='series', name='Series', is_visible=True)
+        ranking.contests.add(second, self.contest, first, empty)
+        response = self.client.get(ranking.get_absolute_url())
+        self.assertContains(response, 'scope="colgroup"', count=2)
+        self.assertContains(response, 'scope="colgroup" colspan="2"')
+        self.assertContains(response, 'scope="colgroup" colspan="1"')
+        self.assertNotContains(response, 'Unused round')
+        self.assertNotContains(response, 'round / ranges')
+        headings = response.content.decode().split('<thead>')[1].split('</thead>')[0]
+        self.assertLess(headings.index('Opening round'), headings.index('Final round'))
+        self.assertLess(headings.index('first / start'), headings.index('first / repeat'))
+        self.assertLess(headings.index('first / repeat'), headings.index('second / repeat'))
+        self.assertNotContains(response, 'data-my-handle')
+
+    def test_cached_table_does_not_include_viewer_controls(self):
+        contest = create_contest('visible', is_visible=True, scoreboard_cache_timeout=30)
+        participant = create_contest_participation(contest, 'member')
+        url = reverse('contest_ranking', args=[contest.key])
+        self.client.force_login(participant.user.user)
+        self.assertContains(self.client.get(url), 'data-my-handle="member"')
+        self.assertNotContains(self.client.get(url, {'raw': 1}), 'data-my-handle')
+        self.client.logout()
+        self.assertNotContains(self.client.get(url), 'data-my-handle')
+
+    def test_empty_standings_offer_an_exit_without_a_wide_table_or_totals(self):
+        contest = create_contest('unused', is_visible=True, csv_ranking='Username,User,Global')
+        create_contest_problem(contest, 'task')
+        ranking = CombinedContestRanking.objects.create(key='empty', name='Series', is_visible=True)
+        ranking.contests.add(contest)
+        for route in ('contest_ranking', 'contest_official_ranking'):
+            with self.subTest(route=route):
+                url = reverse(route, args=[contest.key])
+                fragment = self.client.get(url, {'raw': 1})
+                self.assertContains(fragment, 'data-ranking-empty')
+                self.assertContains(fragment, reverse('contest_view', args=[contest.key]))
+                self.assertNotContains(fragment, '<table')
+                self.assertNotContains(fragment, 'data-ranking-totals')
+                page = self.client.get(url)
+                if route == 'contest_ranking':
+                    self.assertContains(page, 'show-virtual-participations-checkbox')
+                else:
+                    self.assertNotContains(page, 'show-virtual-participations-checkbox')
+        page = self.client.get(ranking.get_absolute_url())
+        self.assertContains(page, 'data-ranking-empty')
+        self.assertNotContains(page, 'id="combined-ranking-table" class="users-table')
+
+    def test_unknown_and_unlisted_handles_offer_the_same_retry(self):
+        hidden = create_user('unlisted')
+        hidden.profile.is_unlisted = True
+        hidden.profile.save(update_fields=['is_unlisted'])
+        for route, listing in [('user_ranking_redirect', 'user_list'),
+                               ('user_contributor_redirect', 'contributors_list')]:
+            for handle in ('unlisted', 'missing', '', '<script>'):
+                with self.subTest(route=route, handle=handle):
+                    response = self.client.get(reverse(route), {'handle': handle}, follow=True)
+                    self.assertEqual(response.request['PATH_INFO'], reverse(listing))
+                    self.assertContains(response, 'aria-describedby="search-feedback" aria-invalid="true"')
+                    self.assertContains(response, 'action="%s"' % reverse(route))
+                    self.assertNotContains(response, 'value="<script>"')
+                    self.assertNotContains(response, 'id="user-unlisted"')
+        response = self.client.get(reverse('user_search_select2_ajax'), {'term': 'unlisted'})
+        self.assertEqual(response.json()['results'], [])
+
+    @patch('judge.views.user.UserList.paginate_by', 1)
+    @patch('judge.views.user.ContribList.paginate_by', 1)
+    def test_find_uses_the_canonical_handle_and_rank_order_for_ties(self):
+        solver = create_user('NewSolver')
+        for route, listing in [('user_ranking_redirect', 'user_list'),
+                               ('user_contributor_redirect', 'contributors_list')]:
+            response = self.client.get(reverse(route), {'handle': '  newsolver '})
+            self.assertEqual(response.url, '%s?page=2#user-NewSolver' % reverse(listing))
+            self.assertContains(self.client.get(response.url), 'id="user-NewSolver"')
+        solver.profile.rating = 0
+        solver.profile.save(update_fields=['rating'])
+        self.assertRedirects(self.client.get(reverse('user_ranking_redirect'), {'handle': 'NewSolver'}),
+                             reverse('user_list') + '#user-NewSolver')
+
+    def test_icpc_frozen_cell_only_uses_visible_attempts(self):
+        scoring = ICPCContestFormat(self.contest, None)
+        with override('en'):
+            frozen = scoring.display_user_problem(self.entry, self.task, {}, frozen=True)
+            self.assertIn('Tried, pending', frozen)
+            self.assertIn('1 try', frozen)
+            self.assertNotIn('solving-time', frozen)
+            self.assertNotIn('3 tries', frozen)
+            first = scoring.display_user_problem(self.entry, self.task, {str(self.task.pk): self.entry.pk})
+            self.assertIn('Solved first', first)
+            self.assertIn('3 tries', first)
+            self.assertIn('aria-hidden="true"', first)
+
+    def test_sort_keeps_unlisted_memberships_out_of_public_table(self):
+        solver = create_user('member')
+        hidden = create_organization('unlisted', is_unlisted=True)
+        solver.profile.organizations.add(hidden)
+        blue = create_organization('blue', is_unlisted=False)
+        amber = create_organization('amber', is_unlisted=False)
+        url = reverse('organization_list')
+        response = self.client.get(url, {'order': 'name'})
+        self.assertEqual(list(response.context_data['organizations']), [amber, blue])
+        self.assertNotContains(response, hidden.get_absolute_url())
+        self.client.force_login(solver)
+        response = self.client.get(url, {'order': '-name'})
+        self.assertEqual(list(response.context_data['organizations']), [blue, amber])
+        self.assertEqual(list(response.context_data['my_organizations']), [hidden])

@@ -1,0 +1,11 @@
+{% extends "admin/actions.html" %}
+{% load i18n %}
+{% block actions-form %}
+    <label><span class="action-label">{% trans "Actions" %}</span>{{ action_form.action }}</label>
+    {{ action_form.select_across }}
+{% endblock %}
+{% block actions-submit %}
+    <button type="submit" class="button" name="index" value="{{ action_index|default:0 }}"
+            data-confirm="{% trans 'Apply this action to the selection?' %}">{% trans "Apply" %}</button>
+    <noscript><label><input type="checkbox" required>{% trans "Confirm the selected action" %}</label></noscript>
+{% endblock %}

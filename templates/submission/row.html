@@ -1,110 +1,123 @@
-{% set can_view, can_edit = submission_layout(submission, profile_id, request.user, completed_problem_ids, editable_problem_ids, tester_problem_ids) %}
-<div class="sub-result {{ submission.result_class }}">
-    <div class="score">
-        {%- if submission.is_graded -%}
-            {%- if submission.status in ('IE', 'CE', 'AB') -%}
-                ---
-            {%- else -%}
-                {{ submission.case_points|floatformat(-3) }} / {{ submission.case_total|floatformat(0) }}
-            {%- endif -%}
-        {%- else -%}
-            <i class="fa fa-spinner fa-pulse grading-spinner"></i>
-        {%- endif -%}
-    </div>
-
-    <div class="state">
-        <span title="{{ submission.long_status }}" class="status">{{ submission.short_status }}</span> |
-        <span class="language">{{ submission.language.short_display_name }}</span>
-    </div>
-</div>
-{% set can_view_testcase_status = request.user.is_superuser or submission.problem.testcase_result_visibility_mode == 'A' %}
-<div class="sub-main">
-    <div class="sub-info{% if submission.status == 'G' %} sub-info-grading{% endif %}">
-        {% if show_problem %}
-            <div class="name">
-                <a href="{{ url('problem_detail', submission.problem.code) }}">{{ problem_name }}</a>
-            </div>
-        {% endif %}
-        <div>
-            {{ link_user(submission.user) }}
-            <br class="xs-br">
-            <span class="time">{{ relative_time(submission.date) }}</span>
-            {% if not request.in_contest and submission.contest_object_id %}
-                <a href="{{ url('contest_view', submission.contest_object.key) }}"
-                   class="submission-contest">
-                    <i title="{{ submission.contest_object.name }}" class="fa fa-dot-circle-o"></i>
-                </a>
-            {% endif %}
-        </div>
-    </div>
-
-    {% if submission.status == 'G' and can_view_testcase_status %}
-        <div class="sub-testcase">
-            {%- if submission.current_testcase > 0 -%}
-                {{ _('Case #%(case)s', case=submission.current_testcase) }}
-            {%- else -%}
-                ...
-            {%- endif -%}
-        </div>
-    {% endif %}
-
-    {% if can_view %}
-        <div class="sub-prop"><div>
-            <a href="{{ url('submission_status', submission.id) }}">
-                <i class="fa fa-eye fa-fw"></i><span class="label">{{ _('view') }}</span>
-            </a> ·
-            {% if not submission.language.file_only %}
-                <a href="{{ url('submission_source', submission.id) }}">
-                    <i class="fa fa-file-code-o fa-fw"></i><span class="label">{{ _('source') }}</span>
-                </a>
-            {% else %}
-                <a href="{{ url('submission_source_download', submission.id) }}">
-                    <i class="fa fa-download fa-fw"></i><span class="label">{{ _('download') }}</span>
-                </a>
-            {% endif %}
-            {% if perms.judge.rejudge_submission and can_edit %} ·
-                {% if not submission.is_locked %}
-                    <a href="#" onclick="rejudge_submission({{ submission.id }}, event);return false">
-                        <i class="fa fa-refresh fa-fw"></i><span class="label">{{ _('rejudge') }}</span>
-                    </a>
-                {% else %}
-                    <i class="fa fa-refresh fa-fw grey-icon"></i>
-                    <span class="label grey-label"
-                          title="{{ _('This submission has been locked, and cannot be rejudged.') }}">
-                        {{ _('locked') }}
-                    </span>
-                {% endif %}
-            {% endif %}
-            {% if can_edit %}
-                {% if not submission.language.file_only %} ·
-                    <a href="{{ url('problem_submission_diff', submission.problem.code) }}?username={{ submission.user.user.username }}&highlight={{ submission.id }}">
-                        <i class="fa fa-files-o fa-fw"></i><span class="label">{{ _('diff') }}</span>
-                    </a>
-                {% endif %}
-                {% if request.user.is_superuser %} ·
-                    <a href="{{ url('admin:judge_submission_change', submission.id) }}">
-                        <i class="fa fa-cog fa-fw"></i><span class="label">{{ _('admin') }}</span>
-                    </a>
-                {% endif %}
-            {% endif %}
-        </div></div>
-    {% endif %}
-</div>
-
-
-<div class="sub-usage">
-    {% if submission.status in ('QU', 'P', 'G', 'CE', 'IE', 'AB') or not can_view_testcase_status %}
-        <div class="time">---</div>
-        <div class="memory">---</div>
-    {% else %}
-        {% if "TLE" != submission.result %}
-            <div title="{{ submission.time or 0 }}s" class="time">
-                {{ (submission.time or 0)|floatformat(2) }}s
-            </div>
+{% from "ui-icons.html" import icon %}
+{% from "submission/verdict.html" import result_name %}
+{% set can_view, can_edit = submission_layout(submission, profile_id, request.user, completed_problem_ids, editor_problem_ids, tester_problem_ids) %}
+{% set show_resources = request.user.is_superuser or submission.problem.testcase_result_visibility_mode == 'A' %}
+{% set show_metrics = show_resources and submission.status == 'D' %}
+{% set outcome = submission.display_outcome %}
+{% set scored = submission.has_case_score %}
+{% set verdict = result_name(submission) %}
+{% set result_tag = 'a' if can_view else 'div' %}
+{% set status_url = url('submission_status', submission.id) %}
+<tr class="submission-row" id="{{ submission.id }}" role="row" data-handle="{{ submission.user.user.username }}"
+    data-language="{{ submission.language.key }}" data-outcome="{{ outcome }}"{% if scored %} style="--score: {{ submission.score_percentage }}%"{% endif %}
+    {% if show_problem %} data-code="{{ submission.problem.code }}"{% endif %}>
+    <th scope="row" role="rowheader" class="sub-id">
+        {% if can_view %}
+            <a href="{{ status_url }}" aria-label="{{ _('View submission') }} #{{ submission.id }}">#{{ submission.id }}</a>
         {% else %}
-            <div class="time">---</div>
+            #{{ submission.id }}
         {% endif %}
-        {# No one actually likes IEC prefixes, Jinja2. #}
-        <div class="memory">{{ (submission.memory_bytes|filesizeformat(True)).replace('i', '') }}</div>
+    </th>
+    <td class="sub-date" role="cell">
+        <time datetime="{{ submission.date.isoformat() }}" data-day="{{ submission.date|date('Y-m-d') }}"
+              title="{{ submission.date|date('Y-m-d H:i:s T') }}">
+            {{ submission.date|date('d/m/Y' if LANGUAGE_CODE == 'vi' else 'Y-m-d') }}
+            <span>{{ submission.date|date('H:i:s') }}</span>
+        </time>
+    </td>
+    <td class="sub-author" role="cell"{% if submission.user.user.username|length > 8 %} data-long-handle{% endif %}>{{ link_user(submission.user) }}</td>
+    {% if show_problem %}
+        <td class="sub-main" role="cell">
+            <div class="sub-problem">
+                <a class="name" href="{{ url('problem_detail', submission.problem.code) }}">{{ problem_name }} <code>({{ submission.problem.code }})</code></a>
+                {% if not request.in_contest and submission.contest_object_id %}
+                    <a href="{{ url('contest_view', submission.contest_object.key) }}" class="submission-contest"
+                       aria-label="{{ submission.contest_object.name }}" title="{{ submission.contest_object.name }}">
+                        {{ icon('contest', 16) }}
+                    </a>
+                {% endif %}
+            </div>
+        </td>
     {% endif %}
-</div>
+    <td class="language" role="cell">{{ submission.language.short_display_name }}</td>
+    <td class="sub-verdict" role="cell">
+        <{{ result_tag }} class="sub-result {{ outcome }}"
+            {% if can_view %}data-status-link href="{{ status_url }}"{% endif %}
+            data-id="{{ submission.id }}" data-graded="{{ 1 if submission.is_graded else 0 }}"
+            data-status="{{ submission.status }}" data-result="{{ (submission.result or '') if submission.status == 'D' else '' }}"
+            data-verdict="{{ verdict }}" title="{{ verdict }}">
+            {% if can_view %}<span class="visually-hidden">{{ _('View submission') }} #{{ submission.id }} · </span>{% endif %}
+            <span class="result-label">
+                {% if scored %}
+                    <span class="status">{{ 'PA' if outcome == '_AC' else submission.short_status }}</span>
+                    <span class="visually-hidden">{{ verdict }}</span>
+                    <span class="score">{{ submission.case_points|submission_points }} / {{ submission.case_total|submission_points }}</span>
+                {% else %}
+                    <span class="status">{{ verdict }}</span>
+                    {% if show_resources and submission.status == 'G' and submission.current_testcase > 0 %}
+                        <span>{{ _('Case #%(case)s', case=submission.current_testcase) }}</span>
+                    {% endif %}
+                {% endif %}
+            </span>
+            {% if submission.is_pretested %}<small>{{ _('Pretest') }}</small>{% endif %}
+        </{{ result_tag }}>
+    </td>
+    <td class="sub-time" role="cell">
+        {{ submission.time|execution_time_ms if show_metrics and submission.result != 'TLE' else '—' }}
+    </td>
+    <td class="sub-memory" role="cell">
+        {{ submission.memory|memory_mb if show_metrics else '—' }}
+    </td>
+    {% if request.user.is_authenticated %}
+        <td class="sub-tools" role="cell">
+            {% if can_view %}
+                <div class="row-actions">
+                    {% if not submission.source_id %}
+                        <span class="sub-no-source" title="{{ _('Source unavailable') }}">—<span class="visually-hidden">{{ _('Source unavailable') }}</span></span>
+                    {% elif not submission.language.file_only %}
+                        <a href="{{ url('submission_source', submission.id) }}" title="{{ _('View source') }}"
+                           aria-label="{{ _('View source') }} #{{ submission.id }}">{{ icon('problems', 18) }}</a>
+                    {% else %}
+                        <a href="{{ url('submission_source_download', submission.id) }}" title="{{ _('Download') }}"
+                           aria-label="{{ _('Download') }} #{{ submission.id }}">{{ icon('download', 18) }}</a>
+                    {% endif %}
+                    {% set admin_access = can_edit and request.user.is_staff and (perms.judge.edit_all_problem or submission.problem_id in editor_problem_ids) %}
+                    {% set show_rejudge = submission.source_id and submission.is_graded and perms.judge.rejudge_submission %}
+                    {% if admin_access or (can_edit and (show_rejudge or (submission.source_id and not submission.language.file_only))) %}
+                        <details class="sub-management">
+                            <summary aria-label="{{ _('Actions') }} #{{ submission.id }}" title="{{ _('Actions') }}">{{ icon('more') }}</summary>
+                            <div class="submission-popover">
+                                {% if show_rejudge %}
+                                    {% if not submission.is_locked %}
+                                        {% with row_action=true %}{% include "submission/rejudge.html" %}{% endwith %}
+                                    {% else %}
+                                        <button type="button" class="btn-ghost" disabled aria-label="{{ _('Locked') }}"
+                                                title="{{ _('This submission has been locked, and cannot be rejudged.') }}">
+                                            {{ icon('lock', 18) }} <span>{{ _('Locked') }}</span>
+                                        </button>
+                                    {% endif %}
+                                {% endif %}
+                                {% if submission.source_id and not submission.language.file_only %}
+                                    <a href="{{ url('problem_submission_diff', submission.problem.code) }}?username={{ submission.user.user.username|urlencode }}&amp;highlight={{ submission.id }}"
+                                       title="{{ _('Diff this submission') }}" aria-label="{{ _('Diff this submission') }} #{{ submission.id }}">
+                                        {{ icon('compare', 18) }} <span>{{ _('Diff this submission') }}</span>
+                                    </a>
+                                {% endif %}
+                                {% if admin_access %}
+                                    <a href="{{ url('admin:judge_submission_change', submission.id) }}" title="{{ _('Admin') }}"
+                                       aria-label="{{ _('Admin') }} #{{ submission.id }}">
+                                        {{ icon('settings', 18) }} <span>{{ _('Admin') }}</span>
+                                    </a>
+                                {% endif %}
+                            </div>
+                        </details>
+                    {% endif %}
+                    {% if not show_problem and not request.in_contest and submission.contest_object_id %}
+                        <a href="{{ url('contest_view', submission.contest_object.key) }}" class="submission-contest"
+                           aria-label="{{ submission.contest_object.name }}" title="{{ submission.contest_object.name }}">{{ icon('contest', 16) }}</a>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </td>
+    {% endif %}
+</tr>

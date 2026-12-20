@@ -1,4 +1,7 @@
-{% extends "base.html" %}
-{% block body %}
-    <p>{{ _('%(key)s is an invalid activation key.', key=activation_key) }}</p>
+{% extends "registration/account.html" %}
+
+{% block account_heading %}{{ _('This activation link is invalid or has expired.') }}{% endblock %}
+
+{% block account_body %}
+    <a class="button" href="{{ url('registration_register') }}">{{ _('Create an account') }}</a>
 {% endblock %}

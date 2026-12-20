@@ -1,29 +1,31 @@
 <style>
     .first-solve {
-        background-color: #1daa1d !important;
+        background-color: var(--color-text) !important;
     }
 
     .full-score {
-        color: black;
-        background-color: #60e760;
+        color: var(--color-text);
+        background-color: var(--color-accent-soft);
     }
 
     .failed-score {
-        color: black;
-        background-color: #e87272;
-    }
-
-    .pending {
-        background-color: #6666ff;
-        color: #ffffff;
+        color: var(--color-text);
+        background-color: var(--color-danger-bg);
     }
 
     .failed-score a, .full-score a {
-        color: black;
+        color: var(--color-text);
     }
 
-    .pending a {
-        color: #ffffff !important;
+    .first-solve, .first-solve a, .first-solve .solving-time-minute {
+        color: var(--color-surface);
+    }
+
+    .failed-score, .failed-score a { color: var(--color-danger); }
+
+    .pending, .pending a {
+        background-color: var(--color-surface-alt);
+        color: var(--color-text);
     }
 
     .solving-time {
@@ -31,7 +33,7 @@
     }
 
     .solving-time-minute {
-        color: black;
-        font-size: 1.25em;
+        color: var(--color-text);
+        font-size: var(--text-xs);
     }
 </style>

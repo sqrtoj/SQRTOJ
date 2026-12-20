@@ -1,0 +1,18 @@
+{% load i18n %}
+{% if not own %}<h2>{% trans "Recent actions" %}</h2>{% endif %}
+<ul>
+    {% for entry in entries %}
+        <li>
+            {% if entry.is_deletion or not entry.get_admin_url %}
+                {{ entry.object_repr }}
+            {% else %}
+                <a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>
+            {% endif %}
+            <small>
+                {% if entry.is_deletion %}{% trans "Deleted" %}{% elif entry.is_addition %}{% trans "Added" %}{% else %}{% trans "Changed" %}{% endif %}
+                {% if not own %} · {{ entry.user.get_username }}{% endif %}
+                · <time datetime="{{ entry.action_time|date:'c' }}">{{ entry.action_time|date:'SHORT_DATETIME_FORMAT' }}</time>
+            </small>
+        </li>
+    {% endfor %}
+</ul>

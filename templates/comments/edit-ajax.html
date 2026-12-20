@@ -1,18 +1,10 @@
-<div class="comment-submit comment-edit-form">
-    <form id="comment-edit" action="{{ request.path }}" method="post">
-        <span style="display: none" class="comment-id">{{ comment.id }}</span>
-        <span style="display: none" class="read-back">{{ url('comment_content', comment.id) }}</span>
-        {% csrf_token %}
-        {% if form.non_field_errors() or form.body.errors %}
-            <div class="form-errors">
-                {{ form.non_field_errors() }}
-                {{ form.body.errors }}
-            </div>
-        {% endif %}
-        <div class="comment-post-wrapper">
-            <div class="comment-form-body">{{ form.body }}</div>
-        </div>
-        <hr>
-        <input style="float: right" type="submit" value="{{ _('Post!') }}" class="button">
-    </form>
-</div>
+{% from "form-fields.html" import field_row %}
+<form data-guard-draft id="comment-edit" class="card comment-edit-form" method="post" action="{{ request.path }}">
+    {% csrf_token %}
+    {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
+    {{ field_row(form.body, _('Comment body')) }}
+    <div class="editor-actions">
+        <a href="{{ comment.get_absolute_url() }}" class="button btn-secondary">{{ _('Cancel') }}</a>
+        <button type="submit">{{ _('Save') }}</button>
+    </div>
+</form>

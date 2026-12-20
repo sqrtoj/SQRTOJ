@@ -1,20 +1,58 @@
 {% extends "base.html" %}
+{% set page_styles = ['attempt'] %}
+{% from "ui-icons.html" import icon %}
+
+{% block title_row %}
+    <a class="back-link" href="{{ url('problem_detail', submission.problem.code) }}">
+        {{ icon('back', 18) }} {{ submission.problem.translated_name(request.LANGUAGE_CODE) }}
+    </a>
+    <div class="submission-heading">
+        <h1>{{ _('Submission #%(id)s', id=submission.id) }}</h1>
+        <div class="submission-meta">
+            {{ link_user(submission.user) }}
+            <time datetime="{{ submission.date.isoformat() }}">{{ submission.date|date(_('N j, Y, g:i a')) }}</time>
+            {% if submission.problem.is_editable_by(request.user) %}
+                {% if submission.judged_on %}<span>{{ _('Judge') }} · {{ submission.judged_on.name }}</span>{% endif %}
+                {% if request.user.is_staff and (perms.judge.edit_all_problem or submission.problem.is_editor(request.profile)) %}
+                    <a href="{{ url('admin:judge_submission_change', submission.id) }}">{{ _('Admin') }}</a>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}
 
 {% block header %}
-    <span class="submission-info">
-        <span class="submission-date">
-            {% with date=submission.date|date(_('N j, Y, g:i a')), can_edit=submission.problem.is_editable_by(request.user) %}
-                {% if can_edit and submission.judged_on %}
-                    {{ _('%(date)s on judge %(judge)s', date=date, judge=submission.judged_on.name) }}
-                {% else %}
-                    {{ date }}
-                {% endif %}
-                <br>
-                <span>{{ submission.language }}</span>
-                {% if can_edit %}
-                    [<a href="{{ url('admin:judge_submission_change', submission.id) }}">{{ _('Admin') }}</a>]
-                {% endif %}
-            {% endwith %}
-        </span>
-    </span>
+    {% set can_edit = submission.problem.is_editable_by(request.user) %}
+    <div class="submission-actions">
+        {% if not submission.source_id %}
+            <span>{{ _('Source unavailable') }}</span>
+        {% elif request.resolver_match.url_name == 'submission_source' %}
+            <a class="button btn-secondary" href="{{ url('submission_status', submission.id) }}">{{ icon('submit', 18) }} {{ _('View status') }}</a>
+            <a class="button btn-ghost" href="{{ url('submission_source_raw', submission.id) }}">{{ _('View raw source') }}</a>
+        {% elif not submission.language.file_only or request.user.is_superuser %}
+            <a class="button btn-secondary" href="{{ url('submission_source', submission.id) }}">{{ icon('problems', 18) }} {{ _('View source') }}</a>
+        {% endif %}
+        {% if submission.source_id and submission.language.file_only %}
+            <a class="button btn-secondary" href="{{ url('submission_source_download', submission.id) }}">{{ icon('download', 18) }} {{ _('Download') }}</a>
+        {% elif submission.source_id and (request.profile.id == submission.user_id or perms.judge.resubmit_other) %}
+            <a class="button" data-resubmit href="{{ url('problem_submit', submission.problem.code, submission.id) }}">{{ icon('send', 18) }} {{ _('Resubmit') }}</a>
+        {% endif %}
+        {% if previous_id %}
+            <a class="button btn-ghost" href="{{ url('diff_submissions') }}?first_id={{ previous_id }}&amp;second_id={{ submission.id }}">
+                {{ icon('compare', 18) }} {{ _('Compare with previous') }}
+            </a>
+        {% endif %}
+        {% if can_edit and submission.source_id %}
+            {% if perms.judge.rejudge_submission and not submission.is_locked and submission.is_graded %}
+                {% include "submission/rejudge.html" %}
+            {% endif %}
+            {% if not submission.language.file_only %}
+                <a class="button btn-ghost" href="{{ url('problem_submission_diff', submission.problem.code) }}?username={{ submission.user.user.username|urlencode }}&amp;highlight={{ submission.id }}">{{ _('Diff this submission') }}</a>
+            {% endif %}
+        {% endif %}
+        {% if submission.contest_object and submission.contest_object.can_see_own_scoreboard(request.user) %}
+            <a class="button btn-ghost" href="{{ url('contest_ranking', submission.contest_object.key) }}">{{ icon('contest', 18) }} {{ _('Rankings') }}</a>
+        {% endif %}
+        <a class="button btn-ghost" href="{{ url('user_submissions', submission.problem.code, submission.user.user.username) }}">{{ _('Submissions') }} {{ icon('arrow', 16) }}</a>
+    </div>
 {% endblock %}

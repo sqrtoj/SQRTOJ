@@ -1,76 +1,51 @@
 {% load i18n %}
-<div class="ui right floated item martor-toolbar" role="toolbar" aria-label="{% trans 'Markdown toolbar' %}">
-  <div class="ui basic tiny icon buttons no-border">
-    <div class="ui icon button no-border markdown-selector markdown-bold" role="button" tabindex="0" title="{% trans 'Bold' %} (Ctrl+B)" aria-label="{% trans 'Bold' %}">
-      <i class="bold icon" aria-hidden="true"></i>
-    </div>
-    <div class="ui icon button no-border markdown-selector markdown-italic" role="button" tabindex="0" title="{% trans 'Italic' %} (Ctrl+I)" aria-label="{% trans 'Italic' %}">
-      <i class="italic icon" aria-hidden="true"></i>
-    </div>
-    <div class="ui icon button no-border markdown-selector markdown-horizontal" role="button" tabindex="0" title="{% trans 'Horizontal Line' %} (Ctrl+H)" aria-label="{% trans 'Horizontal Line' %}">
-      <i class="minus icon" aria-hidden="true"></i>
-    </div>
-
-    <div class="ui icon button top left pointing dropdown no-border" role="button" tabindex="0" title="{% trans 'Heading' %}" aria-label="{% trans 'Heading' %}">
-      <i class="header icon" aria-hidden="true"></i>
+<div class="martor-toolbar" role="toolbar" aria-label="{% trans 'Markdown toolbar' %}">
+    <button type="button" class="markdown-selector markdown-bold" title="{% trans 'Bold' %} (Ctrl+B)" aria-label="{% trans 'Bold' %}"><i class="fa fa-bold" aria-hidden="true"></i></button>
+    <button type="button" class="markdown-selector markdown-italic" title="{% trans 'Italic' %} (Ctrl+I)" aria-label="{% trans 'Italic' %}"><i class="fa fa-italic" aria-hidden="true"></i></button>
+    <details>
+      <summary title="{% trans 'Heading' %}" aria-label="{% trans 'Heading' %}"><i class="fa fa-header" aria-hidden="true"></i></summary>
       <div class="menu">
-        <div class="item markdown-selector markdown-h1" role="button" tabindex="0">{% trans 'Heading' %} 1 (Ctrl+Alt+1)</div>
-        <div class="item markdown-selector markdown-h2" role="button" tabindex="0">{% trans 'Heading' %} 2 (Ctrl+Alt+2)</div>
-        <div class="item markdown-selector markdown-h3" role="button" tabindex="0">{% trans 'Heading' %} 3 (Ctrl+Alt+3)</div>
+        <button type="button" class="markdown-selector markdown-h1">{% trans 'Heading' %} 1 (Ctrl+Alt+1)</button>
+        <button type="button" class="markdown-selector markdown-h2">{% trans 'Heading' %} 2 (Ctrl+Alt+2)</button>
+        <button type="button" class="markdown-selector markdown-h3">{% trans 'Heading' %} 3 (Ctrl+Alt+3)</button>
+        <button type="button" class="markdown-selector markdown-horizontal">{% trans 'Horizontal Line' %} (Ctrl+H)</button>
       </div>
-    </div>
+    </details>
 
-    <div class="ui icon button top left pointing dropdown no-border" role="button" tabindex="0" title="{% trans 'Pre or Code' %}" aria-label="{% trans 'Code formatting' %}">
-      <i class="code icon" aria-hidden="true"></i>
+    <details>
+      <summary title="{% trans 'Pre or Code' %}" aria-label="{% trans 'Code formatting' %}"><i class="fa fa-code" aria-hidden="true"></i></summary>
       <div class="menu">
-        <div class="item markdown-selector markdown-pre" role="button" tabindex="0">{% trans 'Pre' %} (Ctrl+Alt+P)</div>
-        <div class="item markdown-selector markdown-code" role="button" tabindex="0">{% trans 'Code' %} (Ctrl+Alt+C)</div>
+        <button type="button" class="markdown-selector markdown-pre">{% trans 'Code block' %} (Ctrl+Alt+P)</button>
+        <button type="button" class="markdown-selector markdown-cpp">{% trans 'Code block' %} · C++</button>
+        <button type="button" class="markdown-selector markdown-python">{% trans 'Code block' %} · Python</button>
+        <button type="button" class="markdown-selector markdown-code">{% trans 'Inline code' %} (Ctrl+Alt+C)</button>
       </div>
-    </div>
+    </details>
 
-    <div class="ui icon button top left pointing dropdown no-border" role="button" tabindex="0" title="{% trans 'Math' %}" aria-label="{% trans 'Math formulas' %}">
-      <i class="superscript icon" aria-hidden="true"></i>
+    <details>
+      <summary title="{% trans 'Math' %}" aria-label="{% trans 'Math formulas' %}"><i class="fa fa-superscript" aria-hidden="true"></i></summary>
       <div class="menu">
-        <div class="item markdown-selector markdown-inline-math" role="button" tabindex="0">{% trans 'Inline Math' %} (Ctrl+Alt+I)</div>
-        <div class="item markdown-selector markdown-display-math" role="button" tabindex="0">{% trans 'Display Math' %} (Ctrl+Alt+D)</div>
-        <div class="item markdown-selector markdown-latex" role="button" tabindex="0">{% trans 'LaTeX' %} (Ctrl+Alt+L)</div>
+        <button type="button" class="markdown-selector markdown-inline-math">{% trans 'Inline Math' %} (Ctrl+Alt+I)</button>
+        <button type="button" class="markdown-selector markdown-display-math">{% trans 'Display Math' %} (Ctrl+Alt+D)</button>
+        <button type="button" class="markdown-selector markdown-latex">{% trans 'LaTeX' %} (Ctrl+Alt+L)</button>
       </div>
-    </div>
+    </details>
 
-    <div class="ui icon button no-border markdown-selector markdown-blockquote" role="button" tabindex="0" title="{% trans 'Quote' %} (Ctrl+Q)" aria-label="{% trans 'Quote' %}">
-      <i class="quote left icon" aria-hidden="true"></i>
-    </div>
-    <div class="ui icon button no-border markdown-selector markdown-unordered-list" role="button" tabindex="0" title="{% trans 'Unordered List' %} (Ctrl+U)" aria-label="{% trans 'Unordered List' %}">
-      <i class="unordered list icon" aria-hidden="true"></i>
-    </div>
-    <div class="ui icon button no-border markdown-selector markdown-ordered-list" role="button" tabindex="0" title="{% trans 'Ordered List' %} (Ctrl+Shift+O)" aria-label="{% trans 'Ordered List' %}">
-      <i class="ordered list icon" aria-hidden="true"></i>
-    </div>
+    <button type="button" class="markdown-selector markdown-blockquote" title="{% trans 'Quote' %} (Ctrl+Q)" aria-label="{% trans 'Quote' %}"><i class="fa fa-quote-left" aria-hidden="true"></i></button>
+    <button type="button" class="markdown-selector markdown-spoiler" title="{% trans 'Hide as spoiler' %} (Ctrl+Alt+S)" aria-label="{% trans 'Hide as spoiler' %}"><i class="fa fa-eye-slash" aria-hidden="true"></i></button>
+    <button type="button" class="markdown-selector markdown-unordered-list" title="{% trans 'Unordered List' %} (Ctrl+U)" aria-label="{% trans 'Unordered List' %}"><i class="fa fa-list-ul" aria-hidden="true"></i></button>
+    <button type="button" class="markdown-selector markdown-ordered-list" title="{% trans 'Ordered List' %} (Ctrl+Shift+O)" aria-label="{% trans 'Ordered List' %}"><i class="fa fa-list-ol" aria-hidden="true"></i></button>
 
-    <div class="ui icon button no-border markdown-selector markdown-link" role="button" tabindex="0" title="{% trans 'URL/Link' %} (Ctrl+L)" aria-label="{% trans 'Link' %}">
-      <i class="linkify icon" aria-hidden="true"></i>
-    </div>
-    <div class="ui icon button no-border markdown-selector markdown-image-link" role="button" tabindex="0" title="{% trans 'Insert Image Link' %} (Ctrl+Shift+I)" aria-label="{% trans 'Insert Image Link' %}">
-      <i class="image icon" aria-hidden="true"></i>
-    </div>
+    <button type="button" class="markdown-selector markdown-link" title="{% trans 'URL/Link' %} (Ctrl+L)" aria-label="{% trans 'Link' %}"><i class="fa fa-link" aria-hidden="true"></i></button>
+    <button type="button" class="markdown-selector markdown-image-link" title="{% trans 'Insert Image Link' %} (Ctrl+Shift+I)" aria-label="{% trans 'Insert Image Link' %}"><i class="fa fa-image" aria-hidden="true"></i></button>
 
     {% if uploads_enabled %}
-      <div class="ui icon button no-border markdown-selector markdown-image-upload" role="button" tabindex="0" title="{% trans 'Upload an Image' %}" aria-label="{% trans 'Upload an Image' %}">
-        <i class="upload icon" aria-hidden="true"></i>
-        <input name="markdown-image-upload" class="button" type="file" accept="image/*" aria-label="{% trans 'Upload an Image' %}">
-      </div>
+      <button type="button" class="markdown-selector markdown-image-upload" title="{% trans 'Upload an Image' %}" aria-label="{% trans 'Upload an Image' %}"><i class="fa fa-upload" aria-hidden="true"></i></button>
+      {# The upload has its own request. Opening the toolbar must leave the draft form unchanged. #}
+      <input data-markdown-upload type="file" accept="image/*" hidden>
     {% endif %}
 
-    <div class="ui icon button no-border markdown-selector markdown-direct-mention" role="button" tabindex="0" title="{% trans 'Direct Mention a User' %} (Ctrl+M)" aria-label="{% trans 'Mention user' %}">
-      <i class="at icon" aria-hidden="true"></i>
-    </div>
-
-    <div class="ui icon button no-border markdown-selector markdown-toggle-maximize" role="button" tabindex="0" title="{% trans 'Full Screen' %}" aria-label="{% trans 'Full Screen' %}">
-      <i class="window maximize outline icon" aria-hidden="true"></i>
-    </div>
-
-    <a class="ui icon button no-border markdown-selector markdown-help" role="button" title="{% trans 'Markdown Guide (Help)' %}" aria-label="{% trans 'Markdown Guide' %}" data-featherlight=".modal-help-guide[data-field-name='{{ field_name }}']" href="#">
-      <i class="question circle icon" aria-hidden="true"></i>
-    </a>
-  </div>
+    {% if mentions_enabled %}
+      <button type="button" class="markdown-selector markdown-direct-mention" title="{% trans 'Direct Mention a User' %} (Ctrl+M)" aria-label="{% trans 'Mention user' %}"><i class="fa fa-at" aria-hidden="true"></i></button>
+    {% endif %}
 </div>

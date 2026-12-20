@@ -1,312 +1,173 @@
-// Verdict / status badges. Colors come from the protected verdict-token layer
-// (docs/design-system/03-design-tokens.md §2.3): solid-fill background with a
-// contrasting label, replacing the legacy grey-fill + colored-text. Semantics are
-// unchanged (AC green, WA red, ...); the token values are theme-aware so badges
-// stay legible on warm paper (light) and warm charcoal (dark) surfaces.
-//
-// Color is always paired with the verdict abbreviation text (never color-only) for
-// accessibility (see 07-accessibility.md, spec 5.4).
-
-.AB {
-    background-color: var(--verdict-ab-bg);
-    color: var(--verdict-ab-fg);
-}
-
-.AC {
-    background-color: var(--verdict-ac-bg);
-    color: var(--verdict-ac-fg);
-}
-
-._AC {
-    background-color: var(--verdict-partial-bg);
-    color: var(--verdict-partial-fg);
-}
-
-.WA {
-    background-color: var(--verdict-wa-bg);
-    color: var(--verdict-wa-fg);
-}
-
-.TLE {
-    background-color: var(--verdict-tle-bg);
-    color: var(--verdict-tle-fg);
-}
-
-.MLE {
-    background-color: var(--verdict-mle-bg);
-    color: var(--verdict-mle-fg);
-}
-
-.OLE {
-    background-color: var(--verdict-ole-bg);
-    color: var(--verdict-ole-fg);
-}
-
-.RTE {
-    background-color: var(--verdict-rte-bg);
-    color: var(--verdict-rte-fg);
-}
-
-.IR, .OTH {
-    background-color: var(--verdict-ir-bg);
-    color: var(--verdict-ir-fg);
-}
-
-.CE {
-    background-color: var(--verdict-ce-bg);
-    color: var(--verdict-ce-fg);
-}
-
-.IE {
-    background-color: var(--verdict-ie-bg);
-    color: var(--verdict-ie-fg);
-}
-
-.QU, .G {
-    background: var(--verdict-queued-bg);
-    color: var(--verdict-queued-fg);
-}
-
-// Judges page — responsive card grid (docs/design-system/10-modern-ui-overhaul.md
-// §3.5). Replaces the legacy judge-status table; the #judge-status container is
-// kept so the 10s AJAX refresh in status/media-js.html keeps working.
-#judge-status {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
-    gap: var(--space-4);
-    margin: var(--space-4) 0;
-}
-
-.judge-card {
+#judge-refresh, .stats-range {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    // Complete the card treatment (spec 10 §3.5): subtle lift on hover and a
-    // focus-within ring. Motion is disabled globally under prefers-reduced-motion.
-    transition: transform var(--motion-base) var(--ease-standard),
-        box-shadow var(--motion-base) var(--ease-standard);
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    margin-block: var(--space-4);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-secondary);
+    button { margin-left: auto; min-height: var(--target); }
+    [role=status]:not(:empty) { font-weight: var(--weight-semibold); }
+}
 
-    &:hover {
-        transform: translateY(-2px);
-        box-shadow: var(--shadow-2);
+#judge-status {
+    border-bottom: 1px solid var(--color-rule);
+    .judge-empty { padding-bottom: var(--space-4); }
+}
+
+.judge-row {
+    display: grid;
+    grid-template-columns: minmax(10rem, 1fr) minmax(0, 3fr);
+    gap: var(--space-3) var(--space-5);
+    border-top: 1px solid var(--color-border);
+    padding-block: var(--space-5);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+
+    &:first-child { border-top-color: var(--color-rule); }
+    h2 { font-size: var(--text-lg); margin: 0; }
+    h2 a { display: inline-flex; align-items: center; min-height: var(--target); min-width: var(--target); }
+    header span { font-size: var(--text-sm); color: var(--color-text-secondary); }
+    .judge-offline { color: var(--color-danger); }
+    dl, dd { margin: 0; }
+    dt { font-size: var(--text-sm); color: var(--color-text-secondary); }
+    dd { margin-top: var(--space-1); font-weight: var(--weight-semibold); }
+    .judge-stats {
+        display: grid;
+        grid-template-columns: 2fr 1fr 1fr;
+        gap: var(--space-4);
     }
-
-    &:focus-within {
-        outline: 2px solid var(--color-focus-ring);
-        outline-offset: 2px;
+    details { grid-column: 1 / -1; }
+    summary { color: var(--color-accent); width: fit-content; }
+    .judge-runtimes {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+        gap: 0 var(--space-5);
+        > div { padding-block: var(--space-3); border-top: 1px solid var(--color-border); }
+        code { font: var(--text-sm)/var(--leading-base) var(--font-mono); }
     }
+}
 
-    &__head {
+.runtime-list {
+    td, th { text-align: left; }
+    .language { min-width: 8rem; }
+    .info { width: 100%; min-width: 12rem; overflow-wrap: anywhere; }
+    .info p:last-child { margin-bottom: 0 !important; }
+}
+
+#stats-query {
+    display: grid;
+    grid-template-columns: minmax(10rem, 1fr) repeat(2, minmax(15rem, 1.5fr)) auto;
+    gap: var(--space-4);
+    align-items: end;
+    margin-top: var(--space-5);
+    label { font-size: var(--text-sm); font-weight: var(--weight-semibold); min-width: 0; }
+    input, select { display: block; width: 100%; min-width: 0; margin-top: var(--space-1); }
+}
+
+.stats-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-3);
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+    &:has(#stats-error:not(:empty)) { margin-top: var(--space-3); }
+    button { min-height: var(--target); }
+}
+.stats-range { min-height: var(--space-5); overflow-wrap: anywhere; }
+#stats-loaded:not(:empty) { color: var(--color-text); font-weight: var(--weight-medium); }
+#stats-placeholder {
+    display: grid;
+    gap: var(--space-1);
+    .skeleton { min-height: calc(var(--target) - var(--space-1)); }
+}
+#stats-results {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    h2 { font-size: var(--text-lg); margin: 0; }
+    .stats-days header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: var(--space-4);
+        gap: var(--space-3);
+    }
+    .stats-days label {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        align-items: center;
+        min-width: 0;
+        font-size: var(--text-sm);
+    }
+    .stats-empty {
+        border-top: 1px solid var(--color-rule);
+        margin: 0;
+        padding-block: var(--space-4);
+        color: var(--color-text-secondary);
+    }
+    .stats-days select { max-width: 100%; }
+    .table {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+        th, td { text-align: right; white-space: nowrap; }
+        th[scope=row] { font-weight: var(--weight-medium); }
+        td:nth-child(2) { font-weight: var(--weight-bold); }
+        meter { margin-right: var(--space-3); vertical-align: middle; }
+        .stats-zero { color: var(--color-text-secondary); }
+        .stats-short-date { display: none; }
+        @media (max-width: 640px) {
+            th, td { padding-inline: var(--space-1); }
+            meter, .stats-full-date { display: none; }
+            .stats-short-date { display: inline; }
+        }
+        th:first-child {
+            position: sticky;
+            left: 0;
+            text-align: left;
+            background: var(--color-canvas);
+        }
+    }
+}
+
+.stats-breakdown {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-5);
+}
+
+.stats-totals {
+    margin: var(--space-4) 0 0;
+    border-top: 1px solid var(--color-rule);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+    > div, dd {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: var(--space-2);
+        gap: var(--space-3);
+        margin: 0;
+        min-height: var(--target);
     }
-
-    &__name {
-        font-size: var(--text-md);
-        font-weight: var(--weight-semibold);
-        color: var(--color-text);
-        word-break: break-word;
-    }
-
-    &__stats {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: var(--space-2);
-    }
-
-    &__runtimes {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-    }
+    dt { overflow-wrap: anywhere; }
+    > div { border-bottom: 1px solid var(--color-border); }
+    > div:last-child { font-weight: var(--weight-bold); border-bottom-color: var(--color-rule); }
+    meter { flex-shrink: 0; }
 }
 
-.judge-runtime-chips .runtime-label {
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
+@media (max-width: 960px) {
+    #stats-query { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats-breakdown { grid-template-columns: minmax(0, 1fr); }
 }
-
-.judge-stat {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-
-    &__label {
-        font-size: var(--text-xs);
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
-        color: var(--color-text-muted);
-    }
-
-    &__value {
-        font-weight: var(--weight-medium);
-        color: var(--color-text);
-        font-variant-numeric: tabular-nums;
-    }
-}
-
-// Online/offline status pill — pairs color with a text label (never color-only).
-.judge-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    white-space: nowrap;
-
-    .fa {
-        font-size: 0.7em;
-    }
-
-    &--online {
-        background: var(--color-success-bg);
-        color: var(--color-success-fg);
-    }
-
-    &--offline {
-        background: var(--color-danger-bg);
-        color: var(--color-danger-fg);
-    }
-}
-
-.judge-runtime-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-
-    .runtime-label {
-        display: inline-block;
-        padding: var(--space-1) var(--space-2);
-        border-radius: var(--radius-sm);
-        background: var(--color-surface-alt);
-        border: 1px solid var(--color-border);
-        color: var(--color-link);
-        font-size: var(--text-sm);
-        cursor: pointer;
-        transition: background-color var(--motion-fast) var(--ease-standard);
-
-        &:hover {
-            background: var(--color-surface);
-            border-color: var(--color-border-strong);
-        }
-    }
-}
-
-.judge-empty {
-    grid-column: 1 / -1;
-    text-align: center;
-    color: var(--color-text-muted);
-    padding: var(--space-7) var(--space-4);
-
-    .fa {
-        font-size: 2.5em;
-        margin-bottom: var(--space-3);
-        opacity: 0.5;
-    }
-}
-
-// The date-range plugin ships with a fixed white palette. Its popup is used on
-// the OJ statistics page, so map every visible surface to our theme tokens.
-// This also keeps the calendar legible in the dark palettes.
-.daterangepicker {
-    color: var(--color-text) !important;
-    background: var(--color-surface-raised) !important;
-    border-color: var(--color-border) !important;
-    font-family: var(--font-ui) !important;
-
-    &::before {
-        border-bottom-color: var(--color-border) !important;
-    }
-
-    &::after {
-        border-bottom-color: var(--color-surface-raised) !important;
-    }
-
-    &.drop-up::before {
-        border-top-color: var(--color-border) !important;
-    }
-
-    &.drop-up::after {
-        border-top-color: var(--color-surface-raised) !important;
-    }
-
-    .calendar-table,
-    td.off,
-    td.off.in-range,
-    td.off.start-date,
-    td.off.end-date {
-        background: var(--color-surface-raised) !important;
-        border-color: var(--color-border) !important;
-        color: var(--color-text-muted) !important;
-    }
-
-    .calendar-table .next span,
-    .calendar-table .prev span {
-        border-color: var(--color-text) !important;
-    }
-
-    td.available:hover,
-    th.available:hover,
-    .ranges li:hover,
-    select.hourselect,
-    select.minuteselect,
-    select.secondselect,
-    select.ampmselect {
-        background: var(--color-surface-alt) !important;
-        border-color: var(--color-border-strong) !important;
-        color: var(--color-text) !important;
-    }
-
-    td.in-range {
-        background: var(--color-accent-soft) !important;
-        color: var(--color-text) !important;
-    }
-
-    td.active,
-    td.active:hover,
-    .ranges li.active {
-        background: var(--color-accent) !important;
-        color: var(--color-accent-contrast) !important;
-    }
-
-    select,
-    .drp-buttons {
-        background: var(--color-surface-raised) !important;
-        border-color: var(--color-border) !important;
-        color: var(--color-text) !important;
-
-        .btn {
-            border-radius: var(--radius-md) !important;
-            padding: var(--space-1) var(--space-3) !important;
-            font-size: var(--text-sm) !important;
-            font-weight: var(--weight-medium) !important;
-            cursor: pointer;
-        }
-
-        .applyBtn {
-            background: var(--color-accent) !important;
-            color: var(--color-accent-contrast) !important;
-            border: 0 !important;
-
-            &:hover {
-                background: var(--color-accent-hover) !important;
-            }
-        }
-
-        .cancelBtn {
-            background: var(--color-surface) !important;
-            color: var(--color-text) !important;
-            border: 1px solid var(--color-border) !important;
-
-            &:hover {
-                background: var(--color-surface-alt) !important;
-                border-color: var(--color-border-strong) !important;
-            }
-        }
+@media (max-width: 640px) {
+    #stats-query, .judge-row { grid-template-columns: minmax(0, 1fr); }
+    .judge-row {
+        header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+        .judge-stats { grid-template-columns: 1.5fr 1fr 1fr; gap: var(--space-2); }
+        dd { font-size: var(--text-sm); }
     }
 }

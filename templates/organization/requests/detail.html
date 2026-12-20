@@ -1,29 +1,19 @@
 {% extends "base.html" %}
+{% set page_styles = ['users'] %}
+{% from "organization/requests/entry.html" import request_summary %}
+
 {% block body %}
-    <table class="django-as-table">
-        <tr>
-            <th>{{ _('User:') }}</th>
-            <td>{{ link_user(object.user) }}</td>
-        </tr>
-        <tr>
-            <th>{{ _('Organization:') }}</th>
-            <td>
-                {% with org=object.organization %}
-                    <a href="{{ org.get_absolute_url() }}">{{ org.name }}</a>
-                {% endwith %}
-            </td>
-        </tr>
-        <tr>
-            <th>{{ _('Time:') }}</th>
-            <td>{{ object.time|date(_("N j, Y, g:i a")) }}</td>
-        </tr>
-        <tr>
-            <th>{{ _('State:') }}</th>
-            <td>{{ object.get_state_display() }}</td>
-        </tr>
-        <tr>
-            <th>{{ _('Reason:') }}</th>
-            <td>{{ object.reason|linebreaks }}</td>
-        </tr>
-    </table>
+    <div class="editor-form-compact">
+        <nav class="editor-links" aria-label="{{ _('Membership requests') }}">
+            <a href="{{ object.organization.get_absolute_url() }}">← {{ object.organization.name }}</a>
+            {% if object.organization.is_admin(request.profile) %}
+                <a href="{{ url('organization_requests_pending' if object.state == 'P' else 'organization_requests_log', object.organization.slug) }}#request-{{ object.id }}">
+                    {{ _('View requests') }}
+                </a>
+            {% endif %}
+        </nav>
+        <article class="membership-request">
+            {{ request_summary(object, detail=true) }}
+        </article>
+    </div>
 {% endblock %}

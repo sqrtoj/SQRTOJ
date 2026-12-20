@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% set page_styles = ['auth'] %}
+
+{% block title_row %}{% endblock %}
+
+{% block body %}
+    <div class="auth-page">
+        <section class="auth-card">
+            <h1>{% block account_heading %}{{ content_title or title }}{% endblock %}</h1>
+            {% block account_body %}{% endblock %}
+            {% block account_links %}
+                <div class="auth-links">
+                    <a href="{{ url('auth_login') }}">{{ _('Log in') }}</a>
+                    {% if misc_config.discord_invite_link %}
+                        <a href="{{ misc_config.discord_invite_link }}">{{ _('Account support') }} · Discord</a>
+                    {% endif %}
+                </div>
+            {% endblock %}
+        </section>
+    </div>
+{% endblock %}

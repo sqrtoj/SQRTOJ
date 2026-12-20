@@ -1,47 +1,27 @@
-{% extends "base.html" %}
-{% block media %}
-    <link rel="stylesheet" href="{{ static('libs/timezone-map/timezone-map.css') }}">
-    {{ form.media.css }}
-    <style>
-        .map-inset {
-            background: url('{{ TIMEZONE_MAP }}') 50% 50%
-        }
-
-        .map-wrap {
-            display: none
-        }
-
-        .featherlight .featherlight-content {
-            min-width: 80%
-        }
-    </style>
-{% endblock %}
+{% extends "registration/account.html" %}
+{% from "registration/fields.html" import auth_field %}
 
 {% block js_media %}
-    {{ form.media.js }}
-    <script type="text/javascript">
-        $(function () {
-            try {
-                var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-                if (typeof tz === 'string' && $('#id_timezone option[value="' + tz + '"]').length) {
-                    $('#id_timezone').val(tz).change();
-                }
-            } catch (e) {}
-        });
-    </script>
+    <script src="{{ static('registration.js') }}" defer></script>
 {% endblock %}
 
-{% block body %}
-    <form action="" method="post" class="form-area">
+{% block account_body %}
+    <form class="auth-form" method="post" data-guard-draft>
         {% csrf_token %}
-        <table border="0" style="text-align:left">{{ form.as_table() }}</table>
-        <input type="submit" style="float:right;" value="{{ _('Continue >') }}">
+        {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
+        {% include "registration/preferences.html" %}
+        <details{% if form.site_theme.errors or form.site_palette.errors or form.ace_theme.errors or (form.math_engine and form.math_engine.errors) %} open{% endif %}>
+            <summary>{{ _('Display and editor') }}</summary>
+            <div class="u-stack">
+                {{ auth_field(form.site_theme, _('Site theme')) }}
+                {{ auth_field(form.site_palette, _('Color palette')) }}
+                {{ auth_field(form.ace_theme, _('Editor theme')) }}
+                {% if form.math_engine %}{{ auth_field(form.math_engine, _('Math engine')) }}{% endif %}
+                <label class="check-field">{{ form.quick_submit_enabled }} {{ _('Enable quick submit') }}</label>
+            </div>
+        </details>
+        <button type="submit">{{ _('Create your profile') }}</button>
     </form>
-
-    <div class="map-wrap">
-        <div class="map-inset">
-            <div class="map-axis-x"></div>
-            <div class="map-axis-y"></div>
-        </div>
-    </div>
 {% endblock %}
+
+{% block account_links %}{% endblock %}

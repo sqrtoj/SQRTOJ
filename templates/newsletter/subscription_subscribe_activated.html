@@ -1,7 +1,3 @@
-{% extends "base.html" %}
-
-{% block title %}Newsletter {{ newsletter.title }} {{ action }} activate{% endblock %}
-{% block body %}
-    <h1>Newsletter {{ newsletter.title }} {{ action }} activate</h1>
-    <p>Your subscription has successfully been activated.</p>
-{% endblock %}
+{% extends "newsletter/subscription.html" %}
+{% set state = 'activated' %}
+{% set action = 'subscribe' %}

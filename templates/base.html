@@ -1,13 +1,24 @@
 <!DOCTYPE html>
-<html lang="{{ LANGUAGE_CODE }}" data-palette="{{ SITE_PALETTE }}" data-theme="{% if PREFERRED_STYLE_CSS is not none %}{{ 'dark' if 'dark' in PREFERRED_STYLE_CSS else 'light' }}{% else %}auto{% endif %}">
+{% set private_page = private_page|default(false) or request.resolver_match.url_name in (
+    'registration_activate', 'password_reset_confirm', 'newsletter_update_activate', 'newsletter_update'
+) %}
+{% set signed_in = request.user.is_authenticated and not tfa_in_progress %}
+{% set live_announcements = signed_in and request.in_contest and EVENT_LAST_MSG and
+    request.participation.contest.push_announcements and request.participation.virtual <= 0 %}
+{% set contest_widget = signed_in and request.in_contest and request.profile.quick_submit_enabled %}
+<html lang="{{ LANGUAGE_CODE }}" data-palette="{{ SITE_PALETTE }}" data-theme="{{ SITE_THEME }}">
 
 <head>
     <title>{% block title %}{{ title }} - {{ SITE_LONG_NAME }}{% endblock %}</title>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-    {% if misc_config.meta_keywords %}
+    {% if private_page %}
+    <meta name="robots" content="noindex, nofollow">
+    {# HTTPS form posts need a same-origin Referer, without the activation path. #}
+    <meta name="referrer" content="strict-origin">
+    {% elif misc_config.meta_keywords %}
     <meta name="keywords" content="{{ misc_config.meta_keywords }}">
     {% endif %}
-    {% if meta_description %}
+    {% if meta_description and not private_page %}
     <meta name="description" property="og:description" content="{{ meta_description }}">
     {% endif %}
     <meta id="viewport" name="viewport" content="width=device-width, initial-scale=1">
@@ -30,169 +41,127 @@
     <meta name="msapplication-TileColor" content="#231F20">
     <meta name="msapplication-TileImage" content="/mstile-144x144.png">
     {# Chrome 39 for Android colour #}
-    <meta name="theme-color" content="#231F20">
-    {% if og_image %}
-    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{{ og_image }}">
-    {% else %}
-    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}/logo.png">
-    {% endif %}
+    <meta name="color-scheme" content="light dark">
+    {% include "theme-preference.html" %}
+    {% if not private_page %}
+    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host() }}{{ og_image or '/logo.png' }}">
     {% block og_title %}{% endblock %}
     <meta property="og:site_name" content="{{ SITE_LONG_NAME }}">
     <meta property="og:url"
         content="{{ DMOJ_SCHEME }}://{% if DMOJ_CANONICAL %}{{ DMOJ_CANONICAL }}{% else %}{{ site.domain }}{% endif %}{{ request.path }}">
+    {% endif %}
 
+    <link rel="preload" href="{{ static('fonts/bricolage-grotesque/bricolage-grotesque-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+    {% if LANGUAGE_CODE == 'vi' %}
+        <link rel="preload" href="{{ static('fonts/bricolage-grotesque/bricolage-grotesque-vietnamese-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+    {% endif %}
     {% block meta %}{% endblock %}
-    {# Design-system UI (Lato) + mono (JetBrains Mono) fonts. Progressive enhancement:
-       system fonts render first, these swap in via font-display=swap. See
-       docs/design-system/03-design-tokens.md §6.1. #}
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap">
     {% if not INLINE_FONTAWESOME %}
     <link rel="stylesheet" href="{{ FONTAWESOME_CSS }}">
     {% endif %}
-    <link rel="stylesheet" type="text/css" href="{{ static('libs/select2/select2.css') }}">
+    {% set native_controls = native_controls|default(false) or request.resolver_match.url_name in (
+        'home', 'problem_list', 'contest_list', 'auth_login', 'registration_register', 'password_reset', 'complete',
+        'user_prepare_data', 'contest_prepare_data', 'task_status',
+        'registration_complete', 'registration_activation_complete', 'registration_activate', 'registration_disallowed',
+        'password_reset_confirm', 'password_reset_done', 'password_reset_complete', 'password_change',
+        'password_change_done', 'auth_logout', 'login_2fa', 'enable_2fa', 'refresh_2fa', 'disable_2fa',
+        'problem_submit', 'submission_source', 'problem_edit', 'contest_calendar', 'contest_stats',
+        'problem_suggest', 'problem_create', 'problem_create_organization',
+        'contest_edit', 'contest_new', 'contest_create_organization', 'organization_create', 'edit_organization',
+        'blog_post_new', 'blog_post_edit', 'blog_post_create_organization', 'blog_post', 'blog_post_list',
+        'user_blog', 'organization_home', 'organization_users', 'problem_list_organization', 'contest_list_organization',
+        'submission_list_organization', 'organization_requests_pending', 'organization_requests_log',
+        'organization_requests_approved', 'organization_requests_rejected', 'request_organization',
+        'request_organization_detail', 'organization_monthly_usage',
+        'status_all', 'status_oj', 'version_matrix', 'runtime_list', 'magazine',
+        'contest_all_problems', 'contest_announce', 'contest_clone', 'contest_moss', 'contest_tag',
+        'problem_translate', 'problem_clone', 'problem_import_polygon', 'problem_update_polygon',
+        'tagproblem_list', 'tagproblem_detail', 'tagproblem_create', 'tagproblem_assign', 'ticket_notes',
+        'new_problem_ticket', 'new_issue_ticket', 'ticket', 'comment_edit', 'user_comment',
+        'problem_detail', 'problem_editorial', 'contest_view', 'problem_data', 'problem_data_init',
+        'contest_ranking', 'contest_official_ranking', 'contest_public_ranking', 'combined_contest_ranking',
+        'user_list', 'contributors_list', 'organization_list', 'user_page', 'user_edit_profile', 'submission_status', 'all_submissions',
+        'all_user_submissions', 'chronological_submissions', 'user_submissions', 'contest_all_submissions',
+        'contest_all_user_submissions', 'contest_user_submissions', 'ranked_submissions',
+        'contest_ranked_submissions', 'all_user_submissions_old', 'diff_submissions', 'problem_submission_diff'
+    ) %}
+    {% if not native_controls %}
+        <link rel="stylesheet" type="text/css" href="{{ static('libs/select2/select2.css') }}">
+    {% endif %}
     {% if PREFERRED_STYLE_CSS is not none %}
     <link rel="stylesheet" href="{{ static(PREFERRED_STYLE_CSS) }}">
     {% else %}
     <link rel="stylesheet" href="{{ static(LIGHT_STYLE_CSS) }}" media="(prefers-color-scheme: light), (prefers-color-scheme: no-preference)">
     <link rel="stylesheet" href="{{ static(DARK_STYLE_CSS) }}" media="(prefers-color-scheme: dark)">
     {% endif %}
-    {% if INLINE_FONTAWESOME %}
-    <link rel="stylesheet" href="{{ static('libs/fontawesome/font-awesome.css') }}">{% endif %}
-    <link rel="stylesheet" href="{{ static('source_sans_pro.css') }}">
-    <link rel="stylesheet" href="{{ static('lato-vietnamese.css') }}">
-    <link rel="stylesheet" type="text/css" href="{{ static('libs/clipboard/tooltip.css') }}">
-    <link rel="canonical"
-        href="{{ DMOJ_SCHEME }}://{% if DMOJ_CANONICAL %}{{ DMOJ_CANONICAL }}{% else %}{{ site.domain }}{% endif %}{{ request.path }}">
-    <style>
-        #page-container { min-height: calc(100vh - var(--nav-height)); display: flex; flex-direction: column; }
-        #content { flex: 1 0 auto; margin-top: 20px; }
-        #navigation { position: sticky; top: 0; left: 0; right: 0; z-index: 1060; width: 100%; height: var(--nav-height); }
-        footer { content-visibility: auto; contain-intrinsic-size: auto 420px; }
-        @media (min-width: 961px) { #nav-list > li.mobile-nav-language { display: none !important; } }
-        @media (max-width: 960px) {
-            #page-container { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
-            #content { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
-        }
-    </style>
-    {% if request.user.is_impersonate %}
-        <style>
-            #nav-container { background: var(--color-navbar-impersonate) !important; }
-        </style>
+    {# Templates declare their own content styles. Contest controls can also appear across routes. #}
+    {% set contest_styles = ['contest', 'solution'] if contest_widget and is_in_contest and contest_problems else [] %}
+    {% for section in (page_styles|default([]) + contest_styles)|unique %}
+        <link rel="stylesheet" href="{{ static('pages/' ~ section ~ '.css') }}">
+    {% endfor %}
+    {% if not native_controls or uses_select2 %}
+        <link rel="stylesheet" href="{{ static('select2-dmoj.css') }}">
     {% endif %}
-    {% block media %}{% endblock %}
-    {% if not INLINE_JQUERY %}
-        <script src="{{ JQUERY_JS }}"></script>
+    {% if INLINE_FONTAWESOME %}
+        {% set icon_css = static('libs/fontawesome/font-awesome.css') %}
+        <noscript><link rel="stylesheet" href="{{ icon_css }}"></noscript>
     {% endif %}
 
-    {% compress js %}
-    <script>{{ inlinei18n(LANGUAGE_CODE) | safe }}</script>
-    {% if INLINE_JQUERY %}
-        <script src="{{ static('libs/jquery-3.4.1.min.js') }}"></script>
+    {% if not private_page %}
+    <link rel="canonical"
+        href="{{ DMOJ_SCHEME }}://{% if DMOJ_CANONICAL %}{{ DMOJ_CANONICAL }}{% else %}{{ site.domain }}{% endif %}{{ request.path }}">
     {% endif %}
-    <script src="{{ static('libs/jquery-cookie.js') }}"></script>
-    <script src="{{ static('libs/jquery-taphold.js') }}"></script>
-    <script src="{{ static('libs/jquery.unveil.js') }}"></script>
-    <script src="{{ static('libs/moment.js') }}"></script>
-    <script src="{{ static('libs/select2/select2.js') }}"></script>
-    {% include "extra_js.html" %}
-    <script src="{{ static('common.js') }}"></script>
-    <script src="{{ static('event.js') }}"></script>
-    <script>
-        moment.locale('{{ LANGUAGE_CODE }}');
-        $(function () {
-            $('img.unveil').unveil(200);
-        });
-    </script>
+    {% block media %}{% endblock %}
+    {# Only these forms have no parser-time consumers. Keep extensions and contest tools synchronous. #}
+    {% set extra_scripts %}{% include "extra_js.html" %}{% endset %}
+    {% set user_script = signed_in and not private_page and not ignore_user_script and
+        not request.user.is_impersonate and request.profile.user_script %}
+    {% set defer_shell = request.resolver_match.url_name in (
+        'problem_list', 'problem_list_organization', 'auth_login', 'password_reset', 'password_reset_done',
+        'password_reset_confirm', 'password_reset_complete', 'password_change', 'password_change_done'
+    ) and not (request.in_contest or user_script or extra_scripts|trim or uses_select2 or
+               misc_config.top_notification or misc_config.announcement or misc_config.footer or misc_config.analytics) %}
+    {% set script_mode = ' defer' if defer_shell else '' %}
+    {% if not INLINE_JQUERY %}
+        <script src="{{ JQUERY_JS }}"{{ script_mode }}></script>
+    {% endif %}
+
+    {# Don't split a deferred bundle into a blocking catalog request and a second request. #}
+    {% set catalog %}<script>{{ inlinei18n(LANGUAGE_CODE) | safe }}</script>{% endset %}
+    {% if defer_shell %}{{ catalog }}{% endif %}
+    {% compress js %}
+    {% if not defer_shell %}{{ catalog }}{% endif %}
+    {% if INLINE_JQUERY %}
+        <script src="{{ static('libs/jquery-3.4.1.min.js') }}"{{ script_mode }}></script>
+    {% endif %}
+    <script src="{{ static('libs/jquery-cookie.js') }}"{{ script_mode }}></script>
+    {% if not native_controls %}<script src="{{ static('libs/select2/select2.js') }}"></script>{% endif %}
+    {{ extra_scripts }}
+    <script src="{{ static('preferences.js') }}"{{ script_mode }}></script>
+    <script src="{{ static('scroll-regions.js') }}"{{ script_mode }}></script>
+    <script src="{{ static('common.js') }}"{{ script_mode }}></script>
+    {% if EVENT_LAST_MSG %}<script src="{{ static('event.js') }}"{{ script_mode }}></script>{% endif %}
     {% endcompress %}
+    {% if signed_in and (request.resolver_match.url_name == 'problem_submit' or is_in_contest and contest_problems is defined) %}
+        <script src="{{ static('solution-form.js') }}"></script>
+    {% endif %}
     {% block js_media %}{% endblock %}
     {% if EVENT_LAST_MSG %}
     <script>
+        {% if defer_shell %}document.addEventListener('DOMContentLoaded', function () { {% endif %}
         window.event_dispatcher = new WSEventDispatcher(
             '{{ EVENT_DAEMON_LOCATION }}',
             '{{ EVENT_DAEMON_POLL_LOCATION }}',
             {{ EVENT_LAST_MSG }}
         );
+        {% if defer_shell %}});{% endif %}
     </script>
     {% endif %}
-    {% if request.in_contest %}
-    <script>$(function () {
-            count_down($("#contest-time-remaining"));
-
-            var selected = null,
-                x_elem = 0, y_elem = 0;
-
-            var $contestInfo = $('#contest-info');
-
-            function clampContestInfoPos(leftVal, topVal) {
-                var maxLeft = Math.max(0, window.innerWidth - ($contestInfo.outerWidth() || 0));
-                var maxTop = Math.max(0, window.innerHeight - ($contestInfo.outerHeight() || 0));
-                return {
-                    left: Math.max(0, Math.min(leftVal, maxLeft)),
-                    top: Math.max(0, Math.min(topVal, maxTop))
-                };
-            }
-
-            $contestInfo.show();
-
-            try {
-                var savedPos = localStorage.getItem('contest_timer_pos');
-                if (savedPos) {
-                    var data = savedPos.split(':');
-                    var parsedLeft = parseFloat(data[0]);
-                    var parsedTop = parseFloat(data[1]);
-                    if (!isNaN(parsedLeft) && !isNaN(parsedTop)) {
-                        var clamped = clampContestInfoPos(parsedLeft, parsedTop);
-                        $contestInfo.css({
-                            left: clamped.left + 'px',
-                            top: clamped.top + 'px'
-                        });
-                    }
-                }
-            } catch (err) {}
-
-            $contestInfo.mousedown(function (e) {
-                selected = $(this);
-                var rect = selected[0].getBoundingClientRect();
-                x_elem = e.clientX - rect.left;
-                y_elem = e.clientY - rect.top;
-                return false;
-            });
-
-            $(document).mousemove(function (e) {
-                if (selected !== null) {
-                    var pos = clampContestInfoPos(e.clientX - x_elem, e.clientY - y_elem);
-                    var left_px = pos.left + 'px';
-                    var top_px = pos.top + 'px';
-
-                    try {
-                        localStorage.setItem('contest_timer_pos', left_px + ':' + top_px);
-                    } catch (err) {}
-
-                    selected.css({
-                        left: left_px,
-                        top: top_px
-                    });
-                }
-            });
-
-            $(document).mouseup(function () {
-                selected = null;
-            });
-
-            {# Virtual = 0 is live participation, virtual = -1 is spectating #}
-            {% if EVENT_LAST_MSG and request.participation.contest.push_announcements and request.participation.virtual <= 0 %}
-            $(function () {
-                event_dispatcher.auto_reconnect = true;
-                event_dispatcher.on('contest_{{ request.participation.contest.id_secret }}', function (data) {
-                    alert(data.title + '\n\n' + data.message);
-                });
-            })
-            {% endif %}
-        });
-    </script>
+    {% if request.in_contest and signed_in %}
+        <script>$(function () { count_down($("#contest-time-remaining")); });</script>
+        {% if live_announcements %}
+            <script src="{{ static('contest-announcements.js') }}" defer></script>
+        {% endif %}
     {% endif %}
 
     {% if request.user.is_authenticated and not tfa_in_progress %}
@@ -210,41 +179,14 @@
 
 
     {# Don't run userscript since it may be malicious #}
-    {% if request.user.is_authenticated and request.profile.user_script and not request.user.is_impersonate and not
-    tfa_in_progress and not ignore_user_script %}
-    <script type="text/javascript">{{ request.profile.user_script|safe }}</script>
+    {% if user_script %}
+    <script type="text/javascript">{{ user_script|safe }}</script>
     {% endif %}
-    <script>
-        function submit_language(lang, event) {
-            if (event) {
-                event.preventDefault();
-            }
-            if (lang == "{{ LANGUAGE_CODE }}") {
-                return false;
-            }
-
-            var currentUrl = window.location.pathname + window.location.search + window.location.hash;
-            $("#set_language input[name=next]").val(currentUrl);
-            $("#set_language input[name=language]").val(lang);
-            $("#set_language").submit();
-            return false;
-        }
-        window.submmit_language = submit_language;
-    </script>
-    <noscript>
-        <style>
-            #content {
-                margin: 80px auto auto;
-            }
-
-            #navigation {
-                top: 27px;
-            }
-        </style>
-    </noscript>
+    <noscript><style>.post-heading > button[aria-controls] { display: none; }</style></noscript>
 </head>
 
-<body>
+<body{% if request.in_contest and signed_in %} class="in-contest"{% endif %}>
+    <a class="skip-link" href="#content">{{ _('Skip to content') }}</a>
     <svg width="0" height="0" style="display: block">
         <defs>
             <clipPath id="rating-clip">
@@ -252,161 +194,84 @@
             </clipPath>
         </defs>
     </svg>
-    <nav id="navigation" class="unselectable">
-        <div id="nav-container">
-            <button id="navicon" type="button" aria-controls="nav-list" aria-expanded="false"
-                    aria-label="{{ _('Open navigation menu') }}">
-                <i class="fa fa-bars" aria-hidden="true"></i>
-            </button>
-            {% if request.organization is not defined %}
-            <a id="mobile-nav-logo" href="{{ url('home') }}">{% include "site-logo-fragment.html" %}</a>
-            {% else %}
-            <a id="mobile-nav-logo" href="{{ url('organization_home', request.organization.slug) }}">{% include
-                    "site-logo-fragment.html" %}</a>
-            {% endif %}
-            <ul id="nav-list">
-                {% if request.organization is not defined %}
-                <li class="home-nav-element"><a href="{{ url('home') }}">{% include "site-logo-fragment.html" %}</a>
-                </li>
-                <li class="home-nav-element"><span class="nav-divider"></span></li>
-                <li class="home-menu-item"><a href="{{ url('home') }}" class="nav-home">{{ _('Home') }}</a></li>
-                {% for node in mptt_tree(nav_bar) recursive %}
-                <li>
-                    <a href="{{ node.path }}" class="nav-{{ node.key }}{% if node.key in nav_tab %} active{% endif %}">
-                        {{ _(node.label) }}
-                        {% if not node.is_leaf_node() %}
-                        <span class="nav-expand"><i class="fa fa-angle-right" aria-hidden="true"></i></span>
-                        {% endif %}
-                    </a>
-                    {% with children=node.get_children() %}
-                    {% if children %}<ul>{{ loop(children) }}</ul>{% endif %}
-                    {% endwith %}
-                </li>
-                {% endfor %}
-                {% else %}
-                {% macro make_navbar_item(key, url, text) %}
-                <li>
-                    <a href="{{ url }}" class="nav-{{ key }}"><span>{{ text }}</span></a>
-                </li>
-                {% endmacro %}
-                {% set org = request.organization %}
-                <li class="home-nav-element"><a href="{{ url('organization_home', org.slug) }}">{% include
-                        "site-logo-fragment.html" %}</a></li>
-                <li class="home-nav-element"><span class="nav-divider"></span></li>
-                {{ make_navbar_item('problem-list', url('problem_list_organization', org.slug), _('Problems')) }}
-                {{ make_navbar_item('submission-list', url('submission_list_organization', org.slug), _('Submissions'))
-                }}
-                {{ make_navbar_item('contest-list', url('contest_list_organization', org.slug), _('Contests')) }}
-                {{ make_navbar_item('users',org.get_users_url(), _('Users')) }}
-                {% endif %}
-                <li class="mobile-nav-language">
-                    <div class="mobile-lang-row">
-                        <a href="#" onclick="return submit_language('vi', event)" class="mobile-lang-btn{% if request.LANGUAGE_CODE == 'vi' %} active{% endif %}">
-                            <img src="{{ static('icons/vi_flag.svg') }}" alt="" width="18" height="18"> Tiếng Việt
-                        </a>
-                        <a href="#" onclick="return submit_language('en', event)" class="mobile-lang-btn{% if request.LANGUAGE_CODE == 'en' %} active{% endif %}">
-                            <img src="{{ static('icons/gb_flag.svg') }}" alt="" width="18" height="18"> English
-                        </a>
-                    </div>
-                </li>
-            </ul>
-
-            <div id="user-links">
-                <a class="nav-utility nav-report" href="{% if request.resolver_match.view_name == 'problem_detail' and problem %}{{ url('new_problem_ticket', problem.code) }}{% else %}{{ url('new_issue_ticket') }}?issue_url={{ request.build_absolute_uri()|urlencode }}{% endif %}"
-                    title="{{ _('Report issue') }}" aria-label="{{ _('Report issue') }}">
-                    <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
-                </a>
-                <a class="nav-utility nav-language" id="flag_vi" href="#"
-                   onclick="return submit_language('vi', event)" aria-label="{{ _('Switch language to Vietnamese') }}">
-                    <img src="{{ static('icons/vi_flag.svg') }}" alt="" height="24" loading="lazy" decoding="async">
-                </a>
-                <a class="nav-utility nav-language" id="flag_en" href="#"
-                   onclick="return submit_language('en', event)" aria-label="{{ _('Switch language to English') }}">
-                    <img src="{{ static('icons/gb_flag.svg') }}" alt="" height="24" loading="lazy" decoding="async">
-                </a>
-                {% if request.user.is_authenticated %}
-                <ul>
-                    <li>
-                        <button id="user-menu-toggle" type="button" aria-controls="user-menu" aria-expanded="false">
-                            <span>
-                                <img src="{{ gravatar(request.user, 32) }}" height="28" width="28" alt="">{# -#}
-                                <span class="nav-username">{{ _('Hello, %(username)s.', username=bold(request.user.first_name or
-                                    request.profile.display_name)) }}</span>
-                                <i class="fa fa-angle-down" aria-hidden="true"></i>
-                            </span>
-                        </button>
-                        <ul id="user-menu">
-                            <li><a href="{{ url('user_page') }}">{{ _('Profile') }}</a></li>
-                            {% if request.user.is_staff or request.user.is_superuser %}
-                            <li><a href="{{ url('admin:index') }}">{{ _('Admin') }}</a></li>
-                            {% endif %}
-                            <li><a href="{{ url('user_edit_profile') }}">{{ _('Edit profile') }}</a></li>
-                            {% if request.user.is_impersonate %}
-                            <li><a href="{{ url('impersonate-stop') }}">{{ _('Stop impersonating') }}</a></li>
-                            {% else %}
-                            <li>
-                                <form action="{{ url('auth_logout') }}" method="POST">
-                                    {% csrf_token %}
-                                    <button type="submit">{{ _('Log out') }}</button>
-                                </form>
-                            </li>
-                            {% endif %}
-                        </ul>
-                    </li>
-                </ul>
-                {% else %}
-                <span class="anon">
-                    <a href="{{ url('auth_login') }}?next={{ LOGIN_RETURN_PATH|urlencode }}"><b>{{ _('Log in')
-                            }}</b></a>
-                    <span class="anon-separator">{{ _('or') }}</span>
-                    <a class="anon-signup" href="{{ url('registration_register') }}"><b>{{ _('Sign up') }}</b></a>
-                </span>
-                {% endif %}
+    {% if tfa_in_progress %}
+        <header id="navigation">
+            <div id="nav-container">
+                <span class="site-brand">{% include "site-logo-fragment.html" %}</span>
+                <form id="user-links" action="{{ url('auth_logout') }}" method="post">
+                    {% csrf_token %}
+                    {% include "theme-toggle.html" %}
+                    <button type="submit">{{ _('Log out') }}</button>
+                </form>
             </div>
-        </div>
-        <div id="nav-shadow"></div>
-    </nav>
-    {% if request.in_contest %}
+        </header>
+    {% else %}
+        {% include "navigation.html" %}
+    {% endif %}
+    {% if request.in_contest and signed_in %}
     {% set current_contest = request.participation.contest %}
-    <div id="contest-info">
+    <nav id="contest-info" aria-label="{{ _('Current contest') }}">
         <a href="{{ url('contest_view', current_contest.key) }}">
             {{ current_contest.name }} -
             {% if request.participation.spectate %}
             {{ _('spectating') }}
             {% elif request.participation.end_time %}
-            <div id="contest-time-remaining" data-secs="{{ request.participation.time_remaining|seconds }}">
+            <span id="contest-time-remaining" data-secs="{{ request.participation.time_remaining|seconds }}">
                 {{ request.participation.time_remaining|timedelta("localized") }}
-            </div>
+            </span>
             {% else %}
             {{ _('virtual') }}
             {% endif %}
         </a>
+        {% if contest_widget %}
+            <a class="open-contest-widget" href="{{ url('contest_view', current_contest.key) }}?sqrtoj_submit_window=1"
+               target="sqrtoj-submit-window" rel="noopener">{{ _('Quick submit') }}</a>
+        {% endif %}
         {% if current_contest.can_see_own_scoreboard(request.user) %}
-        <a href="{{ url('contest_ranking', current_contest.key) }}"
-            style="text-align: center; font-size: 0.7em; color: #ffd08a; font-weight: var(--weight-bold, 600);">
+        <a href="{{ url('contest_ranking', current_contest.key) }}">
             {{ _('Go to Rankings') }}
         </a>
         {% endif %}
-    </div>
+    </nav>
+    {% if live_announcements %}
+        {% from "ui-icons.html" import icon %}
+        <aside id="contest-updates" hidden aria-label="{{ _('Contest announcements') }}"
+               data-channel="contest_{{ current_contest.id_secret }}">
+            <details>
+                <summary>
+                    {{ icon('down', 16) }}
+                    <strong></strong>
+                </summary>
+                <div class="contest-update-body" role="region" tabindex="0" aria-label="{{ _('Contest announcements') }}">
+                    <ol></ol>
+                    {# A fragment alone would jump to a stale or absent section on the contest page. #}
+                    {% set notices_url = url('contest_view', current_contest.key) %}
+                    <a href="{{ notices_url }}{% if request.path == notices_url and not request.GET %}?announcements=1{% endif %}#contest-announcements">{{ _('Contest announcements') }}</a>
+                </div>
+            </details>
+            <button type="button" class="btn-ghost" aria-label="{{ _('Close') }}">{{ icon('close') }}</button>
+        </aside>
+        <span role="status" id="contest-update-status" class="visually-hidden"></span>
+    {% endif %}
     {% endif %}
     <div id="page-container">
-        <noscript>
-            <div id="noscript">{{ _('This site works best with JavaScript enabled.') }}</div>
-        </noscript>
-        <main id="content">
+        <main id="content" tabindex="-1">
+            <div id="network-status" class="alert alert-warning" role="status" hidden
+                 data-search-offline="{{ _('You are offline. Reconnect and try again.') }}">
+                {{ _('You are offline. Updates are paused. Keep this page open to preserve your work.') }}
+            </div>
             {% if misc_config.top_notification %}
             {{ render_django(misc_config.top_notification) }}
             {% endif %}
             {% block title_row %}
-            <h2 style="display:inline">
+            <h1 class="page-title">
                 {% block content_title %}
                 {% if content_title %}{{ content_title }}{% else %}{{ title }}{% endif %}
                 {% endblock %}
-            </h2>
+            </h1>
             {% endblock %}
             {% block header %}{% endblock %}
             {% block title_ruler %}
-            <hr>
             {% endblock %}
             <div id="content-body">{% block body %}{% endblock %}</div>
         </main>
@@ -419,80 +284,50 @@
 
         <footer class="site-footer">
             <div class="site-footer__inner">
-                <div class="site-footer__brand">
-                    <a class="site-footer__identity" href="{{ url('home') }}">
-                        <span class="site-footer__mark" aria-hidden="true"><i class="fa fa-code"></i></span>
-                        <span class="site-footer__logo">{{ SITE_NAME }}</span>
-                    </a>
-                    <p class="site-footer__tagline">{{ SITE_LONG_NAME }}</p>
-                    <p class="site-footer__about">
-                        {{ _('A community-run online judge for competitive programming. Practice problems, join contests, and climb the ranks.') }}
-                    </p>
-                    <div class="site-footer__social">
-                        <a href="https://www.facebook.com/sqrtoj" title="Facebook" aria-label="Facebook" rel="noopener" target="_blank">
-                            <i class="fa fa-facebook-official" aria-hidden="true"></i>
-                        </a>
-                        {% if misc_config.discord_invite_link %}
-                        <a href="{{ misc_config.discord_invite_link }}" title="Discord" aria-label="Discord" rel="noopener" target="_blank">
-                            <i class="fa fa-comments" aria-hidden="true"></i>
-                        </a>
-                        {% endif %}
-                        <a href="{{ url('blog_post_list') }}" title="{{ _('Blog') }}" aria-label="{{ _('Blog') }}">
-                            <i class="fa fa-rss" aria-hidden="true"></i>
-                        </a>
-                    </div>
-                </div>
-                <div class="site-footer__links">
-                    <div class="site-footer__section">
-                        <h2 class="site-footer__section-title">{{ _('Explore') }}</h2>
-                        <nav class="site-footer__nav" aria-label="{{ _('Explore') }}">
-                            <a href="{{ url('problem_list') }}">{{ _('Problems') }}</a>
-                            <a href="{{ url('contest_list') }}">{{ _('Contests') }}</a>
-                            <a href="{{ url('organization_list') }}">{{ _('Organizations') }}</a>
-                            <a href="{{ url('problem_random') }}">{{ _('Random problem') }}</a>
-                        </nav>
-                    </div>
-                    <div class="site-footer__section">
-                        <h2 class="site-footer__section-title">{{ _('Community') }}</h2>
-                        <nav class="site-footer__nav" aria-label="{{ _('Community') }}">
-                            <a href="{{ url('user_list') }}">{{ _('Leaderboard') }}</a>
-                            <a href="{{ url('status_all') }}">{{ _('Status') }}</a>
-                            <a href="{{ url('version_matrix') }}">{{ _('Runtimes') }}</a>
-                        </nav>
-                    </div>
-                    <div class="site-footer__section">
-                        <h2 class="site-footer__section-title">{{ _('Support') }}</h2>
-                        <nav class="site-footer__nav" aria-label="{{ _('Support') }}">
-                            <a href="{{ url('ticket_list') }}">{{ _('Tickets') }}</a>
-                            {% if misc_config.discord_invite_link %}
-                                <a href="{{ misc_config.discord_invite_link }}" rel="noopener" target="_blank">{{ _('Discord') }}</a>
-                            {% endif %}
-                            <a href="https://www.facebook.com/sqrtoj" rel="noopener" target="_blank">{{ _('Facebook') }}</a>
-                        </nav>
-                    </div>
-                </div>
-            </div>
-            <div class="site-footer__bar">
-                <span class="site-footer__copyright">
-                    &copy; <span class="js-current-year">2026</span> {{ SITE_NAME }}.
-                    {{ _('All rights reserved.') }}
-                </span>
-                <span class="site-footer__credit">
-                    {{_('proudly powered by %(dmoj)s and %(vnoi)s', dmoj=safe('<a href="https://dmoj.ca">DMOJ</a>'), vnoi=safe('<a href="https://vnoi.info">VNOI</a>'))}}
-                    {% if misc_config.footer %}<span class="site-footer__sep">|</span> {{ misc_config.footer|safe }}{% endif %}
-                </span>
-                <form id="set_language" action="{{ url('set_language') }}" method="post" style="display: none">
-                    {% csrf_token %}
-                    <input name="next" type="hidden" value="{{ request.path }}">
-                    <input name="language" type="hidden" value="{{LANGUAGE_CODE}}">
-                </form>
+                <span>&copy; <span class="js-current-year">2026</span> {{ SITE_NAME }}</span>
+                {% if not tfa_in_progress %}
+                <nav aria-label="{{ _('Support') }}">
+                    <a href="{{ url('status_all') }}">{{ _('Status') }}</a>
+                    <a href="{{ url('version_matrix') }}">{{ _('Runtimes') }}</a>
+                    <a href="{{ request.organization.get_absolute_url() if request.organization is defined else url('organization_list') }}">{{ _('Organization') if request.organization is defined else _('Organizations') }}</a>
+                    <a href="{{ url('ticket_list') }}">{{ _('Tickets') }}</a>
+                    {% if private_page %}
+                        {% set issue_url = url('new_issue_ticket') %}
+                    {% elif request.resolver_match.view_name == 'problem_detail' and problem %}
+                        {% set issue_url = url('new_problem_ticket', problem.code) %}
+                    {% else %}
+                        {% set issue_url = url('new_issue_ticket') + '?issue_url=' + request.build_absolute_uri()|urlencode %}
+                    {% endif %}
+                    <a href="{{ issue_url }}">{{ _('Report issue') }}</a>
+                    {% if misc_config.discord_invite_link %}<a href="{{ misc_config.discord_invite_link }}">Discord</a>{% endif %}
+                    <a href="https://www.facebook.com/sqrtoj">Facebook</a>
+                </nav>
+                {% endif %}
+                <span><a href="https://dmoj.ca">DMOJ</a> · <a href="https://vnoi.info">VNOI</a></span>
+                {% if misc_config.footer %}<div>{{ misc_config.footer|safe }}</div>{% endif %}
             </div>
         </footer>
     </div>
-    {% if misc_config.analytics %}
+    {% if INLINE_FONTAWESOME %}
+        {# Legacy editor media includes its own icons. Custom content may still use the old classes. #}
+        <script>
+            function loadLegacyIcons(region) {
+                if (!region.querySelector('.fa:not(.main-martor .fa)') ||
+                        document.head.querySelector('link[href*="/fontawesome/font-awesome"]')) return;
+                var legacyIcons = document.createElement('link');
+                legacyIcons.rel = 'stylesheet';
+                legacyIcons.href = {{ icon_css|htmltojs }};
+                document.head.appendChild(legacyIcons);
+            }
+            loadLegacyIcons(document);
+        </script>
+    {% endif %}
+    {% if not private_page and misc_config.analytics %}
     {{ misc_config.analytics|safe }}
     {% endif %}
-{% include "submission/global-verdict-toast.html" %}
-{% include "contest/global-submit-widget.html" %}
+    {% if signed_in %}{% include "submission/global-verdict-toast.html" %}{% endif %}
+    {% if contest_widget and is_in_contest and contest_problems %}
+        {% include "contest/global-submit-widget.html" %}
+    {% endif %}
 </body>
 </html>

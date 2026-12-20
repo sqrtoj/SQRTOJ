@@ -1,163 +1,113 @@
-{% set math_engine = math_engine or 'jax' %}
 <!DOCTYPE html>
-<html>
+<html lang="{{ LANGUAGE_CODE or language }}" data-theme="{{ SITE_THEME or 'light' }}">
 <head>
-    <link rel="stylesheet" href="{{ urljoin(url, static('style.css')) }}">
-    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-    <style>
-        html {
-            background: white;
-        }
-
-        body {
-            overflow: hidden;
-            page-break-after: always;
-            background: white;
-        }
-
-        tr {
-            page-break-inside: avoid;
-        }
-
-        #info-table {
-            width: auto;
-            background: white;
-        }
-
-        #info-table td {
-            text-align: left;
-        }
-
-        #info-table td.value {
-            min-width: 10em;
-        }
-
-        #info-table td.key {
-            font-weight: bold;
-        }
-
-        .lang-limit {
-            margin-left: 1.5em;
-        }
-
-        .lang-name:after {
-            content: ": ";
-        }
-
-        .problem-info-entry {
-            vertical-align: top;
-            padding: 0.6em;
-            display: inline-block;
-            text-align: left;
-        }
-
-        .content-description table {
-            border-collapse: collapse;
-            border-spacing: 0;
-            width: 100% !important;
-            max-width: 100%;
-            table-layout: fixed;
-            box-sizing: border-box;
-            margin: 1em 0;
-            border: 1px solid #ccc !important;
-            border-radius: 0 !important;
-            color: black !important;
-            background-color: white !important;
-            backdrop-filter: none !important;
-            -webkit-backdrop-filter: none !important;
-        }
-
-        .content-description table,
-        .content-description tr,
-        .content-description td,
-        .content-description th {
-            page-break-inside: auto !important;
-        }
-
-        .content-description th,
-        .content-description td {
-            border: 1px solid #ccc !important;
-            border-radius: 0 !important;
-            padding: 8px 12px !important;
-            color: black !important;
-            background: white !important;
-            background-color: white !important;
-            overflow-wrap: anywhere;
-            word-break: break-word;
-        }
-
-        .content-description th:last-child,
-        .content-description td:last-child {
-            border-right: 1px solid #ccc !important;
-        }
-
-        .content-description tr:last-child th,
-        .content-description tr:last-child td {
-            border-bottom: 1px solid #ccc !important;
-        }
-
-        .content-description th {
-            font-weight: bold;
-            background-color: #f0f0f0 !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-        }
-    </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ problem_name }} · {{ problem.code }}</title>
+    {% if request %}{% include 'theme-preference.html' %}{% endif %}
+    <link rel="stylesheet" href="{{ urljoin(base_url, static(LIGHT_STYLE_CSS or 'style.css')) }}">
 </head>
-
 <body>
-<h2 style="display: inline-block;">{{ problem_name }}</h2>
-<hr>
-<div align="center" style="position: relative;">
-    <div class="problem-info-entry">
-        <b>{{ _('Time limit:') }}</b> {{ problem.time_limit }}s
-        {% for name, limit in problem.language_time_limit %}
-            <div class="lang-limit">
-                <span class="lang-name">{{ name }}</span>
-                <span>{{ limit }}s</span>
+{% set pdf_only = problem.pdf_url and not description|trim %}
+<main class="handout reading-column">
+    {% if request %}
+        <div class="handout-tools">
+            <a href="{{ url('problem_detail', problem.code) }}">{{ _('Back to problem') }}</a>
+            {% if not pdf_only %}
+                <button class="button btn-secondary" type="button" id="print-handout" hidden>{{ _('Print') }}</button>
+            {% endif %}
+        </div>
+        {% if pdf_failed %}
+            <p class="field-help">{{ _('PDF generation failed. You can print this page instead.') }}</p>
+        {% endif %}
+        {% if not pdf_only %}
+            <p id="handout-loading" role="status" hidden>{{ _('Preparing the statement for printing…') }}</p>
+            <p id="handout-error" class="field-error" role="alert" hidden>
+                {{ _('Some images or formulas could not be loaded. Check the statement before printing.') }}
+                <a href="{{ url('problem_raw', problem.code) }}">{{ _('Try again') }}</a>
+            </p>
+        {% endif %}
+    {% endif %}
+    <header>
+        <code>{{ problem.code }}</code>
+        <h1 lang="{{ language }}">{{ problem_name }}</h1>
+        <dl>
+            <div>
+                <dt>{{ _('Time limit') }}</dt>
+                <dd>{{ problem.time_limit }} s</dd>
+                {% for name, limit in problem.language_time_limit %}
+                    <dd>{{ name }} · {{ limit }} s</dd>
+                {% endfor %}
             </div>
-        {% endfor %}
-    </div>
-    <div class="problem-info-entry">
-        <b>{{ _('Memory limit:') }}</b> {{ problem.memory_limit|kbsimpleformat}}
-        {% for name, limit in problem.language_memory_limit %}
-            <div class="lang-limit">
-                <span class="lang-name">{{ name }}</span>
-                <span>{{ limit|kbsimpleformat }}</span>
+            <div>
+                <dt>{{ _('Memory limit') }}</dt>
+                <dd>{{ problem.memory_limit|kbsimpleformat }}</dd>
+                {% for name, limit in problem.language_memory_limit %}
+                    <dd>{{ name }} · {{ limit|kbsimpleformat }}</dd>
+                {% endfor %}
             </div>
-        {% endfor %}
+        </dl>
+    </header>
+    <div class="content-description">
+        {% if problem.absolute_pdf_url %}
+            <p><a href="{{ urljoin(base_url, problem.absolute_pdf_url) }}">{{ _('Download statement') }}</a></p>
+        {% elif pdf_only %}
+            <p class="field-error">{{ _('The PDF statement is unavailable. Please contact the problem author.') }}</p>
+        {% endif %}
+        <div id="statement-text" lang="{{ language }}">
+            {{ description|markdown(problem.markdown_style, 'tex', first_heading=2)|reference|absolutify(base_url)|str|safe }}
+        </div>
+        {% if sample_input or sample_output %}
+            <div class="handout-samples">{% include 'problem/samples.html' %}</div>
+        {% endif %}
+        {% if problem.license %}
+            <p class="license"><a href="{{ urljoin(base_url, url('license', problem.license.key)) }}">{{ problem.license.display or problem.license.name }}</a></p>
+        {% endif %}
     </div>
-</div>
-<hr style="clear: both;">
-<div class="content-description printing">
-    {{ description|markdown(problem.markdown_style, 'tex')|reference|absolutify(url)|str|safe }}
-</div>
-<script type="text/javascript" src="{{ urljoin(url, static('mathjax_config.js')) }}"></script>
-<script type="text/javascript" src="{{ urljoin(url, static('mathjax/tex-chtml.js')) }}"></script>
-<script type="text/javascript">
-    (function () {
-        function markReady() {
-            document.body.classList.add('math-loaded');
+</main>
+{% if request %}<script src="{{ static('scroll-regions.js') }}"></script>{% endif %}
+{% if not pdf_only %}
+<script src="{{ urljoin(base_url, static('martor-mathjax.js')) }}" defer></script>
+<script data-math-config="{{ urljoin(base_url, static('mathjax_config.js')) }}"
+        data-math-library="{{ urljoin(base_url, static('mathjax/tex-chtml.js')) }}">
+    window.handoutReady = (async function (sources) {
+        const loading = document.getElementById('handout-loading');
+        const button = document.getElementById('print-handout');
+        const warning = document.getElementById('handout-error');
+        if (loading) loading.hidden = false;
+
+        async function prepare() {
+            const text = document.getElementById('statement-text');
+            const images = Array.from(text.querySelectorAll('img'), function (image) {
+                image.loading = 'eager';
+                if (image.complete) return Boolean(image.naturalWidth);
+                return new Promise(resolve => {
+                    image.onload = () => resolve(true);
+                    image.onerror = () => resolve(false);
+                });
+            });
+            await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, {once: true}));
+            if (!window.sqrtojTypeset || await window.sqrtojTypeset(text, sources) === false ||
+                    !(await Promise.all(images)).every(Boolean)) return false;
+            if (document.fonts) await document.fonts.ready;
+            return true;
         }
 
-        if (window.MathJax && MathJax.startup && MathJax.startup.promise) {
-            MathJax.startup.promise.then(function () {
-                if (
-                    MathJax.config &&
-                    MathJax.config.startup &&
-                    MathJax.config.startup.typeset === false &&
-                    typeof MathJax.typesetPromise === 'function'
-                ) {
-                    return MathJax.typesetPromise();
-                }
-            }).then(markReady).catch(markReady);
-        } else if (window.MathJax && typeof MathJax.typesetPromise === 'function') {
-            MathJax.typesetPromise().then(markReady).catch(markReady);
-        } else {
-            // Do not block browser print flow if MathJax cannot load.
-            markReady();
+        let timer;
+        const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(false), 15000); });
+        const ready = await Promise.race([prepare(), timeout]).catch(() => false);
+        clearTimeout(timer);
+        if (loading) loading.hidden = true;
+        if (warning) warning.hidden = ready;
+        if (!ready) return false;
+        document.body.classList.add('math-loaded');
+        if (button) {
+            button.addEventListener('click', () => window.print());
+            button.hidden = false;
         }
-    })();
+        return true;
+    })(document.currentScript.dataset);
 </script>
+{% endif %}
 </body>
 </html>

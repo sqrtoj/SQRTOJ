@@ -1,0 +1,72 @@
+{% load i18n l10n admin_navigation %}
+{% if result_hidden_fields %}
+    <div class="hiddenfields">{% for item in result_hidden_fields %}{{ item }}{% endfor %}</div>
+{% endif %}
+{% if results %}
+    <div class="results" tabindex="0" role="region" aria-label="{{ cl.opts|admin_model_label }}">
+        <table id="result_list" role="table"{% if cl.opts.model_name == 'submission' %} style="--points-label: '{% trans 'points' %}'"{% endif %}>
+            <thead>
+                <tr>
+                    {% for header in result_headers %}
+                        <th scope="col"{{ header.class_attrib }}{% if header.sort_priority == 1 %} aria-sort="{% if header.ascending %}ascending{% else %}descending{% endif %}"{% endif %}>
+                            {% if forloop.first and cl.list_display.0 == 'action_checkbox' %}
+                                <label><input type="checkbox" id="action-toggle">
+                                    <span class="staff-sr-only">{% trans "Select all on this page" %}</span>
+                                </label>
+                            {% elif header.sortable %}
+                                <div class="sort-links">
+                                    <a href="{{ header.url_primary }}">
+                                        {{ header.text|capfirst }}
+                                        {% if header.sorted %}
+                                            <span aria-hidden="true">{% if header.ascending %}↑{% else %}↓{% endif %}{% if num_sorted_fields > 1 %}{{ header.sort_priority }}{% endif %}</span>
+                                        {% endif %}
+                                    </a>
+                                    {% if header.sort_priority > 1 %}
+                                        <a href="{{ header.url_toggle }}" aria-label="{% trans 'Toggle sorting' %} · {{ header.text }}">⇅</a>
+                                    {% endif %}
+                                    {% if header.sorted %}
+                                        <a class="sortremove" href="{{ header.url_remove }}" aria-label="{% trans 'Remove from sorting' %} · {{ header.text }}"
+                                           title="{% trans 'Remove from sorting' %} · {{ header.text }}">×</a>
+                                    {% endif %}
+                                </div>
+                            {% else %}
+                                {{ header.text|capfirst }}
+                            {% endif %}
+                        </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for obj, result in results|with_objects:cl %}
+                    {% if result.form and result.form.non_field_errors %}
+                        <tr><td colspan="{{ result|length }}">{{ result.form.non_field_errors }}</td></tr>
+                    {% endif %}
+                    <tr{% if cl.opts.model_name == 'submission' %} class="submission-row" data-outcome="{{ obj.display_outcome }}"{% if obj.has_case_score %} style="--score: {{ obj.score_percentage|unlocalize }}%"{% endif %}{% endif %}>
+                        {% for item in result %}
+                            {% if forloop.first and cl.list_display.0 == 'action_checkbox' %}
+                                <td class="action-checkbox">
+                                    <label>
+                                        <input type="checkbox" name="_selected_action" value="{{ obj.pk|stringformat:'s' }}" class="action-select">
+                                        <span class="staff-sr-only">
+                                            {% if cl.opts.model_name == 'submission' %}
+                                                {% blocktranslate with id=obj.pk %}Select submission #{{ id }}{% endblocktranslate %}
+                                            {% else %}
+                                                {% blocktranslate with name=cl.opts.verbose_name id=obj.pk %}Select {{ name }} #{{ id }}{% endblocktranslate %}
+                                            {% endif %}
+                                        </span>
+                                    </label>
+                                </td>
+                            {% else %}
+                                {{ item }}
+                            {% endif %}
+                        {% endfor %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% else %}
+    <p role="status" class="staff-empty">
+        {% if cl.opts.model_name == 'submission' %}{% trans "No submissions to display." %}{% else %}{% trans "No matches" %}{% endif %}
+    </p>
+{% endif %}

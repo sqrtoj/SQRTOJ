@@ -1,58 +1,24 @@
-{% extends "base.html" %}
+{% extends "task-form.html" %}
+{% set page_styles = ['problem'] %}
 
-{% block js_media %}
-    <script>
-        $(function () {
-            $('#tags').select2({
-                theme: '{{ DMOJ_SELECT2_THEME }}',
-                closeOnSelect:false
-            });
+{% set cancel_url = object.get_absolute_url() %}
+{% set submit_label = _('Assign') if can_assign else none %}
 
-            $('body').on('click', '.select2-results__group', function() {
-                $(this).siblings().toggle();
-            });
-
-            $('body').on('click', '.select2-selection__rendered', function() {
-                $('.select2-results__group').click();
-            });
-        });
-    </script>
-{% endblock %}
-
-{% block media %}
-    <link rel="stylesheet" type="text/css" href="{{ static('ui_form.css') }}">
-    <style>
-        label[for="tags"] {
-            padding-bottom: 0.25em;
-            display: block;
-        }
-
-        .select2-container--default .select2-results > .select2-results__options {
-            min-height: 50vh;
-        }
-    </style>
-{% endblock %}
-
-{% block body %}
-    <div>
-        <form action="" method="post" class="form-area" style="display: flex; justify-content: center; flex-direction: column;">
-            {% csrf_token %}
-            <label for="tags"><b>{{ _('Tags') }}</b></label>
-            <span class="helptext">{{ _("You can click on a group's name to show/hide that group.") }}</span>
-            <select id="tags" name="tags" multiple>
-                {% for group in groups %}
-                    <optgroup label="{{ group.name }}">
-                        {% for tag in group.tags.all() %}
-                            <option value="{{ tag.code }}">{{ tag.name }}</option>
-                        {% endfor %}
-                    </optgroup>
+{% block fields %}
+    {% if form.tags.errors %}<div id="tags-error" role="alert">{{ form.tags.errors }}</div>{% endif %}
+    {% for group in groups %}
+        <fieldset class="tag-choices"{% if form.tags.errors %} aria-describedby="tags-error"{% endif %}>
+            <legend>{{ group.name }}</legend>
+            <div class="u-cluster">
+                {% for tag in group.tags.all() %}
+                    <label class="check-field">
+                        <input type="checkbox" name="tags" value="{{ tag.code }}"
+                            {% if tag.code in assigned %} checked disabled{% elif tag.code in (form.tags.value() or []) %} checked{% endif %}>
+                        {{ tag.name }}
+                    </label>
                 {% endfor %}
-            </select>
-            <hr>
-            <table>
-                <tr><td style="float: left;"></td>
-                <td style="float: right;"><input type="submit" value="{{ _('Assign') }}" class="button"></td></tr>
-            </table>
-        </form>
-    </div>
+            </div>
+        </fieldset>
+    {% endfor %}
+    {% if not can_assign %}<p>{{ _('No tags available to assign.') }}</p>{% endif %}
 {% endblock %}

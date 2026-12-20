@@ -1,211 +1,8 @@
 {% extends "user/base-users.html" %}
+{% set page_styles = ['users', 'ranking'] %}
 
 {% block users_js_media %}
-    <script>
-        $.fn.ignore = function (sel) {
-            return this.clone().find(sel || '>*').remove().end();
-        };
-
-        $(function () {
-            function safeGetItem(key) {
-                try {
-                    return localStorage.getItem(key);
-                } catch (e) {
-                    return null;
-                }
-            }
-
-            function safeSetItem(key, value) {
-                try {
-                    localStorage.setItem(key, value);
-                } catch (e) {}
-            }
-
-            var ranking_key = {{ ranking.key|htmltojs }};
-            var filter_key = `ranking-filter-selected-orgs-${ranking_key}`;
-            var other = {{ _('Other')|htmltojs }};
-
-            function readSelectedOrgs() {
-                var raw = safeGetItem(filter_key);
-                if (!raw) return [];
-                try {
-                    var parsed = JSON.parse(raw);
-                    if (Array.isArray(parsed)) {
-                        return parsed.map(function (v) { return String(v).trim(); }).filter(Boolean);
-                    }
-                } catch (e) {}
-                return raw.split(',').map(function (v) { return v.trim(); }).filter(Boolean);
-            }
-
-            function writeSelectedOrgs(orgs) {
-                safeSetItem(filter_key, JSON.stringify(orgs));
-            }
-
-            function getRowOrgs(row) {
-                var anchors = row.find('.organization > a');
-                if (!anchors.length) {
-                    return [other];
-                }
-                var orgs = [];
-                anchors.each(function () {
-                    var text = $(this).text().trim();
-                    if (text) orgs.push(text);
-                });
-                return orgs.length ? orgs : [other];
-            }
-
-            $('#show-personal-info-checkbox').click(function () {
-                $('.personal-info').toggle();
-                safeSetItem('show-personal-info', $('.personal-info').is(':visible') ? 'true' : 'false');
-            });
-
-            if (safeGetItem('show-personal-info') == 'true') {
-                $('.personal-info').show();
-                $('#show-personal-info-checkbox').prop('checked', true);
-            }
-
-            var $orgCheckList = $('#org-check-list');
-            if ($orgCheckList.length) {
-                $orgCheckList.select2({
-                    theme: '{{ DMOJ_SELECT2_THEME }}',
-                    multiple: true,
-                    closeOnSelect: false,
-                    placeholder: {{ _('Search organizations')|htmltojs }},
-                });
-
-                $('#filter-by-organization-button').click(function () {
-                    $('#org-check-list-wrapper').toggle();
-                    if ($('#org-check-list-wrapper').is(':visible')) {
-                        $orgCheckList.select2('open');
-                    }
-                });
-
-                var orgs = new Set();
-                $('#combined-ranking-table > tbody > tr[id]').each(function () {
-                    getRowOrgs($(this)).forEach(function (org) {
-                        orgs.add(org);
-                    });
-                });
-                Array.from(orgs).sort().forEach(function (org) {
-                    $orgCheckList.append($('<option>').val(org).text(org));
-                });
-
-                function extractCurrentAbsRank(row_text) {
-                    var match = row_text.match(/\(([^)]+)\)/);
-                    return match !== null ? match[1] : row_text;
-                }
-
-                function applyRankingFilter() {
-                    var selected_orgs = readSelectedOrgs();
-                    var selectedOrgSet = new Set(selected_orgs);
-                    var counter = 0;
-                    var previous_abs_rank = -1;
-
-                    $('#combined-ranking-table > tbody > tr[id]').each(function () {
-                        var row = $(this);
-                        var rowOrgs = getRowOrgs(row);
-                        var $firstTd = row.find('td').first();
-                        var current_abs_rank = extractCurrentAbsRank($firstTd.text().trim());
-
-                        $firstTd.text(current_abs_rank);
-                        if (selected_orgs.length && !rowOrgs.some(function (org) { return selectedOrgSet.has(org); })) {
-                            row.hide();
-                            return;
-                        }
-
-                        row.show();
-                        if (previous_abs_rank == -1 || previous_abs_rank != current_abs_rank) {
-                            ++counter;
-                        }
-                        if (selected_orgs.length) {
-                            $firstTd.empty().append(
-                                document.createTextNode(String(counter)),
-                                $('<br>'),
-                                document.createTextNode('(' + current_abs_rank + ')')
-                            );
-                        }
-                        previous_abs_rank = current_abs_rank;
-                    });
-                }
-
-                $('#apply-organization-filter').click(function () {
-                    $('#org-check-list-wrapper').hide();
-                    var vals = ($orgCheckList.val() || []).map(function (x) { return String(x).trim(); }).filter(Boolean);
-                    writeSelectedOrgs(vals);
-                    applyRankingFilter();
-                });
-
-                $('#clear-organization-filter').click(function () {
-                    $orgCheckList.val(null).trigger('change');
-                    $('#apply-organization-filter').click();
-                });
-
-                var saved_orgs = readSelectedOrgs();
-                if (saved_orgs.length) {
-                    $orgCheckList.val(saved_orgs).trigger('change');
-                }
-                applyRankingFilter();
-            }
-        });
-
-        function download_combined_ranking_as_csv() {
-            function clean_text(text) {
-                text = String(text == null ? '' : text).replace(/(\r\n|\n|\r)/gm, '').trim();
-                if (/^[=+\-@\t\r]/.test(text)) {
-                    text = "'" + text;
-                }
-                text = text.replace(/"/g, '""');
-                return '"' + text + '"';
-            }
-
-            var csv = [];
-
-            $('#combined-ranking-table thead tr').each(function () {
-                var header = [];
-                $(this).find('th').each(function () {
-                    var $col = $(this);
-
-                    if ($col.hasClass('rank')) {
-                        header.push(clean_text($col.text()));
-                    } else if ($col.hasClass('username')) {
-                        header.push(clean_text({{ _('Username')|htmltojs }}));
-                    } else {
-                        header.push(clean_text($col.text()));
-                    }
-                });
-                csv.push(header.join(','));
-            });
-
-            $('#combined-ranking-table tbody tr[id]').each(function () {
-                if ($(this).is(':hidden')) {
-                    return;
-                }
-
-                var row_data = [];
-                $(this).find('td').each(function () {
-                    var $col = $(this);
-
-                    if ($col.hasClass('user-name')) {
-                        row_data.push(clean_text($col.data('username')));
-                    } else {
-                        row_data.push(clean_text($col.ignore('.solving-time').text()));
-                    }
-                });
-                csv.push(row_data.join(','));
-            });
-
-            var csv_string = csv.join('\n');
-            var filename = 'ranking_{{ ranking.key }}_' + moment().format('YYYY-MM-DD-HH-mm-ss') + '.csv';
-            var link = document.createElement('a');
-            link.style.display = 'none';
-            link.setAttribute('target', '_blank');
-            link.setAttribute('href', 'data:text/csv;charset=utf-8,\uFEFF' + encodeURIComponent(csv_string));
-            link.setAttribute('download', filename);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-        }
-    </script>
+    <script src="{{ static('ranking.js') }}" defer></script>
     {% include "contest/media-js.html" %}
 {% endblock %}
 
@@ -214,48 +11,38 @@
 {% endblock %}
 
 {% block before_users_table %}
-    <div class="contest-ranking-controls" style="padding: 0.75em 0 1.25em; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);">
-        <div class="contest-ranking-filter-group" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);">
-            <div id="org-dropdown-check-list">
-                <button id="filter-by-organization-button" class="inline-button">
-                    <i class="tab-icon fa fa-filter"></i>
-                    <b>{{ _('Filter') }}</b>
-                </button>
-
-                <div id="org-check-list-wrapper">
-                    <div>
-                        <button id="apply-organization-filter" class="inline-button filter-checklist-button">{{ _('Apply') }}</button>
-                        <button id="clear-organization-filter" class="inline-button filter-checklist-button btn-secondary">{{ _('Clear') }}</button>
-                    </div>
-                    <select id="org-check-list" name="orgs[]" multiple="multiple"></select>
-                </div>
-            </div>
-            <label for="show-personal-info-checkbox" style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;">
-                <input id="show-personal-info-checkbox" type="checkbox">
-                <span>{{ _('Show full name/organization') }}</span>
-            </label>
-        </div>
-        <div class="contest-ranking-actions">
-            <a href="#" onclick="download_combined_ranking_as_csv(); return false;">
-                {{ _('Download as CSV') }}
-            </a>
-        </div>
-    </div>
+    {% with combined=True %}{% include "contest/ranking-controls.html" %}{% endwith %}
 {% endblock %}
 
 {% block users_table %}
+    {% if not users %}
+        {% include "contest/empty-ranking.html" %}
+    {% else %}
     <table id="combined-ranking-table" class="users-table table striped">
+        <colgroup span="{{ 4 if show_penalty else 3 }}"></colgroup>
+        {% for contest_group, count in problem_groups %}
+            <colgroup span="{{ count }}"></colgroup>
+        {% endfor %}
         <thead>
+            {% if problem_groups %}
+                <tr data-contest-groups>
+                    <td colspan="{{ 4 if show_penalty else 3 }}"></td>
+                    {% for contest_group, count in problem_groups %}
+                        <th scope="colgroup" colspan="{{ count }}"><span>{{ contest_group.name }}</span></th>
+                    {% endfor %}
+                </tr>
+            {% endif %}
             <tr>
-                <th class="header rank" style="width: 5%;">{{ _('Rank') }}</th>
-                <th class="header username">{{ _('Username') }}</th>
-                <th class="header points">{{ _('Total') }}</th>
+                <th scope="col" class="header rank">{{ _('Rank') }}</th>
+                <th scope="col" class="header username">{{ _('Username') }}</th>
+                <th scope="col" class="header points">{{ _('Total') }}</th>
                 {% if show_penalty %}
-                    <th class="header penalty">{{ _('Penalty') }}</th>
+                    <th scope="col" class="header penalty">{{ _('Penalty') }}</th>
                 {% endif %}
                 {% for problem in problems %}
-                    <th class="header points">
-                        <a href="{{ url('problem_detail', problem.problem.code) }}" title="{{ problem.contest.name }}">
+                    <th scope="col" class="header points" data-code="{{ problem.contest.key }} / {{ problem.problem.code }}">
+                        <a href="{{ url('problem_detail', problem.problem.code) }}" title="{{ problem.contest.name }}"
+                           aria-label="{{ problem.problem.code }} · {{ problem.contest.name }}">
                             {{- problem.problem.code -}}
                         </a>
                     </th>
@@ -265,17 +52,17 @@
         <tbody>
             {% for rank, user in users %}
                 <tr id="user-{{ user.user.username }}">
-                    <td>{{ rank }}</td>
+                    <td class="rank-cell">{{ rank }}</td>
                     <td class="user-name" data-username="{{ user.user.username }}">
-                        <div>
-                            <div style="float:left">
+                        <div class="user-name-wrapper">
+                            <div class="user-name-left">
                                 {{ link_user(user) }}
                                 <div class="personal-info">
                                     <span>{{ user.user.first_name }}</span>
                                 </div>
                             </div>
-                            <div style="float:right">
-                                <div class="personal-info" style="text-align: right;">
+                            <div class="user-name-right">
+                                <div class="personal-info">
                                     <em class="organization">
                                         {% for organization in user.organizations.all() %}
                                             <a href="{{ organization.get_absolute_url() }}">{{ organization.name }}</a>{% if not loop.last %} | {% endif %}
@@ -298,11 +85,8 @@
                         </td>
                     {% endfor %}
                 </tr>
-            {% else %}
-                <tr>
-                    <td colspan="{{ problems|length + 3 + (1 if show_penalty else 0) }}">{{ _('No participants found.') }}</td>
-                </tr>
             {% endfor %}
         </tbody>
     </table>
+    {% endif %}
 {% endblock %}

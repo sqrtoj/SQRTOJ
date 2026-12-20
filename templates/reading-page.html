@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% set native_controls = true %}
+
+{% block title %}{{ reading_title }} - {{ SITE_LONG_NAME }}{% endblock %}
+{% block og_title %}<meta property="og:title" content="{{ reading_title }} - {{ SITE_LONG_NAME }}">{% endblock %}
+{% block js_media %}{% with samples=true %}{% include "copy-code.html" %}{% endwith %}{% endblock %}
+{% block title_row %}{% endblock %}
+
+{% macro article_body(source, style, math_engine=None) %}
+    {% if source|trim %}
+        {% set content = source|markdown(style, math_engine, first_heading=2) %}
+        {% set article, sections = (content|reference if style == 'flatpage' else content)|indexed_article %}
+        {% if sections %}
+            <details class="article-index">
+                <summary>{{ _('On this page') }}</summary>
+                <nav aria-label="{{ _('On this page') }}">
+                    <ol>
+                        {% for target, heading in sections %}
+                            <li><a href="#{{ target }}">{{ heading }}</a></li>
+                        {% endfor %}
+                    </ol>
+                </nav>
+            </details>
+        {% endif %}
+        <div class="content-description flatpage-body">{{ article|str|safe }}</div>
+        {% if sections %}<a class="back-link" href="#article-title">{{ _('Back to top') }}</a>{% endif %}
+    {% else %}
+        <p>{{ _('There is no content on this page yet.') }}</p>
+        <a class="back-link" href="{{ url('home') }}">{{ _('Home') }}</a>
+    {% endif %}
+{% endmacro %}
+
+{% block body %}
+    <article class="reading-column flatpage-shell {{ article_class|default('') }}" aria-labelledby="article-title">
+        <header class="article-heading">
+            <h1 id="article-title" tabindex="-1">{{ reading_title }}</h1>
+            {% block actions %}{% endblock %}
+        </header>
+        {% block article %}{% endblock %}
+    </article>
+{% endblock %}
+
+{% block bodyend %}
+    {% if use_math and REQUIRE_JAX %}{% include "mathjax-load.html" %}{% endif %}
+{% endblock %}

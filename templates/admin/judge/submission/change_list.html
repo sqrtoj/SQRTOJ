@@ -1,0 +1,17 @@
+{% extends "reversion/change_list.html" %}
+{% load i18n %}
+{% block staff_actions %}
+    {% if perms.judge.edit_own_problem and perms.judge.rejudge_submission and cl.result_count %}{% include "admin/action_form.html" %}{% endif %}
+{% endblock %}
+{% block object-tools-items %}
+    {{ block.super }}
+    {% if not is_popup %}
+        <li><a href="{% url 'all_submissions' %}" class="viewsitelink">{% trans "View submissions" %}</a></li>
+        <li><select id="result-colors" aria-label="{% trans 'Result colors' %}" title="{% trans 'Result colors' %}"
+                    data-key="sqrtoj.result-colors.{{ request.user.pk }}">
+            <option value="score">{% trans "Color by score" %}</option>
+            <option value="verdict">{% trans "Color by verdict" %}</option>
+        </select></li>
+    {% endif %}
+{% endblock %}
+{% block list_filters %}{% endblock %}

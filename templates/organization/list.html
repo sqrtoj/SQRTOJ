@@ -1,12 +1,5 @@
 {% extends "base.html" %}
-{% block js_media %}
-    <script src="{{ static('libs/tablesorter.js') }}" type="text/javascript"></script>
-    <script type="text/javascript">
-        $(function () {
-            $('.organization-table').tablesorter({sortList: [[1, 1]]});
-        });
-    </script>
-{% endblock %}
+{% set page_styles = ['users'] %}
 
 {% block title_ruler %}{% endblock %}
 
@@ -15,48 +8,43 @@
     {% include "organization/list-tabs.html" %}
 {% endblock %}
 
-{% macro org_table(name, queryset) %}
-    <h4>{{ name }}</h4>
-    <div class="h-scrollable-table">
-    <table class="organization-table table striped">
-        <thead>
-            <tr>
-                <th style="width:70%">{{ _('Name') }}</th>
-                <th style="width:15%">{{ _('Points') }}</th>
-                <th>{{ _('Members') }}</th>
-            </tr>
-        </thead>
-        <tbody>
-        {% for org in queryset %}
-            <tr>
-                <td class="organization-name"><a href="{{ org.get_absolute_url() }}">{{ org.name }}</a></td>
-                <td><a href="{{ org.get_users_url() }}">{{ org.performance_points|floatformat(2) }}</a></td>
-                <td><a href="{{ org.get_users_url() }}">{{ org.member_count }}</a></td>
-            </tr>
+{% macro org_table(section, heading, organizations) %}
+    <section aria-labelledby="{{ section }}">
+        <h2 id="{{ section }}">{{ heading }}</h2>
+        {% if organizations %}
+            <div class="h-scrollable-table">
+                <table class="organization-table table" aria-labelledby="{{ section }}">
+                    <thead>
+                        <tr>
+                            {% for key, label in [('name', _('Name')), ('performance_points', _('Points')), ('member_count', _('Members'))] %}
+                                <th scope="col"{% if sort_order[key] %} aria-sort="{{ 'descending' if '▾' in sort_order[key] else 'ascending' }}"{% endif %}>
+                                    <a href="{{ sort_links[key] }}#{{ section }}">{{ label }}{{ sort_order[key] }}</a>
+                                </th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for org in organizations %}
+                            <tr>
+                                <td class="organization-name"><a href="{{ org.get_absolute_url() }}">{{ org.name }}</a></td>
+                                <td>{{ org.performance_points|floatformat(2) }}</td>
+                                <td><a href="{{ org.get_users_url() }}" aria-label="{{ org.name }} · {{ _('Members') }} ({{ org.member_count }})">{{ org.member_count }}</a></td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         {% else %}
-            <tr>
-                <td colspan="3">
-                    <div class="empty-state">
-                        <i class="empty-state-icon fa fa-users" aria-hidden="true"></i>
-                        <span class="empty-state-message">{{ _('No organizations here yet.') }}</span>
-                    </div>
-                </td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
+            <p class="empty-state">{{ _('No organizations here yet.') }}</p>
+        {% endif %}
+    </section>
 {% endmacro %}
 
 {% block body %}
-    <div class="content-description">
-        {% if request.user.is_authenticated %}
-            {% with orgs=request.profile.organizations.all() %}
-                {% if orgs %}
-                    {{ org_table(_('Your organizations'), orgs) }}
-                {% endif %}
-            {% endwith %}
+    <div class="organization-index u-stack">
+        {% if my_organizations %}
+            {{ org_table('memberships', _('Your organizations'), my_organizations) }}
         {% endif %}
-        {{ org_table(_('All organizations'), organizations) }}
+        {{ org_table('organizations', _('All organizations'), organizations) }}
     </div>
 {% endblock %}

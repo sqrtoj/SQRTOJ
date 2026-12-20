@@ -1,15 +1,29 @@
 from collections import defaultdict
 from math import e
 
+from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Case, Count, ExpressionWrapper, F, Value, When
+from django.db.models import Case, CharField, Count, ExpressionWrapper, F, Q, Value, When
 from django.db.models.fields import FloatField
 from django.utils import timezone
 from django.utils.translation import gettext_noop
 
 from judge.models import Problem, Submission
 
-__all__ = ['contest_completed_ids', 'get_result_data', 'user_completed_ids', 'user_editable_ids', 'user_tester_ids']
+__all__ = ['contest_completed_ids', 'get_result_data', 'statement_context', 'user_completed_ids',
+           'user_editable_ids', 'user_tester_ids']
+
+
+def statement_context(problem, translated, language):
+    statement = translated or problem
+    return {
+        'problem_name': statement.name,
+        'language': language if translated else settings.LANGUAGE_CODE,
+        'description': statement.description,
+        'sample_input': statement.sample_input or problem.sample_input,
+        'sample_output': statement.sample_output or problem.sample_output,
+        'translated': translated is not None,
+    }
 
 
 def user_tester_ids(profile):
@@ -58,6 +72,19 @@ def user_attempted_ids(profile):
     return result
 
 
+ERROR_RESULTS = ('MLE', 'OLE', 'IR', 'RTE', 'AB', 'IE')
+
+
+def submission_outcome():
+    """Mirror Submission.display_outcome, including a verdict left over during a rejudge."""
+    return Case(
+        When(status__in=Submission.IN_PROGRESS_GRADING_STATUS, then=Value('PENDING')),
+        When(~Q(case_points=F('case_total')), status='D', result='AC', then=Value('PA')),
+        When(status='D', then=F('result')),
+        default=F('status'), output_field=CharField(),
+    )
+
+
 def _get_result_data(results):
     return {
         'categories': [
@@ -68,7 +95,7 @@ def _get_result_data(results):
             {'code': 'CE', 'name': gettext_noop('Compile Error'), 'count': results['CE']},
             {'code': 'TLE', 'name': gettext_noop('Timeout'), 'count': results['TLE']},
             {'code': 'ERR', 'name': gettext_noop('Error'),
-             'count': results['MLE'] + results['OLE'] + results['IR'] + results['RTE'] + results['AB'] + results['IE']},
+             'count': sum(results[code] for code in ERROR_RESULTS)},
         ],
         'total': sum(results.values()),
     }
@@ -81,8 +108,15 @@ def get_result_data(*args, **kwargs):
             raise ValueError("Can't pass both queryset and keyword filters")
     else:
         submissions = Submission.objects.filter(**kwargs) if kwargs is not None else Submission.objects
-    raw = submissions.values('result').annotate(count=Count('result')).values_list('result', 'count')
-    return _get_result_data(defaultdict(int, raw))
+    raw = submissions.values(outcome=submission_outcome()).annotate(count=Count('pk')).values_list('outcome', 'count')
+    counts = defaultdict(int, raw)
+    data = _get_result_data(counts)
+    categories = data['categories']
+    categories.insert(1, {'code': 'PA', 'name': gettext_noop('Partial score'), 'count': counts['PA']})
+    categories.append({'code': 'PENDING', 'name': gettext_noop('Pending'), 'count': counts['PENDING']})
+    remaining = data['total'] - sum(entry['count'] for entry in categories)
+    categories.append({'code': 'OTHER', 'name': gettext_noop('Other'), 'count': remaining})
+    return data
 
 
 def hot_problems(duration, limit):

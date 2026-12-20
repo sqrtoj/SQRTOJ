@@ -9,7 +9,6 @@ django-sortedm2m>=3.1.0
 django-impersonate
 django-redis
 mysqlclient
-dmoj-wpadmin @ git+https://github.com/DMOJ/dmoj-wpadmin.git@dfafe1b20d69e2e0f8cf625fecbb957414040b80
 lxml[html_clean]
 Pygments>=2.15.0
 mistune>=3.3.0

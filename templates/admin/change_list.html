@@ -1,0 +1,54 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_list admin_navigation %}
+{% block title %}{{ opts|admin_model_label }} · {{ SITE_NAME }} {% trans "Admin" %}{% endblock %}
+{% block extrahead %}
+    {% if cl.formset or action_form %}<script src="{% url 'admin:jsi18n' %}"></script>{% endif %}
+    {% staff_media media opts %}
+{% endblock %}
+{% block bodyclass %}app-{{ opts.app_label }} model-{{ opts.model_name }} change-list{% endblock %}
+{% block breadcrumbs %}{% endblock %}
+{% block content_title %}
+    <div class="staff-heading">
+        <h1>{{ opts|admin_model_label }}</h1>
+        {% block object-tools %}
+            <ul class="object-tools">
+                {% block object-tools-items %}{% change_list_object_tools %}{% endblock %}
+            </ul>
+        {% endblock %}
+    </div>
+{% endblock %}
+{% block content_subtitle %}{% endblock %}
+{% block content %}
+<div id="content-main">
+    {% if cl.formset and cl.formset.errors %}
+        <p class="errornote">{% trans "Please correct the errors below." %}</p>
+        {{ cl.formset.non_form_errors }}
+    {% endif %}
+    <div class="module" id="changelist">
+        <div class="list-tools">
+            {% block search %}{% search_form cl %}{% endblock %}
+            {% block list_filters %}
+                {% if cl.has_filters %}
+                    <div id="changelist-filter">
+                        {% for spec in cl.filter_specs %}{% admin_list_filter cl spec %}{% endfor %}
+                        {% if cl.has_active_filters %}<a href="{{ cl.clear_all_filters_qs }}">{% trans "Clear filters" %}</a>{% endif %}
+                    </div>
+                {% endif %}
+            {% endblock %}
+        </div>
+        {% if cl.date_hierarchy %}{% date_hierarchy cl %}{% endif %}
+        <form id="changelist-form" method="post"{% if cl.formset.is_multipart %} enctype="multipart/form-data"{% endif %}>
+            {% csrf_token %}
+            {% if cl.formset %}{{ cl.formset.management_form }}{% endif %}
+            <div class="list-controls">
+                {% if action_form and cl.result_count %}
+                    {% if actions_on_top or actions_on_bottom %}{% admin_actions %}{% endif %}
+                {% endif %}
+                {% if not cl.formset %}{% pagination cl %}{% endif %}
+            </div>
+            {% block result_list %}{% result_list cl %}{% endblock %}
+            {% if cl.multi_page or cl.formset %}{% pagination cl %}{% endif %}
+        </form>
+    </div>
+</div>
+{% endblock %}

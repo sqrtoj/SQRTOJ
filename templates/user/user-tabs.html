@@ -1,9 +1,6 @@
 {% extends "tabs-base.html" %}
 
 {% block tabs %}
-    {% if user.user == request.user and not request.official_contest_mode %}
-        {{ make_tab('create', 'fa-plus', url('blog_post_new'), _('Create new blog post')) }}
-    {% endif %}
     {{ make_tab('about', 'fa-info-circle', url('user_page', user.user.username), _('About')) }}
     {% if not request.official_contest_mode %}
         {{ make_tab('blogs', 'fa-rss', url('user_blog', user.user.username), _('Blogs')) }}
@@ -29,5 +26,8 @@
     {% endif %}
     {% if user.user == request.user %}
         {{ make_tab('edit', 'fa-edit', url('user_edit_profile'), _('Edit profile')) }}
+    {% endif %}
+    {% if user.user == request.user and not request.official_contest_mode %}
+        {{ make_tab('create', 'fa-plus', url('blog_post_new'), _('New post')) }}
     {% endif %}
 {% endblock %}

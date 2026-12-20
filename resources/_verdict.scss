@@ -1,0 +1,30 @@
+// An unknown or skipped result stays neutral. Keep these rules local to judge results.
+.sub-result, .case-result, .submission-row {
+    --verdict-ink: var(--color-text-secondary);
+    --verdict-tint: var(--color-border);
+}
+.sub-result, .case-result { color: var(--verdict-ink); }
+.sub-result { background-color: var(--verdict-tint); }
+
+@each $code, $name in (AC: ac, _AC: partial, WA: wa, TLE: tle, MLE: mle, OLE: ole, RTE: rte, IR: ir,
+        CE: ce, IE: ie, QU: progress, P: progress, G: progress) {
+    .sub-result.#{$code}, .case-#{$code}, .submission-row[data-outcome="#{$code}"] {
+        --verdict-ink: var(--verdict-#{$name});
+        --verdict-tint: var(--verdict-#{$name}-bg);
+    }
+}
+.sub-result:is(.SC, .D), .submission-row:is([data-outcome=SC], [data-outcome=D]) {
+    --verdict-tint: var(--color-surface-alt);
+}
+
+.submission-row {
+    --result-fill: var(--verdict-tint);
+    --result-text: var(--verdict-ink);
+}
+
+// The row and label share one scale. Unscored attempts keep their status colour.
+:is(.submission-browser, .model-submission):has(#result-colors option[value=score]:checked) .submission-row:has(.score) {
+    --result-text: var(--color-text);
+    --warm: color-mix(in srgb, var(--result-low), var(--result-mid) min(100%, var(--score) * 2));
+    --result-fill: color-mix(in srgb, var(--warm), var(--result-high) max(0%, var(--score) * 2 - 100%));
+}

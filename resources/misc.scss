@@ -2,7 +2,8 @@
 
 #judge-versions {
     .version {
-        font-family: $monospace-fonts;
+        font-family: var(--font-mono);
+        small { display: block; font: var(--text-sm)/var(--leading-base) var(--font-ui); }
     }
 
     .version-blank {
@@ -19,7 +20,7 @@
         color: var(--color-danger-fg);
     }
 
-    tr:first-child th {
+    thead th {
         position: sticky;
         top: 0;
         z-index: 2;
@@ -38,39 +39,11 @@
         box-shadow: none;
     }
 
-    tr:first-child th:first-child {
+    thead th:first-child {
         z-index: 3;
         background: var(--color-navbar);
         color: var(--color-text-inverse);
         box-shadow: inset 0 -2px 0 var(--color-accent);
-    }
-}
-
-// The OJ status page stacks several charts inside one table. Give it a minimum
-// width so the side-by-side language/result charts keep readable proportions
-// and the .h-scrollable-table wrapper scrolls instead of squeezing them.
-#stats-table {
-    min-width: 48rem;
-}
-
-// Date-range picker button (OJ status stats). Tokenized so it matches the
-// surface/border in both themes instead of a hardcoded white box.
-.daterange-picker {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    cursor: pointer;
-    padding: var(--space-2) var(--space-3);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    color: var(--color-text);
-    transition: border-color var(--motion-fast) var(--ease-standard),
-        background-color var(--motion-fast) var(--ease-standard);
-
-    &:hover {
-        background: var(--color-surface-alt);
-        border-color: var(--color-border-strong);
     }
 }
 
@@ -96,14 +69,6 @@
     .xs-br {
         display: none;
     }
-}
-
-.auth-flow-form {
-    display: flex;
-    flex-flow: column wrap;
-    justify-content: center;
-    align-content: center;
-    padding-top: 5%;
 }
 
 .grayed {

@@ -28,9 +28,9 @@ class OrganizationAdmin(VersionAdmin):
     actions_on_bottom = True
     form = OrganizationForm
 
-    @admin.display(description='')
+    @admin.display(description=_('Link'))
     def show_public(self, obj):
-        return format_html('<a href="{0}" style="white-space:nowrap;">{1}</a>',
+        return format_html('<a href="{0}">{1}</a>',
                            obj.get_absolute_url(), gettext('View on site'))
 
     def get_readonly_fields(self, request, obj=None):

@@ -19,11 +19,10 @@ from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.db import transaction
 from django.db.models import BooleanField, Case, IntegerField, OuterRef, Prefetch, Q, Subquery, Value, When
 from django.db.utils import ProgrammingError
-from django.http import Http404, HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
-from django.shortcuts import get_object_or_404
-from django.template.loader import get_template
+from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse, QueryDict
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse, reverse_lazy
-from django.utils import timezone, translation
+from django.utils import timezone
 from django.utils.functional import cached_property
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
@@ -32,22 +31,22 @@ from django.views.decorators.http import require_POST
 from django.views.generic import CreateView, FormView, ListView, UpdateView, View
 from django.views.generic.base import TemplateResponseMixin
 from django.views.generic.detail import SingleObjectMixin
+from lxml.etree import XMLSyntaxError
 from reversion import revisions
 
 from judge.comments import CommentedDetailView
 from judge.forms import LanguageLimitFormSet, ProblemCloneForm, ProblemEditForm, ProblemImportPolygonForm, \
     ProblemImportPolygonStatementFormSet, ProblemSubmitForm, ProposeProblemSolutionFormSet
 from judge.models import ContestParticipation, ContestSubmission, EFFECTIVE_MATH_ENGINES, Judge, Language, \
-    LanguageLimit, Problem, ProblemGroup, ProblemTranslation, ProblemType, RuntimeVersion, Solution, Submission, \
-    SubmissionSource
+    LanguageLimit, Problem, ProblemClarification, ProblemGroup, ProblemTranslation, ProblemType, RuntimeVersion, \
+    Solution, Submission, SubmissionSource
 from judge.tasks import on_new_problem, rescore_problem
 from judge.template_context import misc_config
 from judge.utils.codeforces_polygon import ImportPolygonError, PolygonImporter
 from judge.utils.diggpaginator import DiggPaginator
 from judge.utils.opengraph import generate_opengraph
-from judge.utils.pdfoid import PDF_RENDERING_ENABLED, render_pdf
-from judge.utils.problems import hot_problems, user_attempted_ids, \
-    user_completed_ids
+from judge.utils.pdfoid import PDF_RENDERING_ENABLED, render_statement_pdf
+from judge.utils.problems import hot_problems, statement_context, user_attempted_ids, user_completed_ids
 from judge.utils.strings import safe_float_or_none, safe_int_or_none
 from judge.utils.tickets import own_ticket_filter
 from judge.utils.views import QueryStringSortMixin, SingleObjectFormView, TitleMixin, add_file_response, generic_message
@@ -80,6 +79,16 @@ class ProblemMixin(object):
         if not problem.is_accessible_by(self.request.user):
             raise Http404()
         return problem
+
+    @cached_property
+    def statement_translation(self):
+        try:
+            return self.object.translations.get(language=self.request.LANGUAGE_CODE)
+        except ProblemTranslation.DoesNotExist:
+            return None
+
+    def get_statement_context(self):
+        return statement_context(self.object, self.statement_translation, self.request.LANGUAGE_CODE)
 
     def no_such_problem(self):
         code = self.kwargs.get(self.slug_url_kwarg, None)
@@ -161,22 +170,13 @@ class ProblemRaw(ProblemMixin, TitleMixin, TemplateResponseMixin, SingleObjectMi
     def get_context_data(self, **kwargs):
         context = super(ProblemRaw, self).get_context_data(**kwargs)
 
-        try:
-            trans = self.object.translations.get(language=self.request.LANGUAGE_CODE)
-        except ProblemTranslation.DoesNotExist:
-            trans = None
-
-        context['problem_name'] = self.object.name if trans is None else trans.name
-        context['url'] = self.request.build_absolute_uri()
-        context['description'] = self.object.description if trans is None else trans.description
+        context.update(self.get_statement_context())
+        context['base_url'] = self.request.build_absolute_uri()
         return context
 
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
-        with translation.override(settings.LANGUAGE_CODE):
-            return self.render_to_response(self.get_context_data(
-                object=self.object,
-            ))
+        return self.render_to_response(self.get_context_data(object=self.object))
 
 
 class ProblemDetail(ProblemMixin, SolvedProblemMixin, CommentedDetailView):
@@ -220,7 +220,10 @@ class ProblemDetail(ProblemMixin, SolvedProblemMixin, CommentedDetailView):
                                                                           problem=self.object).exists()
         context['contest_problem'] = contest_problem
         if contest_problem:
-            clarifications = list(self.object.clarifications.order_by('-date'))
+            clarifications = list(
+                ProblemClarification.for_language(self.request.LANGUAGE_CODE)
+                .filter(problem=self.object).order_by('-date', '-pk'),
+            )
             context['has_clarifications'] = bool(clarifications)
             context['clarifications'] = clarifications
             context['submission_limit'] = contest_problem.max_submissions
@@ -248,22 +251,8 @@ class ProblemDetail(ProblemMixin, SolvedProblemMixin, CommentedDetailView):
             context['editorial'] = Solution.objects.get(problem=self.object)
         except ObjectDoesNotExist:
             pass
-        try:
-            translation = self.object.translations.get(language=self.request.LANGUAGE_CODE)
-        except ProblemTranslation.DoesNotExist:
-            context['title'] = self.object.name
-            context['language'] = settings.LANGUAGE_CODE
-            context['description'] = self.object.description
-            context['sample_input'] = self.object.sample_input
-            context['sample_output'] = self.object.sample_output
-            context['translated'] = False
-        else:
-            context['title'] = translation.name
-            context['language'] = self.request.LANGUAGE_CODE
-            context['description'] = translation.description
-            context['sample_input'] = translation.sample_input or self.object.sample_input
-            context['sample_output'] = translation.sample_output or self.object.sample_output
-            context['translated'] = True
+        context.update(self.get_statement_context())
+        context['title'] = context['problem_name']
 
         if not self.object.og_image or not self.object.summary:
             metadata = generate_opengraph('generated-meta-problem:%s:%d' % (context['language'], self.object.id),
@@ -291,27 +280,32 @@ class ProblemPdfView(ProblemMixin, SingleObjectMixin, View):
             raise Http404()
 
         problem = self.get_object()
+        # A problem may have switched to an uploaded PDF since its last cached rendering.
+        context = None
+        if problem.pdf_url:
+            translated = problem.translations.filter(language=language).first()
+            context = statement_context(problem, translated, language)
+            if not context['description'].strip():
+                context.update(problem=problem, base_url=request.build_absolute_uri())
+                return render(request, 'problem/raw.html', context)
+        try:
+            return self.pdf_response(request, problem, language)
+        except RuntimeError:
+            if context is None:
+                translated = problem.translations.filter(language=language).first()
+                context = statement_context(problem, translated, language)
+            context.update(problem=problem, base_url=request.build_absolute_uri(), pdf_failed=True)
+            response = render(request, 'problem/raw.html', context)
+            response['Cache-Control'] = 'no-store'
+            return response
+
+    def pdf_response(self, request, problem, language):
         pdf_basename = '%s.%s.pdf' % (problem.code, language)
 
         def render_problem_pdf():
             self.logger.info('Rendering PDF in %s: %s', language, problem.code)
 
-            with translation.override(language):
-                try:
-                    trans = problem.translations.get(language=language)
-                except ProblemTranslation.DoesNotExist:
-                    trans = None
-
-                problem_name = trans.name if trans else problem.name
-                return render_pdf(
-                    html=get_template('problem/raw.html').render({
-                        'problem': problem,
-                        'problem_name': problem_name,
-                        'description': trans.description if trans else problem.description,
-                        'url': request.build_absolute_uri(),
-                    }).replace('"//', '"https://').replace("'//", "'https://"),
-                    title=problem_name,
-                )
+            return render_statement_pdf(problem, language, request.build_absolute_uri())
 
         response = HttpResponse()
         response['Content-Type'] = 'application/pdf'
@@ -362,9 +356,7 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
 
     def get_paginator(self, queryset, per_page, orphans=0,
                       allow_empty_first_page=True, **kwargs):
-        paginator = DiggPaginator(queryset, per_page, body=6, padding=2, orphans=orphans,
-                                  count=queryset.values('pk').count(),
-                                  allow_empty_first_page=allow_empty_first_page, **kwargs)
+        count = queryset.values('pk').count()
         queryset = queryset.add_i18n_name(self.request.LANGUAGE_CODE)
         sort_key = self.order.lstrip('-')
         if sort_key in self.sql_sort:
@@ -400,8 +392,8 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
                 queryset = queryset.annotate(
                     first_type=Subquery(first_type_name),
                 ).order_by(('-' if self.order.startswith('-') else '') + 'first_type', 'id')
-        paginator.object_list = queryset
-        return paginator
+        return DiggPaginator(queryset, per_page, body=6, padding=2, orphans=orphans, count=count,
+                             allow_empty_first_page=allow_empty_first_page, **kwargs)
 
     @cached_property
     def profile(self):
@@ -431,7 +423,11 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
         _filter = self.get_filter()
         queryset = Problem.objects.filter(_filter).select_related('group').defer('description', 'summary')
 
-        if self.profile is not None and self.hide_solved:
+        if self.progress == 'solved':
+            queryset = queryset.filter(id__in=self.get_completed_problems())
+        elif self.progress == 'attempted':
+            queryset = queryset.filter(id__in=self.get_attempted_problems() - self.get_completed_problems())
+        elif self.profile is not None and self.hide_solved:
             queryset = queryset.exclude(id__in=self.get_completed_problems())
         if self.show_types:
             queryset = queryset.prefetch_related('types')
@@ -455,7 +451,6 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
                     queryset = queryset.filter(
                         Q(code__icontains=query) | Q(name__icontains=query) | Q(source__icontains=query) |
                         Q(translations__name__icontains=query, translations__language=self.request.LANGUAGE_CODE))
-        self.prepoint_queryset = queryset
         if self.point_start is not None:
             queryset = queryset.filter(points__gte=self.point_start)
         if self.point_end is not None:
@@ -471,90 +466,133 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
     def get_context_data(self, **kwargs):
         context = super(ProblemList, self).get_context_data(**kwargs)
         context['hide_solved'] = int(self.hide_solved)
+        context['progress'] = self.progress
         context['show_types'] = int(self.show_types)
         context['has_public_editorial'] = int(self.has_public_editorial)
         context['full_text'] = int(self.full_text)
         context['category'] = self.category
-        context['categories'] = ProblemGroup.objects.all()
+        context['categories'] = categories = list(ProblemGroup.objects.all())
+        if self.category is not None and not any(group.pk == self.category for group in categories):
+            categories.append({'id': self.category, 'full_name': _('Unavailable category')})
         context['selected_types'] = self.selected_types
-        context['problem_types'] = ProblemType.objects.all()
+        context['problem_types'] = problem_types = list(ProblemType.objects.all())
+        known_types = {item.pk for item in problem_types}
+        for type_id in self.selected_types:
+            if type_id not in known_types:
+                problem_types.append({'id': type_id, 'full_name': _('Unavailable type #%s') % type_id})
         context['has_fts'] = settings.ENABLE_FTS
         context['search_query'] = self.search_query
         context['completed_problem_ids'] = self.get_completed_problems()
         context['attempted_problems'] = self.get_attempted_problems()
         context['hot_problems'] = self.get_hot_problems()
-        context['point_start'], context['point_end'], context['point_values'] = self.get_noui_slider_points()
+        context['point_start'] = self.point_start
+        context['point_end'] = self.point_end
+        context['invalid_range'] = self.invalid_range
+        context['order'] = self.order
+        context['default_order'] = self.get_default_sort_order(self.request)
+        filters = (self.category is not None, self.full_text, self.hide_solved or self.progress,
+                   self.has_public_editorial, self.show_types, self.order != context['default_order'],
+                   self.point_start is not None or self.point_end is not None)
+        context['filter_count'] = sum(map(bool, filters)) + len(self.selected_types)
+        context['filter_active'] = bool(context['filter_count'])
         context.update(self.get_sort_context())
         context.update(self.get_sort_paginate_context())
         return context
 
-    def get_noui_slider_points(self):
-        points = sorted(self.prepoint_queryset.values_list('points', flat=True).distinct())
-        if not points:
-            return 0, 0, {}
-        if len(points) == 1:
-            return points[0] - 1, points[0] + 1, {
-                'min': points[0] - 1,
-                '50%': points[0],
-                'max': points[0] + 1,
-            }
-
-        start, end = points[0], points[-1]
-        if self.point_start is not None:
-            start = self.point_start
-        if self.point_end is not None:
-            end = self.point_end
-        points_map = {0.0: 'min', 1.0: 'max'}
-        size = len(points) - 1
-        return start, end, {points_map.get(i / size, '%.2f%%' % (100 * i / size,)): j for i, j in enumerate(points)}
-
     def GET_with_session(self, request, key):
-        if not request.GET:
+        if not set(request.GET) - {'order', 'page'}:
             return request.session.get(key, False)
         return request.GET.get(key, None) == '1'
 
     def setup_problem_list(self, request):
-        self.hide_solved = self.GET_with_session(request, 'hide_solved')
+        progress = request.GET.get('progress')
+        self.progress = progress if (self.profile and not self.in_contest and
+                                     progress in ('solved', 'attempted')) else None
+        self.hide_solved = (self.profile is not None and not self.progress and
+                            self.GET_with_session(request, 'hide_solved'))
         self.show_types = self.GET_with_session(request, 'show_types')
-        self.full_text = self.GET_with_session(request, 'full_text')
-        self.has_public_editorial = self.GET_with_session(request, 'has_public_editorial')
+        self.full_text = settings.ENABLE_FTS and self.GET_with_session(request, 'full_text')
+        self.has_public_editorial = not self.in_contest and self.GET_with_session(request, 'has_public_editorial')
 
         self.search_query = None
-        self.category = None
-        self.selected_types = []
 
         # This actually copies into the instance dictionary...
         self.all_sorts = set(self.all_sorts)
+        if not request.user.is_authenticated:
+            self.all_sorts.discard('solved')
+        if self.in_contest:
+            self.all_sorts.discard('editorial')
         if not self.show_types:
             self.all_sorts.discard('type')
 
         self.category = safe_int_or_none(request.GET.get('category'))
-        if 'type' in request.GET:
-            try:
-                self.selected_types = list(map(int, request.GET.getlist('type')))
-            except ValueError:
-                pass
+        type_ids = map(safe_int_or_none, request.GET.getlist('type'))
+        self.selected_types = list(dict.fromkeys(key for key in type_ids if key is not None))
 
         self.point_start = safe_float_or_none(request.GET.get('point_start'))
         self.point_end = safe_float_or_none(request.GET.get('point_end'))
+        self.invalid_range = (self.point_start is not None and self.point_end is not None and
+                              self.point_start > self.point_end)
 
     def get(self, request, *args, **kwargs):
         self.setup_problem_list(request)
 
         try:
             return super(ProblemList, self).get(request, *args, **kwargs)
-        except ProgrammingError as e:
-            return generic_message(request, 'FTS syntax error', e.args[1], status=400)
+        except ProgrammingError as error:
+            if not self.invalid_full_text_query(error):
+                raise
+            self.object_list = Problem.objects.none()
+            return self.render_to_response(self.get_context_data(search_error=True), status=400)
+
+    def invalid_full_text_query(self, error):
+        return settings.ENABLE_FTS and self.full_text and self.search_query and error.args[0] == 1064
+
+    @staticmethod
+    def remove_filter(query, choice):
+        if choice.startswith('type:'):
+            value = choice.partition(':')[2]
+            remaining = [item for item in query.pop('type', []) if item != value]
+            if remaining:
+                query.setlist('type', remaining)
+        elif choice == 'points':
+            query.pop('point_start', None)
+            query.pop('point_end', None)
+        elif choice == 'progress':
+            query.pop('progress', None)
+            query.pop('hide_solved', None)
+        elif choice in ('category', 'full_text', 'show_types', 'has_public_editorial', 'order'):
+            query.pop(choice, None)
+            if choice == 'show_types' and query.get('order', '').lstrip('-') == 'type':
+                query.pop('order')
 
     def post(self, request, *args, **kwargs):
-        to_update = ('hide_solved', 'show_types', 'has_public_editorial', 'full_text')
-        for key in to_update:
-            if key in request.GET:
-                val = request.GET.get(key) == '1'
-                request.session[key] = val
+        preferences = ('hide_solved', 'show_types', 'has_public_editorial', 'full_text')
+        # Older clients send their filters in the query string with an empty POST.
+        query = request.GET
+        path = request.path
+        if 'filter_form' in request.POST:
+            query = QueryDict(mutable=True)
+            if 'clear' not in request.POST:
+                for key in preferences + ('search', 'category', 'type', 'point_start', 'point_end', 'order'):
+                    values = [value for value in request.POST.getlist(key) if value]
+                    if values:
+                        query.setlist(key, values)
+                progress = request.POST.get('progress')
+                if progress == 'unsolved':
+                    query['hide_solved'] = '1'
+                elif progress in ('solved', 'attempted'):
+                    query['progress'] = progress
+                if 'remove' in request.POST:
+                    self.remove_filter(query, request.POST['remove'])
+                if 'random' in request.POST and request.resolver_match.url_name == 'problem_list':
+                    path = reverse('problem_random')
+        for key in preferences:
+            if query.get(key) == '1':
+                request.session[key] = True
             else:
                 request.session.pop(key, None)
-        return HttpResponseRedirect(request.get_full_path())
+        return HttpResponseRedirect('%s?%s' % (path, query.urlencode()) if query else path)
 
 
 class SuggestList(ProblemList):
@@ -586,11 +624,16 @@ class RandomProblem(ProblemList):
         if self.in_contest:
             return self.get_random_contest_problem()
 
-        queryset = self.get_normal_queryset()
-        count = queryset.count()
+        try:
+            queryset = self.get_normal_queryset()
+            count = queryset.count()
+        except ProgrammingError as error:
+            if not self.invalid_full_text_query(error):
+                raise
+            count = 0
         if not count:
-            return HttpResponseRedirect('%s%s%s' % (reverse('problem_list'), request.META['QUERY_STRING'] and '?',
-                                                    request.META['QUERY_STRING']))
+            query = request.GET.urlencode()
+            return HttpResponseRedirect(reverse('problem_list') + ('?' + query if query else ''))
         return HttpResponseRedirect(queryset[randrange(count)].get_absolute_url())
 
     def get_random_contest_problem(self):
@@ -608,6 +651,16 @@ user_submit_ip_logger = logging.getLogger('judge.user_submit_ip_logger')
 class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFormView):
     template_name = 'problem/submit.html'
     form_class = ProblemSubmitForm
+
+    @property
+    def is_overlay(self):
+        return (self.request.GET.get('overlay') == '1' and
+                self.request.headers.get('X-Requested-With') == 'XMLHttpRequest')
+
+    def get_template_names(self):
+        if self.is_overlay:
+            return ['problem/solution-form.html']
+        return super().get_template_names()
 
     @cached_property
     def contest_problem(self):
@@ -642,12 +695,12 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
             escape(_('Submit to %s')) % format_html(
                 '<a href="{0}">{1}</a>',
                 reverse('problem_detail', args=[self.object.code]),
-                self.object.translated_name(self.request.LANGUAGE_CODE),
+                (self.statement_translation or self.object).name,
             ),
         )
 
     def get_title(self):
-        return _('Submit to %s') % self.object.translated_name(self.request.LANGUAGE_CODE)
+        return _('Submit to %s') % (self.statement_translation or self.object).name
 
     def get_initial(self):
         initial = {'language': self.default_language}
@@ -679,12 +732,18 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
         form_data = getattr(form, 'cleaned_data', form.initial)
         if 'language' in form_data:
             form.fields['source'].widget.mode = form_data['language'].ace
-        form.fields['source'].widget.theme = self.request.profile.resolved_ace_theme
+        # Auto follows the live site switch. Explicit editor themes remain independent.
+        theme = self.request.profile.ace_theme
+        form.fields['source'].widget.theme = None if theme == 'auto' else theme
 
         return form
 
     def get_success_url(self):
         return reverse('submission_status', args=(self.new_submission.id,))
+
+    def submission_limit_error(self, form, message, status=200):
+        form.add_error(None, message)
+        return self.render_to_response(self.get_context_data(form=form), status=status)
 
     def form_valid(self, form):
         if (
@@ -692,7 +751,7 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
             Submission.objects.filter(user=self.request.profile, rejudged_date__isnull=True)
                               .exclude(status__in=['D', 'IE', 'CE', 'AB']).count() >= settings.DMOJ_SUBMISSION_LIMIT
         ):
-            return HttpResponse(format_html('<h1>{0}</h1>', _('You submitted too many submissions.')), status=429)
+            return self.submission_limit_error(form, _('You submitted too many submissions.'), status=429)
         if not self.object.allowed_languages.filter(id=form.cleaned_data['language'].id).exists():
             raise PermissionDenied()
         if not self.request.user.is_superuser and self.object.banned_users.filter(id=self.request.profile.id).exists():
@@ -701,8 +760,7 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
                                      'You are permanently barred from submitting to this problem.'))
         # Must check for zero and not None. None means infinite submissions remaining.
         if self.remaining_submission_count == 0:
-            return generic_message(self.request, _('Too many submissions'),
-                                   _('You have exceeded the submission limit for this problem.'))
+            return self.submission_limit_error(form, _('You have exceeded the submission limit for this problem.'))
 
         if settings.VNOJ_ENABLE_ORGANIZATION_CREDIT_LIMITATION:
             # check if the problem belongs to any organization
@@ -743,8 +801,10 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
                 if contest_problem.max_submissions is not None and get_contest_submission_count(
                     self.object, self.request.profile, participation.virtual,
                 ) >= contest_problem.max_submissions:
-                    return generic_message(self.request, _('Too many submissions'),
-                                           _('You have exceeded the submission limit for this problem.'))
+                    self.remaining_submission_count = 0
+                    return self.submission_limit_error(
+                        form, _('You have exceeded the submission limit for this problem.'),
+                    )
                 # Use the contest object from current_contest.contest because we already use it
                 # in profile.update_contest().
                 self.new_submission.contest_object = self.request.profile.current_contest.contest
@@ -795,21 +855,18 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
         context['submissions_left'] = self.remaining_submission_count
         context['ACE_URL'] = settings.ACE_URL
         context['default_lang'] = self.default_language
+        context['is_resubmission'] = self.old_submission is not None
+        if not self.is_overlay and not context['no_judges']:
+            context.update(self.get_statement_context())
         return context
 
     def post(self, request, *args, **kwargs):
         try:
             return super().post(request, *args, **kwargs)
         except Http404:
-            # Is this really necessary? This entire post() method could be removed if we don't log this.
-            user_logger.info(
-                'Naughty user %s wants to submit to %s without permission',
-                request.user.username,
-                kwargs.get(self.slug_url_kwarg),
-            )
-            return HttpResponseForbidden(
-                format_html('<h1>{0}</h1>', _('You are not allowed to submit to this problem.')),
-            )
+            user_logger.info('Submission denied for %s on %s', request.user.username, kwargs.get(self.slug_url_kwarg))
+            return generic_message(request, _('Access denied'), _('You are not allowed to submit to this problem.'),
+                                   status=403)
 
     def dispatch(self, request, *args, **kwargs):
         if not request.user.is_authenticated:
@@ -819,6 +876,7 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
             self.old_submission = get_object_or_404(
                 Submission.objects.select_related('source', 'language'),
                 id=submission_id,
+                source__isnull=False,
                 problem__code=kwargs['problem'],
             )
             if self.old_submission.language.file_only:
@@ -974,7 +1032,9 @@ class ProblemImportPolygon(PermissionRequiredMixin, TitleMixin, FormView):
         context = super().get_context_data(**kwargs)
         if 'formset' not in kwargs:
             context['formset'] = self.get_formset()
-        context['site_languages_json'] = mark_safe(json.dumps({code: str(name) for code, name in settings.LANGUAGES}))
+        context['default_language'] = dict(settings.LANGUAGES)[settings.LANGUAGE_CODE]
+        context['default_language_code'] = settings.LANGUAGE_CODE
+        context['language_count'] = len(settings.LANGUAGES)
         return context
 
     def post(self, request, *args, **kwargs):
@@ -1014,8 +1074,10 @@ class ProblemImportPolygon(PermissionRequiredMixin, TitleMixin, FormView):
                     config=config,
                 )
                 importer.run()
-            except ImportPolygonError as e:
-                return generic_message(request, _('Failed to import problem'), str(e), status=400)
+            except (ImportPolygonError, XMLSyntaxError, json.JSONDecodeError, UnicodeDecodeError) as error:
+                reason = str(error) if isinstance(error, ImportPolygonError) else _('Not valid Polygon package')
+                form.add_error('package', reason)
+                return self.render_to_response(self.get_context_data(form=form, formset=formset), status=400)
 
             return HttpResponseRedirect(reverse('problem_detail', args=[code]))
 
@@ -1212,7 +1274,7 @@ class ProblemTranslationEdit(LoginRequiredMixin, TitleMixin, UpdateView):
         translation = form.save()
         # Refresh translated statement immediately instead of waiting for fragment cache expiry.
         cache.delete_many([
-            make_template_fragment_key('problem_html', (translation.problem_id, engine, translation.language))
+            make_template_fragment_key('problem_statement', (translation.problem_id, engine, translation.language))
             for engine in EFFECTIVE_MATH_ENGINES
         ])
         return HttpResponseRedirect(reverse('problem_detail', args=[self.get_problem().code]))

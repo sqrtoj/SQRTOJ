@@ -1,0 +1,28 @@
+{% extends "admin/change_form.html" %}
+{% load i18n static admin_urls admin_navigation %}
+{% block extrahead %}
+    {% staff_media media opts adminform inline_admin_formsets as media %}
+    {{ block.super }}
+{% endblock %}
+{% block extrastyle %}<link rel="stylesheet" href="{% static 'admin/css/widgets.css' %}">{% endblock %}
+{% block breadcrumbs %}
+    {% url opts|admin_urlname:'changelist' as list_url %}
+    <div class="breadcrumbs">
+        {% if has_view_permission %}<a href="{% add_preserved_filters list_url %}">← {{ opts|admin_model_label }}</a>
+        {% else %}<a href="{% url 'admin:index' %}">← {% trans "Admin" %}</a>{% endif %}
+    </div>
+{% endblock %}
+{% block content_title %}
+    <h1>{% if original %}{{ original|truncatechars:100 }}{% else %}{{ title }}{% endif %}</h1>
+{% endblock %}
+{% block content_subtitle %}{% endblock %}
+{% block form_top %}
+    {{ block.super }}
+    {% with sections=adminform.fieldsets|length inlines=inline_admin_formsets|length %}
+        <details class="section-picker" data-general="{% trans 'General' %}"{% if sections|add:inlines > 1 %} data-multiple{% endif %}
+                 data-multi-help="{% trans 'Hold down “Control”, or “Command” on a Mac, to select more than one.' %}" hidden>
+            <summary>{% trans "Go to section" %}</summary>
+            <ol class="menu-panel"></ol>
+        </details>
+    {% endwith %}
+{% endblock %}

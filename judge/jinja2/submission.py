@@ -1,5 +1,10 @@
 from judge.models import SubmissionSourceAccess
+from judge.utils.submission_metrics import execution_time_ms, memory_mb, submission_points
 from . import registry
+
+registry.filter(execution_time_ms)
+registry.filter(memory_mb)
+registry.filter(submission_points)
 
 
 # TODO: maybe refactor this?
@@ -15,17 +20,18 @@ def get_editor_ids(contest):
 
 
 @registry.function
-def submission_layout(submission, profile_id, user, completed_problem_ids, editable_problem_ids, tester_problem_ids):
+def submission_layout(submission, profile_id, user, completed_problem_ids, editor_problem_ids, tester_problem_ids):
     if not user.is_authenticated:
         return False, False
 
     problem_id = submission.problem_id
     submission_source_visibility = submission.problem.submission_source_visibility
 
-    if (user.has_perm('judge.edit_all_problem') or
+    if user.has_perm('judge.edit_own_problem') and (
+            user.has_perm('judge.edit_all_problem') or
             (user.has_perm('judge.edit_public_problem') and submission.problem.is_public) or
-            # We try to avoid evaluating this as much as possible to keep it lazy.
-            problem_id in editable_problem_ids):
+            (user.has_perm('judge.suggest_new_problem') and submission.problem.is_suggesting) or
+            problem_id in editor_problem_ids):
         return True, True
     if user.has_perm('judge.view_all_submission'):
         return True, False

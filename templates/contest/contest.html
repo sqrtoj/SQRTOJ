@@ -1,4 +1,6 @@
 {% extends "common-content.html" %}
+{% set page_styles = ['contest', 'solution'] if is_in_contest else ['contest'] %}
+{% from "ui-icons.html" import icon %}
 
 {% block title_ruler %}{% endblock %}
 
@@ -10,7 +12,7 @@
             {% for org in contest.organizations.all() %}
                 <span class="organization-tag">
                     <a href="{{ org.get_absolute_url() }}">
-                        <i class="fa fa-lock"></i> {{ org.name }}
+                        {{ icon('lock', 16) }} {{ org.name }}
                     </a>
                 </span>
             {% endfor %}
@@ -19,301 +21,20 @@
 {% endblock %}
 
 {% block content_js_media %}
-    <script type="text/javascript">
-        $(document).ready(function () {
-            $('.time-remaining').each(function () {
-                count_down($(this));
-            });
-        });
-        $(document).on('submit', 'form[action*="/join"]', function () {
-            try {
-                if (window.__SQRTOJ_OPEN_PIP) {
-                    window.__SQRTOJ_OPEN_PIP();
-                }
-            } catch (e) {}
-        });
-    </script>
     {% include "contest/media-js.html" %}
     {% if not comment_lock %}
         {% include "comments/media-js.html" %}
     {% endif %}
 {% endblock %}
 
-{% block content_media %}
-    <style>
-        /* Keep contest title, organization badge and tabs visually separated. */
-        #content > .tabs {
-            position: relative;
-            z-index: 2;
-            margin-bottom: 0.65rem;
-            width: 100%;
-            min-width: 0;
-            max-width: 100%;
-            box-sizing: border-box;
-        }
-
-        #content > .tabs + .organization-tags {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 0.45rem;
-            width: 100%;
-            box-sizing: border-box;
-            padding: 0.15rem 0 0.65rem;
-            margin: 0;
-            position: relative;
-            z-index: 2;
-            line-height: 1.35;
-        }
-
-        #content > .tabs + .organization-tags .organization-tag {
-            display: inline-flex;
-            align-items: center;
-            max-width: 100%;
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0.38rem 0.7rem;
-            border: 1px solid var(--color-border);
-            border-radius: var(--radius-sm);
-            background: var(--color-surface-alt);
-            color: var(--color-text);
-            box-shadow: var(--shadow-1);
-            transform: none;
-            line-height: 1.25;
-        }
-
-        #content > .tabs + .organization-tags .organization-tag a {
-            display: block;
-            max-width: 100%;
-            overflow-wrap: anywhere;
-            word-break: break-word;
-            text-decoration: none !important;
-        }
-
-        #content > .tabs + .organization-tags .organization-tag a:hover,
-        #content > .tabs + .organization-tags .organization-tag a:focus {
-            text-decoration: none !important;
-        }
-
-        #content > .tabs + .organization-tags + hr {
-            clear: both;
-            margin-top: 0.15rem;
-            margin-bottom: 1rem;
-        }
-
-        #banner {
-            position: relative;
-            z-index: 1;
-            clear: both;
-            margin-top: 0.75rem;
-        }
-
-        #banner .contest-countdown {
-            box-sizing: border-box;
-            max-width: 100%;
-            overflow: hidden;
-        }
-
-        #banner #time {
-            box-sizing: border-box;
-            max-width: 100%;
-            white-space: normal;
-            overflow-wrap: anywhere;
-            word-break: break-word;
-        }
-
-        /* SQRTOJ contest UI refinement */
-        #banner .contest-countdown {
-            padding: clamp(1.25rem, 3vw, 2rem) clamp(1rem, 3vw, 2.25rem);
-        }
-        #banner #time {
-            display: inline-block;
-            max-width: 100%;
-            margin: 1rem auto 0;
-            padding: 0.55rem 0.9rem;
-            border: 1px solid rgba(255, 255, 255, 0.38);
-            border-radius: var(--radius-md, 0.5rem);
-            background: rgba(0, 0, 0, 0.16);
-            line-height: 1.45;
-            font-size: clamp(0.78rem, 1.5vw, 0.95rem);
-        }
-        #banner #time b {
-            color: inherit;
-        }
-
-        @media (max-width: 700px) {
-            #content > .tabs + .organization-tags {
-                padding-bottom: 0.55rem;
-            }
-
-            #content > .tabs + .organization-tags .organization-tag {
-                width: 100%;
-                justify-content: flex-start;
-            }
-
-            #banner .contest-countdown {
-                padding: 1rem 0.85rem;
-            }
-
-            #banner #time {
-                width: 100%;
-                margin-top: 0.75rem;
-                padding: 0.6rem 0.7rem;
-                font-size: clamp(0.78rem, 3.4vw, 0.98rem);
-                text-align: center;
-            }
-        }
-        #contest-problems-table {
-            width: 100%;
-            table-layout: auto;
-        }
-        #contest-problems-table th,
-        #contest-problems-table td {
-            vertical-align: middle;
-            line-height: 1.4;
-            padding: 0.62rem 0.8rem;
-        }
-        #contest-problems-table th {
-            color: var(--color-text-inverse);
-        }
-        #contest-problems-table th abbr {
-            color: inherit;
-        }
-        #contest-problems-table th:first-child,
-        #contest-problems-table td:first-child,
-        #contest-problems-table .contest-problem-number {
-            width: 4%;
-            min-width: 3.2rem;
-            white-space: nowrap;
-            text-align: center;
-            padding-left: 0.6rem;
-            padding-right: 0.6rem;
-        }
-        #contest-problems-table td.contest-problem-number,
-        #contest-problems-table td:first-child {
-            font-weight: var(--weight-bold, 700);
-            color: var(--color-text-secondary);
-        }
-        #contest-problems-table .contest-problem-status {
-            width: 3.5%;
-            min-width: 2.8rem;
-            white-space: nowrap;
-            text-align: center;
-            padding-left: 0.4rem;
-            padding-right: 0.4rem;
-        }
-        #contest-problems-table .contest-problem-title {
-            width: 48%;
-            text-align: left;
-            padding-left: 1.25rem;
-            padding-right: 1.25rem;
-            white-space: normal;
-        }
-        #contest-problems-table a,
-        #contest-problems-table a:hover,
-        #contest-problems-table a:focus,
-        #contest-problems-table a:active {
-            text-decoration: none !important;
-        }
-        #contest-problems-table .contest-problem-title a {
-            font-weight: var(--weight-medium, 500);
-            color: var(--color-link);
-            text-decoration: none !important;
-            transition: color var(--motion-fast) var(--ease-standard);
-        }
-        #contest-problems-table .contest-problem-title a:hover,
-        #contest-problems-table .contest-problem-title a:focus,
-        #contest-problems-table .contest-problem-title a:active {
-            color: var(--color-link-hover);
-            text-decoration: none !important;
-        }
-        #contest-problems-table .contest-problem-limit {
-            width: 11%;
-            min-width: 5.5rem;
-            white-space: nowrap;
-            text-align: center;
-            font-variant-numeric: tabular-nums;
-            padding-left: 0.65rem;
-            padding-right: 0.65rem;
-        }
-        #contest-problems-table td.contest-problem-limit {
-            color: var(--color-text-secondary);
-        }
-        #contest-problems-table .contest-problem-points {
-            width: 11%;
-            min-width: 5rem;
-            white-space: nowrap;
-            text-align: center;
-            font-variant-numeric: tabular-nums;
-            padding-left: 0.65rem;
-            padding-right: 0.65rem;
-        }
-        #contest-problems-table td.contest-problem-points {
-            font-weight: var(--weight-semibold, 600);
-            color: var(--color-text);
-        }
-        #contest-problems-table .contest-problem-editorial {
-            width: 11%;
-            min-width: 5.5rem;
-            white-space: nowrap;
-            text-align: center;
-            padding-left: 0.65rem;
-            padding-right: 0.65rem;
-        }
-        #contest-problems-table .contest-problem-editorial a {
-            color: var(--color-link);
-            text-decoration: none !important;
-        }
-        #contest-problems-table .contest-problem-editorial a:hover,
-        #contest-problems-table .contest-problem-editorial a:focus,
-        #contest-problems-table .contest-problem-editorial a:active {
-            color: var(--color-link-hover);
-            text-decoration: none !important;
-        }
-        #contest-problems-table .contest-submit-heading,
-        #contest-problems-table .contest-submit-cell {
-            width: 12%;
-            min-width: 6.5rem;
-            white-space: nowrap;
-            text-align: center;
-        }
-        @media (max-width: 700px) {
-            #banner #time {
-                display: block;
-                border-radius: var(--radius-md);
-                text-align: center;
-            }
-            #contest-problems-table {
-                font-size: 0.85rem;
-            }
-            #contest-problems-table th,
-            #contest-problems-table td {
-                padding: 0.45rem 0.35rem;
-            }
-            #contest-problems-table .contest-problem-title {
-                padding-left: 0.75rem;
-                padding-right: 0.5rem;
-                width: auto;
-            }
-        }
-        @media (max-width: 480px) {
-            #contest-problems-table .contest-problem-limit {
-                display: none !important;
-            }
-        }
-
-{% include "contest/quick-submit-styles.html" %}
-    </style>
-    {% if not comment_lock %}
-        {% include "comments/media-css.html" %}
-    {% endif %}
-{% endblock %}
-
 {% block body %}
     <div id="banner">
         <div class="contest-countdown">
-        <a href="https://www.timeanddate.com/worldclock/fixedtime.html?msg={{ contest.name|urlquote('') }}&amp;iso=
-                {{- (contest.start_time if contest.start_time >= now else contest.end_time)|utc|date('Y-m-d\TH:i:s') }}" class="date" rel="noopener noreferrer">
+        {% set fixed_time = (contest.start_time if contest.start_time >= now else contest.end_time)|utc|date('Y-m-d\TH:i:s') %}
+        {% set clock_url = 'https://www.timeanddate.com/worldclock/fixedtime.html?msg=' ~ contest.name|urlquote('') ~ '&iso=' ~ fixed_time %}
+        {% set live_clock = is_in_contest and request.participation.live and request.participation.end_time %}
+        {% if not live_clock %}
+        <span class="date">
             {%- if is_in_contest and not request.participation.live -%}
                 {% if request.participation.spectate %}
                     {{- _('Spectating, contest ends in %(countdown)s.', countdown=as_countdown(contest.time_before_end)) -}}
@@ -339,8 +60,10 @@
                     {%- endif -%}
                 {% endif %}
             {%- endif -%}
-        </a>
-        <div id="time">
+        </span>
+        {% endif %}
+        <a id="time" href="{{ clock_url }}" rel="noopener noreferrer">
+            {{ icon('calendar', 18) }} <span>
             {% with start_time=contest.start_time|date(_("F j, Y, G:i T")) %}
                 {% if contest.time_limit %}
                     {% set end_time=contest.end_time|date(_("F j, Y, G:i T")) %}
@@ -351,10 +74,12 @@
                     {{ _('%(length)s long starting on %(start_time)s', start_time=bold(start_time), length=bold(length)) }}
                 {% endif %}
             {% endwith %}
-        </div>
+            </span>
+        </a>
         </div>
         {% if contest.show_short_display %}
-            <div id="details">
+            <details class="contest-rules"{% if not is_in_contest and not contest.ended %} open{% endif %}>
+                <summary>{{ _('Contest rules') }}</summary>
                 <ul>
                     {% with authors=contest.authors.all() %}
                         {% if not contest.hide_problem_authors and authors %}
@@ -459,46 +184,46 @@
                         </li>
                     {% endif %}
                 </ul>
-            </div>
+            </details>
         {% endif %}
     </div>
 
     {% if is_in_contest or contest.ended or request.user.is_superuser or is_editor or is_tester %}
         <div class="contest-problems">
             <div class="contest-section-head">
-                <h2><i class="fa fa-fw fa-list-ol"></i> {{ _('Problems') }}</h2>
+                <h2>{{ _('Problems') }}</h2>
                 <div class="contest-section-actions">
                     {% if request.user.is_authenticated %}
-                        <a class="contest-btn contest-btn--secondary contest-my-submissions" href="{{ url('all_user_submissions', request.user.username) }}">
-                            <i class="fa fa-list-alt" aria-hidden="true"></i> {{ _('My submissions') }}
+                        <a class="button btn-ghost contest-my-submissions" href="{{ url('all_user_submissions', request.user.username) }}">
+                            {{ _('My submissions') }} {{ icon('arrow', 16) }}
                         </a>
                     {% endif %}
                     {% if can_edit and can_download_data %}
-                        <a class="contest-btn contest-btn--primary contest-download-data" href="{{ url('contest_prepare_data', contest.key) }}">
-                            <i class="fa fa-download" aria-hidden="true"></i> {{ _('Download data') }}
+                        <a class="button contest-download-data" href="{{ url('contest_prepare_data', contest.key) }}">
+                            {{ icon('download', 18) }} {{ _('Download data') }}
                         </a>
                     {% endif %}
                 </div>
             </div>
             <div class="h-scrollable-table">
-            <table id="contest-problems-table" class="table striped">
+            <table id="contest-problems-table" class="table" aria-label="{{ _('Problems') }}">
                 <thead>
                 <tr>
-                    <th class="contest-problem-number">#</th>
+                    <th scope="col" class="contest-problem-number">#</th>
                     {% if request.user.is_authenticated %}
-                        <th class="contest-problem-status"><i class="fa fa-check"></i></th>
+                        <th scope="col" class="contest-problem-status"><span class="visually-hidden">{{ _('Status') }}</span>{{ icon('check', 16) }}</th>
                     {% endif %}
-                    <th class="contest-problem-title">{{ _('Problem') }}</th>
-                    <th class="contest-problem-limit" title="{{ _('Time limit') }}"><abbr title="{{ _('Time limit') }}">{{ _('TL') }}</abbr></th>
-                    <th class="contest-problem-limit" title="{{ _('Memory limit') }}"><abbr title="{{ _('Memory limit') }}">{{ _('ML') }}</abbr></th>
+                    <th scope="col" class="contest-problem-title">{{ _('Problem') }}</th>
+                    <th scope="col" class="contest-problem-limit" title="{{ _('Time limit') }}"><abbr title="{{ _('Time limit') }}">{{ _('TL') }}</abbr></th>
+                    <th scope="col" class="contest-problem-limit" title="{{ _('Memory limit') }}"><abbr title="{{ _('Memory limit') }}">{{ _('ML') }}</abbr></th>
                     {% if not is_ICPC_format %}
-                        <th class="contest-problem-points">{{ _('Points') }}</th>
+                        <th scope="col" class="contest-problem-points">{{ _('Points') }}</th>
                     {% endif %}
                     {% if metadata.has_public_editorials %}
-                        <th class="contest-problem-editorial">{{ _('Editorials') }}</th>
+                        <th scope="col" class="contest-problem-editorial">{{ _('Editorials') }}</th>
                     {% endif %}
                     {% if request.user.is_authenticated and is_in_contest %}
-                        <th class="contest-submit-heading">{{ _('Submit') }}</th>
+                        <th scope="col" class="contest-submit-heading">{{ _('Submit') }}</th>
                     {% endif %}
                 </tr>
                 </thead>
@@ -507,35 +232,19 @@
                     <tr>
                         <td class="contest-problem-number">{{contest.get_label_for_problem(loop.index0)}}</td>
                         {% if request.user.is_authenticated %}
-                            {% if problem.id in completed_problem_ids %}
-                                <td class="contest-problem-status">
-                                    <a href="{{ url('user_submissions', problem.code, request.user.username) }}">
-                                        {% if problem.is_public %}
-                                            <i class="solved-problem-color fa fa-check-circle"></i>
-                                        {% else %}
-                                            <i class="solved-problem-color fa fa-lock"></i>
-                                        {% endif %}
+                            {% set solved = problem.id in completed_problem_ids %}
+                            <td class="contest-problem-status">
+                                {% if solved or problem.id in attempted_problem_ids %}
+                                    <a href="{{ url('user_submissions', problem.code, request.user.username) }}"
+                                       aria-label="{{ _('Solved') if solved else _('Attempted') }} · {{ problem.i18n_name or problem.name }}">
+                                        {{ icon(('check' if solved else 'partial') if problem.is_public else 'lock', 18) }}
                                     </a>
-                                </td>
-                            {% elif problem.id in attempted_problem_ids %}
-                                <td class="contest-problem-status">
-                                    <a href="{{ url('user_submissions', problem.code, request.user.username) }}">
-                                        {% if problem.is_public %}
-                                            <i class="attempted-problem-color fa fa-frown-o"></i>
-                                        {% else %}
-                                            <i class="attempted-problem-color fa fa-lock"></i>
-                                        {% endif %}
-                                    </a>
-                                </td>
-                            {% else %}
-                                <td class="contest-problem-status">
-                                    {% if problem.is_public %}
-                                        <i class="unsolved-problem-color fa"></i>
-                                    {% else %}
-                                        <i class="unsolved-problem-color fa fa-lock"></i>
-                                    {% endif %}
-                                </td>
-                            {% endif %}
+                                {% elif problem.is_public %}
+                                    <span aria-hidden="true">—</span><span class="visually-hidden">{{ _('Unsolved') }}</span>
+                                {% else %}
+                                    <span role="img" aria-label="{{ _('Problem unavailable') }}">{{ icon('lock', 18) }}</span>
+                                {% endif %}
+                            </td>
                         {% endif %}
                         <td class="contest-problem-title">
                             {% if can_view_all_problems or problem.is_public %}
@@ -559,10 +268,11 @@
                         {% if request.user.is_authenticated and is_in_contest %}
                             <td class="contest-submit-cell">
                                 {% if problem.is_public or can_view_all_problems %}
-                                    <button type="button" class="contest-quick-submit"
+                                    <button type="button" class="contest-quick-submit button btn-ghost" aria-haspopup="dialog"
+                                            aria-label="{{ _('Submit to %(problem)s', problem=problem.i18n_name or problem.name) }}"
                                             data-submit-url="{{ url('problem_submit', problem.code) }}"
                                             data-problem-name="{{ problem.i18n_name or problem.name }}">
-                                        <i class="fa fa-paper-plane"></i> {{ _('Submit') }}
+                                        {{ icon('send', 18) }} <span>{{ _('Submit') }}</span>
                                     </button>
                                 {% else %}
                                     <span aria-label="{{ _('Problem unavailable') }}">—</span>
@@ -575,452 +285,59 @@
             </table>
             </div>
             {% if can_view_all_problems %}
-            <a class="button" style="width: fit-content" href="{{ url('contest_all_problems', contest.key) }}">{{ _('All problems') }}</a>
+            <a class="button btn-ghost" href="{{ url('contest_all_problems', contest.key) }}">{{ _('All problems') }} {{ icon('arrow', 16) }}</a>
             {% endif %}
         </div>
-        {% if has_announcements or can_edit %}
-        <div class="contest-announcements">
-            <div class="contest-section-head">
-                <h2><i class="fa fa-bullhorn"></i> {{ _('Announcements') }}</h2>
-            </div>
-            <div class="h-scrollable-table">
-            <table id="contest-announcements" class="table">
-                <thead>
-                    <tr>
-                        <th>{{ _('When') }}</th>
-                        <th>{{ _('Title') }}</th>
-                        <th>{{ _('Description') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                {% for announcement in announcements %}
-                    <tr>
-                        <td style="width: 15%;">{{ announcement.date|date(_("F j, Y, G:i")) }}</td>
-                        <td style="width: 20%; text-align: left; padding-left: 2em;">
-                            {{ announcement.title }}
-                        </td>
-                        <td style="text-align: left; padding-left: 2em;">
-                            {{ announcement.description|markdown('announcement', MATH_ENGINE)|reference }}
-                        </td>
-                    </tr>
-                {% endfor %}
-                {% if can_edit %}
-                    <tr>
-                        <td colspan="3">
-                            <a class="button" href="{{ url('contest_announce', contest.key) }}">{{ _('Add an announcement') }}</a>
-                        </td>
-                    </tr>
-                {% endif %}
-                </tbody>
-            </table>
-            </div>
-        </div>
-        {% endif %}
-        {% if has_clarifications %}
-        <div class="contest-clarifications">
-            <div class="contest-section-head">
-                <h2><i class="fa fa-question-circle"></i> {{ _('Clarifications') }}</h2>
-            </div>
-            <div class="h-scrollable-table">
-            <table id="contest-clarifications" class="table">
-                <thead>
-                    <tr>
-                        <th>{{ _('When') }}</th>
-                        <th>{{ _('Problem') }}</th>
-                        <th>{{ _('Description') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                {% for clarification in clarifications %}
-                    <tr>
-                        <td style="width: 15%;">{{ clarification.date|date(_("F j, Y, G:i")) }}</td>
-                        <td style="width: 20%; text-align: left; padding-left: 2em;">
-                            <a href="{{ url('problem_detail', clarification.problem.code) }}"
-                                class="problem">
-                                {{ clarification.problem.name }}
-                            </a>
-                        </td>
-                        <td style="text-align: left; padding-left: 2em;">
-                            {{ clarification.description|markdown('problem', MATH_ENGINE)|reference }}
-                        </td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-            </div>
-        </div>
-        {% endif %}
+        {% for kind, heading, entries in [
+            ('announcements', _('Announcements'), announcements),
+            ('clarifications', _('Clarifications'), clarifications)
+        ] %}
+            {% set can_add = kind == 'announcements' and can_edit %}
+            {% if entries or can_add %}
+                <section id="contest-{{ kind }}" class="contest-notices" aria-labelledby="{{ kind }}-title">
+                    <div class="contest-section-head">
+                        <h2 id="{{ kind }}-title">{{ heading }}</h2>
+                        {% if can_add %}
+                            <a class="button btn-secondary" href="{{ url('contest_announce', contest.key) }}">{{ _('Add an announcement') }}</a>
+                        {% endif %}
+                    </div>
+                    {% for entry in entries %}
+                        <article>
+                            <header>
+                                <h3>
+                                    {% if kind == 'clarifications' %}
+                                        <a href="{{ url('problem_detail', entry.problem.code) }}">{{ entry.problem.name }}</a>
+                                    {% else %}
+                                        {{ entry.title }}
+                                    {% endif %}
+                                </h3>
+                                <time datetime="{{ entry.date.isoformat() }}">{{ entry.date|date(_("F j, Y, G:i")) }}</time>
+                            </header>
+                            <div class="content-description">
+                                {% if kind == 'clarifications' %}
+                                    {{ entry.i18n_description|markdown('problem', MATH_ENGINE, first_heading=4)|reference }}
+                                {% else %}
+                                    {{ entry.description|markdown('announcement', MATH_ENGINE, first_heading=4)|reference }}
+                                {% endif %}
+                            </div>
+                        </article>
+                    {% endfor %}
+                </section>
+            {% endif %}
+        {% endfor %}
     {% endif %}
 
     <div class="content-description">
-        {% cache 3600 'contest_html' contest.id MATH_ENGINE %}
+        {% cache 3600 'contest_html' contest.id MATH_ENGINE LANGUAGE_CODE %}
             {{ contest.description|markdown('contest', MATH_ENGINE)|reference|str|safe }}
         {% endcache %}
     </div>
-
-    <hr>
-    <span class="social">
-        {{ post_to_facebook(request, contest, '<i class="fa fa-facebook-official"></i>') }}
-        {{ post_to_twitter(request, SITE_NAME + ':', contest, '<i class="fa fa-twitter"></i>') }}
-    </span>
-
 
     {% if not comment_lock %}
         {% include "comments/list.html" %}
     {% endif %}
 
-    <div style="clear: both;"></div>
-
-{% include "contest/active-widget-data.html" %}
-
     {% if request.user.is_authenticated and is_in_contest %}
-    <div id="contest-submit-overlay" aria-hidden="true">
-        <div id="contest-submit-dialog" role="dialog" aria-modal="true" aria-labelledby="contest-submit-dialog-title">
-            <div id="contest-submit-dialog-header">
-                <h2 id="contest-submit-dialog-title">{{ _('Quick submit') }}</h2>
-                <div class="contest-submit-header-actions">
-                    <button type="button" id="contest-submit-pip" title="{{ _('Open floating window') }}" aria-label="{{ _('Open floating window') }}">
-                        <i class="fa fa-external-link" aria-hidden="true"></i>
-                    </button>
-                    <button type="button" id="contest-submit-close" aria-label="{{ _('Close') }}">&times;</button>
-                </div>
-            </div>
-            <div id="contest-submit-body" aria-live="polite">
-                <div class="contest-submit-loading">{{ _('Loading submit form...') }}</div>
-            </div>
-            <div id="contest-submit-dialog-footer">
-                <button type="button" id="contest-submit-footer-button" disabled>
-                    <i class="fa fa-paper-plane" aria-hidden="true"></i><span>{{ _('Submit') }}</span>
-                </button>
-                <a id="contest-submit-full-link" href="#" target="_blank" rel="noopener noreferrer">{{ _('Open full submit page') }}</a>
-            </div>
-        </div>
-    </div>
-    <script>
-        (function () {
-            var overlay = document.getElementById('contest-submit-overlay');
-            var body = document.getElementById('contest-submit-body');
-            var title = document.getElementById('contest-submit-dialog-title');
-            var closeButton = document.getElementById('contest-submit-close');
-            var pipButton = document.getElementById('contest-submit-pip');
-            var footerButton = document.getElementById('contest-submit-footer-button');
-            var dialog = document.getElementById('contest-submit-dialog');
-            var fullLink = document.getElementById('contest-submit-full-link');
-            var lastFocus = null;
-            var pipWindow = null;
-            var dialogPlaceholder = null;
-            var requestSeq = 0;
-
-            var STR_SUBMIT = {{ _('Submit')|htmltojs }};
-            var STR_SUBMITTING = {{ _('Submitting...')|htmltojs }};
-            var STR_OPEN_PIP = {{ _('Open floating window')|htmltojs }};
-            var STR_CLOSE_PIP = {{ _('Close floating window')|htmltojs }};
-            var STR_LOADING = {{ _('Loading submit form...')|htmltojs }};
-            var STR_PASTE_SOURCE = {{ _('Paste your source code here...')|htmltojs }};
-            var STR_SOURCE_CODE = {{ _('Source code')|htmltojs }};
-            var STR_EMPTY_SOURCE = {{ _('Please paste your source code first.')|htmltojs }};
-            var STR_SELECT_FILE = {{ _('Please select a file to submit.')|htmltojs }};
-            var STR_CLICK_DROP_FILE = {{ _('Click to select a file or drag a file into this box')|htmltojs }};
-            var STR_QUICK_SUBMIT = {{ _('Quick submit')|htmltojs }};
-            var STR_LOAD_ERROR = {{ _('Unable to load the submit form. Please use the full submit page.')|htmltojs }};
-
-            // The contest content has animated/transformed ancestors; move the overlay
-            // to body so position:fixed is measured against the real viewport.
-            if (overlay && overlay.parentNode !== document.body) {
-                document.body.appendChild(overlay);
-            }
-            var activeForm = null;
-            var activeFormSubmittable = false;
-
-            function setBodyStatus(className, message) {
-                body.textContent = '';
-                var el = document.createElement('div');
-                el.className = className;
-                el.textContent = message;
-                body.appendChild(el);
-            }
-
-            function copyStylesToPip(win) {
-                var srcRoot = document.documentElement;
-                if (srcRoot.hasAttribute('data-palette')) {
-                    win.document.documentElement.setAttribute('data-palette', srcRoot.getAttribute('data-palette'));
-                }
-                if (srcRoot.hasAttribute('data-theme')) {
-                    win.document.documentElement.setAttribute('data-theme', srcRoot.getAttribute('data-theme'));
-                }
-                document.querySelectorAll('link[rel="stylesheet"]').forEach(function (node) {
-                    try {
-                        var link = win.document.createElement('link');
-                        link.rel = 'stylesheet';
-                        link.href = new URL(node.getAttribute('href') || node.href, window.location.href).href;
-                        if (node.media) link.media = node.media;
-                        win.document.head.appendChild(link);
-                    } catch (e) {}
-                });
-                document.querySelectorAll('style').forEach(function (node) {
-                    try {
-                        var styleEl = win.document.createElement('style');
-                        styleEl.textContent = node.textContent || '';
-                        win.document.head.appendChild(styleEl);
-                    } catch (e) {}
-                });
-            }
-
-            function restoreFromPip() {
-                if (!pipWindow) return;
-                if (dialogPlaceholder && dialogPlaceholder.parentNode) {
-                    dialogPlaceholder.parentNode.insertBefore(dialog, dialogPlaceholder);
-                    dialogPlaceholder.remove();
-                } else if (overlay && dialog.parentNode !== overlay) {
-                    overlay.appendChild(dialog);
-                }
-                pipWindow = null;
-                dialogPlaceholder = null;
-                overlay.classList.remove('contest-submit-pip-hidden');
-                if (overlay.classList.contains('is-open')) {
-                    document.body.classList.add('contest-submit-modal-open');
-                }
-                if (pipButton) pipButton.setAttribute('aria-label', STR_OPEN_PIP);
-            }
-
-            async function togglePip() {
-                if (pipWindow) {
-                    pipWindow.close();
-                    restoreFromPip();
-                    return;
-                }
-                if (!window.documentPictureInPicture || !window.documentPictureInPicture.requestWindow) {
-                    window.open(window.location.href, 'sqrtoj-submit-window', 'popup,width=520,height=720,resizable=yes,scrollbars=yes');
-                    return;
-                }
-                try {
-                    pipWindow = await window.documentPictureInPicture.requestWindow({
-                        width: 440,
-                        height: 680,
-                    });
-                    copyStylesToPip(pipWindow);
-                    var pipStyle = pipWindow.document.createElement('style');
-                    pipStyle.textContent = 'html,body{margin:0;min-height:100%;background:var(--color-surface);color:var(--color-text);font-family:var(--font-ui,system-ui,sans-serif)}.contest-submit-pip-shell{min-height:100vh;box-sizing:border-box;padding:10px;background:var(--color-surface)}.contest-submit-pip-shell #contest-submit-dialog{width:100%;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none}.contest-submit-pip-shell #contest-submit-dialog-header{position:sticky;top:0;z-index:4}.contest-submit-pip-shell #contest-submit-dialog-footer{position:sticky;bottom:0;z-index:5}.contest-submit-pip-shell #contest-submit-close{display:none}';
-                    pipWindow.document.head.appendChild(pipStyle);
-                    var shell = pipWindow.document.createElement('div');
-                    shell.className = 'contest-submit-pip-shell';
-                    pipWindow.document.body.appendChild(shell);
-                    dialogPlaceholder = document.createComment('sqrtoj-submit-dialog-placeholder');
-                    dialog.parentNode.insertBefore(dialogPlaceholder, dialog);
-                    shell.appendChild(dialog);
-                    overlay.classList.add('contest-submit-pip-hidden');
-                    document.body.classList.remove('contest-submit-modal-open');
-                    pipButton.setAttribute('aria-label', STR_CLOSE_PIP);
-                    pipWindow.addEventListener('pagehide', restoreFromPip, {once: true});
-                } catch (error) {
-                    pipWindow = null;
-                    window.open(window.location.href, 'sqrtoj-submit-window', 'popup,width=520,height=720,resizable=yes,scrollbars=yes');
-                }
-            }
-
-            function footerLabel(text) {
-                var label = footerButton.querySelector('span');
-                if (label) label.textContent = text;
-            }
-
-            function resetFooter() {
-                footerButton.disabled = true;
-                footerLabel(STR_SUBMIT);
-            }
-
-            function closeOverlay() {
-                requestSeq++;
-                if (pipWindow) {
-                    pipWindow.close();
-                    restoreFromPip();
-                }
-                overlay.classList.remove('is-open');
-                overlay.setAttribute('aria-hidden', 'true');
-                document.body.classList.remove('contest-submit-modal-open');
-                activeForm = null;
-                activeFormSubmittable = false;
-                resetFooter();
-                setBodyStatus('contest-submit-loading', STR_LOADING);
-                if (lastFocus && lastFocus.isConnected && typeof lastFocus.focus === 'function') {
-                    lastFocus.focus();
-                }
-            }
-
-            function isFileOnlyMode(form) {
-                var langSelect = form.querySelector('#id_language');
-                if (!langSelect || langSelect.selectedIndex < 0) return false;
-                var opt = langSelect.options[langSelect.selectedIndex];
-                return Boolean(opt && opt.getAttribute('data-fileonly') === 'True');
-            }
-
-            function decorateForm(url) {
-                var form = body.querySelector('#problem_submit');
-                if (!form) return;
-                activeForm = form;
-                var actionBase = url || form.getAttribute('action') || '';
-                form.setAttribute('action', actionBase + (actionBase.indexOf('?') >= 0 ? '&' : '?') + 'overlay=1');
-                var editor = form.querySelector('#editor');
-                var source = form.querySelector('#id_source');
-                var fileSubmit = form.querySelector('#file-submit');
-                var fileUpload = form.querySelector('#file_upload');
-                var fileDrag = form.querySelector('#file_drag');
-                var langSelect = form.querySelector('#id_language');
-
-                if (source) {
-                    source.hidden = false;
-                    source.style.display = 'block';
-                    source.classList.add('contest-source-editor');
-                    source.rows = 18;
-                    source.placeholder = STR_PASTE_SOURCE;
-                }
-                var fileSelect = form.querySelector('#file_select');
-                if (fileSelect) {
-                    fileSelect.removeAttribute('onchange');
-                    fileSelect.onchange = function () {
-                        var file = fileSelect.files && fileSelect.files[0];
-                        if (file && source) {
-                            var reader = new FileReader();
-                            reader.onload = function (e) {
-                                source.value = e.target.result;
-                            };
-                            reader.readAsText(file);
-                        }
-                    };
-                }
-                if (fileUpload) {
-                    fileUpload.removeAttribute('onchange');
-                    fileUpload.onchange = function () {
-                        var file = fileUpload.files && fileUpload.files[0];
-                        if (fileDrag) {
-                            fileDrag.textContent = file ? file.name : STR_CLICK_DROP_FILE;
-                        }
-                    };
-                }
-                var sourceLabel = form.querySelector('label[for="file_select"]');
-                if (sourceLabel) {
-                    sourceLabel.textContent = '';
-                    var italic = document.createElement('i');
-                    italic.textContent = STR_SOURCE_CODE;
-                    sourceLabel.appendChild(italic);
-                }
-                var language = form.querySelector('#language');
-                if (language) language.classList.add('contest-submit-language');
-                var submitBar = form.querySelector('.submit-bar');
-                if (submitBar) submitBar.classList.add('contest-submit-judge');
-
-                function syncLanguageMode() {
-                    var fileOnly = isFileOnlyMode(form);
-                    if (editor) editor.classList.toggle('hidden', fileOnly);
-                    if (fileSubmit) fileSubmit.classList.toggle('hidden', !fileOnly);
-                    if (fileOnly && fileUpload && langSelect && langSelect.selectedIndex >= 0) {
-                        var opt = langSelect.options[langSelect.selectedIndex];
-                        var ext = opt ? opt.getAttribute('data-ext') : '';
-                        if (ext) {
-                            fileUpload.setAttribute('accept', '.' + ext);
-                        } else {
-                            fileUpload.removeAttribute('accept');
-                        }
-                        if (fileDrag && (!fileUpload.files || !fileUpload.files.length)) {
-                            fileDrag.textContent = STR_CLICK_DROP_FILE;
-                        }
-                    }
-                }
-                if (langSelect) {
-                    langSelect.addEventListener('change', syncLanguageMode);
-                }
-                syncLanguageMode();
-
-                var submitInput = form.querySelector('input[type="submit"]');
-                var canSubmit = Boolean(submitInput && !submitInput.disabled);
-                activeFormSubmittable = canSubmit;
-                if (submitInput) submitInput.style.display = 'none';
-                footerButton.disabled = !canSubmit;
-                footerLabel(STR_SUBMIT);
-                form.addEventListener('submit', function (event) {
-                    if (!activeFormSubmittable) {
-                        event.preventDefault();
-                        return;
-                    }
-                    footerButton.disabled = true;
-                    footerLabel(STR_SUBMITTING);
-                });
-            }
-
-            function submitActiveForm() {
-                if (!activeForm || !activeFormSubmittable) return;
-                if (isFileOnlyMode(activeForm)) {
-                    var fileUpload = activeForm.querySelector('#file_upload');
-                    if (fileUpload && (!fileUpload.files || !fileUpload.files.length)) {
-                        var fileDrag = activeForm.querySelector('#file_drag');
-                        if (fileDrag) fileDrag.textContent = STR_SELECT_FILE;
-                        fileUpload.click();
-                        return;
-                    }
-                } else {
-                    var source = activeForm.querySelector('#id_source');
-                    if (source && !source.value.trim()) {
-                        source.focus();
-                        source.setCustomValidity(STR_EMPTY_SOURCE);
-                        source.reportValidity();
-                        source.setCustomValidity('');
-                        return;
-                    }
-                }
-                footerButton.disabled = true;
-                footerLabel(STR_SUBMITTING);
-                if (activeForm.requestSubmit) activeForm.requestSubmit();
-                else activeForm.submit();
-            }
-
-            function openOverlay(button) {
-                var url = button.getAttribute('data-submit-url');
-                if (!url) return;
-                var seq = ++requestSeq;
-                lastFocus = button;
-                activeForm = null;
-                activeFormSubmittable = false;
-                resetFooter();
-                title.textContent = STR_QUICK_SUBMIT + ' \u2014 ' + (button.getAttribute('data-problem-name') || '');
-                fullLink.href = url;
-                overlay.classList.add('is-open');
-                overlay.setAttribute('aria-hidden', 'false');
-                document.body.classList.add('contest-submit-modal-open');
-                closeButton.focus();
-                setBodyStatus('contest-submit-loading', STR_LOADING);
-                fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'overlay=1', {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}})
-                    .then(function (response) { if (!response.ok) throw new Error('HTTP ' + response.status); return response.text(); })
-                    .then(function (html) {
-                        if (seq !== requestSeq || !overlay.classList.contains('is-open')) return;
-                        var parsed = new DOMParser().parseFromString(html, 'text/html');
-                        var form = parsed.querySelector('#problem_submit');
-                        if (!form) throw new Error('submit form missing');
-                        body.textContent = '';
-                        var targetDoc = body.ownerDocument || document;
-                        body.appendChild(targetDoc.importNode(form, true));
-                        decorateForm(url);
-                    })
-                    .catch(function () {
-                        if (seq !== requestSeq) return;
-                        resetFooter();
-                        setBodyStatus('contest-submit-error', STR_LOAD_ERROR);
-                    });
-            }
-
-            document.querySelectorAll('.contest-quick-submit').forEach(function (button) {
-                button.addEventListener('click', function () { openOverlay(button); });
-            });
-            footerButton.addEventListener('click', submitActiveForm);
-            pipButton.addEventListener('click', togglePip);
-            closeButton.addEventListener('click', closeOverlay);
-            overlay.addEventListener('click', function (event) {
-                if (event.target === overlay) closeOverlay();
-            });
-            document.addEventListener('keydown', function (event) {
-                if (event.key === 'Escape' && overlay.classList.contains('is-open')) closeOverlay();
-            });
-        }());
-    </script>
+        {% include "contest/quick-submit.html" %}
     {% endif %}
 {% endblock %}
-
-{% block description_end %}{% endblock %}

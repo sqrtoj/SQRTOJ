@@ -1,4 +1,3 @@
-{% extends "base.html" %}
-{% block body %}
-    <p>{{ _('Your account has been successfully activated.') }}</p>
-{% endblock %}
+{% extends "registration/account.html" %}
+
+{% block account_heading %}{{ _('Your account has been successfully activated.') }}{% endblock %}

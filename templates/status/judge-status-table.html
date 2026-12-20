@@ -1,61 +1,44 @@
 {% for judge in judges %}
-    <div class="judge-card card card--interactive">
-        <div class="judge-card__head">
-            <span class="judge-card__name">
+    <section class="judge-row" aria-labelledby="judge-{{ judge.id }}" data-judge="{{ judge.id }}">
+        <header>
+            <h2 id="judge-{{ judge.id }}">
                 {% if perms.judge.change_judge %}
-                    <a href="{{ url('admin:judge_judge_change', judge.id) }}">{{ judge.name }}</a>
+                    <a href="{{ url('admin:judge_judge_change', judge.id) }}" id="edit-judge-{{ judge.id }}">{{ judge.name }}</a>
                 {% else %}
                     {{ judge.name }}
                 {% endif %}
-            </span>
-            {% if judge.online %}
-                <span class="judge-pill judge-pill--online">
-                    <i class="fa fa-circle" aria-hidden="true"></i> {{ _('Online') }}
-                </span>
-            {% else %}
-                <span class="judge-pill judge-pill--offline">
-                    <i class="fa fa-circle" aria-hidden="true"></i> {{ _('Offline') }}
-                </span>
-            {% endif %}
-        </div>
-
-        <div class="judge-card__stats">
-            <div class="judge-stat">
-                <span class="judge-stat__label">{{ _('Uptime') }}</span>
-                <span class="judge-stat__value">
-                    {% if judge.online and judge.start_time is not none %}{{ judge.uptime|timedelta('localized') }}{% else %}{{ _('N/A') }}{% endif %}
-                </span>
+            </h2>
+            <span{% if not judge.online %} class="judge-offline"{% endif %}>{{ _('Online') if judge.online else _('Offline') }}</span>
+        </header>
+        <dl class="judge-stats">
+            <div>
+                <dt>{{ _('Uptime') }}</dt>
+                <dd>{{ judge.uptime|timedelta('localized') if judge.online and judge.start_time is not none else _('N/A') }}</dd>
             </div>
-            <div class="judge-stat">
-                <span class="judge-stat__label">{{ _('Ping') }}</span>
-                <span class="judge-stat__value ping">
-                    {% if judge.online and judge.ping_ms is not none %}{{ judge.ping_ms|floatformat(3) }} ms{% else %}{{ _('N/A') }}{% endif %}
-                </span>
+            <div>
+                <dt>{{ _('Ping') }}</dt>
+                <dd>{% if judge.online and judge.ping_ms is not none %}{{ judge.ping_ms|floatformat(3) }} ms{% else %}{{ _('N/A') }}{% endif %}</dd>
             </div>
-            <div class="judge-stat">
-                <span class="judge-stat__label">{{ _('Load') }}</span>
-                <span class="judge-stat__value">
-                    {% if judge.online and judge.load is not none %}{{ judge.load|floatformat(3) }}{% else %}{{ _('N/A') }}{% endif %}
-                </span>
+            <div>
+                <dt>{{ _('Load') }}</dt>
+                <dd>{{ judge.load|floatformat(3) if judge.online and judge.load is not none else _('N/A') }}</dd>
             </div>
-        </div>
-
-        <div class="judge-card__runtimes">
-            <span class="judge-stat__label">{{ _('Runtimes') }}</span>
-            <div class="judge-runtime-chips">
-                {% if judge.online %}
-                    {% for key, info in runtime_version_data[judge.name] -%}
-                        <a href="javascript:void(0)" data-judge="{{ judge.id }}" data-lang="{{ key }}"
-                           data-runtime-info="{{ runtime_versions(info.runtime) }}"
-                           class="runtime-label">{{ info.name }}</a>
-                    {%- endfor %}
-                {% else %}{{ _('N/A') }}{% endif %}
-            </div>
-        </div>
-    </div>
+        </dl>
+        {% set runtimes = runtime_version_data.get(judge.name, []) %}
+        {% if judge.online and runtimes %}
+            <details>
+                <summary id="runtimes-{{ judge.id }}">{{ _('Runtimes') }} ({{ runtimes|length }})<span class="visually-hidden"> · {{ judge.name }}</span></summary>
+                <dl class="judge-runtimes">
+                    {% for key, info in runtimes %}
+                        <div>
+                            <dt>{{ info.name }}</dt>
+                            <dd><code>{{ runtime_versions(info.runtime) }}</code></dd>
+                        </div>
+                    {% endfor %}
+                </dl>
+            </details>
+        {% endif %}
+    </section>
 {% else %}
-    <div class="judge-empty card">
-        <i class="fa fa-server" aria-hidden="true"></i>
-        <p>{{ _('There are no judges available at this time.') }}</p>
-    </div>
+    <p class="judge-empty">{{ _('There are no judges available at this time.') }}</p>
 {% endfor %}

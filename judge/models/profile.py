@@ -95,6 +95,11 @@ class Organization(models.Model):
     def is_admin(self, user):
         return user in self.admins_list
 
+    def can_search_members(self, user):
+        return user.is_authenticated and (
+            user.has_perm('judge.edit_all_organization') or self.is_admin(user.profile) or user.profile in self
+        )
+
     def __contains__(self, item):
         if item is None:
             return False

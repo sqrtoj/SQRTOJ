@@ -1,0 +1,57 @@
+{% from "ui-icons.html" import icon %}
+{% if not line_count %}
+    <p role="status">{{ _('This file is empty.') }}</p>
+{% else %}
+    {% include "copy-code.html" %}
+    <script src="{{ static('source-reader.js') }}" defer></script>
+    <div class="source-wrap">
+        <div class="reader-tools">
+            <div class="reader-toolbar">
+                <strong class="reader-language" title="{{ source_language }}">{{ source_language }}</strong>
+                <span class="reader-count">{{ line_count }} {{ _('line') if line_count == 1 else _('lines') }}</span>
+                <button type="button" class="btn-ghost" id="reader-jump" aria-expanded="false"
+                        title="{{ _('Go to line') }}" aria-controls="reader-location" hidden>
+                    <span class="visually-hidden">{{ _('Go to line') }} · </span>
+                    <span><span data-position="{{ _('Line %(number)s', number='%(number)s') }}"></span><span data-total hidden> / {{ line_count }}</span></span>
+                    {{ icon('down', 16) }}
+                </button>
+                <button type="button" class="btn-ghost" id="reader-wrap" aria-pressed="false" hidden
+                        aria-label="{{ _('Wrap lines') }}" title="{{ _('Wrap lines') }}" aria-controls="source-text">
+                    {{ icon('wrap', 18) }} <span>{{ _('Wrap lines') }}</span>
+                </button>
+                <button type="button" class="btn-ghost" id="reader-link" hidden data-copy-link="#line-1" data-copy-status="reader-feedback"
+                        aria-label="{{ _('Copy link to line') }}" title="{{ _('Copy link to line') }}">
+                    {{ icon('link', 18) }}
+                </button>
+                <button type="button" class="btn-secondary" id="copy-source-btn" hidden data-copy-status="reader-feedback"
+                        aria-label="{{ _('Copy') }}" title="{{ _('Copy code to clipboard') }}" data-copy-target="#source-text"
+                        {% if source_original %}data-original="source-original"{% endif %}>
+                    {{ icon('copy', 18) }} <span class="copy-label">{{ _('Copy') }}</span>
+                </button>
+                <span class="reader-feedback" role="status" id="reader-feedback"></span>
+            </div>
+            <form id="reader-location" hidden novalidate>
+                <label for="reader-line">{{ _('Go to line') }}</label>
+                <input type="number" inputmode="numeric" id="reader-line" min="1" max="{{ line_count }}"
+                       required autocomplete="off" aria-describedby="reader-error">
+                <button class="btn-secondary" type="submit">{{ _('Go') }}</button>
+                <button class="btn-ghost" type="button" data-close aria-label="{{ _('Close') }}">{{ icon('close', 18) }}</button>
+                <span id="reader-error" class="field-error" role="alert"
+                      data-error="{{ _('Enter a line from 1 to %(last)s.', last=line_count) }}"></span>
+            </form>
+        </div>
+        {% if source_original %}<script type="application/json" id="source-original">{{ source_original|tojson }}</script>{% endif %}
+        <pre class="reader-body" role="region" aria-label="{{ _('Source code') }}" tabindex="0"><code id="source-text"
+            {%- if not source_lines %} class="reader-plain"{% endif %}>
+            {%- if source_lines %}
+                {%- for line in source_lines -%}
+                    <span class="reader-row" id="line-{{ loop.index }}">
+                        {%- set name = _('Line %(number)s', number=loop.index) -%}
+                        <a href="#line-{{ loop.index }}" aria-label="{{ name }}" data-number="{{ loop.index }}"
+                           {%- if not loop.first %} tabindex="-1"{% endif %}></a><span>{{ line }}</span></span>
+                    {%- if not loop.last or source_text.endswith('\n') %}{{ '\n' }}{% endif -%}
+                {%- endfor %}
+            {%- else %}{{ source_text }}{% endif -%}
+        </code></pre>
+    </div>
+{% endif %}

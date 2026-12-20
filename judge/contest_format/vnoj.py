@@ -210,7 +210,7 @@ class VNOJContestFormat(DefaultContestFormat):
             if not frozen:
                 # Fast path for non-frozen contests
                 penalty = format_html(
-                    '<small style="color:red"> ({penalty})</small>',
+                    '<small class="attempt-penalty"> ({penalty})</small>',
                     penalty=floatformat(format_data['penalty']),
                 ) if format_data['penalty'] else ''
 
@@ -241,7 +241,7 @@ class VNOJContestFormat(DefaultContestFormat):
                 prefix = ''
 
             penalty = format_html(
-                '<small style="color:red"> ({penalty})</small>',
+                '<small class="attempt-penalty"> ({penalty})</small>',
                 penalty=floatformat(format_data[prefix + 'penalty']),
             ) if format_data[prefix + 'penalty'] else ''
 
@@ -252,7 +252,7 @@ class VNOJContestFormat(DefaultContestFormat):
 
             points = floatformat(format_data[prefix + 'points'], -self.contest.points_precision)
             time = nice_repr(timedelta(seconds=format_data[prefix + 'time']), 'noday')
-            pending = format_html(' <small style="color:black;">[{pending}]</small>',
+            pending = format_html(' <small class="pending-count">[{pending}]</small>',
                                   pending=floatformat(format_data['pending'])) if has_pending else ''
 
             if has_pending:

@@ -2,18 +2,23 @@
 
 {% block before_point_head %}
     {% if is_admin %}
-        <th class="header"></th>
+        <th scope="col" class="header">{{ _('Actions') }}</th>
     {% endif %}
 {% endblock %}
 
-{% block before_point %}
+{% block before_point scoped %}
     {% if is_admin %}
         <td>
-            <form action="{{ kick_url }}" method="POST" class="kick-form">
-                {% csrf_token %}
-                <input type="hidden" name="user" value="{{ user.id }}">
-                <a href="#" class="button btn-danger">{{ _('Kick') }}</a>
-            </form>
+            {% if user.pk in admin_ids %}
+                {{ _('Admin') }}
+            {% else %}
+                <form action="{{ kick_url }}" method="post" class="kick-form"
+                      data-confirm="{{ _('Remove %(name)s from this organization?', name=user.user.username) }}">
+                    {% csrf_token %}
+                    <input type="hidden" name="user" value="{{ user.pk }}">
+                    <button type="submit" class="button btn-ghost" aria-label="{{ _('Remove') }} {{ user.user.username }}">{{ _('Remove') }}</button>
+                </form>
+            {% endif %}
         </td>
     {% endif %}
 {% endblock %}

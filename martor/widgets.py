@@ -15,6 +15,10 @@ class MartorWidget(forms.Textarea):
 
     UPLOADS_ENABLED = False
 
+    def __init__(self, attrs=None, *, defer_editor=False):
+        super().__init__(attrs)
+        self.defer_editor = defer_editor
+
     def render(self, name, value, attrs=None, renderer=None, **kwargs):
         passed_attrs = attrs.copy() if attrs else {}
 
@@ -43,6 +47,7 @@ class MartorWidget(forms.Textarea):
 
         return template.render({
             'martor': widget_html,
+            'defer_editor': self.defer_editor,
             'field_name': name,
             'mentions_enabled': mentions_enabled,
             'uploads_enabled': self.UPLOADS_ENABLED,
@@ -52,13 +57,13 @@ class MartorWidget(forms.Textarea):
         css = {
             'all': (
                 'plugins/css/ace.min.css',
-                'plugins/css/semantic.css',
+                'libs/fontawesome/font-awesome.css',
+                'martor-description.css',
                 'plugins/css/resizable.min.css',
             ),
         }
         js = (
             'plugins/js/ace.js',
-            'plugins/js/semantic.min.js',
             'plugins/js/mode-markdown.js',
             'plugins/js/ext-language_tools.js',
             'plugins/js/theme-github.js',

@@ -56,7 +56,9 @@ class AceWidget(forms.Textarea):
 
         # add toolbar
         toggle_attrs = flatatt({'aria-label': _('Fullscreen editor'), 'aria-pressed': 'false'})
-        html = ('<div class="django-ace-editor"><div style="width: 100%%" class="django-ace-toolbar">'
-                '<button type="button" class="django-ace-max_min"%s></button></div>%s</div>') % (toggle_attrs, html)
+        html = (
+            '<div class="django-ace-editor"><div style="width: 100%%" class="django-ace-toolbar">'
+            '<button type="button" class="django-ace-max_min" hidden%s></button></div>%s</div>'
+        ) % (toggle_attrs, html)
 
         return mark_safe(html)

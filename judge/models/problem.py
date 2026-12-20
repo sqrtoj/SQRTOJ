@@ -688,6 +688,12 @@ class ProblemClarification(models.Model):
     description = models.TextField(verbose_name=_('clarification body'), validators=[disallowed_characters_validator])
     date = models.DateTimeField(verbose_name=_('clarification timestamp'), auto_now_add=True)
 
+    @classmethod
+    def for_language(cls, language):
+        return cls.objects.annotate(i18n_translation=FilteredRelation(
+            'translations', condition=Q(translations__language=language),
+        )).annotate(i18n_description=Coalesce(F('i18n_translation__description'), F('description')))
+
     def get_description(self, language=None):
         if language is None:
             from django.utils.translation import get_language

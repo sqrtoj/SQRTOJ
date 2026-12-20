@@ -192,11 +192,11 @@
     },
 
     bindAutoThemeListener(callback) {
-      if (window.matchMedia) {
-        window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", callback);
-      }
+      const scheme = window.matchMedia?.("(prefers-color-scheme: dark)");
+      scheme?.addEventListener("change", callback);
+      let observer;
       if (typeof MutationObserver !== "undefined") {
-        const observer = new MutationObserver((mutations) => {
+        observer = new MutationObserver((mutations) => {
           for (let i = 0; i < mutations.length; i++) {
             if (mutations[i].attributeName === "data-theme") {
               callback();
@@ -217,6 +217,10 @@
           });
         }
       }
+      return () => {
+        scheme?.removeEventListener("change", callback);
+        observer?.disconnect();
+      };
     },
   };
 
@@ -373,13 +377,37 @@
       });
     },
 
-    pre(editor) {
-      this.insertBlock(editor, {
-        emptyText: "\n\n```\n\n```\n",
-        emptyCursorOffset: { row: 3, col: 0 },
-        wrapText: (text) => "\n\n```\n" + text + "\n```\n",
-        moveCursorOffset: { row: 3, col: 3 },
-      });
+    codeBlock(editor, language = "") {
+      this.wrapBlock(editor, (text) => {
+        const ticks = text.match(/`+/g) || [];
+        const width = ticks.reduce((max, run) => Math.max(max, run.length + 1), 3);
+        const fence = "`".repeat(width);
+        return fence + language + "\n" + text + "\n" + fence;
+      }, 1, 0);
+    },
+
+    spoiler(editor) {
+      this.wrapBlock(editor, (text) => text.split("\n").map((line) => ">! " + line).join("\n"), 0, 3);
+    },
+
+    wrapBlock(editor, format, row, column) {
+      const range = editor.getSelectionRange();
+      const selected = editor.session.getTextRange(range).replace(/\r\n?/g, "\n");
+      const before = editor.session.getLine(range.start.row).slice(0, range.start.column);
+      const after = editor.session.getLine(range.end.row).slice(range.end.column);
+      const prefix = before ? "\n\n" : range.start.row > 0 ? "\n" : "";
+      const suffix = after ? "\n\n" : "\n";
+      const block = format(selected.replace(/\n$/, ""));
+      editor.session.replace(range, prefix + block + suffix);
+      const top = range.start.row + prefix.length;
+      editor.clearSelection();
+      if (selected) {
+        const lines = block.split("\n");
+        editor.moveCursorTo(top + lines.length - 1, lines[lines.length - 1].length);
+      } else {
+        editor.moveCursorTo(top + row, column);
+      }
+      editor.focus();
     },
 
     latex(editor) {
@@ -520,7 +548,23 @@
       name: "markdownToPre",
       bindKey: { win: "Ctrl-Alt-P", mac: "Command-Option-P" },
       selector: ".markdown-pre",
-      action: (editor) => MarkdownFormatter.pre(editor),
+      action: (editor) => MarkdownFormatter.codeBlock(editor),
+    },
+    {
+      name: "markdownCpp",
+      selector: ".markdown-cpp",
+      action: (editor) => MarkdownFormatter.codeBlock(editor, "cpp"),
+    },
+    {
+      name: "markdownPython",
+      selector: ".markdown-python",
+      action: (editor) => MarkdownFormatter.codeBlock(editor, "python"),
+    },
+    {
+      name: "markdownSpoiler",
+      bindKey: { win: "Ctrl-Alt-S", mac: "Command-Option-Shift-S" },
+      selector: ".markdown-spoiler",
+      action: (editor) => MarkdownFormatter.spoiler(editor),
     },
     {
       name: "markdownToCode",
@@ -604,19 +648,22 @@
         return;
       }
 
+      this.listeners = new AbortController();
       this.editor = ace.edit($editorEl.get(0));
-      this.config = ConfigParser.parse(this.$textarea);
-
-      this.init();
+      try {
+        this.config = ConfigParser.parse(this.$textarea);
+        this.init();
+      } catch (error) {
+        this.destroy();
+        throw error;
+      }
     }
 
     init() {
       this.initAceOptions();
       this.initTheme();
       this.initMentionCompleter();
-      this.initFieldAttributes();
       this.initResize();
-      this.initContentSync();
       this.initTabsAndPreview();
       this.initCommandsAndToolbar();
       this.initUploads();
@@ -627,6 +674,8 @@
       if (initialValue) {
         this.editor.setValue(initialValue, -1);
       }
+      this.initContentSync();
+      this.initFieldAttributes();
 
       MartorLogger.debug(this.fieldName, "Initialized with config:", this.config);
     }
@@ -651,7 +700,7 @@
 
     initTheme() {
       ThemeManager.applyTheme(this.$container, this.editor);
-      ThemeManager.bindAutoThemeListener(() => {
+      this.unbindTheme = ThemeManager.bindAutoThemeListener(() => {
         ThemeManager.applyTheme(this.$container, this.editor);
       });
     }
@@ -714,15 +763,47 @@
     }
 
     initFieldAttributes() {
-      this.$textarea.attr({ style: "display:none" });
-      this.$container
-        .find(".martor-toolbar .markdown-selector")
-        .attr({ "data-field-name": this.fieldName });
-      this.$container.find(".upload-progress").attr({ "data-field-name": this.fieldName });
-      this.$container.find(".modal-help-guide").attr({ "data-field-name": this.fieldName });
-      this.$container
-        .find(".markdown-help")
-        .attr("data-featherlight", `.modal-help-guide[data-field-name='${this.fieldName}']`);
+      const textarea = this.$textarea[0];
+      textarea.style.display = "none";
+      const input = this.editor.textInput.getElement();
+      const label = textarea.labels && textarea.labels[0];
+      input.setAttribute("aria-label", label ? label.textContent.trim() : this.editor.container.dataset.label);
+      for (const name of ["aria-invalid", "aria-describedby"]) {
+        if (textarea.hasAttribute(name)) input.setAttribute(name, textarea.getAttribute(name));
+      }
+      if (textarea.required) {
+        input.setAttribute("aria-required", "true");
+        textarea.addEventListener("invalid", (event) => {
+          event.preventDefault();
+          input.setAttribute("aria-invalid", "true");
+          if (!this.split) this.$container.find('[role="tab"]').first().trigger("click");
+          this.editor.focus();
+          this.$container.find(".upload-error").text(textarea.validationMessage);
+          this.editor.once("change", () => {
+            this.$container.find(".upload-error").empty();
+            input.removeAttribute("aria-invalid");
+          });
+        }, { signal: this.listeners.signal });
+      }
+      if (label) {
+        label.addEventListener("click", (event) => {
+          event.preventDefault();
+          if (!this.split) this.$container.find('[role="tab"]').first().trigger("click");
+          this.editor.focus();
+        }, { signal: this.listeners.signal });
+      }
+
+      // Let Tab move through the form even though Ace binds it to indentation.
+      this.editor.container.addEventListener("keydown", (event) => {
+        if (event.key === "Tab" && !this.editor.completer?.activated) event.stopPropagation();
+        if (event.key === "Escape" && !this.editor.completer?.activated) {
+          const dialog = this.$container.find(".martor-fullscreen")[0];
+          if (dialog.open) dialog.close();
+          else this.$container.find('.martor-toolbar [tabindex="0"]').first().trigger("focus");
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }, true);
     }
 
     initResize() {
@@ -737,11 +818,7 @@
       }
 
       const $expandBtn = this.$container.find(".expand-editor");
-      $expandBtn.on("click keydown", (e) => {
-        if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") {
-          return;
-        }
-        e.preventDefault();
+      $expandBtn.on("click", () => {
         const currentHeight = $editorEl.height() || 200;
         $editorEl.css("height", currentHeight + 150 + "px");
         this.editor.resize();
@@ -755,81 +832,202 @@
     }
 
     initTabsAndPreview() {
-      this.$container.find(".ui.martor-toolbar .ui.dropdown").dropdown();
-      this.$container.find(".ui.tab-martor-menu .item").tab();
+      const $tabs = this.$container.find('[role="tab"]');
+      const $panels = this.$container.find('[role="tabpanel"]');
+      const section = this.$container.find(".section-martor")[0];
+      const tablist = section.querySelector(".tab-martor-menu");
+      const split = section.querySelector(".martor-split-toggle");
+      const preview = this.$container.find(".martor-preview")[0];
+      this.preview = preview;
+      this.feedback = section.querySelector(".martor-preview-feedback [role=status]");
+      this.retry = section.querySelector(".martor-retry");
+      this.retry.addEventListener("click", () => {
+        preview.focus({preventScroll: true});
+        this.refreshPreview();
+      });
+      let selected = 0;
+      let preferSplit = this.config.living === "true";
+      let wide = false;
+      const render = () => {
+        this.split = preferSplit && wide;
+        section.classList.toggle("martor-split", this.split);
+        tablist.hidden = this.split;
+        split.hidden = !wide;
+        split.setAttribute("aria-pressed", String(this.split));
+        $tabs.attr({ "aria-selected": "false", tabindex: -1 });
+        $tabs.eq(selected).attr({ "aria-selected": "true", tabindex: 0 });
+        $panels.attr("role", this.split ? "group" : "tabpanel");
+        $panels.each((index, panel) => { panel.hidden = !this.split && index !== selected; });
+        if (!$panels[0].hidden) this.editor.resize();
+        if (!$panels[1].hidden) this.refreshPreview();
+        else this.cancelPreview();
+      };
 
-      const previewTabButton = this.$container.find(
-        '.item[data-tab="preview-tab-' + this.fieldName + '"]',
-      );
-      const editorTabButton = this.$container.find(
-        '.item[data-tab="editor-tab-' + this.fieldName + '"]',
-      );
-      const $toolbar = this.$container.find(".martor-toolbar");
+      // Arrow keys only move focus. Activation requests the server render.
+      $tabs.on("keydown", (event) => {
+        const current = $tabs.index(event.currentTarget);
+        const next = { ArrowLeft: 1 - current, ArrowRight: 1 - current, Home: 0, End: 1 }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        $tabs.attr("tabindex", -1).eq(next).attr("tabindex", 0).trigger("focus");
+      });
+      $tabs.on("click", (event) => {
+        selected = $tabs.index(event.currentTarget);
+        preferSplit = false;
+        render();
+      });
+      split.addEventListener("click", () => {
+        preferSplit = !this.split;
+        selected = 0;
+        render();
+      });
 
-      this.refreshPreview();
-
-      if (this.config.living === "true") {
-        this.editor.on("change", () => this.refreshPreview());
-      } else {
-        previewTabButton.on("click", () => {
-          $toolbar.hide();
-          this.refreshPreview();
+      section.classList.add("martor-ready");
+      if (window.ResizeObserver) {
+        this.resizeObserver = new ResizeObserver(([entry]) => {
+          const width = entry.contentRect.width;
+          if (!width) return;
+          const next = width >= 48 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+          if (wide !== next) {
+            const restore = document.activeElement === split;
+            wide = next;
+            if (this.split && !wide && $panels[1].contains(document.activeElement)) selected = 1;
+            render();
+            if (restore && split.hidden) $tabs.eq(selected).trigger("focus");
+          }
+          if (!$panels[0].hidden) this.editor.resize();
         });
+        this.resizeObserver.observe(section);
       }
-
-      editorTabButton.on("click", () => {
-        $toolbar.show();
+      this.editor.on("change", () => {
+        if (!this.split && selected === 0) return;
+        this.cancelPreview();
+        // Ace emits remove and insert separately when replacing a selection.
+        // Only clear a preview if the draft is still empty after both events.
+        this.previewTimer = setTimeout(() => this.refreshPreview(), this.$textarea.val().trim() ? 600 : 0);
       });
     }
 
+    destroy() {
+      if (this.preview) this.cancelPreview();
+      this.listeners.abort();
+      this.unbindTheme?.();
+      this.resizeObserver?.disconnect();
+      this.editor.destroy();
+      this.$container.removeData("martor");
+      delete Martor.instances[this.fieldName];
+    }
+
+    cancelPreview() {
+      clearTimeout(this.previewTimer);
+      const request = this.previewRequest;
+      this.previewRequest = null;
+      if (request) request.abort();
+      this.preview.removeAttribute("aria-busy");
+      this.feedback.textContent = "";
+      this.retry.hidden = true;
+    }
+
     refreshPreview() {
-      const previewUrl =
-        this.$textarea.data("markdownfy-url") || this.$textarea.data("markdownify-url");
-      if (!previewUrl) {
-        MartorLogger.warn(this.fieldName, "Missing markdown preview URL configuration.");
-        return;
-      }
-
-      const currentTab = this.$container.find(
-        '.tab.segment[data-tab="preview-tab-' + this.fieldName + '"]',
-      );
+      const previewUrl = this.$textarea.data("markdownfy-url") || this.$textarea.data("markdownify-url");
       const value = this.$textarea.val();
-      const form = new FormData();
-      form.append("content", value);
-      form.append("csrfmiddlewaretoken", CookieHelper.getCsrfToken());
+      const preview = this.preview;
+      if (!preview.isConnected || preview.closest("[hidden]")) return;
+      if (this.previewRequest && this.requestedValue === value) return;
+      this.cancelPreview();
+      if (this.previewValue === value) return;
 
-      currentTab.addClass("martor-preview-stale");
-
-      $.ajax({
+      const showError = () => {
+        this.feedback.textContent = this.previewValue?.trim() ? this.feedback.dataset.stale : this.feedback.dataset.error;
+        this.retry.hidden = false;
+      };
+      const replacePreview = (html) => {
+        window.MathJax?.typesetClear?.([preview]);
+        this.previewValue = value;
+        this.feedback.textContent = "";
+        if (!html.trim()) {
+          preview.textContent = preview.dataset.empty;
+          return;
+        }
+        preview.innerHTML = html;
+        $(document).trigger("martor:preview", [$(preview)]);
+        if (this.config.hljs === "true" && typeof hljs !== "undefined") {
+          preview.querySelectorAll("pre").forEach((block) => hljs.highlightBlock(block));
+        }
+      };
+      if (!value.trim()) return replacePreview("");
+      if (!previewUrl || !navigator.onLine) return showError();
+      this.feedback.textContent = this.feedback.dataset.loading;
+      preview.setAttribute("aria-busy", "true");
+      this.requestedValue = value;
+      const request = $.ajax({
         url: previewUrl,
-        type: "POST",
-        data: form,
-        processData: false,
-        contentType: false,
-        success: (response) => {
-          if (response) {
-            currentTab.html(response).removeClass("martor-preview-stale");
-            // notify listeners (e.g. martor-mathjax.js)
-            $(document).trigger("martor:preview", [currentTab]);
+        method: "POST",
+        data: { content: value, csrfmiddlewaretoken: CookieHelper.getCsrfToken() },
+        dataType: "html",
+        timeout: 15000,
+      });
+      this.previewRequest = request;
+      request.done((html, status, xhr) => {
+        if (this.previewRequest !== request || !preview.isConnected || this.$textarea.val() !== value) return;
+        // A login redirect or a full error page is not a Markdown fragment.
+        if (typeof html !== "string" || !/^text\/html\b/i.test(xhr.getResponseHeader("Content-Type")) ||
+            /<(!doctype\s+html|html|body|head)\b/i.test(html)) return showError();
+        replacePreview(html);
+      }).fail((xhr, status) => {
+        if (this.previewRequest === request && status !== "abort") showError();
+      }).always(() => {
+        if (this.previewRequest !== request) return;
+        this.previewRequest = null;
+        this.requestedValue = null;
+        preview.removeAttribute("aria-busy");
+      });
+    }
 
-            if (this.config.hljs === "true" && typeof hljs !== "undefined") {
-              currentTab.find("pre").each((_, block) => {
-                hljs.highlightBlock(block);
-              });
-            }
-          } else {
-            currentTab.html("<p>Nothing to preview</p>").removeClass("martor-preview-stale");
-          }
-          MartorLogger.debug(this.fieldName, "Preview refreshed successfully.");
-        },
-        error: (xhr, status, error) => {
-          currentTab.removeClass("martor-preview-stale");
-          MartorLogger.error(this.fieldName, "Preview render failed:", { xhr, status, error });
-        },
+    initToolbarNavigation() {
+      const toolbar = this.$container.find(".martor-toolbar")[0];
+      const controls = () => Array.from(toolbar.querySelectorAll(":scope > button:enabled, summary"));
+      function select(item) {
+        controls().forEach((control) => { control.tabIndex = control === item ? 0 : -1; });
+      }
+      select(controls()[0]);
+      toolbar.addEventListener("focusin", (event) => {
+        if (controls().includes(event.target)) select(event.target);
+      });
+      toolbar.querySelectorAll("details").forEach((group) => {
+        group.addEventListener("focusout", (event) => {
+          if (!group.contains(event.relatedTarget)) group.open = false;
+        });
+        group.addEventListener("toggle", () => {
+          if (!group.open) return;
+          const menu = group.querySelector(".menu");
+          const bounds = toolbar.getBoundingClientRect();
+          const offset = group.getBoundingClientRect().left - bounds.left;
+          menu.style.left = Math.min(0, bounds.width - offset - menu.offsetWidth) + "px";
+        });
+      });
+      toolbar.addEventListener("keydown", (event) => {
+        const group = event.target.closest("details");
+        if (event.key === "Escape" && group?.open) {
+          event.preventDefault();
+          group.open = false;
+          group.querySelector("summary").focus();
+          return;
+        }
+        const vertical = group && ["ArrowUp", "ArrowDown"].includes(event.key);
+        if (vertical) group.open = true;
+        const items = vertical ? Array.from(group.querySelectorAll("button")) : controls();
+        const current = items.indexOf(vertical ? event.target : group?.querySelector("summary") || event.target);
+        const next = { ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: items.length - 1,
+          ArrowUp: current <= 0 ? items.length - 1 : current - 1, ArrowDown: current + 1 }[event.key];
+        if (next === undefined || (!vertical && ["ArrowUp", "ArrowDown"].includes(event.key))) return;
+        event.preventDefault();
+        items[(next + items.length) % items.length].focus();
       });
     }
 
     initCommandsAndToolbar() {
+      this.initToolbarNavigation();
       const commands = [...COMMAND_DEFINITIONS];
       if (this.config.mention === "true") {
         commands.push(MENTION_COMMAND);
@@ -845,7 +1043,7 @@
 
         if (cmd.selector) {
           this.$container
-            .find(`${cmd.selector}[data-field-name="${this.fieldName}"]`)
+            .find(cmd.selector)
             .on("click", () => {
               cmd.action(this.editor);
             });
@@ -854,33 +1052,16 @@
     }
 
     initUploads() {
-      const hasUpload = this.config.imgur === "true";
-      const hasMention = this.config.mention === "true";
-
-      const $btnMention = this.$container.find(
-        `.markdown-direct-mention[data-field-name="${this.fieldName}"]`,
-      );
-      const $btnUpload = this.$container.find(
-        `.markdown-image-upload[data-field-name="${this.fieldName}"]`,
-      );
-
-      if (!hasMention) {
-        $btnMention.remove();
-      }
-      if (!hasUpload) {
-        $btnUpload.remove();
+      const $button = this.$container.find(".markdown-image-upload");
+      const $file = this.$container.find("input[data-markdown-upload]");
+      if (this.config.imgur !== "true" || !$file.length) {
+        $button.remove();
+        $file.remove();
       } else {
-        $btnUpload.on("change", (evt) => {
-          evt.preventDefault();
-          const fileInput = $btnUpload.find('input[type="file"]');
-          const file =
-            fileInput.length && fileInput[0].files && fileInput[0].files[0]
-              ? fileInput[0].files[0]
-              : null;
-          this.uploadImage(file);
-          if (fileInput.length) {
-            fileInput.val("");
-          }
+        $button.on("click", () => $file[0].click());
+        $file.on("change", () => {
+          this.uploadImage($file[0].files[0]);
+          $file.val("");
         });
 
         this.$container.get(0).addEventListener("paste", (event) => {
@@ -895,7 +1076,7 @@
             event.preventDefault();
             this.uploadImage(imageItems[0].getAsFile());
           }
-        });
+        }, { signal: this.listeners.signal });
       }
     }
 
@@ -915,217 +1096,64 @@
       form.append("markdown-image-upload", imageFile);
       form.append("csrfmiddlewaretoken", CookieHelper.getCsrfToken());
 
-      const $progress = this.$container.find(
-        `.upload-progress[data-field-name="${this.fieldName}"]`,
-      );
-      $progress.addClass("active").removeAttr("hidden").show();
-
-      const hideProgress = () => {
-        $progress.removeClass("active").attr("hidden", "").hide();
-      };
-
-      MartorLogger.info(
-        this.fieldName,
-        `Uploading image: ${imageFile.name} (${imageFile.size} bytes)...`,
-      );
+      const $progress = this.$container.find(".upload-progress");
+      const $error = this.$container.find(".upload-error");
+      $progress.prop("hidden", false);
+      $error.empty();
 
       $.ajax({
         url: uploadUrl,
         type: "POST",
         data: form,
-        async: true,
-        cache: false,
+        dataType: "json",
         contentType: false,
-        enctype: "multipart/form-data",
         processData: false,
-        headers: {
-          "X-Requested-With": "XMLHttpRequest",
-        },
-        success: (response) => {
-          hideProgress();
-          if (typeof response === "string") {
-            try {
-              response = JSON.parse(response);
-            } catch (err) {
-              MartorLogger.warn(this.fieldName, "Could not parse JSON response:", err);
-            }
-          }
-          if (response && (response.status === 200 || response.status === "200")) {
-            MartorLogger.info(this.fieldName, "Upload succeeded:", response);
-            MarkdownFormatter.imageLink(this.editor, { name: response.name, link: response.link });
-          } else {
-            const errorMsg = (response && (response.error || response.reason)) || "Upload failed.";
-            MartorLogger.error(this.fieldName, "Upload rejected by server:", errorMsg);
-            alert(errorMsg);
-          }
-        },
-        error: (xhr, status, error) => {
-          hideProgress();
-          let errorMsg = error || "Network error";
-          if (xhr && xhr.responseText) {
-            try {
-              const parsed = JSON.parse(xhr.responseText);
-              if (parsed && (parsed.error || parsed.reason)) {
-                errorMsg = parsed.error || parsed.reason;
-              } else {
-                errorMsg = xhr.responseText;
-              }
-            } catch (e) {
-              errorMsg = xhr.responseText;
-            }
-          }
-          MartorLogger.error(this.fieldName, "Upload network error:", { xhr, status, error });
-          alert("Upload failed: " + errorMsg);
-        },
-        complete: () => {
-          hideProgress();
-        },
-      });
+      }).done((response) => {
+        if (Number(response?.status) === 200) {
+          MarkdownFormatter.imageLink(this.editor, response);
+        } else {
+          $error.text(response?.error || response?.reason || $error.data("message"));
+        }
+      }).fail((xhr) => {
+        $error.text(xhr.responseJSON?.error || $error.data("message"));
+      }).always(() => $progress.prop("hidden", true));
     }
 
     initFullscreen() {
-      const $btnToggle = this.$container.find(
-        `.markdown-toggle-maximize[data-field-name="${this.fieldName}"]`,
-      );
-      const $field = this.$container.find(".martor-field-" + this.fieldName);
-      const $preview = this.$container.find(".martor-preview");
-
-      const applyFullscreenSize = () => {
-        const viewportHeight = Math.max(window.innerHeight - 90, 200);
-        $field.attr("style", "height:" + viewportHeight + "px");
-        $preview.attr("style", "overflow-y: auto;height:" + viewportHeight + "px");
+      const dialog = this.$container.find(".martor-fullscreen")[0];
+      const section = this.$container.find(".section-martor")[0];
+      const $toggle = this.$container.find(".markdown-toggle-maximize");
+      const setState = (expanded) => {
+        $toggle.attr("aria-pressed", String(expanded));
+        $toggle.find("i").toggleClass("fa-expand", !expanded).toggleClass("fa-compress", expanded);
         this.editor.resize();
+        $toggle.trigger("focus");
       };
-
-      const toggleFullscreen = (enable) => {
-        const willBeFullscreen =
-          enable !== undefined ? enable : !this.$container.hasClass("main-martor-fullscreen");
-
-        if (willBeFullscreen) {
-          $(document.body).addClass("overflow");
-          this.$container.addClass("main-martor-fullscreen");
-          $btnToggle.attr("title", "Minimize");
-          $btnToggle.find(".maximize.icon").removeClass("maximize").addClass("minimize");
-
-          applyFullscreenSize();
-        } else {
-          $(document.body).removeClass("overflow");
-          this.$container.removeClass("main-martor-fullscreen");
-          $btnToggle.attr("title", "Full Screen");
-          $btnToggle.find(".minimize.icon").removeClass("minimize").addClass("maximize");
-
-          $field.removeAttr("style");
-          $preview.removeAttr("style");
-          this.editor.resize();
-        }
-      };
-
-      $btnToggle.on("click", () => toggleFullscreen());
-
-      $(window).on("resize.martor", () => {
-        if (this.$container.hasClass("main-martor-fullscreen")) {
-          applyFullscreenSize();
-        }
+      $toggle.on("click", () => {
+        if (dialog.open) return dialog.close();
+        dialog.appendChild(section);
+        dialog.showModal();
+        setState(true);
       });
-
-      // esc closes fullscreen
-      $(document).on("keyup.martor", (e) => {
-        if (e.keyCode === 27 && this.$container.hasClass("main-martor-fullscreen")) {
-          toggleFullscreen(false);
-        }
+      dialog.addEventListener("close", () => {
+        dialog.before(section);
+        setState(false);
       });
     }
 
     initHelpGuide() {
-      const $helpBtn = this.$container.find(".markdown-help");
-      $helpBtn.on("click", (e) => {
-        if (typeof $.featherlight !== "undefined") {
-          return;
-        }
-        e.preventDefault();
-        const $guide = this.$container.find(".modal-help-guide").first();
-        if (!$guide.length) {
-          return;
-        }
-
-        const $overlay = $("<div>", {
-          "class": "martor-help-modal-overlay",
-          role: "dialog",
-          "aria-modal": "true",
-        }).css({
-          position: "fixed",
-          inset: "0",
-          zIndex: "100000",
-          background: "rgba(0, 0, 0, 0.6)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "20px",
-          boxSizing: "border-box",
-        });
-
-        const $dialog = $("<div>", { "class": "martor-help-modal-dialog" }).css({
-          position: "relative",
-          maxWidth: "820px",
-          width: "100%",
-          maxHeight: "85vh",
-          overflowY: "auto",
-          background: "var(--color-surface, #ffffff)",
-          color: "var(--color-text, #111111)",
-          border: "1px solid var(--color-border, #cccccc)",
-          borderRadius: "8px",
-          padding: "20px 24px",
-          boxSizing: "border-box",
-        });
-
-        const $closeBtn = $("<button>", {
-          type: "button",
-          "aria-label": "Close",
-        })
-          .text("\u00d7")
-          .css({
-            position: "absolute",
-            top: "10px",
-            right: "12px",
-            background: "transparent",
-            border: "none",
-            fontSize: "24px",
-            lineHeight: "1",
-            cursor: "pointer",
-            color: "var(--color-text, #111111)",
-          });
-
-        const closeModal = () => {
-          $overlay.remove();
-          $(document).off("keyup.martorHelpModal");
-        };
-
-        $closeBtn.on("click", closeModal);
-        $overlay.on("click", (evt) => {
-          if (evt.target === $overlay.get(0)) {
-            closeModal();
-          }
-        });
-        $(document).on("keyup.martorHelpModal", (evt) => {
-          if (evt.keyCode === 27) {
-            closeModal();
-          }
-        });
-
-        $dialog.append($closeBtn, $guide.clone());
-        $overlay.append($dialog);
-        $(document.body).append($overlay);
-        $closeBtn.focus();
-      });
+      const dialog = this.$container.find(".modal-help-guide")[0];
+      this.$container.find(".markdown-help").on("click", () => dialog.showModal());
+      dialog.querySelector(".martor-close").addEventListener("click", () => dialog.close());
     }
   }
 
   $.fn.martor = function () {
-    $(".martor").trigger("martor.init");
+    this.find(".martor").trigger("martor.init");
 
     return this.each(function () {
       const $container = $(this);
-      if ($container.data("martor")) {
+      if ($container.data("martor") || !window.ace?.edit) {
         return;
       }
 
@@ -1138,21 +1166,49 @@
   };
 
   $(function () {
-    $(".main-martor").not("[data-field-name*=-__prefix__-]").martor();
+    $(".main-martor").not("[data-deferred], [data-field-name*=-__prefix__-]").martor();
   });
 
-  // in django admin dynamic inlines, clone template replacing __prefix__ with the inline index
+  // Django updates ids and names, but leaves widget metadata and ARIA references unchanged.
   if (window.django && window.django.jQuery) {
-    window.django.jQuery(document).on("formset:added", function (event) {
-      $(event.target)
-        .find(".main-martor")
-        .each(function () {
-          const targetId = event.target.id;
-          const indexId = targetId.substr(targetId.lastIndexOf("-") + 1);
-          const fixed = $(this.outerHTML.replace(/__prefix__/g, indexId));
-          $(this).replaceWith(fixed);
-          fixed.martor();
-        });
+    function syncInline(container) {
+      const previous = container.dataset.fieldName;
+      const name = container.querySelector("textarea[name]").name;
+      if (previous === name) return;
+      const $container = $(container);
+      const instance = $container.data("martor");
+      container.dataset.fieldName = name;
+      $container.data("field-name", name);
+      container.classList.replace("main-martor-" + previous, "main-martor-" + name);
+      container.querySelector(".martor-field").classList.replace("martor-field-" + previous, "martor-field-" + name);
+      for (const attribute of ["aria-controls", "aria-labelledby"]) {
+        for (const node of container.querySelectorAll("[" + attribute + "]")) {
+          node.setAttribute(attribute, node.getAttribute(attribute).replace(previous, name));
+        }
+      }
+      if (instance) {
+        delete Martor.instances[previous];
+        instance.fieldName = name;
+        instance.editorId = "martor-" + name;
+        Martor.instances[name] = instance;
+      }
+    }
+
+    const admin = window.django.jQuery(document);
+    admin.on("formset:added", (event, row) => {
+      const editors = $(row || event.target).find(".main-martor");
+      editors.each((index, container) => syncInline(container));
+      editors.martor();
+    });
+    admin.on("formset:removed", (event, row, prefix) => {
+      $(row).find(".main-martor").each((index, container) => {
+        Martor.get(container.dataset.fieldName)?.destroy();
+      });
+      // Django 3 renumbers the remaining fields after dispatching formset:removed.
+      queueMicrotask(() => {
+        const group = document.getElementById(prefix + "-group");
+        group?.querySelectorAll(".main-martor").forEach(syncInline);
+      });
     });
   }
 })(

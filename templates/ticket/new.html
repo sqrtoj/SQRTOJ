@@ -1,34 +1,23 @@
 {% extends "base.html" %}
+{% set page_styles = ['ticket'] %}
+{% from "form-fields.html" import field_row %}
 
 {% block media %}{{ form.media.css }}{% endblock %}
-
-{% block js_media %}{{ form.media.js }}{% endblock %}
+{% block js_media %}
+    {{ form.media.js }}
+{% endblock %}
 
 {% block body %}
-    <form id="ticket-form" action="" method="POST" class="form-area" style="overflow:hidden;">
-        {% block guideline_message %}{% endblock %}
+    <form data-guard-draft id="ticket-form" method="post" class="card">
         {% csrf_token %}
-        {% if form.non_field_errors() or form.title.errors %}
-            <div class="form-errors">
-                {{form.non_field_errors()}}
-                {{ form.title.errors }}
-            </div>
-        {% endif %}
-        <div class="title-block{% if form.title.errors %} error{% endif %}">{{ form.title }}</div>
-
-        {% if form.issue_url.errors %}
-            <div class="form-errors">
-                {{ form.issue_url.errors }}
-            </div>
-        {% endif %}
+        {% block guideline_message %}{% endblock %}
+        {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
+        {{ field_row(form.title, _('Ticket title')) }}
         {% block issue_url %}{% endblock %}
-
-        {% if form.body.errors %}
-            <div class="form-errors">
-                {{ form.body.errors }}
-            </div>
-        {% endif %}
-        <div class="body-block">{{ form.body }}</div>
-        <input style="float:right" type="submit" value="{{ _('Create!') }}" class="button">
+        {{ field_row(form.body, _('Issue description')) }}
+        <div class="editor-actions">
+            <a class="button btn-secondary" href="{% if problem %}{{ url('problem_detail', problem.code) }}{% else %}{{ url('ticket_list') }}{% endif %}">{{ _('Cancel') }}</a>
+            <button type="submit">{{ _('Create ticket') }}</button>
+        </div>
     </form>
 {% endblock %}

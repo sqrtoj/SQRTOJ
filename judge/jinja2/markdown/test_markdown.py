@@ -1,5 +1,5 @@
-from django.templatetags.static import static
 from django.test import SimpleTestCase
+from django.utils.translation import override
 from lxml import html
 
 from . import fragment_tree_to_str, fragments_to_tree, get_cleaner, markdown
@@ -109,6 +109,32 @@ class TestMarkdown(SimpleTestCase):
     BLEACHED_STYLE = 'problem'
     UNBLEACHED_STYLE = 'problem-full'
 
+    def test_spoiler_is_a_localized_disclosure(self):
+        for style in ('problem', 'comment', 'ticket', 'blog', 'solution', 'self-description'):
+            with self.subTest(style=style), override('en'):
+                tree = fragments_to_tree(markdown('>! **Hint** [Read](/)\n\n> Quote', style))
+                disclosure, = tree.xpath('./details[@class="spoiler"]')
+                self.assertEqual(disclosure[0].tag, 'summary')
+                self.assertEqual(disclosure[0].text, 'Hidden content')
+                self.assertNotIn('open', disclosure.attrib)
+                self.assertEqual(disclosure.find('.//strong').text, 'Hint')
+                self.assertEqual(disclosure.find('.//a').get('href'), '/')
+                self.assertEqual(tree.find('./blockquote/p').text, 'Quote')
+
+    def test_imported_spoiler_keeps_text_and_sanitization(self):
+        with override('vi'):
+            body = markdown('<blockquote class="spoiler extra" onclick="bad()">Hint <b>1</b></blockquote>', 'problem')
+        self.assertIn('<summary>Nội dung ẩn</summary>Hint <b>1</b>', body)
+        self.assertNotIn('onclick', body)
+
+    def test_heading_depth_under_page_title(self):
+        for first in ('#', '##', '###'):
+            content = f'{first} Input\n\n{first}# Examples\n\n{first} Output'
+            self.assertHTMLEqual(markdown(content, self.BLEACHED_STYLE, first_heading=2),
+                                 '<h2>Input</h2><h3>Examples</h3><h2>Output</h2>')
+        self.assertHTMLEqual(markdown('Plain text', self.BLEACHED_STYLE, first_heading=2), '<p>Plain text</p>')
+        self.assertHTMLEqual(markdown('# Original', self.BLEACHED_STYLE), '<h3>Original</h3>')
+
     def test_bleach(self):
         self.assertHTMLEqual(markdown('<script>void(0)</script>', self.BLEACHED_STYLE),
                              '&lt;script&gt;void(0)&lt;/script&gt;')
@@ -126,10 +152,11 @@ class TestMarkdown(SimpleTestCase):
         self.assertHTMLEqual(markdown('<script>void(0)</script>', self.UNBLEACHED_STYLE),
                              '<script>void(0)</script>')
 
-    def test_post_process(self):
-        self.assertHTMLEqual(markdown('<img src="test.png">', self.UNBLEACHED_STYLE, lazy_load=True),
-                             '<p><noscript><img src="test.png"></noscript>'
-                             '<img src="%s" data-src="test.png" class="unveil"></p>' % static('blank.gif'))
+    def test_lazy_image_works_without_script(self):
+        for style in (self.UNBLEACHED_STYLE, 'blog'):
+            with self.subTest(style=style):
+                self.assertHTMLEqual(markdown('<img src="test.png" alt="Example">', style, lazy_load=True),
+                                     '<p><img src="test.png" loading="lazy" alt="Example"></p>')
 
     def test_math_delimiters(self):
         self.assertIn('$$a + b$$', markdown('$$a + b$$', self.BLEACHED_STYLE))

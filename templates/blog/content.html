@@ -1,84 +1,55 @@
 {% extends "base.html" %}
+{% set page_styles = ['blog'] %}
 
-{% set logged_in = request.user.is_authenticated %}
-{% set profile = request.profile if logged_in else None %}
+{% from "ui-icons.html" import icon %}
 
 {% block js_media %}
-    {% set skip_blog_featherlight = true %}
     {% include "blog/media-js.html" %}
     {% include "comments/media-js.html" %}
 {% endblock %}
 
-{% block media %}
-    {% include "comments/media-css.html" %}
-{% endblock %}
-
-{% block title_row %}
-<div id="post-{{ post.id }}" class="blog-post-title">
-    <div class="blog-post-title__main">
-        <h2 style="display:inline">
-            {% block content_title %}
-                {% if content_title %}{{ content_title }}{% else %}{{ title }}{% endif %}
-            {% endblock %}
-        </h2>
-        {% if post.organization %}
-            <span class="organization-tag" style="display: inline;">
-                <a href="{{ post.organization.get_absolute_url() }}">
-                    <i class="fa fa-lock"></i> {{ post.organization.name }}
-                </a>
-            </span>
-        {% endif %}
-        {% if post.is_editable_by(request.user) %}
-            <div class="title-line-action">[<a href="{{ url('blog_post_edit', post.id, post.slug) }}">{{ _('Edit') }}</a>]</div>
-        {% endif %}
-        <div class="time blog-post-meta-row">
-            <div class="vote">
-                {% if logged_in %}
-                    <a href="javascript:blog_upvote({{ post.id }})"
-                    class="upvote-link fa fa-chevron-up fa-fw{% if post.vote_score == 1 %} voted{% endif %}"></a>
-                {% else %}
-                    <a href="javascript:alert({{ _('Please log in to vote')|htmltojs }})" title="{{ _('Please log in to vote') }}"
-                    class="upvote-link fa fa-chevron-up fa-fw"></a>
-                {% endif %}
-                <div class="post-score comment-score">{{ post.score }}</div>
-                {% if logged_in %}
-                    <a href="javascript:blog_downvote({{ post.id }})"
-                    class="downvote-link fa fa-chevron-down fa-fw{% if post.vote_score == -1 %} voted{% endif %}"></a>
-                {% else %}
-                    <a href="javascript:alert({{ _('Please log in to vote')|htmltojs }})" title="{{ _('Please log in to vote') }}"
-                    class="downvote-link fa fa-chevron-down fa-fw"></a>
-                {% endif %}
-            </div>
-            {% with authors=post.authors.all() %}
-                {%- if authors -%}
-                    <span class="post-authors">{{ link_users(authors) }}</span>
-                {%- endif -%}
-            {% endwith %}
-            <span class="post-time">
-                {% trans trimmed time=post.publish_on|date(_("N j, Y, g:i a")) %}
-                    posted on {{ time }}
-                {% endtrans %}
-            </span>
-        </div>
-    </div>
-</div>
-{% endblock %}
+{% block title_row %}{% endblock %}
 
 {% block body %}
-    <div class="post-full">
-        <div class="body content-description">
-            {% cache 86400 'post_content' post.id MATH_ENGINE %}
-                {{ post.content|markdown('blog', MATH_ENGINE)|reference|str|safe}}
-            {% endcache %}
-        </div>
+    {% set authors = post.authors.all() %}
+    <div class="post-reader">
+        <article id="post-{{ post.id }}" class="post-full">
+            <header>
+                <div class="post-nav">
+                    {% if post.organization %}
+                        <a href="{{ post.organization.get_absolute_url() }}">
+                            {{ icon('back', 16) }} {{ icon('lock', 16) }} {{ post.organization.name }}
+                        </a>
+                    {% else %}
+                        {% set blogs = not post.global_post or request.session.get('show_all_blogs') %}
+                        <a href="{{ url('home') }}?show_all_blogs={{ 'true' if blogs else 'false' }}#post-{{ post.id }}">
+                            {{ icon('back', 16) }} {{ _('Blogs') if blogs else _('Newsfeed') }}
+                        </a>
+                    {% endif %}
+                    {% if post.is_editable_by(request.user) %}
+                        <a href="{{ url('blog_post_edit', post.id, post.slug) }}">{{ _('Edit') }}</a>
+                    {% endif %}
+                </div>
+                <h1>{{ content_title or title }}</h1>
+                {% with comments_url='#comments' %}
+                    {% include "blog/byline.html" %}
+                {% endwith %}
+            </header>
+            <div class="body content-description">
+                {% cache 86400 'post_content' post.id MATH_ENGINE LANGUAGE_CODE %}
+                    {{ post.content|markdown('blog', MATH_ENGINE, first_heading=2)|reference|str|safe }}
+                {% endcache %}
+            </div>
+            {% if post.visible and not post.organization %}
+                <footer class="post-share">
+                    <span>{{ _('Share') }}</span>
+                    {{ post_to_facebook(request, post, 'Facebook')|replace('target="_blank"', 'target="_blank" rel="noopener noreferrer"')|safe }}
+                    {{ post_to_twitter(request, SITE_NAME + ':', post, 'X / Twitter')|replace('target="_blank"', 'target="_blank" rel="noopener noreferrer"')|safe }}
+                </footer>
+            {% endif %}
+        </article>
+        {% include "comments/list.html" %}
     </div>
-    <hr>
-    <span class="social">
-        {{ post_to_facebook(request, post, '<i class="fa fa-facebook-official"></i>')|replace('target="_blank"', 'target="_blank" rel="noopener noreferrer"')|safe }}
-        {{ post_to_twitter(request, SITE_NAME + ':', post, '<i class="fa fa-twitter"></i>')|replace('target="_blank"', 'target="_blank" rel="noopener noreferrer"')|safe }}
-    </span>
-    {% include "comments/list.html" %}
-    <div style="clear: both;"></div>
 {% endblock %}
 
 {% block bodyend %}

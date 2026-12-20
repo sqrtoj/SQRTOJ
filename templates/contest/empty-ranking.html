@@ -1,0 +1,8 @@
+<div class="empty-state" data-ranking-empty{% if is_frozen %} data-frozen{% endif %}{% if contest and contest.ended %} data-ended{% endif %}>
+    <p class="empty-state-message">{{ _('No participants found.') }}</p>
+    {% if contest %}
+        <a href="{{ url('contest_view', contest.key) }}">{{ _('Back to contest') }}</a>
+    {% else %}
+        <a href="{{ url('contest_list') }}">{{ _('Contests') }}</a>
+    {% endif %}
+</div>

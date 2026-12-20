@@ -1,30 +1,31 @@
 {% extends "user/base-users-table.html" %}
 
 {% block after_rank_head %}
-    <th class="header rating rating-column">
+    <th scope="col" class="header rating rating-column"{% if sort_order and sort_order.rating %}
+        aria-sort="{{ 'descending' if '▾' in sort_order.rating else 'ascending' }}"{% endif %}>
         {% if sort_links %}<a href="{{ sort_links.rating }}">{% endif -%}
-        <span class="rate-group">
-            <svg class="rate-box rate-primary0" viewBox="0 0 16 16">
-                <circle cx="8" cy="8" r="7"></circle>
-                <path clip-path="url(#rating-clip)" d="M0 16v-4.8h16 0v16z"></path>
-            </svg>
-        </span>
+        {{ _('Rating') }}
         {%- if sort_links %}{{ sort_order.rating }}</a>{% endif %}
     </th>
 {% endblock %}
 
 {% block after_rank %}
-    <td class="rating-cell rating-column">{% if user.rating %}{{ rating_number(user) }}{% endif %}</td>
+    <td class="rating-cell rating-column">{% if user.rating is not none %}{{ rating_number(user) }}{% else %}—{% endif %}</td>
 {% endblock %}
 
 {% block after_point_head %}
-    <th class="header problems">
+    <th scope="col" class="header problems"{% if sort_order and sort_order.problem_count %}
+        aria-sort="{{ 'descending' if '▾' in sort_order.problem_count else 'ascending' }}"{% endif %}>
         {% if sort_links %}<a href="{{ sort_links.problem_count }}">{% endif -%}
-        {{ _('Problems count') }}
+        {{ _('Solved') }}
         {%- if sort_links %}{{ sort_order.problem_count }}</a>{% endif %}
     </th>
 {% endblock %}
 
 {% block after_point %}
     <td class="user-problems">{{ user.problem_count }}</td>
+{% endblock %}
+
+{% block compact_stats %}
+    <span class="compact-solved">{{ _('Solved') }} {{ user.problem_count }}</span>
 {% endblock %}

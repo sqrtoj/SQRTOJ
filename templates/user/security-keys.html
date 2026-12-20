@@ -1,0 +1,13 @@
+{% set keys = profile.webauthn_credentials.all() %}
+{% set locked = require_staff_2fa and request.user.is_staff and not profile.is_totp_enabled and keys|length == 1 %}
+{% for credential in keys %}
+    <div class="u-cluster key-row">
+        <span>{{ credential.name }}</span>
+        {% if not locked %}
+            <button type="button" class="webauthn-delete btn-ghost" hidden
+                    aria-label="{{ _('Delete %(name)s', name=credential.name) }}"
+                    data-delete-url="{{ url('webauthn_delete', credential.id) }}">{{ _('Delete') }}</button>
+        {% endif %}
+    </div>
+{% endfor %}
+{% if locked %}<p class="field-help">{{ _('Add another security key or enable an authenticator app before removing your last key.') }}</p>{% endif %}

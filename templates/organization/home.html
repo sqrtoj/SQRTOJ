@@ -1,191 +1,135 @@
 {% extends "base.html" %}
-
-{% block media %}
-    <style>
-        .post {
-            margin: 0 0.5em;
-        }
-
-        .post:first-child {
-            margin-top: 0.6em;
-        }
-
-        .comment-count {
-            font-size: 12px;
-        }
-
-        .comment-icon {
-            padding: 0.1em 0.2em 0 0.5em;
-        }
-
-        .comment-count-link {
-            color: var(--color-text-muted, #777);
-        }
-
-        table.bottom td.left {
-            text-align: left;
-            border-right: none !important;
-            border-top: none !important;
-        }
-
-        table.bottom td.right {
-            text-align: right;
-            border-top: none !important;
-        }
-    </style>
-{% endblock %}
+{% set page_styles = ['blog', 'users'] %}
 
 {% block js_media %}
-    {% include "blog/media-js.html" %}
-    <script type="text/javascript">
-        $(function () {
-            $('.leave-organization').click(function () {
-                return confirm({{ _('Are you sure you want to leave this organization?')|htmltojs }} + '\n' +
-                    {% if organization.is_open %}
-                        {{ _('You will have to rejoin to show up on the organization leaderboard.')|htmltojs }}
-                    {% else %}
-                        {{ _('You will have to request membership in order to join again.')|htmltojs }}
-                    {% endif %}
-                );
-            });
-        });
-    </script>
+    {% if posts %}{% include "blog/media-js.html" %}{% endif %}
 {% endblock %}
 
 {% block title_row %}
     {% set tab = 'home' %}
-    {% include "organization/tabs.html" %}
+    {% if request.organization is defined %}{{ super() }}{% else %}{% include "organization/tabs.html" %}{% endif %}
 {% endblock %}
-{% block title_ruler %}{% endblock %}
 
 {% block body %}
-    {% block before_posts %}{% endblock %}
-    <div id="blog-container">
-        <div class="blog-content sidebox">
-            <h3>{{ _('About') }} {{ organization.name }} <i class="fa fa-info-circle"></i></h3>
-            <div class="sidebox-content">
-                <div style="margin: 1.4em;">
-                    {% cache 3600 'organization_html' organization.id MATH_ENGINE %}
-                        {{ organization.about|markdown('organization-about', MATH_ENGINE)|reference|str|safe }}
-                    {% endcache %}
+    <div class="home-grid organization-home">
+        <div class="u-stack">
+            <section class="u-stack" aria-label="{{ _('Organization') }}">
+                <div class="organization-summary">
+                    <dl class="profile-stats">
+                        <div><dt>{{ _('Members') }}</dt><dd><a href="{{ organization.get_users_url() }}" aria-label="{{ _('Members') }} ({{ organization.member_count }})">{{ organization.member_count }}</a></dd></div>
+                        <div><dt>{{ _('Points') }}</dt><dd>{{ organization.performance_points|floatformat(2) }}</dd></div>
+                    </dl>
+                    {% if not request.user.is_authenticated %}
+                        <a class="button" href="{{ url('auth_login') }}?next={{ request.get_full_path()|urlencode }}">{{ _('Log in to join') }}</a>
+                    {% elif is_owner %}
+                        <a class="button btn-secondary" href="{{ url('edit_organization', organization.slug) }}">{{ _('Edit organization') }}</a>
+                    {% elif org_access.member %}
+                        {% set rejoin = _('You will have to rejoin to show up on the organization leaderboard.') if organization.is_open
+                            else _('You will have to request membership in order to join again.') %}
+                        <form method="post" action="{{ url('leave_organization', organization.slug) }}"
+                              data-confirm="{{ _('Are you sure you want to leave this organization?') }} {{ rejoin }}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-ghost leave-organization">{{ _('Leave organization') }}</button>
+                        </form>
+                    {% elif organization.is_open %}
+                        <form method="post" action="{{ url('join_organization', organization.slug) }}" data-guard-draft>
+                            {% csrf_token %}
+                            <button type="submit">{{ _('Join organization') }}</button>
+                        </form>
+                    {% elif pending_request %}
+                        <a class="button btn-secondary" href="{{ url('request_organization_detail', organization.slug, pending_request.id) }}">
+                            {{ _('Membership request pending') }}
+                        </a>
+                    {% else %}
+                        <a class="button" href="{{ url('request_organization', organization.slug) }}">{{ _('Request membership') }}</a>
+                    {% endif %}
                 </div>
-            </div>
-            {% if posts %}
-                <br>
-                <h3>{{ _('News') }} <i class="fa fa-terminal"></i></h3>
-                <div class="sidebox-content" style="border: unset;">
-                    {% for post in posts %}
-                        {% include "blog/blog-post.html" %}
-                    {% endfor %}
-                </div>
-                {% if page_obj.has_other_pages() %}
-                    <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>
+                {% if organization.about %}
+                    <h2>{{ _('About') }}</h2>
+                    <div class="content-description">
+                        {% cache 3600 'organization_html' organization.id MATH_ENGINE LANGUAGE_CODE %}
+                            {{ organization.about|markdown('organization-about', MATH_ENGINE, first_heading=3)|reference|str|safe }}
+                        {% endcache %}
+                    </div>
                 {% endif %}
+            </section>
+            {% if posts %}
+                <section class="home-panel">
+                    <header class="panel-heading"><h2>{{ _('News') }}</h2></header>
+                    {% for post in posts %}{% include "blog/blog-post.html" %}{% endfor %}
+                </section>
+                {% if page_obj.has_other_pages() %}{% include "list-pages.html" %}{% endif %}
             {% endif %}
         </div>
-        <div class="blog-sidebar">
-            <div class="blog-sidebox sidebox">
-                <h3>{{ _('Controls') }} <i class="fa fa-question-circle"></i></h3>
-                <div class="sidebox-content" style="padding: 1em;">
-                    {% if request.user.is_authenticated %}
-                        {% if is_member %}
-                            <form method="post" action="{{ url('leave_organization', organization.slug) }}">
-                                {% csrf_token %}
-                                <input type="submit" class="unselectable button full leave-organization btn-secondary" value="{{ _('Leave organization') }}">
-                            </form>
-                        {% elif organization.is_open %}
-                            <form method="post" action="{{ url('join_organization', organization.slug) }}">
-                                {% csrf_token %}
-                                <input type="submit" class="unselectable button full" value="{{ _('Join organization') }}">
-                            </form>
-                        {% else %}
-                            <a href="{{ url('request_organization', organization.slug) }}"
-                            class="unselectable button full">{{ _('Request membership') }}</a>
+        {% set can_manage = can_edit or (request.user.is_staff and perms.judge.change_organization) %}
+        {% if can_manage or new_contests or new_problems %}
+            <aside class="blog-sidebar">
+                {% if can_manage %}
+                    <nav class="home-panel organization-tools" aria-labelledby="org-tools">
+                        <header class="panel-heading"><h2 id="org-tools">{{ _('Manage organization') }}</h2></header>
+                        {% if is_owner and not organization.is_open %}
+                            <a href="{{ url('organization_requests_pending', organization.slug) }}">
+                                {{ _('View requests') }}{% if num_requests %} ({{ num_requests }}){% endif %}
+                            </a>
                         {% endif %}
-                    {% endif %}
-                    <br>
-                    <div>
-                        <a href="{{ url('organization_monthly_usage', organization.slug) }}">{{ _('Organization cost') }}</a>
-                    </div>
-                    {% if can_edit %}
-                        {% if not organization.is_open %}
-                            <div>
-                                <a href="{{ url('organization_requests_pending', organization.slug) }}">
-                                    {{ _('View requests') }}
-                                    {% if num_requests %}<span class="badge">{{ num_requests }}</span>{% endif %}
-                                </a>
-                            </div>
-                        {% endif %}
-                        {% if perms.judge.edit_organization_post %}
-                            <div>
+                        {% if can_edit %}
+                            {% if perms.judge.create_organization_problem %}
+                                <a href="{{ url('problem_create_organization', organization.slug) }}">{{ _('Create new problem') }}</a>
+                            {% endif %}
+                            {% if perms.judge.create_private_contest %}
+                                <a href="{{ url('contest_create_organization', organization.slug) }}">{{ _('Create new contest') }}</a>
+                            {% endif %}
+                            {% if perms.judge.edit_organization_post %}
                                 <a href="{{ url('blog_post_create_organization', organization.slug) }}">{{ _('Create blog post') }}</a>
-                            </div>
+                            {% endif %}
+                            <a href="{{ url('organization_monthly_usage', organization.slug) }}">{{ _('Organization cost') }}</a>
+                            {% if not is_owner %}
+                                <a href="{{ url('edit_organization', organization.slug) }}">{{ _('Edit organization') }}</a>
+                            {% endif %}
                         {% endif %}
-                        <div>
-                            <a href="{{ url('edit_organization', organization.slug) }}">{{ _('Edit organization') }}</a>
-                        </div>
-                    {% endif %}
-                    {% if perms.judge.change_organization %}
-                        <div>
+                        {% if request.user.is_staff and perms.judge.change_organization %}
                             <a href="{{ url('admin:judge_organization_change', organization.id) }}">{{ _('Admin organization') }}</a>
-                        </div>
-                    {% endif %}
-                </div>
-            </div>
-
-            {% if new_contests %}
-                <div class="blog-sidebox sidebox">
-                    <h3>{{ _('New contests') }} <i class="fa fa-trophy"></i></h3>
-                    <div class="sidebox-content">
-                        <ul class="problem-list">
+                        {% endif %}
+                    </nav>
+                {% endif %}
+                {% if new_contests %}
+                    <section class="home-panel">
+                        <header class="panel-heading"><h2>{{ _('New contests') }}</h2></header>
+                        <ul class="home-schedule">
                             {% for contest in new_contests %}
-                                <li>
-                                    <div class="contest-list-title">
-                                        <a href="{{ url('contest_view', contest.key) }}">{{ contest.name }}</a>
-                                    </div>
-                                    <div class="time time-left">
+                                <li><a href="{{ url('contest_view', contest.key) }}"><span>
+                                    {{ contest.name }}
+                                    <small>
+                                        {{ contest.start_time|date(_("M j, Y, G:i")) }}
                                         {% if contest.time_limit %}
-                                            {{ contest.start_time|date(_("M j, Y, G:i")) }} -
-                                            {{ contest.end_time|date(_("M j, Y, G:i")) }}
+                                            – {{ contest.end_time|date(_("M j, Y, G:i")) }} ·
+                                            {% trans time_limit=contest.time_limit|timedelta('localized-no-seconds') %}{{ time_limit }} window{% endtrans %}
                                         {% else %}
-                                            {{ contest.start_time|date(_("M j, Y, G:i")) }}
+                                            · {{ contest.contest_window_length|timedelta('localized-no-seconds') }}
                                         {% endif %}
-                                        <br>
-                                        {% if contest.time_limit %}
-                                            {%- trans time_limit=contest.time_limit|timedelta('localized-no-seconds') -%}{{time_limit}} window{%- endtrans -%}
-                                        {% else %}
-                                            {%- trans duration=contest.contest_window_length|timedelta('localized-no-seconds') -%}{{duration}} long{%- endtrans -%}
-                                        {% endif %}
-                                    </div>
-                                </li>
+                                    </small>
+                                </span></a></li>
                             {% endfor %}
                         </ul>
-                    </div>
-                </div>
-            {% endif %}
-            {% if new_problems %}
-                <div class="sidebox">
-                    <h3>{{ _('New problems') }} <i class="fa fa-puzzle-piece"></i>
-                    </h3>
-                    <div class="sidebox-content">
-                        <ul class="problem-list">
+                    </section>
+                {% endif %}
+                {% if new_problems %}
+                    <section class="home-panel">
+                        <header class="panel-heading"><h2>{{ _('New problems') }}</h2></header>
+                        <ul class="home-schedule">
                             {% for problem in new_problems %}
-                                <li>
-                                    <a href="{{ url('problem_detail', problem.code) }}">{{ problem.name }}</a>
-                                    {{ problem.date|date(_("M j, Y, G:i")) }}
-                                </li>
+                                <li><a href="{{ url('problem_detail', problem.code) }}"><span>
+                                    {{ problem.name }} <small>{{ problem.date|date(_("M j, Y, G:i")) }}</small>
+                                </span></a></li>
                             {% endfor %}
                         </ul>
-                    </div>
-                </div>
-            {% endif %}
-        </div>
+                    </section>
+                {% endif %}
+            </aside>
+        {% endif %}
     </div>
 {% endblock %}
 
 {% block bodyend %}
-    {{ super() }}
-    {% if REQUIRE_JAX %}
-        {% include "mathjax-load.html" %}
-    {% endif %}
+    {% if REQUIRE_JAX and (posts or organization.about) %}{% include "mathjax-load.html" %}{% endif %}
 {% endblock %}

@@ -1,0 +1,53 @@
+{% from "ui-icons.html" import icon %}
+<div class="source-tools">
+    <div class="source-strip">
+        <label for="id_source" class="source-label">{{ _('Source code') }}</label>
+        <button type="button" class="btn-ghost source-position" aria-controls="line-panel" aria-expanded="false"
+                title="{{ _('Go to line') }}" hidden>
+            <span class="visually-hidden">{{ _('Go to line') }}</span>
+            <span data-line data-format="{{ _('Ln %(row)s, Col %(column)s', row='%(row)s', column='%(column)s') }}"></span>
+        </button>
+        <div class="source-actions" hidden>
+            <button type="button" class="btn-ghost" data-indent="out" title="{{ _('Outdent') }}" aria-label="{{ _('Outdent') }}">{{ icon('outdent', 18) }}</button>
+            <button type="button" class="btn-ghost" data-indent="in" title="{{ _('Indent') }}" aria-label="{{ _('Indent') }}">{{ icon('indent', 18) }}</button>
+            <button type="button" class="btn-ghost" data-download title="{{ _('Download source') }}" aria-label="{{ _('Download source') }}">{{ icon('download', 18) }}</button>
+            <button type="button" class="btn-ghost" aria-controls="display-panel" aria-expanded="false"
+                    title="{{ _('Editor settings') }}" aria-label="{{ _('Editor settings') }}">{{ icon('filters', 18) }}</button>
+        </div>
+    </div>
+    <div id="line-panel" class="source-panel" hidden>
+        <label for="source-line">{{ _('Go to line') }}</label>
+        <input type="text" inputmode="numeric" id="source-line" autocomplete="off" size="6"
+               aria-describedby="source-line-error">
+        <button type="button" class="btn-secondary">{{ _('Go') }}</button>
+        <span id="source-line-error" class="field-error" role="alert"
+              data-error="{{ _('Enter a line from 1 to %(last)s.', last='%(last)s') }}"></span>
+    </div>
+    <div id="display-panel" class="source-panel" hidden>
+        <label>{{ _('Font size') }}
+            <select data-font>
+                {% for size in (14, 16, 18, 20, 22, 24) %}
+                    <option value="{{ size }}"{% if size == 16 %} selected{% endif %}>{{ size }} px</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>{{ _('Tab width') }}
+            <select data-tab>
+                {% for size in (2, 4, 8) %}
+                    <option value="{{ size }}"{% if size == 4 %} selected{% endif %}>{{ size }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label><input type="checkbox" data-wrap checked> {{ _('Wrap lines') }}</label>
+        <span class="source-preference-error" role="status" hidden>{{ _('Settings apply to this editor only. Device storage is unavailable.') }}</span>
+        <div class="source-templates" hidden>
+            <button type="button" class="btn-secondary" data-save-template aria-keyshortcuts="Control+s Meta+s">{{ _('Save as template') }}</button>
+            <button type="button" class="btn-ghost" data-remove-template hidden>{{ _('Remove template') }}</button>
+        </div>
+    </div>
+    <div class="source-template-status" role="status"></div>
+    <div class="source-template-error" hidden>
+        <span role="alert">{{ _('Could not load the template. You can still write code.') }}</span>
+        <button type="button" class="btn-ghost">{{ _('Try again') }}</button>
+    </div>
+</div>

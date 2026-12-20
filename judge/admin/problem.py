@@ -18,7 +18,7 @@ from judge.widgets import AdminHeavySelect2MultipleWidget, AdminHeavySelect2Widg
 
 
 class ProblemForm(ModelForm):
-    change_message = forms.CharField(max_length=256, label='Edit reason', required=False)
+    change_message = forms.CharField(max_length=256, label=_('Edit reason'), required=False)
 
     def __init__(self, *args, **kwargs):
         super(ProblemForm, self).__init__(*args, **kwargs)
@@ -30,6 +30,7 @@ class ProblemForm(ModelForm):
         })
 
     class Meta:
+        labels = {'suggester': _('Suggested by')}
         widgets = {
             'authors': AdminHeavySelect2MultipleWidget(data_view='profile_select2', attrs={'style': 'width: 100%'}),
             'curators': AdminHeavySelect2MultipleWidget(data_view='profile_select2', attrs={'style': 'width: 100%'}),
@@ -46,7 +47,8 @@ class ProblemForm(ModelForm):
 
 
 class ProblemCreatorListFilter(admin.SimpleListFilter):
-    title = parameter_name = 'creator'
+    title = _('Author')
+    parameter_name = 'creator'
 
     def lookups(self, request, model_admin):
         queryset = Profile.objects.exclude(authored_problems=None).values_list('user__username', flat=True).distinct()
@@ -78,6 +80,8 @@ class ProblemClarificationForm(ModelForm):
 
 class ProblemClarificationInline(admin.StackedInline):
     model = ProblemClarification
+    verbose_name = _('Problem clarification')
+    verbose_name_plural = _('Problem clarifications')
     fields = ('description',)
     form = ProblemClarificationForm
     extra = 0
@@ -129,20 +133,19 @@ class ProblemTranslationInline(admin.StackedInline):
 
 class ProblemAdmin(NoBatchDeleteMixin, VersionAdmin):
     fieldsets = (
-        (None, {
-            'fields': (
-                'code', 'name', 'suggester', 'is_public', 'is_manually_managed', 'date', 'authors',
-                'curators', 'testers', 'is_organization_private', 'organizations', 'submission_source_visibility_mode',
-                'testcase_visibility_mode', 'testcase_result_visibility_mode', 'allow_view_feedback',
-                'is_full_markup', 'pdf_url', 'source', 'description', 'license',
-            ),
-        }),
+        (None, {'fields': ('code', 'name', 'is_public', 'date', 'is_manually_managed')}),
+        (_('Problem statement'), {'fields': ('description', 'pdf_url', 'is_full_markup', 'source', 'license')}),
+        (_('Authors and testers'), {'fields': ('authors', 'curators', 'testers', 'suggester')}),
+        (_('Visibility'), {'fields': (
+            'is_organization_private', 'organizations', 'submission_source_visibility_mode',
+            'testcase_visibility_mode', 'testcase_result_visibility_mode', 'allow_view_feedback',
+        )}),
         (_('Social Media'), {'classes': ('collapse',), 'fields': ('og_image', 'summary')}),
         (_('Taxonomy'), {'fields': ('types', 'group')}),
         (_('Points'), {'fields': (('points', 'partial'), 'short_circuit')}),
         (_('Limits'), {'fields': ('time_limit', 'memory_limit')}),
         (_('Language'), {'fields': ('allowed_languages',)}),
-        (_('Justice'), {'fields': ('banned_users',)}),
+        (_('Banned users'), {'fields': ('banned_users',)}),
         (_('History'), {'fields': ('change_message',)}),
     )
     list_display = ['code', 'name', 'show_authors', 'points', 'is_public', 'show_public']
@@ -184,7 +187,7 @@ class ProblemAdmin(NoBatchDeleteMixin, VersionAdmin):
     def show_authors(self, obj):
         return ', '.join(map(attrgetter('user.username'), obj.authors.all()))
 
-    @admin.display(description='')
+    @admin.display(description=_('Link'))
     def show_public(self, obj):
         return format_html('<a href="{1}">{0}</a>', gettext('View on site'), obj.get_absolute_url())
 

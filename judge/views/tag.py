@@ -209,7 +209,11 @@ class TagProblemAssign(LoginRequiredMixin, TagAllowingMixin, TagProblemMixin, Ti
 
     def get_context_data(self, **kwargs):
         context = super(TagProblemAssign, self).get_context_data(**kwargs)
-        context['groups'] = TagGroup.objects.prefetch_related('tags').all()
+        groups = TagGroup.objects.filter(tags__isnull=False).distinct().prefetch_related('tags')
+        assigned = set(self.object.tag.values_list('code', flat=True))
+        context['groups'] = groups
+        context['assigned'] = assigned
+        context['can_assign'] = any(tag.code not in assigned for group in groups for tag in group.tags.all())
         return context
 
     def form_valid(self, form):

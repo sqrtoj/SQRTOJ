@@ -1,5 +1,13 @@
 {% extends "base.html" %}
+{% set native_controls = true %}
+{% set private_page = true %}
+{% block title_row %}{% endblock %}
 
 {% block body %}
-    <pre style="font-weight: 400; font-size: 1.4em;">{{ message }}</pre>
+    <section class="message-page" aria-labelledby="message-title">
+        {% if code and code >= 400 %}<p class="message-code">HTTP {{ code }}</p>{% endif %}
+        <h1 id="message-title">{{ title }}</h1>
+        <div class="message-body message-text">{{ message }}</div>
+        {% include "recovery-actions.html" %}
+    </section>
 {% endblock %}

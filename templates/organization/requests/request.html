@@ -1,11 +1,14 @@
 {% extends "base.html" %}
+{% set page_styles = ['users'] %}
+{% from "form-fields.html" import field_row, hidden_fields %}
 
 {% block js_media %}
-    <script type="text/javascript">
-        $(function () {
-            $('#id_reason').keydown(function (e) {
-                if (e.ctrlKey && (e.keyCode === 13 || e.keyCode === 10)) {
-                    $(this).closest('form').submit();
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            document.getElementById('id_reason').addEventListener('keydown', function (event) {
+                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+                    event.preventDefault();
+                    this.form.requestSubmit();
                 }
             });
         });
@@ -13,16 +16,13 @@
 {% endblock %}
 
 {% block body %}
-    <form action="" method="post" class="form-area">
+    <form method="post" class="card editor-form editor-form-compact" data-guard-draft>
         {% csrf_token %}
-        {% if form.errors %}
-            <div class="alert alert-danger">
-                {{ form.non_field_errors() }}
-                {{ form.reason.errors }}
-            </div>
-        {% endif %}
-        <p><label for="{{ form.reason.id_for_label }}"><b>{{ _('Your reason for joining:') }}</b></label></p>
-        <p>{{ form.reason }}</p>
-        <button type="submit">{{ _('Request!') }}</button>
+        {{ hidden_fields(form) }}
+        {{ field_row(form.reason, _('Your reason for joining:')) }}
+        <div class="editor-actions">
+            <a class="button btn-secondary" href="{{ object.get_absolute_url() }}">{{ _('Cancel') }}</a>
+            <button type="submit">{{ _('Request membership') }}</button>
+        </div>
     </form>
 {% endblock %}

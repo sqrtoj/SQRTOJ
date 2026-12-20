@@ -1,0 +1,17 @@
+{% set primary = none %}
+{% if show_login or (code == 403 and not request.user.is_authenticated) %}
+    {% set primary = (url('auth_login'), _('Log in')) %}
+{% elif code == 500 %}
+    {% set primary = (url('all_submissions'), _('Check submissions')) %}
+{% elif request.in_contest and request.participation %}
+    {% set primary = (url('contest_view', request.participation.contest.key), _('Return to contest')) %}
+{% endif %}
+<div class="u-cluster">
+    {% if primary %}
+        <a class="button" href="{{ primary[0] }}">{{ primary[1] }}</a>
+        <a class="button btn-secondary" href="{{ url('home') }}">{{ _('Home') }}</a>
+    {% else %}
+        <a class="button" href="{{ url('home') }}">{{ _('Home') }}</a>
+        <a class="button btn-secondary" href="{{ url('problem_list') }}">{{ _('All problems') }}</a>
+    {% endif %}
+</div>

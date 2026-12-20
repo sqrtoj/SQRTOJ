@@ -1,65 +1,34 @@
 {% extends "base.html" %}
-
+{% set page_styles = ['auth'] %}
+{% from "registration/fields.html" import auth_field %}
 {% block title_row %}{% endblock %}
-{% block title_ruler %}{% endblock %}
 
 {% block body %}
     <div class="auth-page">
-        <div class="auth-card">
-            <div class="auth-brand">
-                <span class="auth-logo">
-                    <img src="{{ static('icons/logo.svg') }}" alt="{{ SITE_NAME }}" width="56" height="56"
-                         onerror="this.src='{{ static('icons/logo.png') }}'; this.onerror=null">
-                </span>
-                <h1 class="auth-title">{{ _('Sign in to %(sitename)s', sitename=SITE_NAME) }}</h1>
-                <p class="auth-subtitle">{{ _('Welcome back! Please enter your details.') }}</p>
-            </div>
-
-            {% if form.errors %}
+        <section class="auth-card">
+            <h1>{{ _('Sign in to %(sitename)s', sitename=SITE_NAME) }}</h1>
+            {% if form.non_field_errors() %}
                 <div class="alert alert-danger" role="alert">
-                    {% if form.non_field_errors() %}
-                        {% for error in form.non_field_errors() %}
-                            <p>{{ error }}</p>
-                        {% endfor %}
-                    {% else %}
-                        <p>{{ _('Invalid username or password.') }}</p>
-                    {% endif %}
-                    {% if misc_config.discord_invite_link and misc_config.discord_invite_shieldio %}
-                        <p>{{ _('If you have problems with your account, feel free to shoot us a message at: ') }}
-                            <a href="{{ misc_config.discord_invite_link }}">
-                                <img src="{{ misc_config.discord_invite_shieldio }}" alt="Discord"></a>
-                        </p>
+                    {{ form.non_field_errors() }}
+                    {% if misc_config.discord_invite_link %}
+                        <a href="{{ misc_config.discord_invite_link }}">{{ _('Account support') }} · Discord</a>
                     {% endif %}
                 </div>
             {% endif %}
-
-            <form action="" method="post" class="auth-form">
-                {% csrf_token %}
-                <div class="auth-field">
-                    <label for="id_username">{{ _('Username') }}</label>
-                    <div class="auth-input">
-                        <i class="fa fa-user fa-fw" aria-hidden="true"></i>
-                        {{ form.username }}
-                    </div>
+            {% if not oauth_only %}
+                <form action="" method="post" class="auth-form">
+                    {% csrf_token %}
+                    {{ auth_field(form.username, _('Username'), 'username') }}
+                    {{ auth_field(form.password, _('Password'), 'current-password') }}
+                    <input type="hidden" name="next" value="{{ next }}">
+                    <button type="submit">{{ _('Log in') }}</button>
+                </form>
+                <div class="auth-links">
+                    <a href="{{ url('password_reset') }}">{{ _('Forgot your password?') }}</a>
+                    <a href="{{ url('registration_register') }}">{{ _('Create an account') }}</a>
                 </div>
-                <div class="auth-field">
-                    <label for="id_password">{{ _('Password') }}</label>
-                    <div class="auth-input">
-                        <i class="fa fa-key fa-fw" aria-hidden="true"></i>
-                        {{ form.password }}
-                    </div>
-                </div>
-
-                <button class="auth-submit full" type="submit">{{ _('Login!') }}</button>
-                <input type="hidden" name="next" value="{{ next }}">
-            </form>
-
-            <div class="auth-links">
-                <a href="{{ url('password_reset') }}">{{ _('Forgot your password?') }}</a>
-                <a href="{{ url('registration_register') }}">{{ _('Create an account') }}</a>
-            </div>
-
+            {% endif %}
             {% include "registration/oauth.html" %}
-        </div>
+        </section>
     </div>
 {% endblock %}

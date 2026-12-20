@@ -1,27 +1,50 @@
-{% load i18n %}
-<div class="main-martor main-martor-{{ field_name }}" data-field-name="{{ field_name }}">
+{% load i18n static %}
+<div class="main-martor main-martor-{{ field_name }}" data-field-name="{{ field_name }}"{% if defer_editor %} data-deferred{% endif %}
+     data-math-config="{% static 'mathjax_config.js' %}" data-math-library="{% static 'mathjax/tex-chtml.js' %}">
+  {% if defer_editor %}
+    <div class="markdown-actions" hidden>
+      <button type="button" class="btn-ghost" data-format>{% trans "Formatting" %}</button>
+      <button type="button" class="btn-ghost" data-preview>{% trans "Preview" %}</button>
+      <span role="status" data-loading="{% trans 'Loading…' %}"
+            data-error="{% trans 'Could not load the editor. You can still write here.' %}"></span>
+      <button type="button" class="btn-ghost" data-retry hidden>{% trans "Try again" %}</button>
+    </div>
+    {{ martor }}
+    <template class="markdown-tools">
+  {% endif %}
   <div class="section-martor">
-    <div class="ui top attached tabular pointing secondary menu tab-martor-menu" role="tablist">
-      <a class="item active" data-tab="editor-tab-{{ field_name }}" role="tab" aria-selected="true" aria-controls="editor-tab-panel-{{ field_name }}">
-        <i class="edit icon" aria-hidden="true"></i> {% trans "Editor" %}
-      </a>
-      <a class="item" data-tab="preview-tab-{{ field_name }}" role="tab" aria-selected="false" aria-controls="preview-tab-panel-{{ field_name }}">
-        <i class="eye icon" aria-hidden="true"></i> {% trans "Preview" %}
-      </a>
-      {% include "martor/toolbar.html" %}
-    </div>
-    <div id="editor-tab-panel-{{ field_name }}" class="ui bottom attached tab segment active" data-tab="editor-tab-{{ field_name }}" role="tabpanel">
-      <div class="ui dimmer upload-progress" data-field-name="{{ field_name }}" hidden style="display: none;">
-        <div class="ui text loader">{% trans "Uploading... please wait..." %}</div>
+    <div class="martor-header">
+      <div class="tab-martor-menu" role="tablist" aria-label="{% trans 'Markdown editor' %}">
+        <button type="button" id="editor-tab-{{ field_name }}" role="tab" aria-selected="true" aria-controls="editor-tab-panel-{{ field_name }}">{% trans "Editor" %}</button>
+        <button type="button" id="preview-tab-{{ field_name }}" role="tab" aria-selected="false" tabindex="-1" aria-controls="preview-tab-panel-{{ field_name }}">{% trans "Preview" %}</button>
       </div>
-      <div id="martor-{{ field_name }}" class="martor-field martor-field-{{ field_name }}"></div>
-      {{ martor }}
-      <i class="angle double down grey icon expand-editor" role="button" tabindex="0" title="{% trans 'Expand editor' %}" aria-label="{% trans 'Expand editor' %}"></i>
+      <button type="button" class="martor-split-toggle" aria-pressed="false" hidden>
+        <i class="fa fa-columns" aria-hidden="true"></i> {% trans "Side by side" %}
+      </button>
+      <button type="button" class="markdown-help" title="{% trans 'Markdown Guide' %}" aria-label="{% trans 'Markdown Guide' %}" aria-haspopup="dialog"><i class="fa fa-question-circle" aria-hidden="true"></i></button>
+      <button type="button" class="markdown-toggle-maximize" aria-pressed="false" title="{% trans 'Full Screen' %}" aria-label="{% trans 'Full Screen' %}"><i class="fa fa-expand" aria-hidden="true"></i></button>
     </div>
-    <div id="preview-tab-panel-{{ field_name }}" class="ui bottom attached tab segment martor-preview" data-tab="preview-tab-{{ field_name }}" role="tabpanel">
-      <p>{% trans "Nothing to preview" %}</p>
+    <div class="martor-write" id="editor-tab-panel-{{ field_name }}" role="tabpanel" aria-labelledby="editor-tab-{{ field_name }}">
+      {% include "martor/toolbar.html" %}
+      <div class="upload-progress" role="status" hidden>{% trans "Uploading... please wait..." %}</div>
+      <div class="upload-error" role="alert" data-message="{% trans 'Upload failed.' %}"></div>
+      <div id="martor-{{ field_name }}" class="martor-field martor-field-{{ field_name }}" data-label="{% trans 'Markdown editor' %}"></div>
+      {% if not defer_editor %}{{ martor }}{% endif %}
+      <button type="button" class="expand-editor" title="{% trans 'Expand editor' %}" aria-label="{% trans 'Expand editor' %}"><i class="fa fa-angle-double-down" aria-hidden="true"></i></button>
+    </div>
+    <div id="preview-tab-panel-{{ field_name }}" class="martor-read" role="tabpanel" aria-labelledby="preview-tab-{{ field_name }}" hidden>
+      <div class="martor-preview-feedback">
+        <strong>{% trans "Preview" %}</strong>
+        <span role="status" data-loading="{% trans 'Loading preview…' %}"
+              data-error="{% trans 'Could not load preview.' %}"
+              data-stale="{% trans 'Could not update. Showing the last preview.' %}"></span>
+        <button type="button" class="martor-retry" hidden>{% trans "Try again" %}</button>
+      </div>
+      <div class="martor-preview" tabindex="0" role="group" aria-label="{% trans 'Preview' %}"
+           data-empty="{% trans 'Nothing to preview' %}"></div>
     </div>
   </div>
-
+  <dialog class="martor-fullscreen" aria-label="{% trans 'Markdown editor' %}"></dialog>
   {% include 'martor/guide.html' %}
+  {% if defer_editor %}</template>{% endif %}
 </div>

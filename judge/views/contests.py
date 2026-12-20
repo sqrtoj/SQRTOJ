@@ -1,7 +1,6 @@
-import json
 import os
 from calendar import Calendar, SUNDAY
-from collections import defaultdict, namedtuple
+from collections import Counter, defaultdict, namedtuple
 from datetime import date, datetime, time, timedelta
 from functools import partial
 from operator import attrgetter, itemgetter
@@ -13,8 +12,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMix
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import BooleanField, Case, Count, F, FloatField, IntegerField, Max, Min, Q, Sum, Value, When
-from django.db.models.expressions import CombinedExpression
+from django.db.models import BooleanField, Case, Count, F, Max, Min, Q, Sum, When
 from django.db.models.query import Prefetch
 from django.http import Http404, HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
 from django.shortcuts import redirect, render
@@ -23,11 +21,13 @@ from django.template.loader import get_template
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
+from django.utils.decorators import method_decorator
 from django.utils.functional import cached_property
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 from django.utils.timezone import make_aware
 from django.utils.translation import gettext as _, gettext_lazy
+from django.views.decorators.cache import never_cache
 from django.views.generic import FormView, ListView, TemplateView, View
 from django.views.generic.detail import DetailView, SingleObjectMixin
 from django.views.generic.edit import CreateView, UpdateView
@@ -41,18 +41,18 @@ from judge.contest_format import IOIContestFormat
 from judge.forms import ContestAnnouncementForm, ContestCloneForm, ContestDownloadDataForm, ContestForm, \
     ProposeContestProblemFormSet
 from judge.models import CombinedContestRanking, Contest, ContestAnnouncement, ContestMoss, ContestParticipation, \
-    ContestProblem, ContestTag, Language, Organization, Problem, ProblemClarification, ProblemTranslation, Submission
+    ContestProblem, ContestTag, Organization, Problem, ProblemClarification, ProblemTranslation, Submission
 from judge.tasks import on_new_contest, prepare_contest_data, rescore_contest, run_moss
-from judge.utils.celery import redirect_to_task_status, task_status_by_id, task_status_url_by_id
+from judge.utils.celery import redirect_to_task_status
 from judge.utils.cms import parse_csv_ranking
 from judge.utils.file_cache import export_filename
 from judge.utils.opengraph import generate_opengraph
 from judge.utils.problems import _get_result_data, user_attempted_ids, user_completed_ids
 from judge.utils.ranker import ranker
-from judge.utils.resolver import build_resolver_payload, supports_resolver
-from judge.utils.stats import get_bar_chart, get_pie_chart, get_stacked_bar_chart
+from judge.utils.resolver import InvalidStandings, build_resolver_payload, build_resolver_standings, supports_resolver
 from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin, SingleObjectFormView, TitleMixin, \
     export_response, generic_message
+from judge.views.exports import PrepareDataMixin
 
 __all__ = ['CombinedContestRankingView', 'ContestList', 'ContestDetail', 'ContestRanking', 'ContestJoin',
            'ContestLeave', 'ContestCalendar', 'ContestClone', 'ContestStats', 'ContestMossView', 'ContestMossDelete',
@@ -116,16 +116,13 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
         self.tag_filter = ' '.join(self.request.GET.getlist('tag')).strip()
         if self.tag_filter:
             query_set = query_set.filter(tags__name=self.tag_filter)
+        self.search_query = ' '.join(self.request.GET.getlist('search')).strip()
+        if self.search_query:
+            query_set = query_set.filter(Q(key__icontains=self.search_query) | Q(name__icontains=self.search_query))
         return query_set
 
     def get_queryset(self):
-        self.search_query = None
-        query_set = self._get_filtered_queryset().order_by(self.order, 'key').filter(end_time__lt=self._now)
-        if 'search' in self.request.GET:
-            self.search_query = search_query = ' '.join(self.request.GET.getlist('search')).strip()
-            if search_query:
-                query_set = query_set.filter(Q(key__icontains=search_query) | Q(name__icontains=search_query))
-        return query_set
+        return self._get_filtered_queryset().order_by(self.order, 'key').filter(end_time__lt=self._now)
 
     def get_paginator(self, queryset, per_page, orphans=0, allow_empty_first_page=True, **kwargs):
         return super().get_paginator(queryset, per_page, orphans, allow_empty_first_page,
@@ -164,7 +161,7 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
         context['current_contests'] = present
         context['future_contests'] = future
         context['finished_contests'] = finished
-        context['now'] = self._now
+        context['now'] = timezone.localtime(self._now)
         context['first_page_href'] = '.'
         context['page_suffix'] = '#past-contests'
         context['search_query'] = self.search_query
@@ -395,13 +392,12 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
         )
 
         clarifications = list(
-            ProblemClarification.objects.filter(problem__contests__contest=self.object)
-            .select_related('problem')
-            .order_by('-date'),
+            ProblemClarification.for_language(self.request.LANGUAGE_CODE)
+            .filter(problem__contests__contest=self.object).select_related('problem').order_by('-date', '-pk'),
         )
         context['has_clarifications'] = bool(clarifications)
         context['clarifications'] = clarifications
-        announcements = list(ContestAnnouncement.objects.filter(contest=self.object).order_by('-date'))
+        announcements = list(ContestAnnouncement.objects.filter(contest=self.object).order_by('-date', '-pk'))
         context['has_announcements'] = bool(announcements)
         context['announcements'] = announcements
         context['can_announce'] = self.object.is_editable_by(self.request.user)
@@ -445,6 +441,9 @@ class ContestAllProblems(ContestMixin, TitleMixin, DetailView):
             trans = translations.get(problem.id)
             problem.i18n_name = trans.name if trans is not None else problem.name
             problem.i18n_description = trans.description if trans is not None else problem.description
+            if trans is not None:
+                problem.sample_input = trans.sample_input or problem.sample_input
+                problem.sample_output = trans.sample_output or problem.sample_output
             problem.points = contest_problem.points
             contest_problems.append(problem)
         context['contest_problems'] = contest_problems
@@ -772,7 +771,8 @@ class ContestLeave(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
         return HttpResponseRedirect(reverse('contest_view', args=(contest.key,)))
 
 
-ContestDay = namedtuple('ContestDay', 'date is_pad is_today starts ends oneday')
+ContestDay = namedtuple('ContestDay', 'date label is_pad is_today events')
+CalendarEvent = namedtuple('CalendarEvent', 'contest kind instant')
 
 
 class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
@@ -792,29 +792,28 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
         context = self.get_context_data()
         return self.render_to_response(context)
 
-    def get_contest_data(self, start, end):
-        end += timedelta(days=1)
-        contests = self.get_queryset().filter(Q(start_time__gte=start, start_time__lt=end) |
-                                              Q(end_time__gte=start, end_time__lt=end))
-        starts, ends, oneday = (defaultdict(list) for i in range(3))
-        for contest in contests:
-            start_date = timezone.localtime(contest.start_time).date()
-            end_date = timezone.localtime(contest.end_time - timedelta(seconds=1)).date()
-            if start_date == end_date:
-                oneday[start_date].append(contest)
-            else:
-                starts[start_date].append(contest)
-                ends[end_date].append(contest)
-        return starts, ends, oneday
-
     def get_table(self):
         calendar = Calendar(self.firstweekday).monthdatescalendar(self.year, self.month)
-        starts, ends, oneday = self.get_contest_data(make_aware(datetime.combine(calendar[0][0], time.min)),
-                                                     make_aware(datetime.combine(calendar[-1][-1], time.min)))
+        start = make_aware(datetime.combine(calendar[0][0], time.min))
+        end = make_aware(datetime.combine(calendar[-1][-1] + timedelta(days=1), time.min))
+        month_start = make_aware(datetime(self.year, self.month, 1))
+        events = defaultdict(list)
+        contests = self.get_queryset().filter(start_time__lt=end, end_time__gte=start)
+        for contest in contests.only('key', 'name', 'start_time', 'end_time'):
+            first = timezone.localdate(contest.start_time)
+            last = timezone.localdate(contest.end_time)
+            if first == last:
+                events[first].append(CalendarEvent(contest, 'single', contest.start_time))
+                continue
+            events[first].append(CalendarEvent(contest, 'start', contest.start_time))
+            events[last].append(CalendarEvent(contest, 'end', contest.end_time))
+            if first < month_start.date() < last:
+                events[month_start.date()].append(CalendarEvent(contest, 'ongoing', month_start))
+
         return [[ContestDay(
-            date=date, is_pad=date.month != self.month,
-            is_today=date == self.today, starts=starts[date], ends=ends[date], oneday=oneday[date],
-        ) for date in week] for week in calendar]
+            date=day, label=date_filter(day, _('l, d/m')), is_pad=day.month != self.month,
+            is_today=day == self.today, events=sorted(events[day], key=attrgetter('instant', 'contest.key')),
+        ) for day in week] for week in calendar]
 
     def get_context_data(self, **kwargs):
         context = super(ContestCalendar, self).get_context_data(**kwargs)
@@ -826,7 +825,7 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
         else:
             context['title'] = _('Contests in %(month)s') % {'month': date_filter(month, _('F Y'))}
 
-        dates = Contest.objects.aggregate(min=Min('start_time'), max=Max('end_time'))
+        dates = self.get_queryset().aggregate(min=Min('start_time'), max=Max('end_time'))
         min_month = (self.today.year, self.today.month)
         if dates['min'] is not None:
             min_date = timezone.localtime(dates['min'])
@@ -841,7 +840,7 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
             # 404 is valid because it merely declares the lack of existence, without any reason
             raise Http404()
 
-        context['now'] = timezone.now()
+        context['now'] = self.today
         context['calendar'] = self.get_table()
         context['curr_month'] = date(self.year, self.month, 1)
 
@@ -894,53 +893,26 @@ class ContestStats(TitleMixin, ContestMixin, DetailView):
 
         queryset = Submission.objects.filter(contest_object=self.object, date__gte=self.object.start_time)
 
-        ac_count = Count(Case(When(result='AC', then=Value(1)), output_field=IntegerField()))
-        ac_rate = CombinedExpression(ac_count / Count('problem'), '*', Value(100.0), output_field=FloatField())
+        counts = defaultdict(lambda: defaultdict(int))
+        by_problem = queryset.values('problem_id', 'result').annotate(total=Count('pk')).order_by()
+        for row in by_problem:
+            counts[row['problem_id']][row['result']] = row['total']
 
-        status_count_queryset = list(
-            queryset.values('problem__code', 'result').annotate(count=Count('result'))
-                    .values_list('problem__code', 'result', 'count'),
+        problems = self.object.contest_problems.order_by('order').values_list('problem_id', 'problem__name')
+        context['problem_stats'] = []
+        for problem_id, name in problems:
+            results = counts[problem_id]
+            context['problem_stats'].append({
+                'name': name, 'accepted': results['AC'], 'pending': results[None],
+                'short_circuited': results['SC'], **_get_result_data(results),
+            })
+        context['has_short_circuits'] = any(row['short_circuited'] for row in context['problem_stats'])
+        context['language_stats'] = (
+            queryset.values('language_id', 'language__name')
+                    .annotate(total=Count('pk'), accepted=Count('pk', filter=Q(result='AC')),
+                              pending=Count('pk', filter=Q(result__isnull=True)))
+                    .order_by('-total', 'language__name', 'language_id')
         )
-        labels, codes = [], []
-        contest_problems = self.object.contest_problems.order_by('order').values_list('problem__name', 'problem__code')
-        if contest_problems:
-            labels, codes = zip(*contest_problems)
-        num_problems = len(labels)
-        status_counts = [[] for i in range(num_problems)]
-        for problem_code, result, count in status_count_queryset:
-            if problem_code in codes:
-                status_counts[codes.index(problem_code)].append((result, count))
-
-        result_data = defaultdict(partial(list, [0] * num_problems))
-        for i in range(num_problems):
-            for category in _get_result_data(defaultdict(int, status_counts[i]))['categories']:
-                result_data[category['code']][i] = category['count']
-
-        language_id_to_name = {id: name for id, name in Language.objects.values_list('id', 'name')}
-
-        def id_to_name(data):
-            return (language_id_to_name[data[0]], data[1])
-
-        stats = {
-            'problem_status_count': get_stacked_bar_chart(
-                labels, result_data, settings.DMOJ_STATS_SUBMISSION_RESULT_COLORS,
-            ),
-            'problem_ac_rate': get_bar_chart(
-                queryset.values('contest__problem__order', 'problem__name').annotate(ac_rate=ac_rate)
-                        .order_by('contest__problem__order').values_list('problem__name', 'ac_rate'),
-            ),
-            'language_count': get_pie_chart(
-                list(map(id_to_name, queryset.values('language_id').annotate(count=Count('language_id'))
-                         .filter(count__gt=0).order_by('-count').values_list('language_id', 'count'))),
-            ),
-            'language_ac_rate': get_bar_chart(
-                list(map(id_to_name, queryset.values('language_id').annotate(ac_rate=ac_rate)
-                         .filter(ac_rate__gt=0).values_list('language_id', 'ac_rate'))),
-            ),
-        }
-
-        context['stats'] = mark_safe(json.dumps(stats))
-
         return context
 
 
@@ -1105,13 +1077,13 @@ def base_contest_ranking_list(
 def base_contest_ranking_queryset(contest):
     return contest.users.filter(virtual__gt=ContestParticipation.SPECTATE) \
         .annotate(submission_count=Count('submission')) \
-        .order_by('is_disqualified', '-score', 'cumtime', 'tiebreaker', '-submission_count')
+        .order_by('is_disqualified', '-score', 'cumtime', 'tiebreaker', '-submission_count', 'pk')
 
 
 def base_contest_frozen_ranking_queryset(contest):
     return contest.users.filter(virtual__gt=ContestParticipation.SPECTATE) \
         .annotate(submission_count=Count('submission')) \
-        .order_by('is_disqualified', '-frozen_score', 'frozen_cumtime', 'frozen_tiebreaker', '-submission_count')
+        .order_by('is_disqualified', '-frozen_score', 'frozen_cumtime', 'frozen_tiebreaker', '-submission_count', 'pk')
 
 
 def contest_ranking_list(contest, problems, frozen=False, can_see_submissions=False):
@@ -1154,6 +1126,11 @@ class ContestRankingBase(ContestMixin, TitleMixin, DetailView):
 
     def get_rendered_ranking_table(self):
         users, problems, total_ac = self.get_ranking_list()
+        users = list(users)
+        if not users:
+            return get_template('contest/empty-ranking.html').render(request=self.request, context={
+                'contest': self.object, 'is_frozen': self.is_frozen,
+            })
 
         return self.ranking_table_template.render(request=self.request, context={
             'table_id': 'ranking-table',
@@ -1466,6 +1443,8 @@ class CombinedContestRankingView(TitleMixin, DetailView):
         contests, problems, users, show_penalty = self.get_ranking_data()
         context['contests'] = contests
         context['problems'] = problems
+        # Preserve the visible task order, even if multiple contests reuse a problem code.
+        context['problem_groups'] = Counter(problem.contest for problem in problems).items()
         context['users'] = users
         context['show_penalty'] = show_penalty
         return context
@@ -1480,42 +1459,31 @@ class ContestResolverMixin(ContestMixin):
     def get_content_title(self):
         return self.object.name
 
-    def get_access_denied_response(self):
-        return generic_message(
-            self.request,
-            _('Permission denied'),
-            _('You do not have permission to access the resolver for this contest.'),
-            status=403,
-        )
+    def resolver_error(self, title, message, status):
+        return generic_message(self.request, title, message, status=status)
 
     def validate_resolver_access(self):
-        is_authorized = self.can_edit or self.request.user.is_staff or self.request.user.is_superuser
-        if not is_authorized:
-            return self.get_access_denied_response()
+        if not (self.can_edit or self.request.user.is_staff or self.request.user.is_superuser):
+            return self.resolver_error(
+                _('Permission denied'), _('You do not have permission to access the resolver for this contest.'), 403,
+            )
         if not self.object.ended and not self.can_edit:
-            return generic_message(
-                self.request,
-                _('Resolver unavailable'),
-                _('The resolver is only available after the contest ends.'),
-                status=403,
+            return self.resolver_error(
+                _('Resolver unavailable'), _('The resolver is only available after the contest ends.'), 403,
             )
         if self.object.csv_ranking:
-            return generic_message(
-                self.request,
+            return self.resolver_error(
                 _('Resolver unavailable'),
-                _('This contest uses an official CSV ranking, so a reliable resolver replay is unavailable.'),
-                status=409,
+                _('This contest uses an official CSV ranking, so a reliable resolver replay is unavailable.'), 409,
             )
         if not supports_resolver(self.object):
-            return generic_message(
-                self.request,
+            return self.resolver_error(
                 _('Resolver unavailable'),
-                _('Resolver replay is currently only supported for ICPC and VNOJ contests.'),
-                status=404,
+                _('Resolver replay is currently only supported for ICPC and VNOJ contests.'), 404,
             )
-        return None
 
 
+@method_decorator(never_cache, name='dispatch')
 class ContestResolverView(ContestResolverMixin, TitleMixin, DetailView):
     template_name = 'contest/resolver.html'
 
@@ -1529,15 +1497,11 @@ class ContestResolverView(ContestResolverMixin, TitleMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        query_string = self.request.GET.urlencode()
-        resolver_data_url = reverse('contest_resolver_data', args=[self.object.key])
-        if query_string:
-            resolver_data_url = f'{resolver_data_url}?{query_string}'
-        context['resolver_data_url'] = resolver_data_url
-        context['debug_mode'] = settings.DEBUG
+        context['resolver_data_url'] = reverse('contest_resolver_data', args=[self.object.key])
         return context
 
 
+@method_decorator(never_cache, name='dispatch')
 class ContestResolverDataView(ContestResolverMixin, SingleObjectMixin, View):
     def dispatch(self, request, *args, **kwargs):
         try:
@@ -1549,35 +1513,24 @@ class ContestResolverDataView(ContestResolverMixin, SingleObjectMixin, View):
         except PermissionDenied as e:
             return JsonResponse({'error': str(e) or _('Permission denied.')}, status=403)
 
-    def get_access_denied_response(self):
-        return JsonResponse({
-            'error': _('You do not have permission to access the resolver for this contest.'),
-        }, status=403)
-
-    def validate_resolver_access(self):
-        is_authorized = self.can_edit or self.request.user.is_staff or self.request.user.is_superuser
-        if not is_authorized:
-            return self.get_access_denied_response()
-        if not self.object.ended and not self.can_edit:
-            return JsonResponse({
-                'error': _('The resolver is only available after the contest ends.'),
-            }, status=403)
-        if self.object.csv_ranking:
-            return JsonResponse({
-                'error': _('This contest uses an official CSV ranking, so a reliable resolver replay is unavailable.'),
-            }, status=409)
-        if not supports_resolver(self.object):
-            return JsonResponse({
-                'error': _('Resolver replay is currently only supported for ICPC and VNOJ contests.'),
-            }, status=404)
-        return None
+    def resolver_error(self, title, message, status):
+        return JsonResponse({'error': message}, status=status)
 
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
         denial = self.validate_resolver_access()
         if denial is not None:
             return denial
-        return JsonResponse(build_resolver_payload(self.object))
+        if request.GET.get('view') != 'standings':
+            return JsonResponse(build_resolver_payload(self.object))
+
+        ranking = (base_contest_frozen_ranking_queryset if self.object.frozen_last_minutes > 0
+                   else base_contest_ranking_queryset)
+        try:
+            data = build_resolver_standings(self.object, ranking(self.object), reveal=request.GET.get('reveal') == '1')
+        except InvalidStandings:
+            return JsonResponse({'error': _('The saved standings are incomplete.')}, status=409)
+        return JsonResponse(data)
 
 
 class ContestParticipationDisqualify(ContestMixin, SingleObjectMixin, View):
@@ -1623,17 +1576,12 @@ class ContestMossView(ContestMossMixin, TitleMixin, DetailView):
                                                               .select_related('problem')))
         languages = list(map(itemgetter(0), ContestMoss.LANG_MAPPING))
 
-        results = list(ContestMoss.objects.filter(contest=self.object).select_related('problem'))
-        moss_results = defaultdict(list)
-        for result in results:
-            moss_results[result.problem].append(result)
-
-        for result_list in moss_results.values():
-            result_list.sort(key=lambda x: languages.index(x.language))
-
+        results = {(r.problem_id, r.language): r for r in ContestMoss.objects.filter(contest=self.object)}
         context['languages'] = languages
         context['has_results'] = bool(results)
-        context['moss_results'] = [(problem, moss_results[problem]) for problem in problems]
+        context['moss_results'] = [
+            (problem, [results.get((problem.id, language)) for language in languages]) for problem in problems
+        ]
 
         return context
 
@@ -1823,63 +1771,22 @@ class ContestDataMixin(ContestMixin, LoginRequiredMixin):
         return contest
 
 
-class ContestPrepareData(ContestDataMixin, TitleMixin, SingleObjectMixin, FormView):
+class ContestPrepareData(ContestDataMixin, TitleMixin, SingleObjectMixin, PrepareDataMixin, FormView):
     title = gettext_lazy('Download contest data')
-    template_name = 'contest/prepare-data.html'
     form_class = ContestDownloadDataForm
+    export_kind = 'contest'
+    export_task = prepare_contest_data
 
-    @cached_property
-    def _now(self):
-        return timezone.now()
+    @property
+    def export_owner(self):
+        return self.object
 
-    @cached_property
-    def can_prepare_data(self):
-        return (
-            self.object.data_last_downloaded is None or
-            self.object.data_last_downloaded + settings.DMOJ_CONTEST_DATA_DOWNLOAD_RATELIMIT < self._now or
-            not os.path.exists(self.data_path)
-        )
+    @property
+    def rate_limit(self):
+        return settings.DMOJ_CONTEST_DATA_DOWNLOAD_RATELIMIT
 
-    @cached_property
-    def data_cache_key(self):
-        return 'celery_status_id:contest_data_download_%s' % self.object.id
-
-    @cached_property
-    def in_progress_url(self):
-        status_id = cache.get(self.data_cache_key)
-        status = task_status_by_id(status_id).status if status_id else None
-        return (
-            self.build_task_url(status_id)
-            if status in ('PENDING', 'PROGRESS', 'STARTED')
-            else None
-        )
-
-    def build_task_url(self, status_id):
-        return task_status_url_by_id(
-            status_id,
-            message=_('Preparing data for %s...') % (self.object.name,),
-            redirect=reverse('contest_prepare_data', args=(self.object.key,)),
-        )
-
-    def form_valid(self, form):
-        self.object.data_last_downloaded = self._now
-        self.object.save(update_fields=['data_last_downloaded'])
-        status = prepare_contest_data.delay(self.object.id, json.dumps(form.cleaned_data))
-        cache.set(self.data_cache_key, status.id)
-        return HttpResponseRedirect(self.build_task_url(status.id))
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['can_prepare_data'] = self.can_prepare_data
-        context['can_download_data'] = os.path.exists(self.data_path)
-        context['in_progress_url'] = self.in_progress_url
-        context['ratelimit'] = settings.DMOJ_CONTEST_DATA_DOWNLOAD_RATELIMIT
-
-        if not self.can_prepare_data:
-            context['time_until_can_prepare'] = (
-                settings.DMOJ_CONTEST_DATA_DOWNLOAD_RATELIMIT - (self._now - self.object.data_last_downloaded)
-            )
-        return context
+    def progress_message(self):
+        return _('Preparing data for %s...') % self.object.name
 
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
@@ -1887,8 +1794,6 @@ class ContestPrepareData(ContestDataMixin, TitleMixin, SingleObjectMixin, FormVi
 
     def post(self, request, *args, **kwargs):
         self.object = self.get_object()
-        if not self.can_prepare_data or self.in_progress_url is not None:
-            raise PermissionDenied('You are not allowed to prepare new data.')
         return super().post(request, *args, **kwargs)
 
 

@@ -1,16 +1,26 @@
-<?xml version="1.0"?>
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
-        "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
-<html xmlns="http://www.w3.org/1999/xhtml">
-    <head>
-        <title>{% block title %}{{ _('Newsletter') }}{% endblock title %}</title>
-        <meta http-equiv="Content-type" content="text/html;charset=UTF-8" >
-        {% block header %}
-        {% endblock header %}
-    </head>
+{% extends "base.html" %}
+{% from "ui-icons.html" import icon %}
+{% set native_controls = true %}
+{% set directory = url('newsletter_list') %}
 
-    <body>
-        {% block body %}
-        {% endblock body %}
-    </body>
-</html>
+{% block title %}{{ heading }}{% if not directory_page and newsletter and newsletter.title != heading %} · {{ newsletter.title }}{% endif %} - {{ SITE_LONG_NAME }}{% endblock %}
+{% block title_row %}
+    <header class="task-heading">
+        {% if directory_page %}
+            <a class="back-link" href="{{ url('home') }}">{{ icon('back', 18) }} {{ _('Home') }}</a>
+        {% elif detail_page or not newsletter %}
+            <a class="back-link" href="{{ directory }}">{{ icon('back', 18) }} {{ _('Newsletters') }}</a>
+        {% else %}
+            <a class="back-link" href="{{ url('newsletter_detail', newsletter.slug) }}">{{ icon('back', 18) }} {{ newsletter.title }}</a>
+        {% endif %}
+        <h1>{{ heading }}</h1>
+    </header>
+{% endblock %}
+{% block body %}
+    <div class="task-form newsletter u-stack">
+        {% if messages %}
+            <div role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>
+        {% endif %}
+        {% block newsletter_body %}{% endblock %}
+    </div>
+{% endblock %}

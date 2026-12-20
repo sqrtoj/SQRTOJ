@@ -1,182 +1,16 @@
 {% extends "user/user-base.html" %}
+{% set page_styles = ['users', 'auth'] %}
+{% from "registration/fields.html" import auth_field %}
 
 {% block user_media %}
-    {% include "timezone/media-css.html" %}
     {{ form.media.css }}
-    <style>
-        .sortedm2m-container, .sortedm2m-container p.selector-filter {
-            width: 300px;
-        }
-
-        .sortedm2m-container p.selector-filter input {
-            width: 262px;
-        }
-
-        ul.sortedm2m {
-            width: 284px;
-            min-height: 70px;
-            max-height: 200px;
-            height: 70px
-        }
-
-        .inline-header {
-            float: left;
-            font-size: 1.1em;
-            padding: 4px 8px;
-            padding-left: 0;
-        }
-
-        .block-header {
-            font-size: 1.1em;
-        }
-
-        .block-buttons {
-            margin: 0.5em 0 0.8em;
-        }
-
-        .fullwidth {
-            display: block;
-            overflow: hidden;
-        }
-
-        #edit-form {
-            border: unset;
-            background: unset;
-            display: block;
-            padding-bottom: 30px;
-        }
-
-        .settings {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-        }
-
-        .pane {
-            display: block;
-            width: 340px;
-        }
-
-        .api-token {
-            padding-top: 5px;
-            font-family: Consolas, Liberation Mono, Monaco, Courier New, monospace;
-            font-size: 12px;
-            -webkit-user-select: all;
-            -ms-user-select: all;
-            user-select: all;
-            white-space: nowrap;
-        }
-
-        .ml-5 {
-            margin-left: 5px;
-        }
-
-        #hidden-word {
-            padding-top: 5px;
-            font-family: Consolas, Liberation Mono, Monaco, Courier New, monospace;
-            font-size: 12px;
-        }
-
-        #scratch-codes {
-            font-family: Consolas, Liberation Mono, Monaco, Courier New, monospace;
-            font-size: 12px;
-            white-space: pre;
-        }
-
-        #scratch-codes-text {
-            padding-top: 5px;
-            font-size: 12px;
-        }
-
-        .profile-name-badge-table {
-            width: 100%;
-            max-width: 100%;
-            box-sizing: border-box;
-        }
-
-        .profile-name-badge-table td {
-            vertical-align: top;
-            box-sizing: border-box;
-            padding-right: 0.8em;
-        }
-
-        .profile-name-badge-table td:last-child {
-            padding-right: 0;
-        }
-
-        .profile-name-badge-table input,
-        .profile-name-badge-table select {
-            width: 100%;
-            max-width: 100%;
-            box-sizing: border-box;
-        }
-    </style>
 {% endblock %}
 
 {% block js_media %}
-    {% include "timezone/media-js.html" %}
     {{ form.media.js }}
-    <script type="text/javascript">
+    <script src="{{ static('registration.js') }}" defer></script>
+    <script>
         $(function () {
-            $('#ace_user_script').on('ace_load', function (e, editor) {
-                editor.getSession().setMode("ace/mode/javascript");
-            });
-
-            $('#disable-2fa-button').click(function () {
-                alert({{ _('The administrators for this site require all the staff to have Two-factor Authentication enabled, so it may not be disabled at this time.')|htmltojs }});
-            });
-
-            $('#generate-api-token-button').click(function (event) {
-                event.preventDefault();
-                if (confirm({{ _('Are you sure you want to generate or regenerate your API token?')|htmltojs }} + '\n'
-                          + {{ _('This will invalidate any previous API tokens.')|htmltojs }} + ' '
-                          + {{ _('It also allows access to your account without Two-factor Authentication.')|htmltojs }} + '\n\n'
-                          + {{ _('You will not be able to view your API token after you leave this page!')|htmltojs }})) {
-                    $('#api-token').text({{ _('Generating...')|htmltojs }});
-
-                    $.ajax({
-                        type: 'POST',
-                        url: $(this).attr('href'),
-                        dataType: 'json',
-                        success: function(data) {
-                            $('#api-token').text(data.data.token);
-                            $('#generate-api-token-button').text({{ _('Regenerate')|htmltojs }});
-
-                            // Add remove button on-the-fly
-                            if ($('#remove-api-token-button').length == 0) {
-                                $('#generate-api-token-button').after($('<a>', {
-                                    id: 'remove-api-token-button',
-                                    href: '{{ url('remove_api_token') }}',
-                                    'class': 'button inline-button ml-5 btn-danger',
-                                }).text({{ _('Remove')|htmltojs }}));
-                            }
-                        },
-                    }).fail(function () {
-                        $('#api-token').text('');
-                        alert({{ _('Failed to contact server.')|htmltojs }});
-                    });
-                }
-            });
-
-            // Delegated event handler because the remove button may have been added on-the-fly
-            $('#api-token-td').on('click', '#remove-api-token-button', function (event) {
-                event.preventDefault();
-                if (confirm({{ _('Are you sure you want to remove your API token?')|htmltojs }})) {
-                    $.ajax({
-                        type: 'POST',
-                        url: $(this).attr('href'),
-                        dataType: 'json',
-                        success: function(data) {
-                            $('#api-token').text('');
-                            $('#generate-api-token-button').text({{ _('Generate')|htmltojs }});
-                            $('#remove-api-token-button').remove();
-                        },
-                    }).fail(function () {
-                        alert({{ _('Failed to contact server.')|htmltojs }});
-                    });
-                }
-            });
-
             // Alert when leaving an org
             $('.sortedm2m input').click(function () {
                 if (!$(this).is(':checked')) {
@@ -187,120 +21,34 @@
             });
         });
     </script>
-    <script>
-        // This is basically impossible to write without ES6, hence separate script block.
-        $(() => {
-            {% include "user/webauthn-helpers.js" %}
-
-            $('#new-webauthn').click(event => {
-                event.preventDefault();
-
-                if (typeof window.PublicKeyCredential === 'undefined') {
-                    alert({{ _('WebAuthn is not supported by your browser.')|htmltojs }});
-                    return;
-                }
-
-                $.getJSON('{{ url('webauthn_attest') }}')
-                    .done(publicKey => {
-                        decodeJSONBytes(publicKey);
-                        navigator.credentials.create({publicKey})
-                            .then(credential => {
-                                credential = {
-                                    id: credential.id,
-                                    response: {
-                                        attObj: urlSafeBase64Encode(credential.response.attestationObject),
-                                        clientData: urlSafeBase64Encode(credential.response.clientDataJSON),
-                                    }
-                                };
-                                $.post('{{ url('webauthn_attest') }}', {
-                                    credential: JSON.stringify(credential),
-                                    name: $('#new-webauthn-name').val(),
-                                })
-                                    .then(() => window.location.reload())
-                                    .fail((jqXHR) => alert(jqXHR.responseText));
-                            })
-                            .catch(err => {
-                                if (err && err.name !== 'AbortError' && err.name !== 'NotAllowedError') {
-                                    alert(err.message || {{ _('Failed to register security key.')|htmltojs }});
-                                }
-                            });
-                    })
-                    .fail(() => alert({{ _('Failed to contact server.')|htmltojs }}));
-            });
-
-            $('.webauthn-delete').click(function (event) {
-                event.preventDefault();
-                if (confirm({{ _('Are you sure you want to delete this security key?')|htmltojs }})) {
-                    $.post($(this).attr('data-delete-url'))
-                        .then(() => window.location.reload())
-                        .fail((jqXHR) => alert(jqXHR.responseText));
-                }
-            });
-        });
-    </script>
-    <script src="{{ static('libs/clipboard/clipboard.js') }}"></script>
-    <script src="{{ static('libs/clipboard/tooltip.js') }}"></script>
-    <script type="text/javascript">
-        $(function () {
-            $('#generate-scratch-codes-button').click(function(event) {
-                event.preventDefault();
-                if (confirm({{ _('Are you sure you want to generate or regenerate a new set of scratch codes?')|htmltojs }} + '\n'
-                          + {{ _('This will invalidate any previous scratch codes you have.')|htmltojs }} + '\n\n'
-                          + {{ _('You will not be able to view your scratch codes after you leave this page!')|htmltojs }})) {
-                    $('#scratch-codes').text({{ _('Generating...')|htmltojs }});
-
-                    if ($('#scratch-codes-copy-button').length === 0) {
-                        var copyButton = $('<span>', {
-                            'class': 'btn-clipboard',
-                            'id': 'scratch-codes-copy-button',
-                            'data-clipboard-text': '',
-                            'title': {{ _('Click to copy')|htmltojs }}
-                        }).text({{ _('Copy')|htmltojs }});
-
-                        $('#scratch-codes').parent().before(
-                            $('<div>', {'class': 'copy-clipboard'}).append(copyButton)
-                        );
-
-                        $(copyButton.get(0)).mouseleave(function () {
-                            $(this).attr('class', 'btn-clipboard');
-                            $(this).removeAttr('aria-label');
-                        });
-
-                        var curClipboard = new Clipboard(copyButton.get(0));
-
-                        curClipboard.on('success', function(e) {
-                            e.clearSelection();
-                            showTooltip(e.trigger, {{ _('Copied!')|htmltojs }});
-                        });
-
-                        curClipboard.on('error', function(e) {
-                            showTooltip(e.trigger, fallbackMessage(e.action));
-                        });
-                    }
-
-                    $.ajax({
-                        type: 'POST',
-                        url: $(this).attr('href'),
-                        dataType: 'json',
-                        success: function(data) {
-                            var codes = data.data.codes.join('\n');
-                            $('#scratch-codes').text(codes);
-                            $('#scratch-codes-copy-button').attr('data-clipboard-text', codes);
-                            $('#generate-scratch-codes-button').text({{ _('Regenerate')|htmltojs }});
-                            $('#hidden-word').hide();
-                            $('#scratch-codes-regen').show();
-                        },
-                    }).fail(function () {
-                        $('#scratch-codes').text('');
-                        alert({{ _('Failed to contact server.')|htmltojs }});
-                    });
-                }
-            });
-        });
-    </script>
+    {% if HAS_WEBAUTHN or profile.is_totp_enabled or profile.is_webauthn_enabled %}
+        {% include "copy-code.html" %}
+    {% endif %}
+    {% if HAS_WEBAUTHN %}
+        <script>{% include "user/webauthn-helpers.js" %}</script>
+    {% endif %}
+    {% if HAS_WEBAUTHN or profile.is_totp_enabled or profile.is_webauthn_enabled %}
+        <script defer src="{{ static('profile-security.js') }}"
+                data-contact="{{ _('Failed to contact server.') }}"
+                data-offline="{{ _('You are offline. Reconnect and try again.') }}"
+                data-unsupported="{{ _('WebAuthn is not supported by your browser.') }}"
+                data-invalid="{{ _('Enter a name for this key') }}"
+                data-register="{{ _('Follow the instructions on your security key.') }}"
+                data-cancelled="{{ _('Security key setup was cancelled or timed out.') }}"
+                data-exists="{{ _('Credential already registered') }}"
+                data-failed="{{ _('Failed to register security key.') }}"
+                data-delete="{{ _('Are you sure you want to delete this security key?') }}"
+                data-deleted="{{ _('Security key removed.') }}"
+                data-added="{{ _('Security key added.') }}"
+                data-deleting="{{ _('Removing security key…') }}"
+                data-delete-failed="{{ _('Could not remove this security key. Refresh to check your keys.') }}"
+                data-unconfirmed="{{ _('Could not confirm the change. Refresh to check your keys.') }}"
+                data-generate="{{ _('Generating...') }}"
+                data-regenerate="{{ _('Regenerate') }}"
+                data-generated="{{ _('New scratch codes are ready. Save them before leaving this page.') }}"
+                data-unknown="{{ _('Could not confirm the new codes. Check your connection before generating another set.') }}"></script>
+    {% endif %}
 {% endblock %}
-
-{% block title_ruler %}{% endblock %}
 
 {% block title_row %}
     {% set tab = 'edit' %}
@@ -309,211 +57,114 @@
 {% endblock %}
 
 {% block body %}
-    <div class="centered-form">
-        <form id="edit-form" action="" method="post" class="form-area">
-            {% if form.errors or form_user.errors %}
-                <div class="alert alert-danger alert-dismissable">
-                    <a href="#" class="close">x</a>
-                    {% if form.errors %}
-                        {{ form.non_field_errors() }}
-                        {% for field in form %}
-                            {% if field.errors %}
-                                {{ field.label_tag() }}{{ field.errors }}
-                            {% endif %}
-                        {% endfor %}
-                    {% endif %}
-                    {% if form_user.errors %}
-                        {{ form_user.non_field_errors() }}
-                        {% for field in form_user %}
-                            {% if field.errors %}
-                                {{ field.label_tag() }}{{ field.errors }}
-                            {% endif %}
-                        {% endfor %}
-                    {% endif %}
-                </div>
-            {% endif %}
+    {% for message in messages %}
+        <p class="alert alert-info" role="status">{{ message }}</p>
+    {% endfor %}
+    <a class="settings-jump button btn-ghost" href="#account">{{ _('Account') }} {{ icon('down', 18) }}</a>
+    <div class="profile-settings">
+        <form data-guard-draft id="edit-form" method="post" class="u-stack">
             {% csrf_token %}
-            {% if form_user.first_name %}
-                <table class="profile-name-badge-table">
-                    <tr>
-                        <td><div class="block-header grayed">{{ _('Full name') }}:</div></td>
-                        {% if form.display_badge %}
-                            <td><div class="block-header grayed">{{ _('Display badge') }}:</div></td>
-                        {% endif %}
-                    </tr>
-                    <tr>
-                        <td>{{ form_user.first_name }}</td>
-                        {% if form.display_badge %}
-                            <td>{{ form.display_badge }}</td>
-                        {% endif %}
-                    </tr>
-                </table>
-                <hr>
+            {% if form.non_field_errors() or form_user.non_field_errors() %}
+                <div role="alert" class="alert alert-danger">{{ form.non_field_errors() }}{{ form_user.non_field_errors() }}</div>
             {% endif %}
-
-            {% if form.about %}
-                <div style="padding-top:0.5em" class="block-header grayed">{{ _('Self-description:') }}</div>
-                    {{ form.about }}
-                <hr>
-            {% endif %}
-
-            <div class="settings" style="padding-top:0.7em">
-                <div class="pane" style="vertical-align:top">
-                    <table style="padding-right:0.8em">
-                        <tr title="{{ _('Select your closest major city') }}">
-                            <td><label class="inline-header grayed">{{ _('Time zone:') }}</label></td>
-                            <td><span class="fullwidth">{{ form.timezone }}</span></td>
-                        </tr>
-                        <tr>
-                            <td><label class="inline-header grayed">{{ _('Language:') }}</label></td>
-                            <td><span class="fullwidth">{{ form.language }}</span></td>
-                        </tr>
-                        <tr>
-                            <td><label class="inline-header grayed">{{ _('Color palette:') }}</label></td>
-                            <td><span class="fullwidth">{{ form.site_palette }}</span></td>
-                        </tr>
-                        <tr>
-                            <td colspan="2">
-                                {{ form.quick_submit_enabled }}
-                                <label for="id_quick_submit_enabled" style="float: unset" class="inline-header grayed">
-                                    {{ _('Enable quick submit') }}
-                                </label>
-                            </td>
-                        </tr>
-                        <tr{% if not perms.judge.test_site %} style="display: none"{% endif %}>
-                            <td><label class="inline-header grayed">{{ _('Site theme:') }}</label></td>
-                            <td><span class="fullwidth">{{ form.site_theme }}</span></td>
-                        </tr>
-                        <tr>
-                            <td><label class="inline-header grayed">{{ _('Editor theme:') }}</label></td>
-                            <td><span class="fullwidth">{{ form.ace_theme }}</span></td>
-                        </tr>
-                        {% if has_math_config %}
-                            <tr>
-                                <td><label class="inline-header grayed">{{ _('Math engine:') }}</label></td>
-                                <td><span class="fullwidth">{{ form.math_engine }}</span></td>
-                            </tr>
-                        {% endif %}
-                    </table>
-                </div>
-                {% if form.organizations %}
-                    <div class="pane">
-                        <div style="padding-bottom:0.3em; margin-top:0.3em" class="block-header grayed">
-                            {{ _('Affiliated organizations') }}:
-                        </div>
-                        {{ form.organizations }}
+            <section class="u-stack">
+                <h2>{{ _('Preferences') }}</h2>
+                <div class="settings-fields">
+                    {{ auth_field(form.site_theme, _('Site theme')) }}
+                    {{ auth_field(form.site_palette, _('Color palette')) }}
+                    {{ auth_field(form.language, _('Default language')) }}
+                    {{ auth_field(form.ace_theme, _('Editor theme')) }}
+                    <div class="timezone-picker"{% if form.timezone.errors %} data-entered="{{ form.timezone.value() or '' }}"{% endif %}>
+                        {{ auth_field(form.timezone, _('Time zone')) }}
+                        <p class="field-error" id="timezone-invalid" role="alert" hidden>{{ _('Choose a time zone from the list.') }}</p>
                     </div>
-                {% endif %}
-            </div>
-            <hr>
-            <div class="settings" style="padding-top:0.7em">
-                <div class="pane">
-                    <table border="0">
-                        {% if form.newsletter %}
-                            <tr><td>
-                                {{ form.newsletter }}
-                                <label for="id_newsletter" style="float: unset" class="inline-header grayed">
-                                        {{- _('Notify me about upcoming contests') -}}
-                                </label>
-                            </td></tr>
-                        {% endif %}
-                        <tr><td>
-                            {{ form.test_site }}
-                            <label for="id_test_site" style="float: unset" class="inline-header grayed">
-                                {{- form.test_site.label -}}
-                            </label>
-                        </td></tr>
-                        <tr><td>
-                            <a href="https://www.gravatar.com/" target="_blank" class="inline-header" rel="noopener">
-                                {{ _('Change your avatar') }}
-                            </a>
-                        </td></tr>
-                        <tr><td>
-                            <a href="{{ url('password_change') }}" class="inline-header">
-                                {{ _('Change your password') }}
-                            </a>
-                        </td></tr>
-                        {% if can_download_data %}
-                            <tr><td>
-                                <a href="{{ url('user_prepare_data') }}" class="inline-header">
-                                    {{ _('Download your data') }}
-                                </a>
-                            </td></tr>
-                        {% endif %}
-                    </table>
+                    {% if has_math_config %}{{ auth_field(form.math_engine, _('Math engine')) }}{% endif %}
                 </div>
-                <div class="pane">
-                    <div>
-                        {% if profile.is_totp_enabled %}
-                            <div class="block-header grayed">{{ _('Two-factor authentication is enabled:') }}</div>
-                            <div class="block-buttons">
-                                {% if require_staff_2fa and request.user.is_staff and not profile.is_webauthn_enabled %}
-                                    <a id="disable-2fa-button" class="button inline-button btn-secondary">{{ _('Disable') }}</a>
-                                {% else %}
-                                    <a href="{{ url('disable_2fa') }}"
-                                       class="button inline-button btn-secondary">{{ _('Disable') }}</a>
-                                {% endif %}
-                                <a href="{{ url('refresh_2fa') }}" class="button inline-button">{{ _('Refresh') }}</a>
-                            </div>
-                            <div class="block-header grayed">
-                                {{ _('Scratch codes:') }}
-                                {% if profile.scratch_codes %}
-                                    <a id="generate-scratch-codes-button" href="{{ url('generate_scratch_codes') }}"
-                                       class="button inline-button">{{ _('Regenerate') }}</a>
-                                    <div id="hidden-word">{{ _('Hidden') }}</div>
-                                {% else %}
-                                    <a id="generate-scratch-codes-button" href="{{ url('generate_scratch_codes') }}"
-                                       class="button inline-button">{{ _('Generate') }}</a>
-                                {% endif %}
-                                <div style="display: none" id="scratch-codes-regen">
-                                    <div id="scratch-codes-text">
-                                        {{ _('Below is a list of one-time use scratch codes.') }}
-                                        {{ _('These codes can only be used once and are for emergency use.') }}
-                                        {{ _('You can use these codes to login to your account or disable two-factor authentication.') }}
-                                        {{ _('If you ever need more scratch codes, you can regenerate them here.') }}
-                                        {{ _('Please write these down and keep them in a secure location.') }}<br><br>
-                                        {{ _('You will not be able to view your scratch codes after you leave this page!') }}</div>
-                                    <pre><code id="scratch-codes"></code></pre>
-                                </div>
-                            </div>
-                        {% else %}
-                            <span class="inline-header grayed">
-                                {{ _('Two-factor Authentication is disabled:') }}
-                                <a href="{{ url('enable_2fa') }}" class="button inline-button">{{ _('Enable') }}</a>
-                            </span>
-                        {% endif %}
-                    </div>
-                    <div class="grayed">
-                    {% if HAS_WEBAUTHN %}
-                        <div style="padding-bottom:0.4em" class="block-header grayed">
-                            {{- _('Security keys:') -}}
-                        </div>
-                        <table class="table">
-                            {% if profile.is_webauthn_enabled %}
-                                {% for credential in profile.webauthn_credentials.all() %}
-                                    <tr>
-                                        <td>{{ credential.name }}</td>
-                                        <td>
-                                            <button type="button" class="webauthn-delete inline-button btn-danger"
-                                                    data-delete-url="{{ url('webauthn_delete', credential.id) }}">
-                                                {{ _('Delete') }}
-                                            </button>
-                                        </td>
-                                    </tr>
-                                {% endfor %}
-                            {% endif %}
-                            <tr>
-                                <td><input id="new-webauthn-name" type="text" placeholder="{{ _('Enter a name for this key') }}"></td>
-                                <td><button type="button" id="new-webauthn" class="inline-button">{{ _('Add') }}</button></td>
-                            </tr>
-                        </table>
+                <div>
+                    <label>{{ form.quick_submit_enabled }} {{ _('Enable quick submit') }}</label>
+                    {% if form.newsletter %}<label>{{ form.newsletter }} {{ _('Notify me about upcoming contests') }}</label>{% endif %}
+                    <label>{{ form.test_site }} {{ form.test_site.label }}</label>
+                </div>
+            </section>
+            {% if form_user.first_name or form.about or form.display_badge or form.organizations %}
+                <section class="u-stack">
+                    <h2>{{ _('Public profile') }}</h2>
+                    {% if form_user.first_name %}{{ auth_field(form_user.first_name, _('Full name'), 'name') }}{% endif %}
+                    {% if form.display_badge %}{{ auth_field(form.display_badge, _('Display badge')) }}{% endif %}
+                    {% if form.about %}{{ auth_field(form.about, _('Self-description')) }}{% endif %}
+                    {% if form.organizations %}
+                        <fieldset>
+                            <legend>{{ _('Affiliated organizations') }}</legend>
+                            {{ form.organizations }}{{ form.organizations.errors }}
+                        </fieldset>
                     {% endif %}
-                    </div>
-                </div>
-            </div>
-            <hr>
-
-            <input type="submit" class="submit-bar" value="{{ _('Update profile') }}">
+                </section>
+            {% endif %}
+            <button class="settings-save" type="submit">{{ _('Update profile') }}</button>
         </form>
+
+        <aside class="u-stack" aria-labelledby="account">
+            <h2 id="account" tabindex="-1">{{ _('Account') }}</h2>
+            <div class="account-links">
+                <a href="{{ url('password_change') }}">{{ _('Change your password') }}</a>
+                <a href="https://www.gravatar.com/" target="_blank" rel="noopener">{{ _('Change your avatar') }} ↗</a>
+                {% if can_download_data %}<a href="{{ url('user_prepare_data') }}">{{ _('Download your data') }}</a>{% endif %}
+            </div>
+            <h3>{{ _('Two-factor authentication') }}</h3>
+            {% if profile.is_totp_enabled %}
+                <div class="u-cluster">
+                    <a href="{{ url('refresh_2fa') }}" class="button btn-secondary">{{ _('Refresh') }}</a>
+                    {% if require_staff_2fa and request.user.is_staff %}
+                        <p id="totp-required"{% if profile.is_webauthn_enabled %} hidden{% endif %}>{{ _('The administrators for this site require all the staff to have Two-factor Authentication enabled, so it may not be disabled at this time.') }}</p>
+                        <a id="totp-disable" href="{{ url('disable_2fa') }}" class="button btn-ghost"{% if not profile.is_webauthn_enabled %} hidden{% endif %}>{{ _('Disable') }}</a>
+                    {% else %}
+                        <a href="{{ url('disable_2fa') }}" class="button btn-ghost">{{ _('Disable') }}</a>
+                    {% endif %}
+                </div>
+            {% else %}
+                <a href="{{ url('enable_2fa') }}" class="button btn-secondary">{{ _('Enable') }}</a>
+            {% endif %}
+            {% if HAS_WEBAUTHN or profile.is_totp_enabled or profile.is_webauthn_enabled %}
+                <section id="scratch-tools" class="u-stack"{% if not (profile.is_totp_enabled or profile.is_webauthn_enabled) %} hidden{% endif %}>
+                    <h3>{{ _('Scratch codes') }}</h3>
+                    <div class="u-cluster">
+                        <button id="generate-scratch-codes-button" type="button" data-url="{{ url('generate_scratch_codes') }}"
+                                data-confirm="{{ _('Are you sure you want to generate or regenerate a new set of scratch codes?') }} {{ _('This will invalidate any previous scratch codes you have.') }} {{ _('You will not be able to view your scratch codes after you leave this page!') }}"
+                                hidden class="button btn-secondary">{{ _('Regenerate') if profile.scratch_codes else _('Generate') }}</button>
+                        {% if profile.scratch_codes %}<span id="hidden-word">{{ _('Hidden') }}</span>{% endif %}
+                    </div>
+                    <p id="scratch-feedback" role="status" hidden></p>
+                    <div hidden id="scratch-codes-regen" data-guard-leave class="scratch-codes u-stack">
+                        <p>{{ _('These codes can only be used once and are for emergency use.') }}
+                            {{ _('Please write these down and keep them in a secure location.') }}
+                            {{ _('You will not be able to view your scratch codes after you leave this page!') }}</p>
+                        <pre><code id="scratch-codes"></code></pre>
+                        <div class="u-cluster">
+                            <button id="scratch-codes-copy-button" type="button" class="btn-secondary" hidden
+                                    data-copy-target="#scratch-codes">{{ _('Copy') }}</button>
+                            <button id="dismiss-codes" type="button" class="btn-ghost">{{ _('Saved, hide codes') }}</button>
+                        </div>
+                    </div>
+                </section>
+            {% endif %}
+            {% if HAS_WEBAUTHN %}
+                <h3>{{ _('Security keys') }}</h3>
+                <div id="security-keys" class="u-stack">
+                    <div id="key-list" class="u-stack">{% include "user/security-keys.html" %}</div>
+                    <form class="inline-search" method="post" id="key-form" hidden data-url="{{ url('webauthn_attest') }}">
+                        <label class="visually-hidden" for="new-webauthn-name">{{ _('Enter a name for this key') }}</label>
+                        <input id="new-webauthn-name" type="text" autocomplete="off" maxlength="100" required
+                               placeholder="{{ _('Enter a name for this key') }}">
+                        <button type="submit" id="new-webauthn" class="btn-secondary">{{ _('Add') }}</button>
+                        <button type="button" id="key-cancel" class="btn-ghost" hidden>{{ _('Cancel') }}</button>
+                    </form>
+                    <p id="key-feedback" role="status" hidden></p>
+                    <a class="button btn-ghost" id="key-refresh" href="{{ url('user_edit_profile') }}#account" hidden>{{ _('Refresh') }}</a>
+                </div>
+            {% endif %}
+            {% if HAS_WEBAUTHN or profile.is_totp_enabled or profile.is_webauthn_enabled %}
+                <noscript>{{ _('Enable JavaScript to manage security keys and scratch codes.') }}</noscript>
+            {% endif %}
+        </aside>
     </div>
 {% endblock %}

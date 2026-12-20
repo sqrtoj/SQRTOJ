@@ -1,13 +1,7 @@
 {% extends "base.html" %}
-{% block media %}
-    {% compress css %}
-        {{ form.media.css }}
-    {% endcompress %}
-{% endblock %}
 
+{% block media %}{{ form.media.css }}{% endblock %}
 {% block js_media %}
     {{ form.media.js }}
 {% endblock %}
-{% block body %}
-    <div class="form-area">{% include "comments/edit-ajax.html" %}</div>
-{% endblock %}
+{% block body %}{% include "comments/edit-ajax.html" %}{% endblock %}

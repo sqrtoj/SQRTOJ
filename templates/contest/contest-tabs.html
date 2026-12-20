@@ -18,9 +18,6 @@
             {% if can_access_resolver %}
                 {{ make_tab('resolver', 'fa-play-circle', resolver_url, _('Resolver')) }}
             {% endif %}
-            {% if contest.csv_ranking %}
-                {{ make_tab('official_ranking', 'fa-bar-chart', url('contest_official_ranking', contest.key), _('Official Rankings')) }}
-            {% endif %}
         {% else %}
             {{ make_tab('ranking', 'fa-bar-chart', None, _('Hidden Rankings')) }}
             {% if can_access_resolver %}
@@ -28,6 +25,9 @@
             {% endif %}
         {% endif %}
         {{ make_tab('submissions', 'fa-bar-chart', url('contest_all_submissions', contest.key), _('Submissions')) }}
+        {% if contest.csv_ranking and contest.can_see_own_scoreboard(request.user) %}
+            {{ make_tab('official_ranking', 'fa-bar-chart', url('contest_official_ranking', contest.key), _('Official Rankings')) }}
+        {% endif %}
     {% endif %}
     {% if can_edit %}
         {% if perms.judge.moss_contest and has_moss_api_key %}
@@ -38,59 +38,51 @@
     {% if perms.judge.clone_contest and can_edit %}
         {{ make_tab('clone', 'fa-copy', url('contest_clone', contest.key), _('Clone')) }}
     {% endif %}
+    {% if request.user.is_authenticated and is_in_contest and (contest.can_join or contest.require_registration or is_editor or is_tester) %}
+        <li class="contest-leave">
+            <form action="{{ url('contest_leave', contest.key) }}" method="post" class="contest-join-pseudotab"
+                  data-confirm="{{ _('Are you sure you want to leave?') }}{% if contest.ended %} {{ _('You cannot come back to a virtual participation. You will have to start a new one.') }}{% endif %}">
+                {% csrf_token %}
+                <button type="submit" class="btn-ghost">
+                    {{ _('Stop spectating') if request.participation.spectate else _('Leave contest') }}
+                </button>
+            </form>
+        </li>
+    {% endif %}
 {% endblock %}
 
 {% block tab_actions %}
     <div class="contest-tab-actions">
     {% if request.user.is_authenticated %}
-        {% if contest.can_join or contest.require_registration or is_editor or is_tester %}
+        {% if not is_in_contest and (contest.can_join or contest.require_registration or is_editor or is_tester) %}
             {% if contest.ended %}
-                {# Allow users to leave the virtual contest #}
-                {% if is_in_contest %}
-                    <form action="{{ url('contest_leave', contest.key) }}" method="post"
-                          class="contest-join-pseudotab unselectable button btn-secondary">
-                        {% csrf_token %}
-                        <input type="submit" class="leaving-forever" value="{{ _('Leave contest') }}">
-                    </form>
-                {% elif not contest.disallow_virtual %}
+                {% if not contest.disallow_virtual %}
                     {# Allow users to virtual join #}
                     <form action="{{ url('contest_join', contest.key) }}" method="post"
-                          class="contest-join-pseudotab unselectable button">
+                          class="contest-join-pseudotab">
                         {% csrf_token %}
-                        <input type="submit" value="{{ _('Virtual join') }}" class="contest-join">
+                        <input type="submit" value="{{ _('Virtual join') }}" class="contest-join first-join">
                     </form>
                 {% endif %}
             {% else %}
-                {# Allow users to leave the contest #}
-                {% if is_in_contest %}
-                    <form action="{{ url('contest_leave', contest.key) }}" method="post"
-                          class="contest-join-pseudotab unselectable button btn-secondary">
-                        {% csrf_token %}
-                        <input type="submit" value="
-                            {%- if request.participation.spectate %}
-                                {{- _('Stop spectating') -}}
-                            {% else %}
-                                {{- _('Leave contest') -}}
-                            {% endif %}">
-                    </form>
-                {% elif is_editor or is_tester or live_participation.ended %}
+                {% if is_editor or is_tester or live_participation.ended %}
                     <form action="{{ url('contest_join', contest.key) }}" method="post"
-                          class="contest-join-pseudotab unselectable button btn-secondary">
+                          class="contest-join-pseudotab">
                         {% csrf_token %}
-                        <input type="submit" value="{{ _('Spectate contest') }}" class="contest-join">
+                        <input type="submit" value="{{ _('Spectate contest') }}" class="contest-join btn-secondary">
                     </form>
                 {% else %}
                     {% if contest.can_join and (has_joined or not contest.require_registration or contest.can_register) %}
                         <form action="{{ url('contest_join', contest.key) }}" method="post"
-                            class="contest-join-pseudotab unselectable button">
+                            class="contest-join-pseudotab">
                             {% csrf_token %}
                             <input type="submit"
                                 class="contest-join{% if not has_joined %} first-join{% endif %}"
-                                value="{{ _('Join contest') }}">
+                                value="{{ _('Continue') if has_joined else _('Join contest') }}">
                         </form>
                     {% elif contest.can_register and not has_joined %}
                         <form action="{{ url('contest_register', contest.key) }}" method="post"
-                            class="contest-join-pseudotab unselectable button contest-register-tab">
+                            class="contest-join-pseudotab contest-register-tab">
                             {% csrf_token %}
                             <input type="submit"
                                 class="register-warning"
@@ -100,11 +92,15 @@
                 {% endif %}
             {% endif %}
         {% endif %}
-    {% elif (contest.can_join and not contest.require_registration) or contest.can_register %}
+    {% elif (contest.ended and not contest.disallow_virtual) or (not contest.ended and ((contest.can_join and not contest.require_registration) or contest.can_register)) %}
         <form action="{{ url('auth_login') }}" method="get"
-              class="contest-join-pseudotab unselectable button">
+              class="contest-join-pseudotab">
             <input type="hidden" name="next" value="{{ LOGIN_RETURN_PATH }}">
-            <input type="submit" value="{{ _('Log in to participate') }}">
+            <button type="submit">
+                {% if contest.ended %}{{ _('Log in to compete virtually') }}
+                {% elif not contest.can_join %}{{ _('Log in to register') }}
+                {% else %}{{ _('Log in to participate') }}{% endif %}
+            </button>
         </form>
     {% endif %}
     </div>

@@ -1,0 +1,207 @@
+// Staff templates share the public type, spacing, theme and device preferences.
+@import "tokens";
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+[hidden], .hidden, .empty-form, .hiddenfields, .collapsed > :not(h2) { display: none !important; }
+html { scroll-padding-block: var(--space-4) var(--space-8); }
+body {
+    margin: 0;
+    background: var(--color-canvas);
+    color: var(--color-text);
+    font: var(--weight-regular) var(--text-base)/var(--leading-base) var(--font-ui);
+    overflow-wrap: anywhere;
+    accent-color: var(--color-accent);
+}
+#content, .staff-bar {
+    max-width: calc(var(--container-max) + var(--gutter) * 2);
+    padding-inline: var(--gutter);
+    margin-inline: auto;
+}
+#content { padding-block: var(--section-gap) var(--space-7); }
+.popup #content { padding-block: var(--space-4); }
+:where(h1, h2, h3, p, ul, ol, fieldset, pre) { margin: 0; }
+:where(h1, h2, h3, strong, b, th) { font-weight: var(--weight-semibold); }
+h1 {
+    margin-bottom: var(--heading-gap);
+    font-size: var(--text-2xl);
+    font-weight: var(--weight-bold);
+    letter-spacing: -.035em;
+    line-height: var(--leading-2xl);
+}
+h2 { font-size: var(--text-lg); line-height: var(--leading-lg); letter-spacing: -.02em; }
+h3 { font-size: var(--text-md); }
+:where(code, pre, kbd) { font-family: var(--font-mono); }
+pre { max-width: 100%; overflow: auto; }
+:where(img) { max-width: 100%; }
+:where(a) {
+    color: var(--color-link);
+    text-decoration: none;
+    text-underline-offset: .18em;
+    &:hover { color: var(--color-link-hover); text-decoration: underline; }
+    &:active { color: var(--color-accent-pressed); }
+}
+:where(p, .help, .readonly, .messagelist, .description) a { text-decoration: underline; }
+:where(.staff-header, .directory-search, .directory-add, .object-tools) svg {
+    width: var(--text-md);
+    height: var(--text-md);
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.staff-sr-only, .skip-link:not(:focus) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+}
+.skip-link:focus {
+    position: fixed;
+    inset: var(--space-2) auto auto var(--gutter);
+    padding: var(--space-3);
+    background: var(--color-surface);
+    z-index: var(--z-modal);
+}
+:is(a, summary, input, select, textarea, button, [tabindex]):focus-visible {
+    outline: 3px solid var(--color-focus-ring);
+    outline-offset: 2px;
+}
+#content:focus { outline: 0; }
+:where(input, select, textarea, button) {
+    font: inherit;
+    color: inherit;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+:where(input:not([type=checkbox], [type=radio], [type=hidden], [type=submit], [type=button], [type=image], .ace_text-input, .django-ace-max_min), select, textarea:not(.ace_text-input)) {
+    min-height: var(--target);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    &::placeholder { color: var(--color-text-muted); opacity: 1; }
+    &:hover { border-color: var(--color-text); }
+}
+:where(input[type=checkbox], input[type=radio]) {
+    width: var(--text-md);
+    height: var(--text-md);
+    flex-shrink: 0;
+}
+:where(select, summary, button, input[type=checkbox], input[type=radio], input[type=submit], input[type=button]) { cursor: pointer; }
+:where(button, .button, input[type=submit], input[type=button], .object-tools a, .submit-row a, .list-filter summary, .section-picker summary) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--target);
+    min-width: var(--target);
+    max-width: 100%;
+    padding: var(--space-2) var(--space-4);
+    gap: var(--space-2);
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-ui);
+    font-weight: var(--weight-medium);
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    text-decoration: none;
+    white-space: normal;
+    &:hover { background: var(--color-surface-hover); color: var(--color-link); border-color: currentColor; text-decoration: none; }
+    &:active { background: var(--color-accent-soft); }
+}
+:is(.object-tools .addlink, #changelist-search [type=submit], #login-form [type=submit], [type=submit].default) {
+    color: var(--color-accent-contrast);
+    background: var(--color-accent);
+    border-color: transparent;
+    &:hover { background: var(--color-accent-hover); }
+    &:active { background: var(--color-accent-pressed); }
+}
+:where(.danger, .deletelink) { color: var(--color-danger); }
+:is(button, input, select, textarea):disabled,
+[aria-disabled=true] { cursor: not-allowed; color: var(--color-text-muted); background: var(--color-surface-alt); border-color: var(--color-border); }
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+:where(.list-filter, .section-picker, #recent-actions details) > summary::after {
+    content: '';
+    display: inline-block;
+    width: var(--space-2);
+    height: var(--space-2);
+    flex: none;
+    margin-inline: var(--space-1);
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+}
+:where(.list-filter, .section-picker, #recent-actions details)[open] > summary::after {
+    transform: translateY(2px) rotate(225deg);
+}
+:where(.staff-header, .staff-directory, #recent-actions, .object-tools, .menu-panel, .messagelist, .errorlist, .toplinks) :where(ul, ol),
+:where(.object-tools, .menu-panel, .messagelist, .errorlist, .toplinks) { list-style: none; padding: 0; }
+:where(.staff-menu, .staff-account, .list-filter, .section-picker) { position: relative; }
+.menu-panel {
+    position: absolute;
+    top: calc(100% + var(--space-1));
+    right: 0;
+    z-index: var(--z-dropdown);
+    min-width: min(14rem, 100%);
+    width: max-content;
+    max-width: calc(100vw - var(--gutter) * 2);
+    max-height: min(65vh, 40rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
+    padding: var(--space-2);
+    font-size: var(--text-sm);
+    a, button {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        min-height: var(--target);
+        width: 100%;
+        padding: var(--space-2) var(--space-3);
+        border: none;
+        border-radius: var(--radius-sm);
+        background: transparent;
+        color: inherit;
+        font-weight: var(--weight-medium);
+        &:hover, &:focus-visible { background: var(--color-surface-hover); text-decoration: none; }
+        &[aria-current] { color: var(--color-accent); background: var(--color-accent-soft); font-weight: var(--weight-bold); }
+    }
+}
+.breadcrumbs {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    margin: calc(-1 * var(--space-2)) 0 var(--space-2);
+    a { display: inline-flex; min-height: var(--target); align-items: center; }
+}
+.messagelist li, .errornote, .staff-empty, .directory-empty {
+    margin-block: var(--space-2) var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-accent-soft);
+    border-inline-start: 3px solid var(--color-accent);
+}
+.errornote, .messagelist .error, .messagelist .warning { color: var(--color-danger); background: var(--color-danger-bg); border-color: currentColor; }
+.errorlist { color: var(--color-danger); font-weight: var(--weight-medium); font-size: var(--text-sm); }
+[aria-invalid=true], .errors :where(input, select, textarea) { border-color: var(--color-danger); }
+@media (max-width: 760px) {
+    h1 { font-size: var(--text-xl); }
+    #content { padding-top: var(--space-4); }
+    :where(input, select, textarea) { font-size: var(--text-base); }
+}
+@import "staff-navigation";
+@import "verdict";
+@import "staff-lists";
+@import "staff-forms";

@@ -1,0 +1,57 @@
+{% from "ui-icons.html" import icon %}
+{% set org = request.organization|default(none) %}
+<nav id="navigation" aria-label="{{ _('Main navigation') }}"{% if request.user.is_impersonate %} class="impersonating"{% endif %}>
+    <div id="nav-container">
+        <a class="site-brand"{% if home_feed %} aria-current="page"{% endif %} href="{{ url('organization_home', org.slug) if org else url('home') }}">
+            {% include "site-logo-fragment.html" %}
+        </a>
+        <details id="nav-directory">
+            <summary>{{ icon('menu') }} {{ _('Navigation menu') }}</summary>
+            <div class="nav-pages">
+                <ul id="nav-list">
+                    {% if org %}
+                        {% set access = org_access if org_access is defined and organization == org else organization_access(org) %}
+                        {% for path, label, visible in [
+                            (org.get_absolute_url(), _('Home'), true),
+                            (url('problem_list_organization', org.slug), _('Problems'), access.problems),
+                            (url('submission_list_organization', org.slug), _('Submissions'), access.submissions),
+                            (url('contest_list_organization', org.slug), _('Contests'), access.contests),
+                            (org.get_users_url(), _('Members'), true)
+                        ] if visible %}
+                            <li><a href="{{ path }}"{% if request.path == path %} aria-current="page"{% endif %}>{{ label }}</a></li>
+                        {% endfor %}
+                    {% else %}
+                        {% for node in mptt_tree(nav_bar) recursive %}
+                            <li>
+                                <a href="{{ node.path }}" class="nav-{{ node.key }}"{% if node.key in nav_tab %} aria-current="page"{% endif %}>{{ _(node.label) }}</a>
+                                {% if not node.is_leaf_node() %}
+                                    <button class="nav-expand" type="button" aria-expanded="false" aria-controls="nav-group-{{ node.pk }}"
+                                            aria-label="{{ _('More in %(section)s', section=_(node.label)) }}">
+                                        {{ icon('down', 16) }}
+                                    </button>
+                                    <ul id="nav-group-{{ node.pk }}">{{ loop(node.get_children()) }}</ul>
+                                {% endif %}
+                            </li>
+                        {% else %}
+                            <li><a href="{{ url('problem_list') }}">{{ _('Problems') }}</a></li>
+                            <li><a href="{{ url('contest_list') }}">{{ _('Contests') }}</a></li>
+                            <li><a href="{{ url('all_submissions') }}">{{ _('Submissions') }}</a></li>
+                            <li><a href="{{ url('user_list') }}">{{ _('Users') }}</a></li>
+                        {% endfor %}
+                    {% endif %}
+                    {% if not signed_in %}{% include "compact-toggle.html" %}{% endif %}
+                </ul>
+                <button id="navicon" type="button" aria-controls="nav-more" aria-expanded="false"
+                        aria-label="{{ _('Navigation menu') }}" hidden>
+                    {{ icon('menu', 22) }}{{ icon('close', 22) }}
+                </button>
+                <ul id="nav-more" hidden>
+                    {% if not request.user.is_authenticated %}
+                        <li class="mobile-signup"><a href="{{ url('registration_register') }}">{{ _('Sign up') }}</a></li>
+                    {% endif %}
+                </ul>
+            </div>
+            {% include "account-menu.html" %}
+        </details>
+    </div>
+</nav>

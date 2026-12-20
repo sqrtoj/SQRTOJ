@@ -1,25 +1,5 @@
 {% extends "base.html" %}
-{% block media %}
-    <style>
-        .table td.language,
-        .table td.runtime-id {
-            white-space: nowrap;
-        }
-
-        .table td.info .content-description {
-            margin: -1em 1em -1em 1em;
-        }
-
-        td.info {
-            width: 100%;
-        }
-
-        .table td {
-            text-align: left;
-        }
-    </style>
-{% endblock %}
-
+{% set page_styles = ['status'] %}
 {% block title_ruler %}{% endblock %}
 
 {% block title_row %}
@@ -28,36 +8,38 @@
 {% endblock %}
 
 {% block body %}
-    <div class="h-scrollable-table">
-        <table class="table striped">
+    {% if languages %}
+    <div class="h-scrollable-table" role="region" aria-label="{{ _('Languages') }}" tabindex="0" data-scrollable>
+        <table class="table runtime-list">
             <thead>
             <tr>
-                <th>{{ _('ID') }}</th>
-                <th>{{ _('Name') }}</th>
-                <th>{{ _('Runtime Info') }}</th>
+                <th scope="col">{{ _('ID') }}</th>
+                <th scope="col">{{ _('Name') }}</th>
+                <th scope="col">{{ _('Runtime Info') }}</th>
             </tr>
             </thead>
             <tbody>
             {% for language in languages %}
-                {# All online languages have runtime_versions, even if we're not going to display them #}
-                {% if language.runtime_versions %}
-                    <tr>
-                        <td class="runtime-id">{{ language.short_display_name }}</td>
-                        <td class="language">{{ language.name }}</td>
-                        <td class="info">
-                            <code>{{ runtime_versions(language.runtime_versions()) }}</code>
-                            {% if language.description %}
-                                <div class="content-description">
-                                    {% cache 86400 'language_html' language.id %}
-                                        {{ language.description|markdown('language') }}
-                                    {% endcache %}
-                                </div>
-                            {% endif %}
-                        </td>
-                    </tr>
-                {% endif %}
+                {% set versions = language.runtime_versions() %}
+                <tr>
+                    <th scope="row">{{ language.short_display_name }}</th>
+                    <td class="language">{{ language.name }}</td>
+                    <td class="info">
+                        {% if versions %}<code>{{ runtime_versions(versions) }}</code>{% else %}—{% endif %}
+                        {% if language.description %}
+                            <div class="content-description">
+                                {% cache 86400 'language_html' language.id LANGUAGE_CODE %}
+                                    {{ language.description|markdown('language', first_heading=2) }}
+                                {% endcache %}
+                            </div>
+                        {% endif %}
+                    </td>
+                </tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
+    {% else %}
+        <p>{{ _('No runtime versions are available.') }}</p>
+    {% endif %}
 {% endblock %}

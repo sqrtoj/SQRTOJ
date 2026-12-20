@@ -1,62 +1,95 @@
-<!DOCTYPE html>
-<html lang="en">
+{% from "ui-icons.html" import icon %}
+<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}" data-theme="{{ SITE_THEME }}" data-palette="{{ SITE_PALETTE }}">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Resolver - {{ contest.name }}</title>
-    <link rel="icon" type="image/png" href="{{ static('icons/favicon.ico') }}">
-    <link rel="stylesheet" href="{{ static('resolver.css') }}">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow,noarchive">
+    <meta name="referrer" content="no-referrer">
+    <title>{{ contest.name }} · {{ _('Resolver') }} · {{ SITE_NAME }}</title>
+    <link rel="icon" href="{{ static('icons/logo.svg') }}">
+    {% include "theme-preference.html" %}
+    <link rel="stylesheet" href="{{ static('summer/resolver-screen.css' if SITE_PALETTE == 'summer' else 'resolver-screen.css') }}">
+    <script src="{{ static('preferences.js') }}" defer></script>
+    <script src="{{ static('resolver.js') }}" defer></script>
 </head>
 <body>
-    <div id="input-screen" class="screen hidden">
-        <input type="hidden" id="config-score-decimals" value="0">
-        <input type="hidden" id="config-time-decimals" value="0">
-        <input type="hidden" id="config-anim-per-row" value="700">
-        <input type="hidden" id="config-auto-delay" value="900">
-        <textarea id="json-data" style="display:none"></textarea>
-    </div>
-
-    <div id="splash-screen" class="screen">
-        <div class="center">
-            <h1 class="title" id="contest-name">{{ contest.name }}</h1>
-            <div class="gap"></div>
-            <div class="subtitle" id="pending-count">Loading data...</div>
-            <div class="gap"></div>
-            <div class="subtitle small">Press Enter to start</div>
+<header>
+    <nav aria-label="{{ _('Contest') }}">
+        <a href="{{ url('contest_view', contest.key) }}" class="brand">
+            <img src="{{ static('icons/logo.svg') }}" alt="{{ SITE_NAME }}" width="44" height="36">
+            {{ _('Back to contest') }}
+        </a>
+        {% if contest.can_see_own_scoreboard(request.user) %}
+            <a href="{{ url('contest_ranking', contest.key) }}">{{ _('Rankings') }}</a>
+        {% endif %}
+        {% include "theme-toggle.html" %}
+    </nav>
+</header>
+<main id="resolver" data-url="{{ resolver_data_url }}"
+      data-playing="{{ _('Pause') }}" data-play="{{ _('Play') }}"
+      data-loading="{{ _('Loading standings…') }}" data-loading-results="{{ _('Loading results…') }}"
+      data-failed="{{ _('Could not load the standings. Try again.') }}"
+      data-incomplete="{{ _('The saved standings are incomplete.') }}"
+      data-changed="{{ _('The standings changed. Reload to start with the updated results.') }}"
+      data-offline="{{ _('You are offline. Reconnect and try again.') }}"
+      data-denied="{{ _('Access expired or denied. Open the contest to check your access.') }}"
+      data-empty="{{ _('No participants found.') }}" data-resolved="{{ _('No pending results.') }}"
+      data-final="{{ _('Final standings') }}" data-pending="{{ _('Awaiting reveal') }}"
+      data-first="{{ _('Solved first') }}" data-solved="{{ _('Solved') }}"
+      data-partial="{{ _('Partial score') }}" data-failed-cell="{{ _('Tried, incorrect') }}"
+      data-untried="{{ _('Untried') }}" data-attempts="{{ _('Attempts') }}">
+    <h1>{{ contest.name }}</h1>
+    <div class="presentation" hidden>
+        <div class="cue" role="status" aria-atomic="true">
+            <div class="position">
+                <span id="stage">{{ _('Results revealed') }}</span>
+                <strong id="counter"></strong>
+            </div>
+            <div id="up-next"><span>{{ _('Up next') }}</span> <strong></strong></div>
+            <span id="last-result" class="sr-only"></span>
         </div>
-    </div>
-
-    <div id="output-screen" class="screen hidden">
-        <div id="header" class="header">
-            <div class="header-rank">RANK</div>
-            <div class="header-logo"></div>
-            <div class="header-name">NAME</div>
-            <div class="header-score">SOLVED</div>
-            <div class="header-time">PENALTY</div>
+        <div class="controls">
+            <button type="button" id="restart" title="{{ _('Restart') }}" aria-label="{{ _('Restart') }}" disabled>
+                {{ icon('rejudge') }}
+            </button>
+            <button type="button" id="previous" title="{{ _('Previous result') }}" aria-label="{{ _('Previous result') }}" disabled>
+                {{ icon('back') }}
+            </button>
+            <button type="button" id="auto">
+                {{ icon('play', 18) }}{{ icon('pause', 18) }} <span>{{ _('Play') }}</span>
+            </button>
+            <button type="button" id="next">{{ _('Reveal') }} {{ icon('arrow', 18) }}</button>
         </div>
-        <div id="standings" class="standings"></div>
+        <progress aria-label="{{ _('Results revealed') }}" value="0" max="1"></progress>
     </div>
-
-    <script src="{{ static('resolver.js') }}"></script>
-    <script>
-        fetch('{{ resolver_data_url|safe }}')
-            .then(function (r) {
-                if (!r.ok) {
-                    throw new Error('HTTP ' + r.status);
-                }
-                return r.json();
-            })
-            .then(function (data) {
-                document.getElementById('json-data').value = JSON.stringify(data);
-                startContest();
-                document.getElementById('splash-screen').classList.remove("hidden");
-            })
-            .catch(function (err) {
-                var pending = document.getElementById('pending-count');
-                if (pending) {
-                    pending.textContent = {{ _('Failed to load resolver data.')|htmltojs }} + (err && err.message ? ' (' + err.message + ')' : '');
-                }
-            });
-    </script>
+    <div class="message">
+        <span id="status" role="status" aria-atomic="true" tabindex="-1"></span>
+        <button type="button" id="retry" hidden>{{ _('Try again') }}</button>
+        <a id="reload" href="{{ url('contest_resolver', contest.key) }}">{{ _('Reload') }}</a>
+    </div>
+    <noscript>{{ _('Enable JavaScript to reveal results.') }}</noscript>
+    <div class="scores" role="region" aria-labelledby="table-title" hidden>
+        <table role="table">
+            <caption id="table-title" class="sr-only">{{ _('Rankings') }}</caption>
+            <thead role="rowgroup">
+                <tr role="row">
+                    <th scope="col" role="columnheader" class="place">{{ _('Rank') }}</th>
+                    <th scope="col" role="columnheader" class="participant">{{ _('Participant') }}</th>
+                    <th scope="col" role="columnheader">{{ _('Points') }}</th>
+                    <th scope="col" role="columnheader">{{ _('Penalty') }}{% if is_ICPC_format %} ({{ _('min') }}){% endif %}</th>
+                </tr>
+            </thead>
+            <tbody role="rowgroup"></tbody>
+        </table>
+    </div>
+    <ul class="legend" hidden aria-label="{{ _('Cell colours') }}">
+        <li><span aria-hidden="true">★</span> {{ _('Solved first') }}</li>
+        <li><span aria-hidden="true">✓</span> {{ _('Solved') }}</li>
+        <li><span aria-hidden="true">◐</span> {{ _('Partial score') }}</li>
+        <li><span aria-hidden="true">×</span> {{ _('Tried, incorrect') }}</li>
+        <li><span aria-hidden="true">?</span> {{ _('Awaiting reveal') }}</li>
+    </ul>
+</main>
 </body>
 </html>

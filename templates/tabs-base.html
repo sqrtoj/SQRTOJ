@@ -1,14 +1,14 @@
-{% macro make_tab(name, fa, url, text) %}
+{% macro make_tab(name, fa, url, text, search_tab=false) %}
     <li class="tab{% if tab == name %} active{% endif %}">
-        {%- if url %}<a href="{{ url }}">{% else %}<span>{% endif -%}
-        <i class="tab-icon fa {{ fa }}"></i> {{ text }}
+        {%- if url %}<a href="{{ url }}"{% if tab == name %} aria-current="page"{% endif %}{% if search_tab %} data-search-tab="{{ name }}"{% endif %}>{% else %}<span>{% endif -%}
+        {{ text }}
         {%- if url %}</a>{% else %}</span>{% endif -%}
     </li>
 {% endmacro %}
 
 <div class="tabs">
     {% if not left_align_tabs %}
-        <h2>{{ content_title or title }}</h2>
+        <h1>{{ content_title or title }}</h1>
     {% endif %}
     {% block post_tab_spacer %}{% endblock %}
     <ul>

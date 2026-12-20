@@ -1,0 +1,708 @@
+from datetime import datetime, timedelta
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
+
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
+from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from django.utils import timezone
+from lxml.html import fromstring
+
+from judge.models import ContestSubmission, Judge, Language, Submission, SubmissionSource, SubmissionTestCase
+from judge.models.problem import ProblemTestcaseResultAccess, SubmissionSourceAccess
+from judge.models.tests.util import create_contest, create_contest_participation, create_contest_problem, \
+    create_organization, create_problem, create_user
+
+
+class SubmissionFlowTestCase(TestCase):
+    fixtures = ['language_all.json']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.solver = create_user('solver')
+        cls.language = Language.objects.get(key='CPP17')
+        cls.problem = create_problem('ranges', is_public=True, allowed_languages=['CPP17'])
+        cls.submission = Submission.objects.create(
+            problem=cls.problem, user=cls.solver.profile, language=cls.language,
+        )
+        cls.submit = reverse('problem_submit', args=[cls.problem.code])
+        cls.status = reverse('submission_status', args=[cls.submission.pk])
+        cls.fragment = reverse('submission_testcases_query')
+
+    def setUp(self):
+        self.client.force_login(self.solver)
+
+    def enable_judge(self):
+        judge = Judge.objects.create(name='fixture', online=True)
+        judge.problems.add(self.problem)
+        judge.runtimes.add(self.language)
+
+    def test_judge_unavailable_has_exit_and_no_editor(self):
+        response = self.client.get(self.submit)
+        self.assertContains(response, reverse('status_all'))
+        self.assertNotContains(response, 'id="id_source"')
+        self.assertNotContains(response, '/ace.js')
+        response = self.client.post(self.submit, {'language': self.language.pk, 'source': 'int retained;'})
+        self.assertContains(response, 'int retained;')
+        self.assertContains(response, 'readonly')
+        self.assertNotContains(response, '/ace.js')
+
+    def test_resubmit_preserves_language_and_only_exposes_own_source(self):
+        self.enable_judge()
+        SubmissionSource.objects.create(submission=self.submission, source='int retained;')
+        url = reverse('problem_submit', args=[self.problem.code, self.submission.pk])
+        response = self.client.get(url)
+        self.assertContains(response, 'int retained;')
+        self.assertContains(response, 'data-resubmission')
+        self.assertNotContains(self.client.get(self.submit), 'data-resubmission')
+        self.assertEqual(response.context_data['default_lang'], self.language)
+        self.client.force_login(create_user('other'))
+        self.assertNotContains(self.client.get(url), 'int retained;', status_code=403)
+
+    def test_submit_starts_with_native_fields_and_only_full_page_loads_ace(self):
+        self.enable_judge()
+        page = fromstring(self.client.get(self.submit).content)
+        overlay = fromstring(self.client.get(self.submit, {'overlay': '1'},
+                                             HTTP_X_REQUESTED_WITH='XMLHttpRequest').content)
+        ace, = page.xpath('//script[contains(@src, "/ace.js")]')
+        self.assertIn('defer', ace.attrib)
+        self.assertTrue(page.xpath('//details[@class="solution-statement" and @data-open-when]/summary'))
+        self.assertFalse(overlay.xpath('.//script | .//details[@class="solution-statement"]'))
+        for doc in (page, overlay):
+            field, = doc.xpath('.//textarea[@name="source"]')
+            self.assertFalse(field.xpath('ancestor-or-self::*[@hidden or @disabled]'))
+            self.assertTrue(doc.xpath('.//input[@type="file" and @name="submission_file"]'))
+
+    def test_editor_templates_are_plain_text_and_scoped_to_the_current_account(self):
+        self.enable_judge()
+        url = reverse('language_template_ajax')
+        self.language.template = '#include <iostream>\nint main() {}'
+        self.language.save(update_fields=['template'])
+        template = self.client.get(url, {'id': self.language.pk})
+        self.assertEqual(template['Content-Type'], 'text/plain')
+        self.assertEqual(template.content.decode(), self.language.template)
+        for user in (self.solver, create_user('second_solver')):
+            self.client.force_login(user)
+            for page in (self.client.get(self.submit),
+                         self.client.get(self.submit, {'overlay': '1'}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')):
+                self.assertContains(page, 'data-template-key="sqrtoj.template.%d."' % user.pk)
+                self.assertContains(page, 'data-template-url="%s"' % url)
+                self.assertContains(page, 'data-save-template')
+                self.assertContains(page, 'data-remove-template hidden')
+                self.assertContains(page, 'class="source-template-error" hidden')
+
+    @patch('judge.models.Submission.judge')
+    @patch('judge.views.problem.submission_uploader', return_value='fixture-path')
+    def test_file_only_submit_rejects_bad_extension_then_accepts_upload(self, uploader, judge):
+        self.enable_judge()
+        self.language.file_only = True
+        self.language.extension = 'zip'
+        self.language.file_size_limit = 1
+        self.language.save(update_fields=['file_only', 'extension', 'file_size_limit'])
+        data = {'language': self.language.pk, 'submission_file': SimpleUploadedFile('bad.txt', b'example')}
+        response = self.client.post(self.submit, data)
+        self.assertContains(response, 'role="alert"')
+        uploader.assert_not_called()
+        judge.assert_not_called()
+        data['submission_file'] = SimpleUploadedFile('valid.ZIP', b'example')
+        response = self.client.post(self.submit, data)
+        self.assertEqual(response.status_code, 302)
+        uploaded = Submission.objects.exclude(pk=self.submission.pk).get()
+        self.assertRedirects(response, reverse('submission_status', args=[uploaded.pk]), fetch_redirect_response=False)
+        self.assertEqual(uploaded.source.source, 'fixture-path')
+        uploader.assert_called_once()
+        judge.assert_called_once()
+
+    @override_settings(DMOJ_SUBMISSION_LIMIT=1)
+    def test_throttled_submission_keeps_source_and_offers_history(self):
+        self.enable_judge()
+        response = self.client.post(self.submit, {'language': self.language.pk, 'source': 'int retained;'})
+        self.assertContains(response, 'int retained;', status_code=429)
+        self.assertContains(response, 'role="alert"', status_code=429)
+        self.assertContains(response, reverse('user_submissions', args=[self.problem.code, self.solver.username]),
+                            status_code=429)
+        self.assertEqual(Submission.objects.count(), 1)
+
+    def test_rejudge_removes_abort_in_page_and_fragment(self):
+        self.assertContains(self.client.get(self.status), 'id="abort-button"')
+        Submission.objects.filter(pk=self.submission.pk).update(rejudged_date=timezone.now())
+        self.assertNotContains(self.client.get(self.status), 'id="abort-button"')
+        response = self.client.get(self.fragment, {'id': self.submission.pk})
+        self.assertContains(response, 'data-can-abort="0"')
+        self.assertEqual(self.client.post(reverse('submission_abort', args=[self.submission.pk])).status_code, 403)
+
+    def test_submission_limit_also_applies_to_quick_submit(self):
+        self.enable_judge()
+        contest = create_contest('round', is_visible=True)
+        task = create_contest_problem(contest, self.problem, max_submissions=1)
+        entry = create_contest_participation(contest, self.solver.profile)
+        profile = self.solver.profile
+        profile.current_contest = entry
+        profile.save(update_fields=['current_contest'])
+        Submission.objects.filter(pk=self.submission.pk).update(contest_object=contest)
+        ContestSubmission.objects.create(problem=task, participation=entry, submission=self.submission)
+        for response in (self.client.get(self.submit),
+                         self.client.get(self.submit, {'overlay': 1}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')):
+            self.assertEqual(response.context_data['submissions_left'], 0)
+            self.assertContains(response, reverse('user_submissions', args=[self.problem.code, self.solver.username]))
+            self.assertNotContains(response, 'id="id_source"')
+            self.assertNotContains(response, '/ace.js')
+
+        with patch('judge.views.problem.get_contest_submission_count', side_effect=[0, 1]):
+            response = self.client.post(self.submit, {'language': self.language.pk, 'source': 'int retained;'})
+        self.assertEqual(response.context_data['submissions_left'], 0)
+        self.assertContains(response, 'int retained;')
+        self.assertContains(response, 'type="submit" disabled')
+        self.assertEqual(Submission.objects.count(), 1)
+
+    def test_submission_only_score_matches_history_during_partial_credit_and_rejudging(self):
+        self.problem.testcase_result_visibility_mode = ProblemTestcaseResultAccess.ONLY_SUBMISSION_RESULT
+        self.problem.save(update_fields=['testcase_result_visibility_mode'])
+        attempt = Submission.objects.filter(pk=self.submission.pk)
+        attempt.update(status='D', result='WA', points=3, case_points=50, case_total=100, memory=1024, time=0.1)
+        for status, name in [('D', 'WA'), ('G', 'G')]:
+            attempt.update(status=status)
+            for response in (self.client.get(self.status), self.client.get(self.fragment, {'id': self.submission.pk})):
+                self.assertContains(response, 'class="verdict sub-result %s"' % name)
+                self.assertNotContains(response, 'class="metric-unit"')
+                self.assertNotContains(response, 'KiB')
+                self.assertNotContains(response, 'class="case-heading"')
+                self.assertNotContains(response, '50 / 100')
+                if status == 'D':
+                    self.assertContains(response, 'Awarded points · 3')
+                    self.assertContains(response, 'Test details are hidden')
+                else:
+                    self.assertNotContains(response, 'Awarded points')
+                    self.assertContains(response, 'skeleton--verdict')
+
+    def test_testcases_respect_visibility_in_page_and_fragment(self):
+        Submission.objects.filter(pk=self.submission.pk).update(
+            status='D', result='AC', points=0.5, case_points=5, case_total=10, time=0.1, memory=1024,
+        )
+        SubmissionTestCase.objects.create(
+            submission=self.submission, case=1, batch=1, status='AC', points=5, total=10,
+            feedback='restricted feedback', output='restricted output', time=0.1, memory=1024,
+        )
+        for visibility in (ProblemTestcaseResultAccess.ONLY_BATCH_RESULT,
+                           ProblemTestcaseResultAccess.ONLY_SUBMISSION_RESULT):
+            self.problem.testcase_result_visibility_mode = visibility
+            self.problem.save(update_fields=['testcase_result_visibility_mode'])
+            for response in (self.client.get(self.status), self.client.get(self.fragment, {'id': self.submission.pk})):
+                self.assertContains(response, 'data-graded="1"')
+                self.assertContains(response, 'class="verdict sub-result _AC"')
+                self.assertNotContains(response, 'class="metric-unit"')
+                self.assertNotContains(response, 'KiB')
+                self.assertNotContains(response, 'restricted feedback')
+                self.assertNotContains(response, 'restricted output')
+                self.assertNotContains(response, 'class="case-row"')
+                if visibility == ProblemTestcaseResultAccess.ONLY_BATCH_RESULT:
+                    self.assertContains(response, 'class="batch-heading"')
+                    self.assertContains(response, '5 / 10')
+                else:
+                    self.assertNotContains(response, 'class="batch-heading"')
+                    self.assertNotContains(response, '5 / 10')
+        self.client.logout()
+        url = '%s?id=%d' % (self.fragment, self.submission.pk)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(urlparse(response.url).path, reverse('auth_login'))
+        self.assertEqual(parse_qs(urlparse(response.url).query)['next'], [url])
+        self.problem.submission_source_visibility_mode = SubmissionSourceAccess.ONLY_OWN
+        self.problem.save(update_fields=['submission_source_visibility_mode'])
+        self.client.force_login(create_user('viewer'))
+        self.assertNotContains(self.client.get(url), 'restricted feedback', status_code=403)
+
+
+class SubmissionHistoryTestCase(TestCase):
+    fixtures = ['language_all.json']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.solver = create_user('river')
+        cls.other = create_user('brook')
+        cls.language = Language.objects.get(key='CPP17')
+        cls.group = create_organization('team', is_unlisted=False)
+        cls.solver.profile.organizations.add(cls.group)
+        cls.problem = create_problem(
+            'ranges', is_public=True, organizations=['team'],
+            submission_source_visibility_mode=SubmissionSourceAccess.ONLY_OWN,
+        )
+        cls.task = create_problem('maze', is_public=True)
+        cls.partial = Submission.objects.create(
+            problem=cls.problem, user=cls.solver.profile, language=cls.language, status='D', result='WA',
+            time=0.132, memory=6172, case_points=50, case_total=100, is_pretested=True,
+        )
+        SubmissionSource.objects.create(submission=cls.partial, source='int main() {}')
+        cls.other_attempt = Submission.objects.create(
+            problem=cls.problem, user=cls.other.profile, language=cls.language, status='D', result='AC',
+            case_points=100, case_total=100, time=0, memory=0, points=1,
+        )
+        cls.failure = Submission.objects.create(
+            problem=cls.task, user=cls.solver.profile, language=cls.language, status='CE', result='CE',
+        )
+        cls.history = reverse('all_submissions')
+        cls.fragment = reverse('submission_single_query')
+
+    def setUp(self):
+        cache.clear()
+
+    def assert_history(self, path, params, expected):
+        response = self.client.get(path, params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row.pk for row in response.context_data['submissions']], [row.pk for row in expected])
+        return response
+
+    def test_live_statistics_have_matching_categories_and_a_separate_retry(self):
+        page = fromstring(self.client.get(self.history).content)
+        stats, = page.xpath('//details[@class="submission-stats"]')
+        categories = self.client.get(self.history, {'results': ''}).json()['categories']
+        self.assertEqual(stats.xpath('.//@data-category'), [entry['code'] for entry in categories])
+        self.assertEqual(len(stats.xpath('.//meter')), len(categories))
+        self.assertCountEqual(stats.xpath('.//*[@data-category and not(@hidden)]/@data-category'), ['AC', 'WA', 'CE'])
+        self.assertTrue(stats.xpath('.//*[@class="stats-recovery" and @hidden]/button[@type="button"]'))
+        self.assertFalse(stats.xpath('.//*[@class="submission-disconnected"]'))
+
+    def test_day_uses_local_midnights_and_keeps_filters_across_tabs(self):
+        self.solver.profile.timezone = 'America/Toronto'
+        self.solver.profile.save(update_fields=['timezone'])
+        self.client.force_login(self.solver)
+        for day, start, hours in [('2025-03-09', 5, 23), ('2025-11-02', 4, 25)]:
+            with self.subTest(day=day):
+                midnight = datetime.fromisoformat(day).replace(hour=start, tzinfo=timezone.utc)
+                next_day = midnight + timedelta(hours=hours)
+                Submission.objects.filter(pk=self.partial.pk).update(date=midnight)
+                Submission.objects.filter(pk=self.failure.pk).update(date=next_day - timedelta(microseconds=1))
+                Submission.objects.filter(pk=self.other_attempt.pk).update(date=next_day)
+                params = {'date': day}
+                first = self.assert_history(self.history, params, [self.failure, self.partial])
+                self.assertEqual(first.context_data['results']['total'], 2)
+                self.assertFalse(first.context_data['site_wide_results'])
+                self.assertContains(first, 'data-day="%s"' % day)
+                self.assertContains(first, day + ' · America/Toronto')
+                self.assertEqual(parse_qs(urlparse(first.context_data['my_submissions_link']).query), {'date': [day]})
+                params.update(username='river', problem='ranges', language='CPP17', status='WA',
+                              organization=self.group.pk)
+                page = self.assert_history(self.history, params, [self.partial])
+                self.assertEqual(page.context_data['results']['total'], 1)
+                clear_day = page.context_data['active_choices'][0][2]
+                self.assertEqual(parse_qs(urlparse(clear_day).query),
+                                 {key: [str(value)] for key, value in params.items() if key != 'date'})
+                self.assertEqual(self.client.get(self.history, {**params, 'results': ''}).json()['total'], 1)
+                Submission.objects.filter(pk=self.partial.pk).update(date=midnight - timedelta(microseconds=1))
+                self.assertEqual(self.client.get(self.history, {**params, 'results': ''}).json()['total'], 0)
+
+    def test_invalid_and_repeated_days_offer_a_correction_without_widening_scope(self):
+        for day in ('2025-02-29', '2024-2-9', '0001-01-01', '9999-12-31', ['2026-01-01', ''], ['', '']):
+            with self.subTest(day=day):
+                response = self.assert_history(self.history, {'date': day}, [])
+                self.assertTrue(response.context_data['day_error'])
+                self.assertEqual(response.context_data['results']['total'], 0)
+                form = fromstring(response.content)
+                field, = form.xpath('//input[@name="date"]')
+                self.assertFalse(field.xpath('ancestor::details | ancestor::*[@hidden]'))
+                self.assertTrue(field.xpath('@required'))
+                self.assertTrue(form.xpath('//form[@id=$target]', target=field.get('form')))
+                self.assertEqual(field.get('aria-describedby'), 'day-error')
+                self.assertEqual(response.context_data['active_choices'][0][2], '.')
+        self.assert_history(self.history, {'date': ''}, [self.failure, self.other_attempt, self.partial])
+
+    @override_settings(DEFAULT_USER_TIME_ZONE='Asia/Ho_Chi_Minh')
+    def test_ranked_day_picks_the_best_attempt_inside_the_local_date(self):
+        path = reverse('ranked_submissions', args=[self.problem.code])
+        start = datetime(2024, 2, 28, 17, tzinfo=timezone.utc)
+        Submission.objects.filter(pk=self.partial.pk).update(points=0.5, date=start)
+        Submission.objects.filter(pk=self.other_attempt.pk).update(date=start + timedelta(days=1))
+        better = Submission.objects.create(user=self.solver.profile, language=self.language, problem=self.problem,
+                                           status='D', result='AC', points=1, time=0.01)
+        Submission.objects.filter(pk=better.pk).update(date=start - timedelta(microseconds=1))
+        page = self.assert_history(path, {'date': '2024-02-29'}, [self.partial])
+        self.assertEqual(page.context_data['results']['total'], 1)
+        self.assertIn('date=2024-02-29', page.context_data['all_submissions_link'])
+        self.assertEqual(self.client.get(path, {'date': '2024-02-29', 'results': ''}).json()['total'], 1)
+        self.assert_history(path, {'date': '2024-02-28'}, [better])
+        self.assert_history(path, {'date': '2024-02-30'}, [])
+
+    @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
+    @override_settings(DEFAULT_USER_TIME_ZONE='UTC')
+    def test_filtered_page_two_retains_the_chosen_day_and_total(self):
+        Submission.objects.update(date=datetime(2024, 2, 29, 12, tzinfo=timezone.utc))
+        params = {'date': '2024-02-29', 'username': 'river'}
+        second = self.assert_history(reverse('all_submissions', args=[2]), params, [self.partial])
+        self.assertEqual(second.context_data['results']['total'], 2)
+        self.assertContains(second, 'href=".?date=2024-02-29&amp;username=river"')
+        self.assertContains(second, 'value="2024-02-29"')
+
+    def test_results_count_each_current_outcome_once(self):
+        extra = [
+            ('D', 'AC', 50), ('QU', None, 0), ('G', 'AC', 100), ('P', 'WA', 50),
+            ('AB', None, 0), ('IE', 'WA', 0), ('D', 'SC', 0), ('D', None, 0),
+        ]
+        Submission.objects.bulk_create([
+            Submission(problem=self.problem, user=self.solver.profile, language=self.language,
+                       status=status, result=result, case_points=points, case_total=100)
+            for status, result, points in extra
+        ])
+        stats = self.client.get(self.history, {'problem': self.problem.code, 'results': ''}).json()
+        counts = {entry['code']: entry['count'] for entry in stats['categories']}
+        self.assertEqual(stats['total'], 2 + len(extra))
+        self.assertEqual(sum(counts.values()), stats['total'])
+        self.assertEqual(counts, {'AC': 1, 'PA': 1, 'WA': 1, 'CE': 0, 'TLE': 0, 'ERR': 2, 'PENDING': 3, 'OTHER': 2})
+        page = self.client.get(self.history, {'status': 'AC'})
+        self.assertEqual(page.context_data['results']['total'], 2)
+        self.assertContains(page, 'AC + PA')
+
+    @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
+    def test_best_statistics_use_the_ranked_attempts_across_pages(self):
+        path = reverse('ranked_submissions', args=[self.problem.code])
+        Submission.objects.filter(pk=self.partial.pk).update(points=0.5)
+        Submission.objects.create(problem=self.problem, user=self.other.profile, language=self.language,
+                                  status='D', result='WA', points=0.5, time=0.4, case_points=50, case_total=100)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.assert_history(path, {}, [self.other_attempt])
+        # Page selection and distribution share the ranking, without a third ranking for the page count.
+        self.assertEqual(sum('AS highscore' in query['sql'] for query in queries), 2)
+        stats = response.context_data['results']
+        self.assertEqual(stats['total'], 2)
+        self.assertEqual(response.context_data['paginator'].count, stats['total'])
+        self.assertEqual(self.client.get(path, {'results': ''}).json(), stats)
+        self.assertEqual(self.client.get(path, {'results': '', 'status': 'WA'}).json()['total'], 1)
+        self.assertEqual(self.client.get(path, {'results': '', 'language': 'PY3'}).json()['total'], 0)
+        self.assert_history(reverse('ranked_submissions', args=[self.problem.code, 2]), {}, [self.partial])
+
+    def test_contest_best_statistics_use_contest_points_and_visibility(self):
+        contest = create_contest('weekly', is_visible=True, show_submission_list=True, authors=['river'])
+        task = create_contest_problem(contest, self.problem)
+        participation = create_contest_participation(contest, self.solver.profile)
+        self.client.force_login(self.solver)
+        attempts = []
+        for score, time in [(20, 0.01), (50, 0.1)]:
+            attempt = Submission.objects.create(
+                problem=self.problem, user=self.solver.profile, language=self.language, contest_object=contest,
+                status='D', result='WA', time=time, points=100 - score, case_points=score, case_total=100,
+            )
+            ContestSubmission.objects.create(
+                submission=attempt, problem=task, participation=participation, points=score,
+            )
+            attempts.append(attempt)
+        path = reverse('contest_ranked_submissions', args=[contest.key, self.problem.code])
+        page = self.assert_history(path, {'status': 'WA', 'language': self.language.key}, [attempts[1]])
+        self.assertEqual(page.context_data['results']['total'], 1)
+        self.assertEqual(self.client.get(path, {'results': ''}).json()['total'], 1)
+        self.assertEqual(self.client.get(path, {'results': '', 'status': 'AC'}).json()['total'], 0)
+
+    def test_lookup_combines_with_facets_and_scopes_statistics(self):
+        filters = {'username': ' River ', 'problem': ' RANGES ', 'status': ['WA', 'TLE'],
+                   'language': ['CPP17', 'PY3'], 'organization': str(self.group.pk)}
+        response = self.assert_history(self.history, filters, [self.partial])
+        self.assertFalse(response.context_data['site_wide_results'])
+        self.assertContains(response, 'name="username" value="River"')
+        self.assertContains(response, 'name="problem" value="ranges"')
+        self.assertEqual(response.context_data['results']['total'], 1)
+        for params, total in (({}, 3), ({'username': 'river'}, 2), ({'username': 'brook'}, 1),
+                              ({'problem': 'ranges'}, 2), ({'problem': 'maze'}, 1),
+                              ({'problem': 'maze', 'username': 'brook'}, 0), (filters, 1)):
+            stats = self.client.get(self.history, {**params, 'results': ''}).json()
+            self.assertEqual(stats['total'], total, params)
+        empty = self.assert_history(self.history, {'username': 'no-match'}, [])
+        self.assertContains(empty, 'name="username" value="no-match"')
+        self.assertContains(empty, 'class="empty-state">')
+        self.assertContains(empty, 'Clear filters', count=1)
+        self.assertContains(empty, 'id="submissions-table" role="table"')
+
+    def test_history_facets_can_be_opened_and_submitted_without_scripting(self):
+        page = self.client.get(self.history, {'status': 'WA'})
+        form, = fromstring(page.content).xpath('//form[@class="submission-filters"]')
+        filters, = form.xpath('.//details[@class="submission-advanced"]')
+        self.assertTrue(filters.xpath('./summary'))
+        self.assertTrue(filters.xpath('.//input[@name="status" and @value="WA" and @checked]'))
+        self.assertFalse(filters.xpath('.//*[@id="submission-facets" and @hidden]'))
+        self.assertTrue(form.xpath('.//button[@type="submit"]'))
+
+    def test_tabs_preserve_effective_filters_and_restart_at_page_one(self):
+        self.client.force_login(self.solver)
+        filters = {'status': ['AC', 'WA'], 'language': ['CPP17', 'PY3'], 'organization': str(self.group.pk)}
+        query = {**filters, 'username': 'brook', 'problem': ' Ranges ', 'rejudge': 'no', 'extra': 'ignore'}
+        response = self.assert_history(self.history, query, [])
+        mine = response.context_data['my_submissions_link']
+        self.assertEqual(urlparse(mine).path, reverse('all_user_submissions', args=['river']))
+        params = {**filters, 'problem': 'ranges'}
+        expected = {key: value if isinstance(value, list) else [value] for key, value in params.items()}
+        self.assertEqual(parse_qs(urlparse(mine).query), expected)
+        own = self.client.get(mine)
+        self.assertEqual(list(own.context_data['submissions']), [self.partial])
+        all_link = urlparse(own.context_data['all_submissions_link'])
+        self.assertEqual(all_link.path, self.history)
+        self.assertEqual(parse_qs(all_link.query), expected)
+        task = reverse('chronological_submissions', args=['ranges'])
+        page = self.client.get(task, query)
+        best = urlparse(page.context_data['best_submissions_link'])
+        self.assertEqual(best.path, reverse('ranked_submissions', args=['ranges']))
+        expected.pop('problem')
+        self.assertEqual(parse_qs(best.query), {**expected, 'username': ['brook']})
+        self.assertEqual(parse_qs(urlparse(page.context_data['my_submissions_link']).query), expected)
+
+    def test_active_choices_remove_one_filter_without_resetting_the_search(self):
+        filters = {'username': 'river', 'problem': 'ranges', 'status': ['WA', 'AC'],
+                   'language': ['CPP17', 'PY3'], 'organization': str(self.group.pk), 'extra': 'ignore'}
+        result = self.assert_history(self.history, filters, [self.partial])
+        group, = fromstring(result.content).xpath('//*[@class="applied-filters"]')
+        links = group.xpath('./a/@href')
+        self.assertEqual(links[-1], '.')
+        self.assertIn('AC + PA', group.text_content())
+        self.assertEqual(len(links), 6)
+        actual = [parse_qs(urlparse(link).query) for link in links[:-1]]
+        for key, value in [('status', 'AC'), ('status', 'WA'), ('language', 'CPP17'), ('language', 'PY3'),
+                           ('organization', str(self.group.pk))]:
+            expected = {'username': ['river'], 'problem': ['ranges'], 'status': ['AC', 'WA'],
+                        'language': ['CPP17', 'PY3'], 'organization': [str(self.group.pk)]}
+            expected[key].remove(value)
+            if not expected[key]:
+                del expected[key]
+            self.assertIn(expected, actual)
+
+    def test_stale_links_explain_unlisted_filters_without_broadening_scope(self):
+        filters = {'status': ['G', 'OLD', 'WA'], 'language': ['CPP17', 'legacy', 'retired']}
+        page = self.assert_history(self.history, filters, [self.partial])
+        doc = fromstring(page.content)
+        self.assertTrue(doc.xpath('//input[@name="status" and @value="G" and @checked]'))
+        self.assertCountEqual(doc.xpath('//form[@class="submission-filters"]//input[@type="hidden"]/@value'),
+                              ['OLD', 'legacy', 'retired'])
+        links = doc.xpath('//a[@data-remove-filter]')
+        self.assertEqual(len(links), 5)
+        for label, field, kept in [('Unknown status', 'status', ['G', 'WA']),
+                                   ('Unknown language', 'language', ['CPP17'])]:
+            link, = [link for link in links if label in link.text_content()]
+            params = parse_qs(urlparse(link.get('href')).query)
+            self.assertEqual(params, {**filters, field: kept})
+        for field in ('language', 'status'):
+            page = self.assert_history(self.history, {field: '<retired>'}, [])
+            self.assertNotContains(page, '<retired>')
+            self.assertContains(page, 'data-remove-filter', count=1)
+
+    def test_empty_and_legacy_choices_stay_distinct_from_broader_searches(self):
+        self.client.force_login(self.solver)
+        path = reverse('chronological_submissions', args=[self.problem.code])
+        self.assertEqual(self.client.get(path, {'results': ''}).json()['total'], 2)
+        params = {'status': '', 'language': ''}
+        page = self.assert_history(path, params, [])
+        self.assertEqual(page.context_data['results']['total'], 0)
+        for tab in ('all_submissions_link', 'best_submissions_link', 'my_submissions_link'):
+            query = urlparse(page.context_data[tab]).query
+            self.assertEqual(parse_qs(query, keep_blank_values=True), {'status': [''], 'language': ['']})
+        links = fromstring(page.content).xpath('//a[@data-remove-filter]/@href')
+        self.assertCountEqual(links, ['.?status=', '.?language='])
+        for field, pair in [('language', ['CPP17', 'PY3']), ('status', ['AC', 'WA'])]:
+            valid = self.client.get(path, {field: pair, 'results': ''}).json()
+            stale = self.client.get(path, {field: ','.join(pair), 'results': ''}).json()
+            self.assertEqual((valid['total'], stale['total']), (2, 0))
+
+    def test_contest_task_history_carries_the_problem_when_all_uses_the_contest_route(self):
+        contest = create_contest('weekly', is_visible=True, show_submission_list=True, authors=['river'])
+        create_contest_problem(contest, self.problem)
+        create_contest_participation(contest, self.solver.profile)
+        self.client.force_login(self.solver)
+        own = reverse('contest_user_submissions', args=[contest.key, 'river', self.problem.code])
+        page = self.client.get(own, {'language': 'CPP17', 'status': 'WA', 'problem': 'maze'})
+        self.assertEqual(page.status_code, 200)
+        all_link = urlparse(page.context_data['all_submissions_link'])
+        self.assertEqual(all_link.path, reverse('contest_all_submissions', args=[contest.key]))
+        self.assertEqual(parse_qs(all_link.query), {'status': ['WA'], 'language': ['CPP17'], 'problem': ['ranges']})
+        best = urlparse(page.context_data['best_submissions_link'])
+        self.assertEqual(best.path, reverse('contest_ranked_submissions', args=[contest.key, self.problem.code]))
+        self.assertEqual(parse_qs(best.query), {'status': ['WA'], 'language': ['CPP17']})
+
+    def test_fixed_user_problem_and_organization_are_preserved(self):
+        self.client.force_login(self.solver)
+        user = reverse('all_user_submissions', args=['river'])
+        response = self.assert_history(user, {'username': 'brook', 'problem': 'ranges'}, [self.partial])
+        self.assertNotContains(response, 'name="username"')
+        task = reverse('chronological_submissions', args=['ranges'])
+        response = self.assert_history(task, {'problem': 'maze', 'username': 'brook'}, [self.other_attempt])
+        self.assertNotContains(response, 'name="problem"')
+        self.assertNotContains(response, 'class="sub-main"')
+        own = reverse('user_submissions', args=['ranges', 'river'])
+        response = self.assert_history(own, {'username': 'brook', 'problem': 'maze'}, [self.partial])
+        self.assertNotContains(response, 'class="submission-lookup"')
+        team = reverse('submission_list_organization', args=[self.group.slug])
+        response = self.assert_history(team, {'username': 'brook', 'organization': '9999'}, [self.other_attempt])
+        self.assertNotContains(response, 'name="organization"')
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(team).status_code, 403)
+        self.assertEqual(self.client.get(team, {'results': ''}).status_code, 403)
+
+    def test_private_and_contest_attempts_stay_scoped_in_rows_and_counts(self):
+        private = create_problem('unpublished', is_public=False)
+        hidden = Submission.objects.create(problem=private, user=self.solver.profile, language=self.language)
+        contest = create_contest('winter', is_visible=True, show_submission_list=False)
+        create_contest_problem(contest, self.problem)
+        entry = Submission.objects.create(
+            problem=self.problem, user=self.solver.profile, language=self.language, contest_object=contest,
+            status='D', result='WA', case_points=20, case_total=100,
+        )
+        route = reverse('contest_all_submissions', args=[contest.key])
+        self.client.force_login(self.solver)
+        self.assert_history(route, {'username': 'river'}, [entry])
+        self.assertEqual(self.client.get(route, {'results': '', 'username': 'river'}).json()['total'], 1)
+        self.client.force_login(self.other)
+        self.assert_history(route, {'username': 'river'}, [])
+        self.assertEqual(self.client.get(route, {'results': '', 'username': 'river'}).json()['total'], 0)
+        self.assert_history(self.history, {'username': 'river', 'problem': 'ranges'}, [self.partial])
+        self.assert_history(self.history, {'problem': 'unpublished'}, [])
+        for row in (entry, hidden):
+            self.assertEqual(self.client.get(self.fragment, {'id': row.pk}).status_code, 404)
+
+    def test_partial_wa_keeps_the_verdict_and_metrics_in_both_render_paths(self):
+        self.client.force_login(self.solver)
+        page = self.assert_history(self.history, {'username': 'river', 'problem': 'ranges'}, [self.partial])
+        self.assertContains(page, 'id="result-colors"')
+        self.assertContains(page, 'sqrtoj.result-colors.%s' % self.solver.pk)
+        fragment = self.client.get(self.fragment, {'id': self.partial.pk, 'show_problem': 0})
+        self.assertNotContains(fragment, 'class="sub-main"')
+        for response in (page, fragment):
+            self.assertContains(response, '<tr class="submission-row"')
+            self.assertContains(response, 'data-result="WA"')
+            self.assertContains(response, 'class="status">WA</span>')
+            self.assertContains(response, 'style="--score: 50.0%"')
+            self.assertContains(response, '50 / 100')
+            self.assertContains(response, '132<span class="metric-unit"> ms</span>')
+            self.assertContains(response, 'title="6172 KiB">6.03<span class="metric-unit"> MB</span>')
+            self.assertContains(response, '<small>Pretest</small>')
+            self.assertContains(response, reverse('submission_source', args=[self.partial.pk]))
+            self.assertNotContains(response, 'class="sub-management"')
+        self.client.force_login(self.other)
+        self.problem.testcase_result_visibility_mode = ProblemTestcaseResultAccess.ONLY_SUBMISSION_RESULT
+        self.problem.save(update_fields=['testcase_result_visibility_mode'])
+        response = self.client.get(self.fragment, {'id': self.partial.pk})
+        self.assertNotContains(response, 'class="metric-unit"')
+        self.assertNotContains(response, '6172 KiB')
+        self.assertNotContains(response, 'data-status-link')
+        self.assertNotContains(response, reverse('submission_source', args=[self.partial.pk]))
+        self.client.logout()
+        response = self.client.get(self.fragment, {'id': self.partial.pk})
+        self.assertNotContains(response, 'class="sub-tools"')
+
+    def test_score_bounds_and_unscored_rows(self):
+        for points, total, percentage in ((0, 0, 0), (-1, 100, 0), (0, 7, 0), (3.5, 7, 50), (1, 3, 33.33),
+                                          (7, 7, 100), (11, 7, 100)):
+            self.assertEqual(Submission(case_points=points, case_total=total).score_percentage, percentage)
+        for status, result in [('QU', None), ('G', None), ('AB', 'AB'), ('CE', 'CE'), ('IE', 'IE')]:
+            Submission.objects.filter(pk=self.partial.pk).update(status=status, result=result)
+            response = self.client.get(self.fragment, {'id': self.partial.pk})
+            self.assertContains(response, 'data-status="%s"' % status)
+            self.assertNotContains(response, '--score:')
+            self.assertNotContains(response, 'class="metric-unit"')
+        response = self.client.get(self.fragment, {'id': self.other_attempt.pk})
+        self.assertContains(response, '0<span class="metric-unit"> ms</span>')
+        self.assertContains(response, '0<span class="metric-unit"> MB</span>')
+
+    def test_verdict_notice_is_scoped_and_uses_the_graded_status_link(self):
+        self.assertNotContains(self.client.get(self.history), 'id="verdict-notice"')
+        self.client.force_login(self.solver)
+        page = self.client.get(self.history)
+        self.assertContains(page, 'id="verdict-notice" data-url="%s" data-user="%d"' % (self.fragment, self.solver.pk))
+        self.assertContains(page, 'data-next="Next result"')
+        status_url = reverse('submission_status', args=[self.partial.pk])
+        for verdict, label in [('WA', 'Wrong Answer'), ('AC', 'Partial score')]:
+            Submission.objects.filter(pk=self.partial.pk).update(result=verdict)
+            row = self.client.get(self.fragment, {'id': self.partial.pk, 'show_problem': 0})
+            self.assertContains(row, 'data-status-link href="%s"' % status_url)
+            self.assertContains(row, 'data-id="%d" data-graded="1"' % self.partial.pk)
+            self.assertContains(row, 'data-verdict="%s"' % label)
+            self.assertContains(row, 'class="score">50 / 100</span>')
+
+    def test_rejudging_does_not_match_a_stale_verdict_in_filters_or_live_rows(self):
+        Submission.objects.filter(pk=self.partial.pk).update(status='G')
+        self.assert_history(self.history, {'status': 'WA'}, [])
+        page = self.assert_history(self.history, {'status': 'G'}, [self.partial])
+        for response in (page, self.client.get(self.fragment, {'id': self.partial.pk})):
+            self.assertContains(response, 'data-language="CPP17"')
+            self.assertContains(response, 'data-status="G" data-result=""')
+            self.assertNotContains(response, '50 / 100')
+            self.assertContains(response, 'data-verdict="Grading"')
+
+    def test_measurements_use_localised_units_in_cells_only(self):
+        Submission.objects.filter(pk=self.partial.pk).update(memory=4, time=0.000125)
+        page = self.client.get(self.history, {'username': 'river'}, HTTP_ACCEPT_LANGUAGE='vi')
+        self.assertContains(page, '>Thời gian</th>')
+        self.assertContains(page, '>Bộ nhớ</th>')
+        self.assertNotContains(page, '(ms)')
+        self.assertNotContains(page, '(KiB)')
+        self.assertContains(page, '0,13<span class="metric-unit"> ms</span>')
+        self.assertContains(page, 'title="4 KiB">&lt; 0,01<span class="metric-unit"> MB</span>')
+        for result, seconds, memory in [('AC', None, None), ('TLE', 12, None)]:
+            Submission.objects.filter(pk=self.partial.pk).update(result=result, time=seconds, memory=memory)
+            response = self.client.get(self.fragment, {'id': self.partial.pk})
+            self.assertNotContains(response, 'class="metric-unit"')
+            self.assertNotContains(response, ' KiB')
+
+    def test_row_colour_uses_actual_verdict_and_score_and_preserves_rating(self):
+        profile = self.solver.profile
+        profile.rating = 1832
+        profile.save(update_fields=['rating'])
+        for status, result, points, total, label, outcome in (
+            ('D', 'AC', 100, 100, 'AC', 'AC'), ('D', 'AC', 50, 100, 'PA', '_AC'),
+            ('D', 'WA', 100, 100, 'WA', 'WA'), ('D', 'WA', 50, 100, 'WA', 'WA'),
+            ('D', 'RTE', 50, 100, 'RTE', 'RTE'), ('D', 'AC', 0, 0, None, 'AC'),
+            ('G', 'AC', 100, 100, None, 'G'), ('D', None, 0, 0, None, 'D'),
+        ):
+            with self.subTest(status=status, result=result, points=points, total=total):
+                Submission.objects.filter(pk=self.partial.pk).update(
+                    status=status, result=result, case_points=points, case_total=total, is_pretested=False,
+                )
+                for response in (self.client.get(self.fragment, {'id': self.partial.pk}),
+                                 self.client.get(self.history, {'username': 'river', 'problem': 'ranges'})):
+                    self.assertContains(response, 'data-code="ranges"')
+                    self.assertContains(response, 'class="rating rate-expert user"')
+                    self.assertContains(response, 'data-outcome="%s"' % outcome)
+                    self.assertContains(response, 'class="sub-result %s"' % outcome)
+                    if label:
+                        self.assertContains(response, 'class="status">%s</span>' % label)
+                        self.assertContains(response, '%d / %d' % (points, total))
+                    else:
+                        self.assertNotContains(response, '--score:')
+
+    def test_editor_actions_match_staff_scope_and_locks(self):
+        staff = create_user('author', is_staff=True, user_permissions=['edit_own_problem', 'rejudge_submission'])
+        self.problem.authors.add(staff.profile)
+        self.client.force_login(staff)
+        admin_url = reverse('admin:judge_submission_change', args=[self.partial.pk])
+        rejudge = reverse('submission_rejudge')
+        for response in (self.client.get(self.history, {'problem': 'ranges'}),
+                         self.client.get(self.fragment, {'id': self.partial.pk})):
+            self.assertContains(response, admin_url)
+            self.assertContains(response, reverse('problem_submission_diff', args=['ranges']))
+            self.assertContains(response, 'action="%s"' % rejudge)
+            self.assertContains(response, 'data-confirm=')
+        self.assertEqual(self.client.get(admin_url).status_code, 200)
+        self.assertNotContains(self.client.get(self.fragment, {'id': self.failure.pk}), 'class="sub-management"')
+        Submission.objects.filter(pk=self.partial.pk).update(locked_after=timezone.now())
+        locked = self.client.get(self.fragment, {'id': self.partial.pk})
+        self.assertNotContains(locked, 'action="%s"' % rejudge)
+        self.assertContains(locked, 'disabled aria-label="Locked"')
+
+    @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
+    def test_pagination_preserves_filter_and_reset_targets_page_one(self):
+        params = {'username': 'river', 'language': ['CPP17', 'PY3']}
+        first = self.assert_history(self.history, params, [self.failure])
+        self.assertTrue(first.context_data['dynamic_update'])
+        self.assertContains(first, 'href="2?username=river&amp;language=CPP17&amp;language=PY3"')
+        second = self.assert_history(reverse('all_submissions', args=[2]), params, [self.partial])
+        self.assertFalse(second.context_data['dynamic_update'])
+        self.assertContains(second, 'action="." method="get"')
+        self.assertContains(second, 'href=".?username=river&amp;language=CPP17&amp;language=PY3"')
+
+    def test_public_rows_do_not_issue_per_attempt_queries(self):
+        self.client.force_login(self.other)
+        params = {'username': 'river', 'problem': 'ranges'}
+        self.client.get(self.history, params)
+        with CaptureQueriesContext(connection) as baseline:
+            self.client.get(self.history, params)
+        Submission.objects.bulk_create([
+            Submission(user=self.solver.profile, language=self.language, problem=self.problem) for _ in range(15)
+        ])
+        with self.assertNumQueries(len(baseline)):
+            response = self.client.get(self.history, params)
+        self.assertEqual(len(response.context_data['submissions']), 16)

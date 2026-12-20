@@ -1,390 +1,163 @@
 {% extends "user/user-base.html" %}
-
-{% block title_ruler %}{% endblock %}
-
-{% block title_row %}
-    {% set tab = 'about' %}
-    {% set title = link_user(user) %}
-    {% include "user/user-tabs.html" %}
-{% endblock %}
+{% from "ui-icons.html" import icon %}
 
 {% block user_content %}
-    <div class="content-description profile-body">
-        {% if perms.judge.change_profile %}
-            {% with notes=user.notes %}
-                {% if notes %}
-                    <section class="profile-section">
-                        <h4 class="profile-section__title">{{ _('Admin notes') }}</h4>
-                        <pre class="profile-admin-notes">{{ notes }}</pre>
-                    </section>
-                {% endif %}
-            {% endwith %}
-        {% endif %}
+    {% if perms.judge.change_profile and user.notes %}
+        <section>
+            <h2>{{ _('Admin notes') }}</h2>
+            <pre>{{ user.notes }}</pre>
+        </section>
+    {% endif %}
 
-        <section class="profile-section">
-            <h4 class="profile-section__title">{{ _('About') }}</h4>
-            {% if user.about %}
-                {% cache 86400 'user_about' user.id MATH_ENGINE %}
-                    {{ user.about|markdown('self-description', MATH_ENGINE)|reference|str|safe }}
+    {% if user.about %}
+        <section>
+            <h2>{{ _('About') }}</h2>
+            <div class="content-description">
+                {% cache 86400 'user_about' user.id MATH_ENGINE LANGUAGE_CODE %}
+                    {{ user.about|markdown('self-description', MATH_ENGINE, first_heading=3)|reference|str|safe }}
                 {% endcache %}
-            {% else %}
-                <div class="empty-state">
-                    <i class="empty-state-icon fa fa-user-o" aria-hidden="true"></i>
-                    <span class="empty-state-message">
-                        {% if user.user == request.user %}
-                            {{ _('You have not shared any information.') }}
-                        {% else %}
-                            {{ _('This user has not shared any information.') }}
-                        {% endif %}
+            </div>
+        </section>
+    {% endif %}
+
+    {% set history = url('all_user_submissions', user.user.username) %}
+    <section class="activity-section" aria-labelledby="submission-activity-header">
+        <header>
+            <h2 id="submission-activity-header" aria-live="polite">{{ _('Submissions') }}</h2>
+            <select id="activity-period" hidden aria-label="{{ _('Date range') }}" aria-controls="submission-activity">
+                <option value="recent">{{ _('Last 12 months') }}</option>
+                {% for year in range(submission_metadata.today[0], submission_metadata.min_year - 1, -1) %}
+                    <option value="{{ year }}">{{ year }}</option>
+                {% endfor %}
+            </select>
+        </header>
+        <form id="activity-lookup" action="{{ history }}" method="get">
+            <label>{{ _('Submission date') }} <input type="date" name="date" min="1000-01-01" max="9999-12-30" required></label>
+            <button type="submit">{{ _('View submissions') }}</button>
+        </form>
+        <div id="submission-activity" hidden>
+            <div id="submission-activity-display">
+                <div class="submission-activity-scroll" tabindex="-1">
+                    <div class="activity-months" aria-hidden="true"></div>
+                    <table id="submission-activity-table" aria-labelledby="submission-activity-header">
+                        <tr id="submission-0">
+                            <th scope="row">
+                                {{ _('Sun') }}
+                            </th>
+                        </tr>
+                        <tr id="submission-1">
+                            <th scope="row">
+                                {{ _('Mon') }}
+                            </th>
+                        </tr>
+                        <tr id="submission-2">
+                            <th scope="row">
+                                {{ _('Tues') }}
+                            </th>
+                        </tr>
+                        <tr id="submission-3">
+                            <th scope="row">
+                                {{ _('Wed') }}
+                            </th>
+                        </tr>
+                        <tr id="submission-4">
+                            <th scope="row">
+                                {{ _('Thurs') }}
+                            </th>
+                        </tr>
+                        <tr id="submission-5">
+                            <th scope="row">
+                                {{ _('Fri') }}
+                            </th>
+                        </tr>
+                        <tr id="submission-6">
+                            <th scope="row">
+                                {{ _('Sat') }}
+                            </th>
+                        </tr>
+                    </table>
+                </div>
+                <div class="info-bar">
+                    <div class="activity-inspector">
+                        <button type="button" class="btn-ghost" data-step="-1" aria-label="{{ _('Previous day') }}">{{ icon('back', 16) }}</button>
+                        <a id="activity-day" aria-live="polite"></a>
+                        <button type="button" class="btn-ghost" data-step="1" aria-label="{{ _('Next day') }}">{{ icon('arrow', 16) }}</button>
+                    </div>
+                    <span class="activity-scale">
+                        {{ _('Less') }}
+                        {% for level in range(5) %}<i class="activity-{{ level }}" aria-hidden="true"></i>{% endfor %}
+                        {{ _('More') }}
                     </span>
                 </div>
-            {% endif %}
-        </section>
+            </div>
+        </div>
+    </section>
 
-        <section class="profile-section">
-            <h4 class="profile-section__title">{{ _('Badges & Awards') }}</h4>
-            {% if user.badges.all() %}
+
+    {% if ratings %}
+        <section>
+            <h2>{{ _('Rating history') }}</h2>
+            <div id="rating-chart" aria-hidden="true"></div>
+            <div class="rating-inspector" hidden>
+                <button type="button" class="btn-ghost" aria-label="{{ _('Previous contest') }}">{{ icon('back', 16) }}</button>
+                <a aria-live="polite"><strong></strong><span></span></a>
+                <button type="button" class="btn-ghost" aria-label="{{ _('Next contest') }}">{{ icon('arrow', 16) }}</button>
+            </div>
+            <details class="rating-results">
+                <summary>{{ _('Contest results') }} ({{ ratings|length }})</summary>
+                <table class="table">
+                    <thead><tr>
+                        <th scope="col">{{ _('Contest') }}</th>
+                        <th scope="col">{{ _('Rank') }}</th>
+                        <th scope="col">{{ _('Rating') }}</th>
+                        <th scope="col">{{ _('Change') }}</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for result in ratings %}
+                            <tr data-time="{{ result.contest.end_time.timestamp()|int }}" data-rating="{{ result.rating }}"
+                                data-date="{{ result.contest.end_time|date('d/m/Y' if LANGUAGE_CODE == 'vi' else 'Y-m-d') }}">
+                                <td>
+                                    <a href="{{ url('contest_ranking', result.contest.key) }}#!{{ user.user.username }}">{{ result.contest.name }}</a>
+                                    <time datetime="{{ result.contest.end_time.isoformat() }}">{{ result.contest.end_time|date(_('M j, Y, G:i')) }}</time>
+                                </td>
+                                <td>{{ result.rank }}</td>
+                                <td>{{ rating_number(result) }}</td>
+                                <td class="rating-change">
+                                    {% if not loop.last %}
+                                        {% set delta = result.rating - ratings[loop.index].rating %}
+                                        {{ '%+d'|format(delta) if delta else '0' }}
+                                    {% else %}—{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </details>
+        </section>
+    {% endif %}
+
+    {% with badges=user.badges.all() %}
+        {% if badges %}
+            <section>
+                <h2>{{ _('Badges & Awards') }}</h2>
                 <div class="profile-badges">
-                    {% for badge in user.badges.all() %}
+                    {% for badge in badges %}
                         <figure class="profile-badge">
-                            <img src="{{ badge.full_size or badge.mini or '' }}" title="{{ badge.name }}" alt="{{ badge.name }}" class="profile-badge__img" />
-                            <figcaption class="profile-badge__name">{{ badge.name }}</figcaption>
+                            {% if badge.full_size or badge.mini %}<img src="{{ badge.full_size or badge.mini }}" alt="" loading="lazy">{% endif %}
+                            <figcaption>{{ badge.name }}</figcaption>
                         </figure>
                     {% endfor %}
                 </div>
-            {% else %}
-                <div class="empty-state">
-                    <i class="empty-state-icon fa fa-shield" aria-hidden="true"></i>
-                    <span class="empty-state-message">{{ _('This user has not earned any badges or awards.') }}</span>
-                </div>
-            {% endif %}
-        </section>
-
-        <section class="profile-section">
-            <h4 id="submission-activity-header" class="profile-section__title"></h4>
-            <div id="submission-activity" style="display: none;">
-                <div id="submission-activity-actions">
-                    <a href="javascript:void(0)" id="prev-year-action" aria-label="{{ _('Previous year') }}">&laquo;</a>
-                    &nbsp;<span id="year"></span>&nbsp;
-                    <a href="javascript:void(0)" id="next-year-action" aria-label="{{ _('Next year') }}">&raquo;</a>
-                </div>
-                <div id="submission-activity-display">
-                    <div class="submission-activity-scroll">
-                        <table id="submission-activity-table">
-                            <tr id="submission-0">
-                                <th class="submission-date-col info-text">
-                                    {{ _('Sun') }}
-                                </th>
-                            </tr>
-                            <tr id="submission-1">
-                                <th class="submission-date-col info-text">
-                                    {{ _('Mon') }}
-                                </th>
-                            </tr>
-                            <tr id="submission-2">
-                                <th class="submission-date-col info-text">
-                                    {{ _('Tues') }}
-                                </th>
-                            </tr>
-                            <tr id="submission-3">
-                                <th class="submission-date-col info-text">
-                                    {{ _('Wed') }}
-                                </th>
-                            </tr>
-                            <tr id="submission-4">
-                                <th class="submission-date-col info-text">
-                                    {{ _('Thurs') }}
-                                </th>
-                            </tr>
-                            <tr id="submission-5">
-                                <th class="submission-date-col info-text">
-                                    {{ _('Fri') }}
-                                </th>
-                            </tr>
-                            <tr id="submission-6">
-                                <th class="submission-date-col info-text">
-                                    {{ _('Sat') }}
-                                </th>
-                            </tr>
-                        </table>
-                    </div>
-                    <div class="info-bar">
-                        <span id="submission-total-count" class="info-text">
-                        </span>
-                        <table class="info-table">
-                            <tr>
-                                <th class="info-table-text info-text">{{ _('Less') }}</th>
-                                <td class="activity-0"><div></div></td>
-                                <td class="activity-1"><div></div></td>
-                                <td class="activity-2"><div></div></td>
-                                <td class="activity-3"><div></div></td>
-                                <td class="activity-4"><div></div></td>
-                                <th class="info-table-text info-text">{{ _('More') }}</th>
-                            </tr>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        {% if ratings %}
-        <section class="profile-section">
-            <h4 class="profile-section__title">{{ _('Rating history') }}</h4>
-            <div id="rating-chart">
-                <canvas></canvas>
-            </div>
-            <div id="rating-tooltip">
-                <div class="contest"></div>
-                <div class="date"></div>
-                <div class="rate-group">
-                    <span class="rate-box"><span></span></span>
-                    <span class="rating"></span>, #<span class="rank"></span>
-                </div>
-            </div>
-        </section>
+            </section>
         {% endif %}
-    </div>
+    {% endwith %}
 {% endblock %}
 
 {% block bodyend %}
-    {% if REQUIRE_JAX %}
-        {% include "mathjax-load.html" %}
-    {% endif %}
-
-    <script type="text/javascript" src="{{ static('user_profile.js') }}"></script>
-    <script type="text/javascript">
-        $(function () {
-            window.init_submission_table($, {{ submission_data }}, {{ submission_metadata }}, "{{ LANGUAGE_CODE }}");
-        });
+    {{ super() }}
+    {% if REQUIRE_JAX and user.about %}{% include "mathjax-load.html" %}{% endif %}
+    <script src="{{ static('user_profile.js') }}"></script>
+    <script>
+        initSubmissionActivity({{ submission_data|tojson }}, {{ submission_metadata|tojson }});
     </script>
-
-    {% if ratings %}
-        <script type="text/javascript" src="{{ static('libs/chart.js/Chart.js') }}"></script>
-        <script type="text/javascript" src="{{ static('chart-theme.js') }}"></script>
-        <script type="text/javascript">
-            var rating_history = {{ rating_data }};
-
-            $.each(rating_history, function (index, item) {
-                item.x = new Date(item.timestamp);
-                item.y = item.rating;
-            });
-
-            $(function () {
-                var $canvas = $('#rating-chart').find('canvas');
-                if (!$canvas.length) {
-                    return;
-                }
-                var ctx = $canvas.get(0).getContext('2d');
-
-                var getItem = function (index) {
-                    return rating_history[index];
-                };
-                var ratings = rating_history.map(function (x) {
-                    return x.rating;
-                });
-
-                var originalDraw = Chart.controllers.scatter.prototype.draw;
-                Chart.helpers.extend(Chart.controllers.scatter.prototype, {
-                    draw: function () {
-                        var chart = this.chart;
-                        var yHighlight = chart.config.options.yHighlight;
-
-                        if (yHighlight != null) {
-                            var ctx = chart.chart.ctx;
-                            var xaxis = chart.scales['x-axis-1'];
-                            var yaxis = chart.scales['y-axis-1'];
-
-                            ctx.save();
-                            yHighlight.forEach(range => {
-                                var yRangeBeginPixel = yaxis.getPixelForValue(range.begin);
-                                var yRangeEndPixel = yaxis.getPixelForValue(range.end);
-
-                                if (range.begin >= yaxis.end || range.end <= yaxis.begin) {
-                                    return;
-                                }
-
-                                yRangeEndPixel = Math.max(yaxis.top + 1, yRangeEndPixel);
-                                yRangeBeginPixel = Math.min(yaxis.bottom - 1, yRangeBeginPixel);
-
-                                if (yRangeBeginPixel < yRangeEndPixel) {
-                                    return;
-                                }
-
-                                ctx.fillStyle = range.color;
-                                ctx.fillRect(
-                                    xaxis.left + 1,
-                                    yRangeEndPixel,
-                                    xaxis.right - xaxis.left,
-                                    yRangeBeginPixel - yRangeEndPixel,
-                                );
-                            });
-                            ctx.restore();
-                        }
-                        originalDraw.apply(this, arguments);
-                    }
-                });
-
-                var css = getComputedStyle(document.documentElement);
-                var lineColor = (css.getPropertyValue('--color-accent') || '#A31515').trim();
-                var pointFill = (css.getPropertyValue('--color-surface') || '#fff').trim();
-
-                window.rating_chart = new Chart(ctx, {
-                    type: 'scatter',
-                    data: {
-                        datasets: [{
-                            label: 'rating',
-                            backgroundColor: 'rgba(0, 0, 0, 0)',
-                            borderColor: lineColor,
-                            pointBackgroundColor: pointFill,
-                            pointHoverBackgroundColor: lineColor,
-                            pointRadius: 5,
-                            pointHoverRadius: 5,
-                            showLine: true,
-                            data: rating_history,
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        elements: {
-                            line: {
-                                tension: 0,
-                            },
-                        },
-                        legend: {
-                            display: false,
-                        },
-                        layout: {
-                            padding: {
-                                right: 10,
-                            },
-                        },
-                        scales: {
-                            xAxes: [{
-                                type: 'time',
-                                distribution: 'linear',
-                                time: {
-                                    minUnit: 'day',
-                                },
-                            }],
-                            yAxes: [{
-                                ticks: {
-                                    precision: 0,
-                                    suggestedMin: Math.max(0, Math.min.apply(null, ratings) - 50),
-                                    suggestedMax: Math.max.apply(null, ratings) + 50,
-                                },
-                            }],
-                        },
-                        tooltips: {
-                            enabled: false,
-                            custom: function (tooltipModel) {
-                                var $tooltip = $('#rating-tooltip');
-
-                                if (tooltipModel.opacity == 0 || !tooltipModel.dataPoints || !tooltipModel.dataPoints.length) {
-                                    $tooltip.hide();
-                                    return;
-                                }
-
-                                var element = tooltipModel.dataPoints[0]
-                                var item = getItem(element.index);
-
-                                $tooltip.find('.contest').text(item.label);
-                                $tooltip.find('.date').text(item.date);
-                                $tooltip.find('.rate-box').attr('class', 'rate-box ' + item.class)
-                                        .find('span').css('height', item.height);
-                                $tooltip.find('.rating').text(item.rating).attr('class', 'rating ' + item.class);
-                                $tooltip.find('.rank').text(item.ranking);
-
-                                var is_below = element.y < $tooltip.height() + 15;
-                                $tooltip.removeClass('above below');
-                                $tooltip.addClass(is_below ? 'below' : 'above');
-
-                                var position = $canvas.offset();
-                                var container = $('#page-container').offset();
-                                var tooltip_top = is_below
-                                    ? (position.top - container.top + element.y + 12)
-                                    : (position.top - container.top + element.y - $tooltip.height() - 13);
-                                $tooltip.css({
-                                    left: position.left - container.left + element.x,
-                                    top: tooltip_top,
-                                    fontFamily: tooltipModel._bodyFontFamily,
-                                    fontSize: tooltipModel._bodyFontSize,
-                                    fontStyle: tooltipModel._bodyFontStyle,
-                                }).show();
-                            },
-                        },
-                        yHighlight: [
-                            {
-                                begin: 0,
-                                end: 1200,
-                                color: 'rgb(128, 128, 128, 0.43)'
-                            },
-                            {
-                                begin: 1200,
-                                end: 1400,
-                                color: 'rgb(0, 128, 0, 0.4)'
-                            },
-                            {
-                                begin: 1400,
-                                end: 1600,
-                                color: 'rgb(3, 168, 158, 0.4)'
-                            },
-                            {
-                                begin: 1600,
-                                end: 1900,
-                                color: 'rgb(0, 0, 255, 0.37)'
-                            },
-                            {
-                                begin: 1900,
-                                end: 2200,
-                                color: 'rgb(170, 0, 170, 0.4)'
-                            },
-                            {
-                                begin: 2200,
-                                end: 2300,
-                                color: 'rgb(255, 140, 0, 0.4)'
-                            },
-                            {
-                                begin: 2300,
-                                end: 2400,
-                                color: 'rgb(255, 140, 0, 0.4)'
-                            },
-                            {
-                                begin: 2400,
-                                end: 2600,
-                                color: 'rgb(255, 0, 0, 0.4)'
-                            },
-                            {
-                                begin: 2600,
-                                end: 2900,
-                                color: 'rgb(255, 0, 0, 0.4)'
-                            },
-                            {
-                                begin: 2900,
-                                end: 3600,
-                                color: 'rgb(165, 28, 28, 0.4)'
-                            }
-                        ],
-                    }
-                });
-
-                $canvas.click(function (evt) {
-                    var elements = window.rating_chart.getElementsAtEvent(evt);
-                    if (elements.length > 0) {
-                        var item = getItem(elements[0]._index);
-                        window.location.href = item.link;
-                    }
-                });
-
-                $canvas.mousemove(function (evt) {
-                    var elements = window.rating_chart.getElementsAtEvent(evt);
-                    if (elements.length > 0) {
-                        $canvas.css('cursor', 'pointer');
-                    } else {
-                        $canvas.css('cursor', '');
-                    }
-                });
-            });
-        </script>
-    {% endif %}
 {% endblock %}

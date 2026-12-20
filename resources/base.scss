@@ -2,23 +2,53 @@
 
 @import "vars";
 
-a {
-    color: var(--color-link);
-
-    &:hover {
-        color: var(--color-link-hover);
-    }
-
-    &:active {
-        color: $color_link200;
-    }
+html {
+    scroll-padding-top: calc(var(--nav-height) + var(--space-4));
+    @media (min-width: 761px) { scrollbar-gutter: stable; }
+    font-synthesis-weight: none;
 }
 
-// Global keyboard focus affordance (design-system a11y baseline). Uses
-// :focus-visible so it only shows for keyboard/AT users, not mouse clicks.
-:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+body {
+    margin: 0;
+    font: var(--weight-regular) var(--text-base)/var(--leading-base) var(--font-ui);
+    color: var(--color-text);
+    background: var(--color-canvas);
+}
+
+a {
+    color: var(--color-link);
+    text-decoration: none;
+    text-underline-offset: .18em;
+    &:where(:not(.sub-result)):hover { color: var(--color-link-hover); text-decoration: underline; }
+    &:where(:not(.sub-result)):active { color: var(--color-accent-pressed); }
+}
+
+::selection {
+    color: var(--color-accent-contrast);
+    background: var(--color-accent);
+}
+
+[hidden] { display: none !important; }
+
+.visually-hidden,
+.skip-link:not(:focus) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.skip-link:focus {
+    position: fixed;
+    z-index: var(--z-toast);
+    top: var(--space-2);
+    left: var(--space-2);
+    background: var(--color-surface);
+    padding: var(--space-3) var(--space-4);
 }
 
 // Respect users who prefer reduced motion: disable transitions/animations and
@@ -34,8 +64,6 @@ a {
 
 img {
     max-width: 100%;
-    // width: auto;
-    // height: auto;
 }
 
 .full {
@@ -88,498 +116,97 @@ th {
 
 .form-area {
     display: inline-block;
-    background: var(--color-surface-alt);
-    padding: 5px 10px 10px;
-    border-radius: $widget_border_radius;
+    background: var(--color-surface);
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
     border: 1px solid var(--color-border);
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
-div.info-float {
-    float: right;
-    padding: 10px;
-}
+div.info-float { float: right; padding: var(--space-3); }
+.unselectable { user-select: none; }
 
-footer {
-    color: var(--color-text-muted);
-    display: block;
-    width: 100%;
-}
-
-body {
-    position: relative;
-    min-height: 100%;
-    margin: 0 auto;
-    font-size: $base_font_size;
-    line-height: 1.231;
-    background-color: var(--color-canvas);
-
-    @if $flat_background {
-        background-color: $color_pageBg;
-    }
-
-    @else if $is_light_theme {
-        background-image: url('https://oj.clue.edu.vn/martor/b9cf0a85-e1e8-44b3-b9d9-3410c99b0ee7.png');
-        background-repeat: repeat;
-    }
-
-    @else {
-        background-image: url('https://sqrtoj.edu.vn/martor/image.jpg');
-        background-repeat: no-repeat;
-        background-size: cover;
-        background-attachment: fixed;
-    }
-
-    font-family: var(--font-ui);
-    color: var(--color-text);
-}
-
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-
-  @if $flat_background {
-    // Artwork slot A-3: seamless leaf/paper texture. Defaults to `none` (via the
-    // --bg-texture token) so the page degrades gracefully with no 404 until the
-    // asset lands; dropping the file in and setting the token needs no markup
-    // change. Kept low-opacity and behind content so it never threatens AA.
-    background-color: transparent;
-    background-image: var(--bg-texture, none);
-    background-repeat: repeat;
-    opacity: var(--bg-texture-opacity, 1);
-  }
-
-  @else if $is_light_theme {
-    background: rgba(255, 255, 255, 0.3);
-  }
-  @else {
-    background: rgba(0, 0, 0, 0.5);
-  }
-
-  z-index: -1;
-}
-
-// Artwork slot A-1: homepage hero banner. Reserved so dropping in the WebP/PNG
-// needs no markup change and causes no layout shift. Collapses to zero height (so
-// it is invisible and takes no space) until an asset is supplied: set both
-// --hero-image and --hero-height to activate it.
-.autumn-hero {
-    height: var(--hero-height, 0);
-    margin-bottom: var(--hero-margin, 0);
-    background-image: var(--hero-image, none);
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-    border-radius: var(--radius-lg);
-}
-
-.unselectable {
-    cursor: default;
-}
-
-h1 {
-    font-size: 5em;
-    letter-spacing: -2px;
+h1, h2, h3, h4 {
     margin: 0;
-    padding: 0;
-    line-height: 1em;
+    line-height: var(--leading-lg);
+    font-weight: var(--weight-bold);
+    overflow-wrap: anywhere;
 }
 
-b {
-    font-weight: bold;
+h1, h2 {
+    font-family: var(--font-display);
+    font-weight: var(--weight-bold);
+    letter-spacing: -.025em;
+    text-wrap: pretty;
 }
-
-h2 {
-    font-weight: 400;
-    font-size: 2em;
-    border-radius: $widget_border_radius;
-    padding: 0;
-    margin: 0;
+h1 { font-size: var(--text-2xl); }
+h2 { font-size: var(--text-xl); }
+@media (max-width: 760px) {
+    h1 { font-size: var(--text-xl); }
+    h2 { font-size: var(--text-lg); }
 }
+h3 { font-size: var(--text-md); }
+h4 { font-size: var(--text-base); }
+.page-title { margin-bottom: var(--heading-gap); }
+h1 a { text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: .07em; }
 
-h3 {
-    font-weight: 400;
-    font-size: 1.4em;
-    border-radius: 4px 4px 0 0; 
-    padding: 0;
-    margin: 0;
-}
-
-h4 {
-    font-size: 1.1em;
-    padding: 0;
-    margin: 0;
+#page-container {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100vh - var(--nav-height) - 1px);
 }
 
 #content {
-    margin: 48px auto auto;
-
-    // Header
-    width: 90%;
-    height: 100%;
-    min-height: 25em;
-    display: block;
-
-    .title {
-        // Brand heading color (sienna in Warm Harvest, green in Summer); blog post
-        // titles match this via $color_primary75.
-        color: $color_primary75;
-        font-weight: var(--weight-bold);
-        letter-spacing: -0.02em;
-        line-height: 1.15;
-    }
-}
-
-// Modern multi-column site footer: a branded surface with a top accent hairline,
-// a brand/about column, several nav columns, and a bottom bar with copyright +
-// credits. Replaces the legacy 40px centered strip.
-.site-footer {
-    position: relative;
-    margin-top: var(--space-8);
-    border-top: 1px solid var(--color-border);
-    background:
-        radial-gradient(circle at 88% -40%, var(--footer-glow), transparent 60%),
-        linear-gradient(135deg, var(--color-footer-gradient-start), var(--color-footer-gradient-end));
-    color: var(--color-text-secondary);
-    // Dark builds get a bright-green footer per design feedback; the warm/summer
-    // light builds keep their muted neutral tone.
-    @if not $is_light_theme {
-        --footer-accent: #4ade80;
-        --footer-accent-hover: #86efac;
-        --footer-accent-contrast: #0f1214;
-        --footer-glow: rgba(74, 222, 128, 0.10);
-    } @else {
-        --footer-accent: var(--color-accent);
-        --footer-accent-hover: var(--color-accent-hover);
-        --footer-accent-contrast: var(--color-accent-contrast);
-        --footer-glow: color-mix(in srgb, var(--color-accent) 12%, transparent);
-    }
-
-    // Slim accent gradient hairline riding the top edge.
-    &::before {
-        content: "";
-        position: absolute;
-        top: -1px;
-        left: 0;
-        right: 0;
-        height: 2px;
-        background: linear-gradient(90deg,
-            transparent,
-            var(--footer-accent),
-            var(--footer-accent-hover),
-            var(--footer-accent),
-            transparent);
-        opacity: 0.75;
-    }
-}
-
-.site-footer__inner {
-    max-width: var(--container-max, 1200px);
+    box-sizing: border-box;
+    flex: 1 0 auto;
+    width: 100%;
+    max-width: calc(var(--container-max) + 2 * var(--gutter));
+    padding: var(--section-gap) var(--gutter) var(--space-7);
     margin: 0 auto;
-    padding: var(--space-8) var(--space-5) var(--space-7);
-    display: grid;
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 2fr);
-    gap: var(--space-7) var(--space-8);
-    align-items: start;
 }
 
-.site-footer__brand {
-    min-width: 0;
-
-    .site-footer__identity {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--space-3);
-        color: var(--color-text);
-        transition: color var(--motion-fast) var(--ease-standard);
-
-        &:hover {
-            color: var(--footer-accent-hover);
-        }
-
-        &:focus-visible {
-            outline: 2px solid var(--color-focus-ring);
-            outline-offset: 3px;
-            border-radius: var(--radius-sm);
-        }
-    }
-
-    .site-footer__mark {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 2.5rem;
-        height: 2.5rem;
-        border-radius: var(--radius-md);
-        color: var(--footer-accent-contrast);
-        background: linear-gradient(135deg, var(--footer-accent), var(--footer-accent-hover));
-        box-shadow: var(--shadow-2);
-        font-size: 1.15rem;
-    }
-
-    .site-footer__logo {
-        font-size: var(--text-xl);
-        font-weight: var(--weight-bold);
-        letter-spacing: 0.02em;
-    }
-
-    .site-footer__tagline {
-        margin: var(--space-3) 0 var(--space-2);
-        font-size: var(--text-base);
-        font-weight: var(--weight-semibold);
-        color: var(--color-text);
-        max-width: 40ch;
-    }
-
-    .site-footer__about {
-        margin: 0;
-        font-size: var(--text-sm);
-        line-height: 1.6;
-        color: var(--color-text-secondary);
-        max-width: 44ch;
-    }
+#content:has(#ranking-table, #combined-ranking-table, #users-table) {
+    max-width: var(--container-wide);
 }
 
-.site-footer__social {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-top: var(--space-4);
-
-    a {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 2.4rem;
-        height: 2.4rem;
-        border-radius: var(--radius-md);
-        background: var(--color-surface);
-        border: 1px solid var(--color-border);
-        color: var(--color-text-secondary);
-        font-size: 1.05rem;
-        transition: color var(--motion-fast) var(--ease-standard),
-            border-color var(--motion-fast) var(--ease-standard),
-            background-color var(--motion-fast) var(--ease-standard),
-            transform var(--motion-fast) var(--ease-standard);
-
-        &:hover {
-            color: var(--footer-accent-contrast);
-            background: var(--footer-accent);
-            border-color: var(--footer-accent);
-            transform: translateY(-2px);
-        }
-
-        &:focus-visible {
-            outline: 2px solid var(--color-focus-ring);
-            outline-offset: 2px;
-        }
-    }
-}
-
-.site-footer__links {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-    gap: var(--space-6);
-    min-width: 0;
-}
-
-.site-footer__section {
-    min-width: 0;
-}
-
-.site-footer__section-title {
-    margin: 0 0 var(--space-3);
-    color: var(--color-text);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.site-footer__nav {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
-
-    a {
-        position: relative;
-        color: var(--color-text-secondary);
-        font-size: var(--text-base);
-        transition: color var(--motion-fast) var(--ease-standard),
-            padding-left var(--motion-fast) var(--ease-standard);
-
-        // Subtle arrow that reveals and nudges the label on hover.
-        &::before {
-            content: "\203A";
-            position: absolute;
-            left: -0.75em;
-            opacity: 0;
-            color: var(--footer-accent);
-            transition: opacity var(--motion-fast) var(--ease-standard);
-        }
-
-        &:hover {
-            color: var(--footer-accent-hover);
-            padding-left: 0.75em;
-
-            &::before {
-                opacity: 1;
-                left: 0;
-            }
-        }
-
-        &:focus-visible {
-            outline: 2px solid var(--color-focus-ring);
-            outline-offset: 2px;
-            border-radius: var(--radius-sm);
-        }
-    }
-}
-
-.site-footer__bar {
+.site-footer {
     border-top: 1px solid var(--color-border);
-    padding: var(--space-4) var(--space-5);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
+    background: var(--color-canvas);
+    color: var(--color-text-muted);
     font-size: var(--text-sm);
-    color: var(--color-text-secondary);
 
-    .site-footer__copyright {
-        color: var(--color-text-secondary);
+    &__inner, nav {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-1) var(--space-4);
     }
 
-    .site-footer__credit {
-        color: var(--color-text-muted);
+    &__inner {
+        justify-content: space-between;
+        max-width: var(--container-max);
+        margin: auto;
+        padding: var(--space-4) var(--gutter);
     }
 
     a {
-        color: var(--footer-accent);
-        font-weight: var(--weight-semibold);
-
-        &:hover {
-            color: var(--footer-accent-hover);
-            text-decoration: underline;
-        }
-
-        &:focus-visible {
-            outline: 2px solid var(--color-focus-ring);
-            outline-offset: 2px;
-            border-radius: var(--radius-sm);
-        }
-    }
-
-    .site-footer__sep {
-        opacity: 0.5;
-        margin: 0 var(--space-1);
-    }
-}
-
-@media (max-width: 860px) {
-    .site-footer__inner {
-        grid-template-columns: 1fr;
-        gap: var(--space-6);
-    }
-}
-
-@media (max-width: 600px) {
-    .site-footer {
-        margin-top: var(--space-6);
-    }
-
-    .site-footer__inner {
-        padding: var(--space-6) var(--space-4);
-        gap: var(--space-6);
-    }
-
-    .site-footer__bar {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--target);
+        min-width: var(--target);
         justify-content: center;
-        text-align: center;
-        padding-left: var(--space-4);
-        padding-right: var(--space-4);
+        color: var(--color-text-secondary);
+        &:hover { color: var(--color-accent); }
     }
-}
-
-html {
-    position: relative;
-    // Smooth in-page anchor jumps; disabled under reduced-motion (base.scss top).
-    scroll-behavior: smooth;
-    // Themed Firefox scrollbar.
-    scrollbar-color: var(--color-border-strong) transparent;
-}
-
-// Themed WebKit/Blink scrollbar so the chrome matches the warm surfaces instead
-// of the stark browser default.
-::-webkit-scrollbar {
-    width: 12px;
-    height: 12px;
-}
-
-::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-    background: var(--color-border-strong);
-    border: 3px solid var(--color-canvas);
-    border-radius: var(--radius-pill);
-
-    &:hover {
-        background: var(--color-text-muted);
-    }
-}
-
-// Warm text selection using the brand accent.
-::selection {
-    background: var(--color-accent);
-    color: var(--color-accent-contrast);
-}
-
-// In-page anchor targets clear the fixed navbar instead of hiding beneath it.
-:target {
-    scroll-margin-top: 64px;
-}
-
-a {
-    text-decoration: none;
-    display: inline;
-}
-
-noscript #noscript {
-    font-family: Arial, sans-serif;
-    font-size: 111%;
-    color: white;
-    font-weight: bold;
-    background: $announcement_red;
-    text-align: center;
-    padding: 5px 0;
-    left: 0;
-    right: 0;
-    position: fixed;
-    z-index: 100;
 }
 
 #announcement {
-    font-family: Arial, sans-serif;
-    font-size: 111%;
-    color: white;
-    font-weight: bold;
-    background: $announcement_red;
+    padding: var(--space-3) var(--gutter);
     text-align: center;
-    max-width: 30%;
-    position: fixed;
-    border-radius: $widget_border_radius;
-    z-index: 100;
-    bottom: -4px;
-    right: -4px;
-    padding: 5px 6px 6px 5px;
-
-    a {
-        color: orange;
-    }
+    background: var(--color-accent-soft);
+    color: var(--color-text);
+    overflow-wrap: anywhere;
 }
 
 .time {
@@ -610,80 +237,36 @@ noscript #noscript {
 }
 
 #contest-info {
-    font-size: 1.25em;
-    border: 5px solid $highlight_blue;
-    border-left: 5px dotted white;
-    border-radius: 0 $widget_border_radius $widget_border_radius 0;
-    background: rgba(0, 0, 0, 0.77);
-    z-index: 1040;
-    padding: 10px 12px;
-    color: white;
-    cursor: move;
-    position: fixed;
-    left: 20px;
-    top: 90%;
-    display: none;
+    position: sticky;
+    top: var(--nav-height);
+    z-index: calc(var(--z-navbar) - 1);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-4);
+    padding-inline: var(--gutter);
+    background: var(--color-text);
+    font-size: var(--text-sm);
 
     a {
-        height: 1.4em;
-        padding: 0;
-        margin: 0;
-        color: #ffd08a !important;
-        display: block;
-
-        &:hover {
-            color: #ffffff !important;
-            text-decoration: underline;
-        }
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        line-height: var(--target);
+        color: var(--color-surface);
+        &:focus-visible { --focus-color: var(--color-surface); outline-offset: -3px; }
     }
 }
 
 #contest-time-remaining {
-    display: inline-block;
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-bold);
 }
 
-#page-container {
-
-    @if $flat_background {
-        // Let the fixed seamless texture (body::before, artwork A-3) show through the
-        // centered content column instead of being covered by an opaque fill. Content
-        // blocks carry their own --color-surface, so text legibility is unaffected.
-        background-color: transparent;
-    }
-
-    @else if $is_light_theme {
-        background-color: $color_pageBg;
-        background-image: url('https://oj.clue.edu.vn/martor/aabd183f-603f-4edf-bbbb-34870a8b6cc8.png');
-        background-repeat: repeat;
-    }
-
-    @else {
-        background-color: transparent;
-        background-image: url('https://oj.clue.edu.vn/martor/image.jpg');
-        background-repeat: no-repeat;
-        background-size: cover;
-        background-attachment: fixed;
-    }
-
-    min-height: 100%;
-    position: relative;
-    margin: 0 auto;
-    border: none !important;
-    box-shadow: none !important;
-    width: 100%;
-    max-width: 100em;
-    box-sizing: border-box;
+.in-contest :target, .in-contest :focus {
+    scroll-margin-block-start: var(--target);
 }
-
-// border-bottom: 1px solid rgb(204, 204, 204)
-// border-bottom-left-radius: 4px
-// border-bottom-right-radius: 4px
-
-#content-body {
-    padding-bottom: 4em;
-}
-
-// Offset the footer
 
 .title-line-action {
     float: right;
@@ -705,18 +288,81 @@ math {
     }
 }
 
-@media(max-width: 1498px) {
-    #page-container {
-        border-left: none;
-        border-right: none;
-        border-bottom-left-radius: 0;
-        border-bottom-right-radius: 0;
+.message-page {
+    width: calc(100% - 2 * var(--gutter));
+    max-width: 38rem;
+    margin: var(--space-7) auto;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    .message-brand {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: var(--section-gap);
+        a { display: flex; }
+        img { object-fit: contain; }
     }
+    .message-code {
+        font: var(--weight-semibold) var(--text-sm)/var(--leading-base) var(--font-mono);
+        color: var(--color-text-muted);
+        margin: 0 0 var(--space-2);
+    }
+    h1 { margin: 0; }
+    .message-body { margin: var(--space-4) 0 var(--space-5); }
+    .message-text { white-space: pre-line; }
+    .message-body a { text-decoration: underline; }
+    details { margin-top: var(--section-gap); }
+    summary { min-height: var(--target); align-content: center; cursor: pointer; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); }
+    #theme-toggle { width: var(--target); min-height: var(--target); padding: 0; background: transparent; color: var(--color-text); }
+    #theme-toggle:hover { background: var(--color-surface-hover); }
+}
+#content .message-page { width: 100%; }
+
+.ui-icon {
+    flex: none;
+    vertical-align: middle;
+    pointer-events: none;
 }
 
-@media (max-width: 760px) {
-    #content {
-        width: auto;
-        padding: 0 5px;
+.search-input {
+    display: flex;
+    align-items: center;
+    position: relative;
+    min-width: 0;
+    .ui-icon { position: absolute; left: var(--space-4); color: var(--color-text-muted); }
+    input[type=search] { padding-left: var(--space-7); width: 100%; }
+}
+
+.acceptance {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+:is(.acceptance, .submission-stats, .organization-usage, .stats-totals, .stats-days) meter {
+    width: var(--space-8);
+    height: var(--space-2);
+    background: var(--color-surface-alt);
+    border-radius: var(--radius-sm);
+    border: none;
+    appearance: none;
+    &::-webkit-meter-bar { background: var(--color-border); border: none; height: 100%; }
+    &::-webkit-meter-optimum-value { background: var(--color-accent); border-radius: var(--radius-sm); }
+    &::-moz-meter-bar { background: var(--color-accent); }
+}
+
+#contest-info {
+    a:not(:first-child) { flex: none; font-weight: var(--weight-semibold); }
+    #contest-time-remaining { flex: none; }
+    @media (max-width: 600px) {
+        gap: var(--space-3);
+        font-size: var(--text-xs);
+        a:first-child:has(#contest-time-remaining) {
+            font-size: 0;
+            #contest-time-remaining { font-size: var(--text-sm); vertical-align: middle; }
+        }
     }
 }

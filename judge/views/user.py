@@ -1,11 +1,9 @@
-import json
 import os
-from datetime import datetime
-from datetime import timedelta
 from operator import attrgetter
+from urllib.parse import urlencode
 
-import pytz
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -14,19 +12,16 @@ from django.contrib.auth.views import LoginView, PasswordChangeView, PasswordRes
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
-from django.db.models import Count, F, FilteredRelation, Max, Min, Prefetch, Q
+from django.db.models import F, FilteredRelation, Prefetch, Q
 from django.db.models.expressions import Value
-from django.db.models.fields import DateField
-from django.db.models.functions import Cast, Coalesce
+from django.db.models.functions import Coalesce
 from django.forms import Form
 from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.utils.formats import date_format
 from django.utils.functional import cached_property
-from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _, gettext_lazy
 from django.views.decorators.http import require_POST
 from django.views.generic import DetailView, FormView, ListView, TemplateView, View
@@ -34,20 +29,21 @@ from reversion import revisions
 
 from judge.forms import CustomAuthenticationForm, ProfileForm, UserBanForm, UserDownloadDataForm, UserForm, \
     newsletter_id
-from judge.models import BlogPost, Organization, Profile
-from judge.models import Comment
-from judge.ratings import rating_class, rating_progress
+from judge.models import BlogPost, Organization, Profile, Rating
+from judge.models import Comment, CommentVote
 from judge.tasks import prepare_user_data
-from judge.utils.celery import task_status_by_id, task_status_url_by_id
 from judge.utils.file_cache import export_filename
 from judge.utils.infinite_paginator import InfinitePaginationMixin
+from judge.utils.local_dates import local_day_counts
 from judge.utils.problems import contest_completed_ids, user_completed_ids
 from judge.utils.pwned import PwnedPasswordsValidator
 from judge.utils.ranker import ranker
+from judge.utils.submission_visibility import visible_submission_list
 from judge.utils.subscription import Subscription
 from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin, SingleObjectFormView, TitleMixin, \
     export_response, generic_message
 from judge.views.blog import PostListBase
+from judge.views.exports import PrepareDataMixin
 from .contests import ContestRanking
 
 __all__ = ['UserPage', 'UserAboutPage', 'UserCommentPage', 'UserDownloadData', 'UserPrepareData',
@@ -134,20 +130,11 @@ class UserPage(TitleMixin, UserMixin, DetailView):
         context['hide_solved'] = int(self.hide_solved)
         context['authored'] = self.object.authored_problems.filter(is_public=True, is_organization_private=False) \
                                   .select_related('group').order_by('code')
-        rating = self.object.ratings.order_by('-contest__end_time')[:1]
-        context['rating'] = rating[0] if rating else None
-
-        context['rank'] = Profile.objects.filter(
-            is_unlisted=False, performance_points__gt=self.object.performance_points,
-        ).exclude(id=self.object.id).count() + 1
-
-        if rating:
-            rating_value = self.object.rating if self.object.rating is not None else rating[0].rating
-            context['rating_rank'] = Profile.objects.filter(
-                is_unlisted=False, rating__gt=rating_value,
-            ).count() + 1
-        context.update(self.object.ratings.aggregate(min_rating=Min('rating'), max_rating=Max('rating'),
-                                                     contests=Count('contest')))
+        if not self.object.is_unlisted:
+            listed = Profile.objects.filter(is_unlisted=False)
+            context['rank'] = listed.filter(performance_points__gt=self.object.performance_points).count() + 1
+            if self.object.rating is not None:
+                context['rating_rank'] = listed.filter(rating__gt=self.object.rating).count() + 1
         return context
 
     def get(self, request, *args, **kwargs):
@@ -197,67 +184,26 @@ class CustomPasswordChangeView(PasswordChangeView):
         return super().form_valid(form)
 
 
-EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
-
-
 class UserAboutPage(UserPage):
     template_name = 'user/user-about.html'
 
     def get_context_data(self, **kwargs):
         context = super(UserAboutPage, self).get_context_data(**kwargs)
-        ratings = context['ratings'] = self.object.ratings.order_by('-contest__end_time').select_related('contest') \
-            .defer('contest__description')
+        viewer = self.request.user
+        context['ratings'] = Rating.visible_history(self.object, viewer)
 
-        context['rating_data'] = mark_safe(json.dumps([{
-            'label': rating.contest.name,
-            'rating': rating.rating,
-            'ranking': rating.rank,
-            'link': '%s#!%s' % (reverse('contest_ranking', args=(rating.contest.key,)), self.object.user.username),
-            'timestamp': (rating.contest.end_time - EPOCH).total_seconds() * 1000,
-            'date': date_format(timezone.localtime(rating.contest.end_time), _('M j, Y, G:i')),
-            'class': rating_class(rating.rating),
-            'height': '%.3fem' % rating_progress(rating.rating),
-        } for rating in ratings]))
-
-        user_timezone = (
-            self.request.profile.timezone
-            if self.request is not None and self.request.profile is not None and self.request.profile.timezone
-            else settings.DEFAULT_USER_TIME_ZONE
+        # Activity must follow exactly the same scope as the member's history.
+        contest = self.request.participation.contest if self.request.in_contest else None
+        visible = visible_submission_list(
+            self.object.submission_set.all(), viewer, contest=contest, limit_to_batch=True,
         )
-        try:
-            tz = pytz.timezone(user_timezone)
-        except pytz.UnknownTimeZoneError:
-            tz = pytz.timezone(settings.DEFAULT_USER_TIME_ZONE)
-        offset = timezone.now().astimezone(tz).utcoffset()
-        timezone_offset = int(offset.total_seconds()) if offset is not None else 0
-
-        cache_key = 'user_submissions_graph:%s:%s' % (self.object.id, timezone_offset)
-        submission_chart_data = cache.get(cache_key)
-        if submission_chart_data is None:
-            submissions = (
-                self.object.submission_set
-                .annotate(date_only=Cast(F('date') + timedelta(seconds=timezone_offset), DateField()))
-                .values('date_only').annotate(cnt=Count('id'))
-            )
-            sub_data = {}
-            min_year = None
-            for date_counts in submissions:
-                date_only = date_counts['date_only']
-                if date_only is None:
-                    continue
-                sub_data[date_only.isoformat()] = date_counts['cnt']
-                if min_year is None or date_only.year < min_year:
-                    min_year = date_only.year
-            submission_chart_data = {
-                'data': sub_data,
-                'min_year': min_year,
-            }
-            cache.set(cache_key, submission_chart_data, 900)  # 15 minutes
-
-        context['submission_data'] = mark_safe(json.dumps(submission_chart_data['data']))
-        context['submission_metadata'] = mark_safe(json.dumps({
-            'min_year': submission_chart_data['min_year'],
-        }))
+        days = dict(local_day_counts(visible, timezone.get_current_timezone()))
+        today = timezone.localdate()
+        context['submission_data'] = {day.isoformat(): count for day, count in days.items()}
+        context['submission_metadata'] = {
+            'min_year': min(days, default=today).year,
+            'today': [today.year, today.month, today.day],
+        }
         return context
 
 
@@ -338,6 +284,11 @@ class UserCommentPage(CustomUserMixin, DiggPaginatorMixin, ListView):
         context['vote_hide_threshold'] = settings.DMOJ_COMMENT_VOTE_HIDE_THRESHOLD
 
         if self.request.user.is_authenticated:
+            comments = context['comments']
+            votes = dict(CommentVote.objects.filter(voter=self.request.profile, comment__in=comments)
+                         .values_list('comment_id', 'score'))
+            for comment in comments:
+                comment.vote_score = votes.get(comment.pk, 0)
             context['is_new_user'] = self.request.profile.is_new_user
             context['interact_min_problem_count_msg'] = \
                 _('You need to have solved at least %d problems before your voice can be heard.') \
@@ -383,68 +334,22 @@ class UserDataMixin:
         return super().dispatch(request, *args, **kwargs)
 
 
-class UserPrepareData(LoginRequiredMixin, UserDataMixin, TitleMixin, FormView):
-    template_name = 'user/prepare-data.html'
+class UserPrepareData(LoginRequiredMixin, UserDataMixin, TitleMixin, PrepareDataMixin, FormView):
+    title = gettext_lazy('Download your data')
     form_class = UserDownloadDataForm
+    export_kind = 'user'
+    export_task = prepare_user_data
 
-    @cached_property
-    def _now(self):
-        return timezone.now()
+    @property
+    def export_owner(self):
+        return self.request.profile
 
-    @cached_property
-    def can_prepare_data(self):
-        return (
-            self.request.profile.data_last_downloaded is None or
-            self.request.profile.data_last_downloaded + settings.DMOJ_USER_DATA_DOWNLOAD_RATELIMIT < self._now or
-            not os.path.exists(self.data_path)
-        )
+    @property
+    def rate_limit(self):
+        return settings.DMOJ_USER_DATA_DOWNLOAD_RATELIMIT
 
-    @cached_property
-    def data_cache_key(self):
-        return 'celery_status_id:user_data_download_%s' % self.request.profile.id
-
-    @cached_property
-    def in_progress_url(self):
-        status_id = cache.get(self.data_cache_key)
-        status = task_status_by_id(status_id).status if status_id else None
-        return (
-            self.build_task_url(status_id)
-            if status in ('PENDING', 'PROGRESS', 'STARTED')
-            else None
-        )
-
-    def build_task_url(self, status_id):
-        return task_status_url_by_id(
-            status_id, message=_('Preparing your data...'), redirect=reverse('user_prepare_data'),
-        )
-
-    def get_title(self):
-        return _('Download your data')
-
-    def form_valid(self, form):
-        self.request.profile.data_last_downloaded = self._now
-        self.request.profile.save()
-        status = prepare_user_data.delay(self.request.profile.id, json.dumps(form.cleaned_data))
-        cache.set(self.data_cache_key, status.id)
-        return HttpResponseRedirect(self.build_task_url(status.id))
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['can_prepare_data'] = self.can_prepare_data
-        context['can_download_data'] = os.path.exists(self.data_path)
-        context['in_progress_url'] = self.in_progress_url
-        context['ratelimit'] = settings.DMOJ_USER_DATA_DOWNLOAD_RATELIMIT
-
-        if not self.can_prepare_data:
-            context['time_until_can_prepare'] = (
-                settings.DMOJ_USER_DATA_DOWNLOAD_RATELIMIT - (self._now - self.request.profile.data_last_downloaded)
-            )
-        return context
-
-    def post(self, request, *args, **kwargs):
-        if not self.can_prepare_data or self.in_progress_url is not None:
-            raise PermissionDenied()
-        return super().post(request, *args, **kwargs)
+    def progress_message(self):
+        return _('Preparing your data...')
 
 
 class UserDownloadData(LoginRequiredMixin, UserDataMixin, View):
@@ -460,7 +365,9 @@ class UserDownloadData(LoginRequiredMixin, UserDataMixin, View):
 @login_required
 def edit_profile(request):
     if request.profile.mute:
-        return generic_message(request, _("Can't edit profile"), _('Your part is silent, little toad.'), status=403)
+        return generic_message(
+            request, _("Can't edit profile"), _('Your account cannot edit this profile.'), status=403,
+        )
     if request.method == 'POST':
         form = ProfileForm(request.POST, instance=request.profile, user=request.user)
         form_user = UserForm(request.POST, instance=request.user)
@@ -487,6 +394,7 @@ def edit_profile(request):
             else:
                 request.user.user_permissions.remove(perm)
 
+            messages.success(request, _('Profile updated.'))
             return HttpResponseRedirect(request.path)
     else:
         form = ProfileForm(instance=request.profile, user=request.user)
@@ -632,43 +540,30 @@ def users(request):
     return user_list_view(request)
 
 
-def user_ranking_redirect(request):
+def _find_in_ranking(request, route, field, page_size):
     username = request.GET.get('handle', '').strip()
-    if not username:
-        return generic_message(request, _('Find user'), _('Enter a handle...'))
+    base_url = reverse(route)
+    listed = Profile.objects.filter(is_unlisted=False)
+    user = listed.select_related('user').filter(user__username__iexact=username).first() if username else None
+    if user is None:
+        return HttpResponseRedirect('%s?%s#search-handle' % (base_url, urlencode({'missing': username})))
 
-    try:
-        user = Profile.objects.select_related('user').get(user__username__iexact=username, is_unlisted=False)
-    except Profile.DoesNotExist:
-        return generic_message(request, _('No such user'), _('No user handle "%s".') % username, status=404)
-
-    # Assume using MySQL. NULL is considered smaller than any non-NULL value.
-    if user.rating is None:
-        rank = Profile.objects.filter(is_unlisted=False, rating__isnull=False).count()
-    else:
-        rank = Profile.objects.filter(is_unlisted=False, rating__gt=user.rating).count()
-    rank += Profile.objects.filter(
-        is_unlisted=False, rating__exact=user.rating, id__lt=user.id,
-    ).count()
-    page = rank // UserList.paginate_by
-    return HttpResponseRedirect('%s%s#!%s' % (
-        reverse('user_list'), '?page=%d' % (page + 1) if page else '', user.user.username,
+    # The default ranking orders scores descending (NULL last), then profile ids ascending.
+    score = getattr(user, field)
+    higher = Q(**{field + '__isnull': False}) if score is None else Q(**{field + '__gt': score})
+    earlier_tie = Q(pk__lt=user.pk, **{field: score})
+    page = listed.filter(higher | earlier_tie).count() // page_size + 1
+    return HttpResponseRedirect('%s%s#user-%s' % (
+        base_url, '?page=%d' % page if page > 1 else '', user.user.username,
     ))
 
 
+def user_ranking_redirect(request):
+    return _find_in_ranking(request, 'user_list', 'rating', UserList.paginate_by)
+
+
 def user_contributor_redirect(request):
-    try:
-        username = request.GET['handle']
-    except KeyError:
-        raise Http404()
-    user = get_object_or_404(Profile, user__username=username)
-    rank = Profile.objects.filter(is_unlisted=False, contribution_points__gt=user.contribution_points).count()
-    rank += Profile.objects.filter(
-        is_unlisted=False, contribution_points__exact=user.contribution_points, id__lt=user.id,
-    ).count()
-    page = rank // ContribList.paginate_by
-    return HttpResponseRedirect('%s%s#!%s' % (reverse('contributors_list'), '?page=%d' % (page + 1) if page else '',
-                                              username))
+    return _find_in_ranking(request, 'contributors_list', 'contribution_points', ContribList.paginate_by)
 
 
 class UserLogoutView(TitleMixin, TemplateView):

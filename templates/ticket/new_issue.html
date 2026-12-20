@@ -1,5 +1,6 @@
 {% extends "ticket/new.html" %}
+{% from "form-fields.html" import field_row %}
 
 {% block issue_url %}
-    <div style="margin-top: 10px;" class="title-block{% if form.issue_url.errors %} error{% endif %}" >{{ form.issue_url }}</div>
+    {{ field_row(form.issue_url, _('Link to the issue')) }}
 {% endblock %}

@@ -1,0 +1,38 @@
+{% load i18n %}
+<div class="staff-directory">
+    {% if directory.groups %}
+    <div class="directory-search" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" autocomplete="off" aria-label="{% trans 'Find a section' %}" placeholder="{% trans 'Find a section' %}">
+    </div>
+    <p class="directory-empty" role="status" hidden>{% trans "No matches" %} <button type="button">{% trans "Clear search" %}</button></p>
+    {% endif %}
+    <div class="directory-groups">
+        {% for heading, models in directory.groups %}
+            <section>
+                <h2>{{ heading }}</h2>
+                <ul>
+                    {% for model in models %}
+                        <li data-model="{{ model.object_name }} {{ model.name }}">
+                            {% if model.admin_url %}
+                                <a href="{{ model.admin_url }}"{% if model.admin_url in request.path %} aria-current="page"{% endif %}>{{ model.label }}</a>
+                            {% else %}
+                                <span>{{ model.label }}</span>
+                            {% endif %}
+                            {% if model.add_url and not compact %}
+                                <a class="directory-add" href="{{ model.add_url }}" aria-label="{% trans 'Add' %} · {{ model.label }}">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+                                    <span class="staff-sr-only">{% trans "Add" %}</span>
+                                </a>
+                            {% elif not model.admin_url and model.add_url %}
+                                <a href="{{ model.add_url }}">{% trans "Add" %}</a>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            </section>
+        {% empty %}
+            <p>{% trans "You don't have permission to edit anything." %}</p>
+        {% endfor %}
+    </div>
+</div>

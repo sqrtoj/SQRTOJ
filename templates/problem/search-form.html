@@ -1,80 +1,137 @@
-<div class="sidebox">
-    <h3>{{ _('Problem search') }} <i class="fa fa-search"></i>
-    </h3>
-    <div class="sidebox-content">
-        <form id="filter-form" name="form" action="" method="get">
-            <div>
-                <input id="search" type="text" name="search" value="{{ search_query or '' }}"
-                       placeholder="{{ _('Search problems...') }}">
-            </div>
-            {% if has_fts %}
-                <div>
-                    <input id="full_text" type="checkbox" name="full_text" value="1"
-                           {% if full_text %}checked{% endif %}>
-                    <label for="full_text">{{ _('Full text search') }}</label>
-                </div>
-            {% endif %}
-            {% if request.user.is_authenticated %}
-                <div>
-                    <input id="hide_solved" type="checkbox" name="hide_solved" value="1"
-                           {% if hide_solved %}checked{% endif %}>
-                    <label for="hide_solved">{{ _('Hide solved problems') }}</label>
-                </div>
-            {% endif %}
-            <div>
-                <input id="has_public_editorial" type="checkbox" name="has_public_editorial" value="1"
-                        {% if has_public_editorial %} checked{% endif %}>
-                <label for="has_public_editorial">{{ _('Has editorial') }}</label>
-            </div>
-            <div>
-                <input id="show_types" type="checkbox" name="show_types" value="1"
-                        {% if show_types %} checked{% endif %}>
-                <label for="show_types">{{ _('Show problem types') }}</label>
-            </div>
-            <div class="filter-form-group">
-                <label for="category"><i>{{ _('Category') }}</i></label>
-                <select id="category" name="category">
-                    <option value=""{% if not category %} selected="selected"{% endif %}>{{ _('All') }}</option>
-                    <option disabled="disabled">---</option>
-                    {% for group in categories %}
-                        <option value="{{ group.id }}"{% if group.id == category %} selected{% endif %}>
-                            {{ group.full_name }}
-                        </option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="filter-form-group">
-                <label for="types"><i>{{ _('Problem types') }}</i></label>
-                <select id="types" name="type" multiple>
-                    {% for type in problem_types %}
-                        <option value="{{ type.id }}"{% if type.id in selected_types %} selected{% endif %}>
-                            {{ user_trans(type.full_name) }}
-                        </option>
-                    {% endfor %}
-                </select>
-            </div>
-            {% if point_values %}
-                <div class="form-label">{{ _('Point range') }}</div>
-                <div id="point-slider"></div>
-            {% endif %}
-            <input id="point-start" type="hidden" name="point_start" {% if point_start and point_start != point_values.min %}value="{{ point_start }}"{% else %}disabled{% endif %}>
-            <input id="point-end" type="hidden" name="point_end" {% if point_end and point_end != point_values.max %}value="{{ point_end }}"{% else %}disabled{% endif %}>
-            <div class="form-submit-group">
-                <button id="go" type="button" class="button">{{ _('Go') }}</button>
-                <button id="random" type="button" class="button btn-secondary">{{ _('Random') }}</button>
-            </div>
-        </form>
-
-        <script>
-            var my_options = $("#types option");
-            var selected = $("#types").val();
-
-            my_options.sort(function(a,b) {
-                return a.text.localeCompare(b.text, 'vi');
-            })
-
-            $("#types").empty().append(my_options);
-            $("#types").val(selected);
-        </script>
+{% set sort_options = [('date', _('Date')), ('name', _('Problem')), ('code', _('ID')), ('points', _('Points')),
+                       ('group', _('Category')), ('ac_rate', _('%% AC')), ('user_count', _('Solved by')),
+                       ('editorial', _('Editorial')), ('type', _('Types')), ('solved', _('Status'))] %}
+{% macro remove_filter(key, label) %}
+    <button type="submit" name="remove" value="{{ key }}" class="btn-ghost" formnovalidate>
+        <span><span class="visually-hidden">{{ _('Remove filter') }} </span>{{ label }}</span>{{ icon('close', 16) }}
+    </button>
+{% endmacro %}
+<form id="filter-form" action="{{ request.path }}" method="post" role="search" aria-label="{{ _('Problem search') }}">
+    {% csrf_token %}
+    <input type="hidden" name="filter_form" value="1">
+    <div class="query-bar">
+        <label class="search-input">
+            {{ icon('search') }}<span class="visually-hidden">{{ _('Search problems') }}</span>
+            <input id="search" type="search" name="search" value="{{ search_query or '' }}" placeholder="{{ _('Problem name or code') }}"
+                   {% if search_error %}aria-invalid="true" aria-describedby="search-error"{% endif %}>
+        </label>
+        <button type="submit">{{ _('Search') }}</button>
+        {% if request.resolver_match.url_name == 'problem_list' %}
+            <button type="submit" name="random" class="btn-ghost" title="{{ _('Random') }}">{{ icon('shuffle', 18) }}<span>{{ _('Random') }}</span></button>
+        {% endif %}
     </div>
-</div>
+    {% if search_error %}
+        <p class="field-error" id="search-error" role="alert">{{ _('Check the search terms or turn off full text search.') }}</p>
+    {% endif %}
+    <details class="problem-filters"{% if invalid_range or search_error %} open{% endif %}>
+        <summary>
+            {{ icon('filters', 18) }} {{ _('Filters and sorting') }}
+            {% if filter_count %}<span>({{ filter_count }})</span>{% endif %}
+            {{ icon('down', 16) }}
+        </summary>
+        <div class="filter-fields">
+            <label>{{ _('Category') }}
+                <select name="category">
+                    <option value="">{{ _('All') }}</option>
+                    {% for group in categories %}
+                        <option value="{{ group.id }}"{% if group.id == category %} selected{% endif %}>{{ group.full_name }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <div class="point-bounds">
+                <label>{{ _('Min points') }}
+                    <input id="point-start" type="number" step="any" name="point_start" value="{{ point_start if point_start is not none else '' }}">
+                </label>
+                <label>{{ _('Max points') }}
+                    <input id="point-end" type="number" step="any" name="point_end" aria-describedby="range-error"
+                           value="{{ point_end if point_end is not none else '' }}">
+                </label>
+                <span class="field-error" id="range-error" role="alert"{% if not invalid_range %} hidden{% endif %}>{{ _('Maximum points must be at least the minimum.') }}</span>
+            </div>
+            <label>{{ _('Sort by') }}
+                <select name="order">
+                    {% for key, label in sort_options %}
+                        {% if key in sort_links and (key != 'solved' or request.user.is_authenticated) and (key != 'editorial' or not request.in_contest) %}
+                            {% for prefix, direction in [('-', _('Descending')), ('', _('Ascending'))] %}
+                                <option value="{{ prefix }}{{ key }}"{% if order == prefix + key %} selected{% endif %}>{{ label }} · {{ direction }}</option>
+                            {% endfor %}
+                        {% endif %}
+                    {% endfor %}
+                </select>
+            </label>
+        </div>
+        <div class="filter-checks">
+            {% if has_fts %}
+                <label><input type="checkbox" name="full_text" value="1"{% if full_text %} checked{% endif %}> {{ _('Full text search') }}</label>
+            {% endif %}
+            {% if request.user.is_authenticated and not request.in_contest %}
+                <label>{{ _('My progress') }}
+                    <select name="progress">
+                        <option value="">{{ _('All problems') }}</option>
+                        <option value="unsolved"{% if hide_solved %} selected{% endif %}>{{ _('Unsolved') }}</option>
+                        <option value="attempted"{% if progress == 'attempted' %} selected{% endif %}>{{ _('In progress') }}</option>
+                        <option value="solved"{% if progress == 'solved' %} selected{% endif %}>{{ _('Solved') }}</option>
+                    </select>
+                </label>
+            {% elif request.user.is_authenticated %}
+                <label><input type="checkbox" name="hide_solved" value="1"{% if hide_solved %} checked{% endif %}> {{ _('Hide solved problems') }}</label>
+            {% endif %}
+            {% if not request.in_contest %}
+                <label><input type="checkbox" name="has_public_editorial" value="1"{% if has_public_editorial %} checked{% endif %}> {{ _('Has editorial') }}</label>
+            {% endif %}
+            <label><input type="checkbox" name="show_types" value="1"{% if show_types %} checked{% endif %}> {{ _('Show problem types') }}</label>
+        </div>
+        {% if problem_types %}
+            <details class="problem-types"{% if selected_types %} open{% endif %}>
+                <summary>{{ _('Problem types') }}{% if selected_types %} ({{ selected_types|length }}){% endif %}</summary>
+                {% if problem_types|length > 10 %}
+                    <input type="search" id="type-filter" hidden aria-label="{{ _('Filter by type...') }}" placeholder="{{ _('Filter by type...') }}">
+                {% endif %}
+                <div class="filter-checks">
+                    {% for type in problem_types %}
+                        <label><input type="checkbox" name="type" value="{{ type.id }}"{% if type.id in selected_types %} checked{% endif %}> {{ user_trans(type.full_name) }}</label>
+                    {% endfor %}
+                </div>
+                <p hidden role="status">{{ _('No matches') }}</p>
+            </details>
+        {% endif %}
+        <div class="filter-actions">
+            <button type="submit">{{ _('Apply') }}</button>
+            {% if not (filter_active or search_query) or (not problems and not search_error) %}
+                <button type="submit" name="clear" class="btn-ghost" formnovalidate>{{ _('Clear filters') }}</button>
+            {% endif %}
+        </div>
+    </details>
+    <span class="problem-results">{{ _('Problems') }} ({{ paginator.count }})</span>
+    {% if filter_active or (search_query and (problems or search_error)) %}
+        <div class="applied-filters" role="group" aria-label="{{ _('Applied filters') }}">
+            {% if progress or hide_solved %}
+                {{ remove_filter('progress', _('Solved') if progress == 'solved' else _('In progress') if progress == 'attempted' else _('Unsolved')) }}
+            {% endif %}
+            {% if point_start is not none or point_end is not none %}
+                {% set low = point_start|string if point_start is not none else '' %}
+                {% set high = point_end|string if point_end is not none else '' %}
+                {% set bounds = low.removesuffix('.0') ~ '–' ~ high.removesuffix('.0') if low and high else
+                                '≥ ' ~ low.removesuffix('.0') if low else '≤ ' ~ high.removesuffix('.0') %}
+                {{ remove_filter('points', _('Points') ~ ' ' ~ bounds) }}
+            {% endif %}
+            {% for group in categories if group.id == category %}
+                {{ remove_filter('category', group.full_name) }}
+            {% endfor %}
+            {% for type in problem_types if type.id in selected_types %}
+                {{ remove_filter('type:' ~ type.id, user_trans(type.full_name)) }}
+            {% endfor %}
+            {% if full_text %}{{ remove_filter('full_text', _('Full text search')) }}{% endif %}
+            {% if has_public_editorial %}{{ remove_filter('has_public_editorial', _('Has editorial')) }}{% endif %}
+            {% if show_types %}{{ remove_filter('show_types', _('Show problem types')) }}{% endif %}
+            {% if order != default_order %}
+                {% for key, label in sort_options if order.lstrip('-') == key %}
+                    {{ remove_filter('order', label ~ (' ↓' if order.startswith('-') else ' ↑')) }}
+                {% endfor %}
+            {% endif %}
+            {% if problems or search_error %}
+                <button type="submit" name="clear" class="btn-ghost" formnovalidate>{{ _('Clear filters') }}</button>
+            {% endif %}
+        </div>
+    {% endif %}
+</form>

@@ -910,6 +910,17 @@ class ContestListTagFilterTestCase(TestCase):
         self.assertEqual(response.context['current_contests'], [])
         self.assertEqual(response.context['future_contests'], [])
 
+    def test_search_and_tag_filter_every_section_together(self):
+        response = self.client.get(reverse('contest_list'), {'tag': self.algorithm_tag.name, 'search': 'current'})
+        self.assertEqual(response.context['current_contests'], [self.current_contest])
+        self.assertEqual(response.context['future_contests'], [])
+        self.assertFalse(response.context['past_contests'])
+
+        response = self.client.get(reverse('contest_list'), {'tag': self.beginner_tag.name, 'search': 'tagged'})
+        self.assertEqual(response.context['current_contests'], [])
+        self.assertEqual(response.context['future_contests'], [])
+        self.assertFalse(response.context['past_contests'])
+
     def test_filter_is_preserved_in_search_sort_and_pagination(self):
         response = self.client.get(reverse('contest_list'), {
             'tag': self.algorithm_tag.name,
@@ -917,7 +928,9 @@ class ContestListTagFilterTestCase(TestCase):
             'order': 'name',
         })
 
-        self.assertContains(response, 'name="tag" value="algorithm"')
+        self.assertContains(response, '<select name="tag"')
+        self.assertContains(response, '<option value="algorithm" selected>')
+        self.assertContains(response, 'name="search" value="tagged"')
         self.assertIn('tag=algorithm', response.context['sort_links']['user_count'])
         self.assertIn('tag=algorithm', response.context['page_prefix'])
 

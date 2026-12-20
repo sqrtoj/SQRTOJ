@@ -1,0 +1,8 @@
+{% load i18n %}
+<form id="empty-action-form" method="post" data-confirm="{% trans 'Are you sure?' %}"
+      data-discard="{% trans 'Continuing will discard your unsaved changes on this page.' %}">
+    {% csrf_token %}
+    <noscript>
+        <label><input type="checkbox" required> {% trans "Confirm this operation without saving the form" %}</label>
+    </noscript>
+</form>

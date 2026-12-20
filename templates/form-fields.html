@@ -1,0 +1,58 @@
+{% macro field_row(field, label=None, wide=false) %}
+    {% set attrs = {} %}
+    {% set checked = field.field.widget.input_type == 'checkbox' %}
+    {% if field.errors %}
+        {% set updated = attrs.update({'aria-invalid': 'true', 'aria-describedby': field.auto_id + '-error'}) %}
+    {% elif field.help_text %}
+        {% set updated = attrs.update({'aria-describedby': field.auto_id + '-help'}) %}
+    {% endif %}
+    <div class="form-field{% if wide %} form-field-wide{% endif %}">
+        <label for="{{ field.id_for_label }}"{% if checked %} class="check-field"{% endif %}>
+            {% if checked %}{{ field.as_widget(attrs=attrs) }}{% endif %}
+            {{ label or field.label }}{% if field.field.widget.input_type == 'datetime-local' %} ({{ request.profile.timezone }}){% endif %}{% if field.field.required and not field.form.empty_permitted and not checked %}<span aria-hidden="true"> *</span>{% endif %}
+        </label>
+        {% if not checked %}{{ field.as_widget(attrs=attrs) }}{% endif %}
+        {% if field.name == field.form.user_list_field %}
+            {% set names = field.form.additional_usernames %}
+            <details class="user-batch"{% if names.value() or names.errors %} open{% endif %}>
+                <summary>{{ _('Add usernames') }}</summary>
+                <div class="user-batch-fields">
+                    <label class="visually-hidden" for="{{ field.auto_id }}-names">{{ names.label }}</label>
+                    <textarea id="{{ field.auto_id }}-names" name="{{ names.html_name }}" rows="2" autocapitalize="none"
+                              spellcheck="false" autocomplete="off"{% if names.errors %} aria-invalid="true"{% endif %}
+                              aria-describedby="{{ names.auto_id }}-help {{ field.auto_id }}-matches{% if names.errors %} {{ names.auto_id }}-error{% endif %}">{{ names.value() or '' }}</textarea>
+                    {% if names.errors %}<div id="{{ names.auto_id }}-error" role="alert">{{ names.errors }}</div>{% endif %}
+                    <div class="field-help" id="{{ names.auto_id }}-help">{{ names.help_text }}</div>
+                    <div class="u-cluster" hidden>
+                        <button type="button" class="button btn-secondary" data-add>{{ _('Add') }}</button>
+                        <button type="button" class="button btn-ghost" data-discard>{{ _('Discard list') }}</button>
+                    </div>
+                </div>
+            </details>
+            <span id="{{ field.auto_id }}-matches" class="user-matches" role="status"
+                  data-loading="{{ _('Loading…') }}" data-offline="{{ _('You are offline. Reconnect and try again.') }}"
+                  data-matched="{{ _('Matched usernames') }}" data-missing="{{ _('Correct or discard the remaining names before saving.') }}"
+                  data-failed="{{ _('Could not check usernames. Try again.') }}"></span>
+        {% endif %}
+        {% if field.errors %}<div id="{{ field.auto_id }}-error" role="alert">{{ field.errors }}</div>{% endif %}
+        {% if field.help_text %}<div id="{{ field.auto_id }}-help" class="field-help">{{ field.help_text|safe }}</div>{% endif %}
+    </div>
+{% endmacro %}
+
+{% macro hidden_fields(form) %}
+    {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
+    {% for field in form.hidden_fields() %}
+        {{ field }}
+        {% if field.errors %}<div role="alert">{{ field.errors }}</div>{% endif %}
+    {% endfor %}
+{% endmacro %}
+
+{% macro repeated_fields(formset, render_record, add_id, add_label) %}
+    <div data-formset="{{ formset.prefix }}">
+        {{ formset.management_form }}
+        {% if formset.non_form_errors() %}<div role="alert">{{ formset.non_form_errors() }}</div>{% endif %}
+        {% for row in formset %}{{ render_record(row) }}{% endfor %}
+        <template>{{ render_record(formset.empty_form) }}</template>
+        <button class="button btn-secondary" type="button" id="{{ add_id }}" data-add-record hidden>{{ add_label }}</button>
+    </div>
+{% endmacro %}

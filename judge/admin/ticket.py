@@ -2,6 +2,7 @@ from django.contrib.admin import ModelAdmin
 from django.contrib.admin.options import StackedInline
 from django.forms import ModelForm
 from django.urls import reverse_lazy
+from django.utils.translation import gettext_lazy as _
 
 from judge.models import TicketMessage
 from judge.widgets import AdminHeavySelect2MultipleWidget, AdminHeavySelect2Widget, AdminMartorWidget
@@ -17,6 +18,8 @@ class TicketMessageForm(ModelForm):
 
 class TicketMessageInline(StackedInline):
     model = TicketMessage
+    verbose_name = _('Reply')
+    verbose_name_plural = _('Messages')
     form = TicketMessageForm
     fields = ('user', 'body')
 

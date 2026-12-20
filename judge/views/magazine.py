@@ -5,5 +5,5 @@ from judge.utils.views import TitleMixin
 
 
 class MagazinePage(TitleMixin, TemplateView):
-    title = _('VNOI Magazine 2024')
+    title = _('VNOI Magazine')
     template_name = 'magazine.html'

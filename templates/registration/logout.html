@@ -1,4 +1,5 @@
-{% extends "base.html" %}
-{% block body %}
-    <h3>{{ _('See you later!') }}</h3>
+{% extends "registration/account.html" %}
+
+{% block account_body %}
+    <a class="button" href="{{ url('problem_list') }}">{{ _('Browse problems') }}</a>
 {% endblock %}
