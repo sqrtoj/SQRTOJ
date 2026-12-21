@@ -24,6 +24,7 @@
                       data-filtered="{{ _('This participant is hidden by the organization filter.') }}"
                       {% else %}data-url="{{ rank_suggestions }}"
                       action="{{ rank_search }}"{% endif %}>
+                    {% if rank_search %}<input type="hidden" name="return_page" value="{{ page_obj.number }}">{% endif %}
                     {% if rank_order %}<input type="hidden" name="order" value="{{ rank_order }}">{% endif %}
                     <label class="visually-hidden" for="search-handle">{{ search_label }}</label>
                     <input id="search-handle" type="search" name="handle" list="user-suggestions" required

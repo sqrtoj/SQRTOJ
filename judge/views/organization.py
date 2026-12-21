@@ -243,7 +243,8 @@ class OrganizationMemberLookup(PublicOrganizationMixin, View):
             raise PermissionDenied()
         profiles = listed_members(self.organization)
         if not self.suggestions:
-            return find_in_ranking(request, self.organization.get_users_url(), OrganizationUsers, profiles)
+            return find_in_ranking(request, self.organization.get_users_url(), OrganizationUsers(), profiles,
+                                   roster=True)
 
         term = request.GET.get('term', '').strip()
         if not term:

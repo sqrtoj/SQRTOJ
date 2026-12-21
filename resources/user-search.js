@@ -48,10 +48,10 @@
                 if (focus) (row ? reveal : input).focus();
                 return;
             }
-            var hash = '#!' + encodeURIComponent(username(row));
-            if (hash !== location.hash) history.replaceState(history.state, '', hash);
         }
         if (!row || row.hidden) return;
+        var hash = (local ? '#!' : '#user-') + encodeURIComponent(username(row));
+        if (hash !== location.hash) history.replaceState(history.state, '', hash);
         row.classList.add('highlight');
         if (!focus) return;
         var link = row.querySelector('.user-name a, .user-name .wrap-name');

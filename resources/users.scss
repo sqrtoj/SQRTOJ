@@ -196,6 +196,9 @@ span.organization { font-size: var(--text-xs); }
     }
     :where(.member-actions) { width: 7rem; }
     tr:is(:target, .highlight) .rank-cell { color: var(--color-accent); box-shadow: inset 3px 0 currentColor; }
+    @media (forced-colors: active) {
+        tr:is(:target, .highlight) { outline: 2px solid Highlight; outline-offset: -2px; }
+    }
     [data-compact] & td { padding-block: 0; }
     @container members (min-width: 42rem) {
         .username { width: 20%; }

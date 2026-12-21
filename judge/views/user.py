@@ -503,12 +503,12 @@ def users(request):
 
 
 def user_ranking_redirect(request):
-    return find_in_ranking(request, reverse('user_list'), UserList, Profile.objects.filter(is_unlisted=False))
+    return find_in_ranking(request, reverse('user_list'), UserList(), Profile.objects.filter(is_unlisted=False))
 
 
 def user_contributor_redirect(request):
     profiles = Profile.objects.filter(is_unlisted=False)
-    return find_in_ranking(request, reverse('contributors_list'), ContribList, profiles)
+    return find_in_ranking(request, reverse('contributors_list'), ContribList(), profiles)
 
 
 class UserLogoutView(TitleMixin, TemplateView):

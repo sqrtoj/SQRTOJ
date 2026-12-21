@@ -104,9 +104,18 @@ class RankingDisplayTestCase(TestCase):
         hidden.profile.save(update_fields=['is_unlisted'])
         for route, listing in [('user_ranking_redirect', 'user_list'),
                                ('user_contributor_redirect', 'contributors_list')]:
+            doc = fromstring(self.client.get(reverse(listing)).content)
+            form = doc.get_element_by_id('user-search')
+            self.assertEqual(form.get('action'), reverse(route))
+            fields = dict(form.form_values())
+            self.assertEqual(fields['return_page'], '1')
             for handle in ('unlisted', 'missing', '', '<script>'):
                 with self.subTest(route=route, handle=handle):
-                    response = self.client.get(reverse(route), {'handle': handle}, follow=True)
+                    direct = self.client.get(reverse(route), {'handle': handle})
+                    self.assertEqual(direct.status_code, 404)
+                    retry, = fromstring(direct.content).xpath('//section[@class="message-page"]//a/@href')
+                    response = self.client.get(reverse(route), {**fields, 'handle': handle}, follow=True)
+                    self.assertEqual(response.redirect_chain, [(retry, 302)])
                     self.assertEqual(response.request['PATH_INFO'], reverse(listing))
                     self.assertContains(response, 'aria-describedby="search-feedback" aria-invalid="true"')
                     self.assertContains(response, 'action="%s"' % reverse(route))
@@ -114,6 +123,29 @@ class RankingDisplayTestCase(TestCase):
                     self.assertNotContains(response, 'id="user-unlisted"')
         response = self.client.get(reverse('user_search_select2_ajax'), {'term': 'unlisted'})
         self.assertEqual(response.json()['results'], [])
+
+    @patch('judge.views.user.UserList.paginate_by', 1)
+    @patch('judge.views.user.ContribList.paginate_by', 1)
+    def test_retry_preserves_form_page_and_order_but_rejects_stale_pages(self):
+        create_user('another')
+        for listing, order in [('user_list', 'rating'), ('contributors_list', 'contribution_points')]:
+            url = reverse(listing)
+            doc = fromstring(self.client.get(url, {'page': 2, 'order': order}).content)
+            form = doc.get_element_by_id('user-search')
+            fields = dict(form.form_values(), handle='unknown')
+            self.assertEqual(fields['return_page'], '2')
+            response = self.client.get(form.get('action'), fields)
+            self.assertRedirects(response, url + '?order=' + order + '&page=2&missing=unknown#search-handle')
+            for raw in ('', '-1', '3', '9' * 100, '//example.org'):
+                with self.subTest(listing=listing, page=raw):
+                    response = self.client.get(form.get('action'), {**fields, 'return_page': raw})
+                    self.assertEqual(response.url, url + '?order=' + order + '&missing=unknown#search-handle')
+
+    def test_the_home_lookup_can_correct_an_unknown_handle_on_the_board(self):
+        form = fromstring(self.client.get('/').content).get_element_by_id('user-search')
+        fields = dict(form.form_values(), handle='absent')
+        self.assertRedirects(self.client.get(form.get('action'), fields),
+                             reverse('user_list') + '?missing=absent#search-handle')
 
     def test_my_rank_links_to_a_listed_profile_on_the_page_without_script(self):
         solver = create_user('Runner')

@@ -1,7 +1,9 @@
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from django.http import HttpResponseRedirect
+from django.shortcuts import render
 from django.urls import reverse
+from django.utils.translation import gettext as _
 
 from judge.utils.ranker import profile_page, rank_page
 from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin
@@ -27,7 +29,7 @@ class ProfileRankingMixin(QueryStringSortMixin, DiggPaginatorMixin):
         if context['rank_search'] and self.show_my_rank():
             username = self.request.user.username
             if any(user.pk == self.request.profile.pk for user in users):
-                context['my_rank_url'] = '#user-' + username
+                context['my_rank_url'] = '#user-' + quote(username, safe='')
             else:
                 query = {'handle': username}
                 if context['rank_order']:
@@ -38,22 +40,39 @@ class ProfileRankingMixin(QueryStringSortMixin, DiggPaginatorMixin):
         return context
 
 
-def find_in_ranking(request, base_url, ranking, profiles):
+def _return_page(value, profiles, page_size):
+    if not value or len(value) > 10 or not value.isascii() or not value.isdigit():
+        return 1
+    page = int(value)
+    if page > 1 and (page - 1) * page_size < profiles.count():
+        return page
+    return 1
+
+
+def find_in_ranking(request, base_url, ranking, profiles, *, roster=False):
     username = request.GET.get('handle', '').strip()
-    order = request.GET.get('order', '')
-    if order.removeprefix('-') not in ranking.all_sorts:
-        order = ranking.default_sort
+    order = ranking.get_sort_order(request)
     query = {'order': order} if order != ranking.default_sort else {}
     user = None
     if username:
         user = (profiles.filter(user__username__iexact=username).select_related('user')
                 .only('user__username', order.lstrip('-')).first())
-    if user is None:
-        query['missing'] = username
-        return HttpResponseRedirect('%s?%s#search-handle' % (base_url, urlencode(query)))
-
-    page = profile_page(profiles, user, order, ranking.paginate_by)
+    if user is not None:
+        page = profile_page(profiles, user, order, ranking.paginate_by)
+    else:
+        page = _return_page(request.GET.get('return_page'), profiles, ranking.paginate_by)
     if page > 1:
         query['page'] = page
+    if user is None:
+        # Forms and scoped rosters offer an inline retry. Direct public links
+        # report the same 404 for unknown and unlisted profiles.
+        query['missing'] = username
+        retry = '%s?%s#search-handle' % (base_url, urlencode(query))
+        if roster or 'return_page' in request.GET:
+            return HttpResponseRedirect(retry)
+        return render(request, 'user/ranking-missing.html', {
+            'title': _('Find user'), 'code': 404, 'retry': retry,
+        }, status=404)
+
     suffix = '?' + urlencode(query) if query else ''
-    return HttpResponseRedirect('%s%s#user-%s' % (base_url, suffix, user.user.username))
+    return HttpResponseRedirect('%s%s#user-%s' % (base_url, suffix, quote(user.user.username, safe='')))

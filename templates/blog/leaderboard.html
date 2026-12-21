@@ -23,6 +23,7 @@
     </header>
     <form class="inline-search" id="user-search" action="{{ url('user_ranking_redirect') }}"
           role="search" aria-label="{{ _('Find user') }}" data-url="{{ url('user_search_select2_ajax') }}">
+        <input type="hidden" name="return_page" value="1">
         <label class="search-input">
             {{ icon('search', 18) }}<span class="visually-hidden">{{ _('Find user') }}</span>
             <input id="handle" type="search" name="handle" list="user-suggestions" autocomplete="off"

@@ -1,0 +1,8 @@
+{% extends "generic-message.html" %}
+
+{% block message_body %}
+    <p class="message-body">{{ _('No match. Check the handle and try again.') }}</p>
+{% endblock %}
+{% block message_actions %}
+    <a href="{{ retry }}" class="button">{{ _('Try again') }}</a>
+{% endblock %}
