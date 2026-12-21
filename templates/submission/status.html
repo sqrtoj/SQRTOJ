@@ -3,6 +3,15 @@
 {% block header %}{% endblock %}
 
 {% block js_media %}
+    <script>
+        // Reserve the enhanced layout only until the deferred scripts have run or failed.
+        document.documentElement.classList.add('report-loading');
+        document.addEventListener('DOMContentLoaded', function () {
+            document.documentElement.classList.remove('report-loading');
+        }, {once: true});
+    </script>
+    {% include "copy-code.html" %}
+    <script src="{{ static('submission-cases.js') }}" defer></script>
     <script src="{{ static('submission-status.js') }}" defer></script>
 {% endblock %}
 
@@ -11,10 +20,18 @@
          data-url="{{ url('submission_testcases_query') }}" data-id="{{ submission.id }}"
          {% if EVENT_LAST_MSG %}data-channel="sub_{{ submission.id_secret }}"{% endif %}
          data-live="{{ _('Waiting for judge updates') }}"
+         data-waiting="{{ _('Clear your selection to update the result.') }}"
+         data-loading="{{ _('Refreshing result…') }}"
+         data-changed="{{ _('This view has changed. Reload to continue.') }}"
          data-error="{{ _('Updates paused. The last known result is shown.') }}">
         <div class="judging-notice">
-            <span role="status"></span>
-            <button type="button" class="button btn-secondary" hidden>{{ _('Refresh') }}</button>
+            <span class="visually-hidden" role="status"></span>
+            <form method="get" action="{{ url('submission_status', submission.id) }}">
+                <button type="submit" id="refresh-result" class="btn-ghost"{% if submission.is_graded %} hidden{% endif %}>
+                    {{ icon('refresh', 16) }} {{ _('Refresh') }}
+                </button>
+            </form>
+            <a class="button btn-secondary" href="{{ url('submission_status', submission.id) }}" hidden>{{ _('Reload') }}</a>
         </div>
         <div id="test-cases">
             {% with full_report=true %}{% include "submission/status-testcases.html" %}{% endwith %}

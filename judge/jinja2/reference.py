@@ -7,6 +7,7 @@ from ansi2html import Ansi2HTMLConverter
 from django.contrib.auth.models import AbstractUser
 from django.contrib.flatpages.models import FlatPage
 from django.contrib.redirects.models import Redirect
+from django.templatetags.static import static
 from django.urls import Resolver404, resolve, reverse
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
@@ -181,6 +182,14 @@ def item_title(item):
     return '<Unknown>'
 
 
+@registry.filter
+def badge_image(url):
+    # The original Admins badge predates fingerprinted assets and alternate site origins.
+    if url == 'https://sqrtoj.edu.vn/static/icons/logo.svg':
+        return static('icons/logo.svg')
+    return url
+
+
 @registry.function
 def link_user(user):
     if isinstance(user, Profile):
@@ -192,10 +201,11 @@ def link_user(user):
     else:
         raise ValueError('Expected profile or user, got %s' % (type(user),))
 
-    if isinstance(profile, Profile) and profile.display_badge:
-        display_badge_img = f'<img src="{escape(profile.display_badge.mini)}"' \
-                            f' title="{escape(profile.display_badge.name)}"' \
-                            f' style="height: 1em; width: auto; margin-left: 0.25em;" />'
+    badge = profile.display_badge if isinstance(profile, Profile) else None
+    if badge and badge.mini:
+        name = escape(badge.name)
+        display_badge_img = f'<img class="user-badge" src="{escape(badge_image(badge.mini))}" ' \
+                            f'alt="{name}" title="{name}">'
     else:
         display_badge_img = ''
 

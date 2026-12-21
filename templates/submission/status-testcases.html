@@ -1,12 +1,24 @@
 {% from "ui-icons.html" import icon %}
 {% from "submission/verdict.html" import result_name, result_icon %}
 {% set contest_submission = submission.contest_or_none %}
-{% set prefix_length = contest_submission.problem.output_prefix_override if contest_submission else none %}
 {% set show_cases = can_view_testcase_status or can_view_batch_status %}
 {% set show_score = show_cases and submission.has_case_score %}
 {% set is_pretest = submission.is_pretested %}
 
-<section class="result-summary" aria-labelledby="verdict-title" data-id="{{ submission.id }}"
+{% macro diagnostic(key, title, text) %}
+    <div class="report-diagnostic">
+        <div class="diagnostic-heading">
+            <strong id="{{ key }}-title">{{ title }}</strong>
+            <button type="button" class="btn-ghost" id="copy-{{ key }}" data-copy-target="#{{ key }}"
+                    aria-describedby="{{ key }}-title" hidden>
+                {{ icon('copy', 16) }} <span class="copy-label">{{ _('Copy') }}</span>
+            </button>
+        </div>
+        <pre id="{{ key }}"><code>{{ text }}</code></pre>
+    </div>
+{% endmacro %}
+
+<section class="result-summary" aria-labelledby="verdict-title" data-id="{{ submission.id }}" data-viewer="{{ request.user.pk }}"
          data-graded="{{ 1 if submission.is_graded else 0 }}" data-can-abort="{{ 1 if can_abort else 0 }}"
          data-can-rejudge="{{ 1 if can_rejudge else 0 }}">
     <div class="verdict sub-result {{ submission.display_outcome }}">
@@ -41,7 +53,7 @@
             </li>
         {% endif %}
         {% if first_failure %}
-            <li><a id="first-failure" href="#case-{{ first_failure }}">{{ _('First failed case') }} {{ icon('down', 16) }}</a></li>
+            <li><a id="first-failure" href="#case-{{ first_failure.id }}">{{ _('First failed case') }} #{{ first_failure.case }} {{ icon('down', 16) }}</a></li>
         {% endif %}
     </ul>
     {% if not show_cases and submission.has_case_score %}
@@ -52,38 +64,76 @@
     {% endif %}
     {% if submission.status == 'IE' %}
         {% include "submission/internal-error-message.html" %}
+    {% elif submission.error and submission.error.strip() %}
+        {% if submission.status == 'CE' %}
+            {{ diagnostic('compiler-output', _('Compiler output'), submission.error|ansi2html) }}
+        {% else %}
+            {{ diagnostic('compiler-output', _('Compilation Warnings'), submission.error|ansi2html) }}
+        {% endif %}
     {% elif submission.status == 'CE' %}
-        <pre>{{ submission.error|ansi2html }}</pre>
-    {% elif submission.error %}
-        <h3>{{ _('Compilation Warnings') }}</h3>
-        <pre>{{ submission.error|ansi2html }}</pre>
+        <p>{{ _('No compiler output is available for this submission.') }}</p>
     {% endif %}
 </section>
 
 {% if full_report|default(false) %}{% include "submission/actions.html" %}{% endif %}
 
-<div id="case-report">
+<div id="case-report" data-access="{{ report_access }}{% if request.in_contest %} contest{% endif %}">
 {% if show_cases and (batches or submission.status == 'D') and submission.status not in ('IE', 'CE', 'QU', 'P') %}
     <div class="case-tools">
-        <h2 class="case-heading">{{ _('Pretest Execution Results') if is_pretest else _('Execution Results') }}</h2>
+        <div class="case-overview">
+            <h2 class="case-heading" id="case-heading">
+                {% if is_pretest %}{{ _('Pretest Execution Results') }}{% else %}{{ _('Execution Results') }}{% endif %}
+            </h2>
+            {% if case_count %}
+                {% set failed_count = failed_case_ids|length %}
+                <span class="case-count" role="status"
+                      data-filtered="{{ _('Showing %(shown)d of %(total)d', shown=failed_count, total=case_count) }}">
+                    {% trans trimmed count=case_count %}{{ count }} case{% pluralize %}{{ count }} cases{% endtrans %}
+                </span>
+            {% endif %}
+        </div>
         {% if case_count %}
-            <span class="case-count">
-                {% trans trimmed count=case_count %}{{ count }} case{% pluralize %}{{ count }} cases{% endtrans %}
-            </span>
-            {% if failed_case_ids and failed_case_ids|length < case_count %}
-                <button type="button" id="failed-only" class="btn-ghost" aria-pressed="false" hidden>
-                    {{ icon('filters', 18) }} {{ _('Failed only') }} ({{ failed_case_ids|length }})
-                </button>
+            {% if case_count > 1 %}
+                <form id="case-jump" hidden>
+                    <label for="case-number" class="visually-hidden">{{ _('Case number') }}</label>
+                    <input id="case-number" type="text" inputmode="numeric" autocomplete="off" placeholder="{{ _('Case #') }}"
+                           aria-describedby="case-error">
+                    <button type="submit" id="go-to-case" class="btn-ghost" aria-label="{{ _('Go to case') }}" title="{{ _('Go to case') }}">
+                        {{ icon('arrow', 16) }}
+                    </button>
+                </form>
+                {% if failed_count %}
+                    <div class="case-failures" role="group" aria-label="{{ _('Failed cases') }}" hidden>
+                        {% if failed_count < case_count %}
+                            <button type="button" id="failed-only" class="btn-ghost" aria-pressed="false">
+                                {{ icon('filters', 16) }} {{ _('Failed only') }}{% if failed_count == 1 %} (1){% endif %}
+                            </button>
+                        {% endif %}
+                        {% if failed_count > 1 %}
+                            <div class="case-steps">
+                                <button type="button" id="previous-failure" class="btn-ghost" aria-label="{{ _('Previous failed case') }}" title="{{ _('Previous failed case') }}">{{ icon('up') }}</button>
+                                <span id="failure-position" role="status">{{ _('%(count)d failed', count=failed_count) }}</span>
+                                <button type="button" id="next-failure" class="btn-ghost" aria-label="{{ _('Next failed case') }}" title="{{ _('Next failed case') }}">{{ icon('down') }}</button>
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                <span id="case-error" class="field-error" role="alert" data-missing="{{ _('Enter a case number from this report.') }}"></span>
             {% endif %}
         {% endif %}
     </div>
     {% if not batches and submission.is_graded %}
         <p>{{ _('Individual test results are unavailable for this submission.') }}</p>
     {% endif %}
+    {% if can_view_testcase_status and batches %}
+        <template id="case-disclosure">
+            <button type="button" class="button btn-ghost" aria-expanded="false">{{ icon('down', 16) }}</button>
+        </template>
+    {% endif %}
     {% set case_number = counter() %}
     {% for batch in batches %}
         {% if batch.id is not none %}
-            <h3 class="batch-heading">
+            <h3 class="batch-heading" id="batch-{{ loop.index }}">
                 <span>{{ _('Batch #%(id)d', id=batch.id) }}</span>
                 {% if batch.not_graded %}
                     {{ _('Grading') }}
@@ -95,7 +145,7 @@
         {% endif %}
         {% if can_view_testcase_status %}
             <div class="testcase-table-scroll h-scrollable-table">
-                <table class="table submissions-status-table" aria-label="{{ _('Pretest Execution Results') if is_pretest else _('Execution Results') }}">
+                <table class="table submissions-status-table" aria-labelledby="case-heading{% if batch.id is not none %} batch-{{ loop.index }}{% endif %}">
                     <thead>
                         <tr>
                             <th scope="col">{{ _('Case') }}</th>
@@ -109,20 +159,11 @@
                         {% for case in batch.cases %}
                             {% set number = case_number() %}
                             {% set show_output = can_view_test and case.output %}
-                            {% set show_feedback = case.extended_feedback and ((not request.in_contest and number <= feedback_limit) or can_view_test or can_view_feedback) %}
+                            {% set show_feedback = case.extended_feedback and (can_view_feedback or number <= feedback_limit) %}
                             {% set data = cases_data.get(case.case) if can_view_test else none %}
                             {% set expandable = show_output or show_feedback or data %}
-                            <tr class="case-row" id="case-{{ case.id }}" tabindex="-1"{% if failed_case_ids and case.id in failed_case_ids %} data-failed{% endif %}>
-                                <th scope="row">
-                                    {% if expandable %}
-                                        <button type="button" class="button btn-ghost" aria-expanded="false"
-                                                aria-controls="feedback-{{ case.id }}" id="expand-{{ case.id }}">
-                                            {{ icon('down', 16) }} #{{ case.case }}
-                                        </button>
-                                    {% else %}
-                                        #{{ case.case }}
-                                    {% endif %}
-                                </th>
+                            <tr class="case-row" id="case-{{ case.id }}" data-number="{{ case.case }}" tabindex="-1"{% if failed_case_ids and case.id in failed_case_ids %} data-failed{% endif %}>
+                                <th scope="row">#{{ case.case }}</th>
                                 <td>
                                     <span class="case-result case-{{ case.result_class }}">{{ result_name(case) }}</span>
                                     {% if case.feedback %}<span class="case-note">{{ case.feedback }}</span>{% endif %}
@@ -134,22 +175,18 @@
                                 {% if batch.id is none %}<td>{{ case.points|submission_points }} / {{ case.total|submission_points }}</td>{% endif %}
                             </tr>
                             {% if expandable %}
-                                <tr id="feedback-{{ case.id }}" class="case-feedback" hidden>
+                                <tr id="feedback-{{ case.id }}" class="case-feedback">
                                     <td colspan="{{ 4 if batch.id is not none else 5 }}">
                                         {% if data %}
-                                            <strong>{{ _('Input:') }}</strong>
-                                            <pre>{{ data['input']|linebreaksbr }}</pre>
-                                            <strong>{{ _('Answer:') }}</strong>
-                                            <pre>{{ data['answer']|linebreaksbr }}</pre>
+                                            {{ diagnostic('input-' ~ case.id, _('Input:'), data['input']) }}
+                                            {{ diagnostic('answer-' ~ case.id, _('Answer:'), data['answer']) }}
                                         {% endif %}
                                         {% if show_output %}
                                             {% set output = case.output.encode("unicode-escape").decode("utf-8") %}
-                                            <strong>{{ _('Your output (clipped)') }}</strong>
-                                            <pre>{{ (output[:prefix_length] if prefix_length else output)|linebreaksbr }}</pre>
+                                            {{ diagnostic('output-' ~ case.id, _('Your output (clipped)'), output[:prefix_length] if prefix_length else output) }}
                                         {% endif %}
                                         {% if show_feedback %}
-                                            <strong>{{ _('Judge feedback') }}</strong>
-                                            <pre>{{ case.extended_feedback|linebreaksbr }}</pre>
+                                            {{ diagnostic('note-' ~ case.id, _('Judge feedback'), case.extended_feedback) }}
                                         {% endif %}
                                     </td>
                                 </tr>

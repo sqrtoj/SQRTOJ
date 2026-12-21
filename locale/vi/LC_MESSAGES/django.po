@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dmoj\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 18:25+0000\n"
+"POT-Creation-Date: 2026-12-21 19:48+0000\n"
 "PO-Revision-Date: 2020-08-23 18:59\n"
 "Last-Translator: \n"
 "Language-Team: Vietnamese\n"
@@ -618,7 +618,7 @@ msgstr "Phân loại"
 #: templates/organization/home.html:77 templates/organization/list.html:19
 #: templates/problem/data.html:56 templates/problem/data.html:151
 #: templates/problem/list.html:98 templates/problem/search-form.html:132
-#: templates/submission/status-testcases.html:105
+#: templates/submission/status-testcases.html:155
 #: templates/user/base-users-table.html:28 templates/user/user-base.html:51
 msgid "Points"
 msgstr "Điểm"
@@ -628,8 +628,8 @@ msgid "Limits"
 msgstr "Giới hạn"
 
 #: judge/admin/problem.py:157 judge/forms.py:928
-#: judge/views/problem_manage.py:98 judge/views/submission.py:566
-#: judge/views/submission.py:603
+#: judge/views/problem_manage.py:98 judge/views/submission.py:586
+#: judge/views/submission.py:623
 #: templates/admin/judge/submission/search_form.html:13
 #: templates/contest/stats.html:63 templates/problem/editor.html:9
 #: templates/problem/solution-form.html:67
@@ -745,7 +745,7 @@ msgid "Capabilities"
 msgstr "Khả năng"
 
 #: judge/admin/submission.py:41 judge/admin/ticket.py:14
-#: judge/views/status.py:26 judge/views/submission.py:565
+#: judge/views/status.py:26 judge/views/submission.py:585
 #: templates/base.html:278 templates/contest/contest.html:234
 #: templates/problem/list.html:92 templates/submission/list.html:69
 #: templates/ticket/list.html:79
@@ -768,7 +768,7 @@ msgstr "Lỗi"
 #: judge/admin/submission.py:316 judge/forms.py:929
 #: judge/views/problem_manage.py:99 templates/problem/submission-diff.html:41
 #: templates/submission/list.html:206
-#: templates/submission/status-testcases.html:102
+#: templates/submission/status-testcases.html:152
 msgid "Result"
 msgstr "Kết quả"
 
@@ -792,7 +792,7 @@ msgstr "Danh sách test"
 msgid "No test results available."
 msgstr "Chưa có kết quả chấm."
 
-#: judge/admin/submission.py:95 templates/submission/status-testcases.html:101
+#: judge/admin/submission.py:95 templates/submission/status-testcases.html:151
 msgid "Case"
 msgstr "Test"
 
@@ -863,7 +863,7 @@ msgstr "bộ nhớ"
 
 #: judge/admin/submission.py:322 judge/contest_format/icpc.py:231
 #: judge/utils/problems.py:130 judge/views/stats.py:19
-#: judge/views/submission.py:573 templates/contest/resolver.html:46
+#: judge/views/submission.py:593 templates/contest/resolver.html:46
 #: templates/contest/resolver.html:107 templates/submission/verdict.html:7
 msgid "Partial score"
 msgstr "Đúng một phần"
@@ -1431,7 +1431,7 @@ msgid "Only accept alphanumeric characters (a-z, 0-9) and underscore (_)"
 msgstr ""
 "Chỉ có thể chứa các ký tự viết thường (a-z), số (0-9) và dấu gạch dưới (_)"
 
-#: judge/forms.py:348 judge/forms.py:409 judge/views/submission.py:563
+#: judge/forms.py:348 judge/forms.py:409 judge/views/submission.py:583
 #: templates/submission/list.html:59
 msgid "Problem code"
 msgstr "Mã bài tập"
@@ -1486,7 +1486,7 @@ msgstr "Chỉ chọn mỗi ngôn ngữ một lần."
 msgid "Choose a statement for the default site language."
 msgstr "Chọn một bản đề cho ngôn ngữ mặc định của trang."
 
-#: judge/forms.py:407 judge/forms.py:432 judge/views/submission.py:386
+#: judge/forms.py:407 judge/forms.py:432 judge/views/submission.py:406
 #: judge/views/submission_rejudge.py:72 templates/contest/contest-tabs.html:18
 #: templates/contest/global-submit-widget.html:13 templates/navigation.html:41
 #: templates/organization/tabs.html:16 templates/prepare-data.html:53
@@ -3870,7 +3870,7 @@ msgstr "máy chấm"
 
 #: judge/models/submission.py:22 judge/models/submission.py:56
 #: judge/models/tests/test_submission.py:126 judge/utils/problems.py:108
-#: judge/views/submission.py:573
+#: judge/views/submission.py:593
 msgid "Accepted"
 msgstr "Kết quả đúng (AC)"
 
@@ -3928,7 +3928,7 @@ msgid "Processing"
 msgstr "Đang xử lý"
 
 #: judge/models/submission.py:38 judge/models/submission.py:68
-#: templates/submission/status-testcases.html:89
+#: templates/submission/status-testcases.html:139
 msgid "Grading"
 msgstr "Đang chấm"
 
@@ -4192,7 +4192,7 @@ msgid "message time"
 msgstr "thời gian tin nhắn"
 
 #: judge/social_auth.py:57 judge/views/register.py:27
-#: judge/views/submission.py:562 templates/admin/login.html:28
+#: judge/views/submission.py:582 templates/admin/login.html:28
 #: templates/blog/leaderboard.html:31
 #: templates/contest/combined-ranking.html:37
 #: templates/contest/official-ranking-table.html:5
@@ -5046,7 +5046,7 @@ msgstr "Không tìm thấy kỳ thi."
 msgid "Access to this contest is denied."
 msgstr "Bạn không có quyền truy cập kỳ thi này."
 
-#: judge/views/contests.py:1553 judge/views/submission.py:135
+#: judge/views/contests.py:1553 judge/views/submission.py:137
 msgid "Permission denied."
 msgstr "Từ chối quyền."
 
@@ -5123,7 +5123,7 @@ msgid "This page may have moved or may no longer be available."
 msgstr "Trang này có thể đã đổi địa chỉ hoặc không còn tồn tại."
 
 #: judge/views/error.py:57 judge/views/problem.py:1012
-#: judge/views/submission.py:178
+#: judge/views/submission.py:180
 msgid "Access denied"
 msgstr "Truy cập bị từ chối"
 
@@ -5782,121 +5782,121 @@ msgstr "Thống kê"
 msgid "Versions"
 msgstr "Phiên bản"
 
-#: judge/views/submission.py:128
+#: judge/views/submission.py:130
 #, python-format
 msgid "Permission denied. Solve %(problem)s in order to view it."
 msgstr "Từ chối quyền. Hãy giải %(problem)s để xem."
 
-#: judge/views/submission.py:133 judge/views/submission.py:135
+#: judge/views/submission.py:135 judge/views/submission.py:137
 msgid "Can't access submission"
 msgstr "Không thể xem bài nộp"
 
-#: judge/views/submission.py:139 judge/views/submission.py:146
+#: judge/views/submission.py:141 judge/views/submission.py:148
 #, python-format
 msgid "Submission of %(problem)s by %(user)s"
 msgstr "Bài nộp %(problem)s của %(user)s"
 
-#: judge/views/submission.py:179
+#: judge/views/submission.py:181
 msgid "This source cannot be viewed by normal users."
 msgstr "Người dùng thông thường không thể xem mã nguồn này."
 
-#: judge/views/submission.py:203
+#: judge/views/submission.py:205
 #, python-format
 msgid "Comparing submission %(first)s with %(second)s"
 msgstr "So sánh bài nộp %(first)s và %(second)s"
 
-#: judge/views/submission.py:385 templates/problem/problem.html:186
+#: judge/views/submission.py:405 templates/problem/problem.html:186
 #: templates/problem/problem.html:195
 msgid "All submissions"
 msgstr "Danh sách bài nộp"
 
-#: judge/views/submission.py:392
+#: judge/views/submission.py:412
 msgid "Awaiting verdict"
 msgstr "Chờ kết quả"
 
-#: judge/views/submission.py:559 templates/contest/list.html:174
+#: judge/views/submission.py:579 templates/contest/list.html:174
 #: templates/contest/resolver.html:19 templates/user/user-about.html:124
 msgid "Contest"
 msgstr "Kỳ thi"
 
-#: judge/views/submission.py:560 judge/views/submission.py:605
+#: judge/views/submission.py:580 judge/views/submission.py:625
 #: templates/base.html:280 templates/organization/home.html:17
 #: templates/submission/list.html:86
 msgid "Organization"
 msgstr "Tổ chức"
 
-#: judge/views/submission.py:561
+#: judge/views/submission.py:581
 msgid "Member organization"
 msgstr "Tổ chức của thành viên"
 
-#: judge/views/submission.py:564 judge/views/submission.py:597
+#: judge/views/submission.py:584 judge/views/submission.py:617
 #: templates/submission/list.html:73 templates/submission/list.html:78
 #: templates/submission/list.html:140 templates/user/user-about.html:42
 msgid "Submission date"
 msgstr "Ngày nộp"
 
-#: judge/views/submission.py:610
+#: judge/views/submission.py:630
 msgid "Unknown status"
 msgstr "Trạng thái không xác định"
 
-#: judge/views/submission.py:610
+#: judge/views/submission.py:630
 msgid "Unknown language"
 msgstr "Ngôn ngữ không xác định"
 
-#: judge/views/submission.py:721
+#: judge/views/submission.py:741
 msgid "Invalid date"
 msgstr "Ngày không hợp lệ"
 
-#: judge/views/submission.py:823 judge/views/submission.py:828
+#: judge/views/submission.py:843 judge/views/submission.py:848
 msgid "All my submissions"
 msgstr "Danh sách bài nộp của tôi"
 
-#: judge/views/submission.py:824 judge/views/submission.py:829
+#: judge/views/submission.py:844 judge/views/submission.py:849
 #, python-format
 msgid "All submissions by %s"
 msgstr "Danh sách bài nộp bởi %s"
 
-#: judge/views/submission.py:869 judge/views/submission.py:872
+#: judge/views/submission.py:889 judge/views/submission.py:892
 #, python-format
 msgid "All submissions for %s"
 msgstr "Danh sách bài nộp cho %s"
 
-#: judge/views/submission.py:942 judge/views/submission.py:949
+#: judge/views/submission.py:962 judge/views/submission.py:969
 #, python-format
 msgid "My submissions for %(problem)s"
 msgstr "Danh sách bài nộp của tôi cho %(problem)s"
 
-#: judge/views/submission.py:943 judge/views/submission.py:953
+#: judge/views/submission.py:963 judge/views/submission.py:973
 #, python-format
 msgid "%(user)s's submissions for %(problem)s"
 msgstr "Danh sách bài nộp của %(user)s cho %(problem)s"
 
-#: judge/views/submission.py:1095
+#: judge/views/submission.py:1115
 #, python-brace-format
 msgid "All submissions in <a href=\"{1}\">{0}</a>"
 msgstr "Danh sách các bài nộp trong <a href=\"{1}\">{0}</a>"
 
-#: judge/views/submission.py:1107 judge/views/submission.py:1125
+#: judge/views/submission.py:1127 judge/views/submission.py:1145
 #, python-format
 msgid "My submissions in %(contest)s"
 msgstr "Danh sách bài nộp của tôi trong %(contest)s"
 
-#: judge/views/submission.py:1108 judge/views/submission.py:1129
+#: judge/views/submission.py:1128 judge/views/submission.py:1149
 #, python-format
 msgid "%(user)s's submissions in %(contest)s"
 msgstr "Danh sách bài nộp của %(user)s trong %(contest)s"
 
-#: judge/views/submission.py:1146 judge/views/submission.py:1166
+#: judge/views/submission.py:1166 judge/views/submission.py:1186
 #, python-brace-format
 msgid "{user}'s submissions for {problem} in {contest}"
 msgstr "Danh sách bài nộp của {user} cho {problem} trong {contest}"
 
-#: judge/views/submission.py:1151
+#: judge/views/submission.py:1171
 #, python-brace-format
 msgid "{user}'s submissions for problem {number} in {contest}"
 msgstr "Danh sách bài nộp của {user} cho bài {number} trong {contest}"
 
-#: judge/views/submission.py:1173
+#: judge/views/submission.py:1193
 #, python-brace-format
 msgid "{user}'s submissions for problem {label} in {contest}"
 msgstr "Danh sách bài nộp của {user} cho bài {label} trong {contest}"
@@ -7815,7 +7815,7 @@ msgstr "Mở trang nộp bài đầy đủ"
 #: templates/contest/global-submit-widget.html:38
 #: templates/contest/ranking-controls.html:44
 #: templates/contest/ranking-controls.html:45 templates/prepare-data.html:32
-#: templates/status/judge-status.html:19 templates/submission/status.html:17
+#: templates/status/judge-status.html:19 templates/submission/status.html:31
 #: templates/task_status.html:32 templates/user/edit-profile.html:116
 #: templates/user/edit-profile.html:162
 msgid "Refresh"
@@ -8217,6 +8217,7 @@ msgid "Reveal"
 msgstr "Mở kết quả"
 
 #: templates/contest/resolver.html:87 templates/submission/list.html:186
+#: templates/submission/status.html:34
 msgid "Reload"
 msgstr "Tải lại"
 
@@ -8252,7 +8253,9 @@ msgid "Wrap lines"
 msgstr "Ngắt dòng"
 
 #: templates/copy-code.html:2 templates/source-reader.html:27
-#: templates/source-reader.html:29 templates/user/edit-profile.html:144
+#: templates/source-reader.html:29
+#: templates/submission/status-testcases.html:14
+#: templates/user/edit-profile.html:144
 msgid "Copy"
 msgstr "Sao chép"
 
@@ -9237,7 +9240,7 @@ msgid "(partial)"
 msgstr "(OI)"
 
 #: templates/problem/problem.html:160 templates/problem/problem.html:169
-#: templates/submission/status-testcases.html:140
+#: templates/submission/status-testcases.html:181
 msgid "Input:"
 msgstr "Đầu vào:"
 
@@ -10465,7 +10468,7 @@ msgstr "Gián đoạn cập nhật. Đang kết nối lại…"
 msgid "Could not refresh submissions."
 msgstr "Không thể làm mới danh sách bài nộp."
 
-#: templates/submission/list.html:184
+#: templates/submission/list.html:184 templates/submission/status.html:25
 msgid "This view has changed. Reload to continue."
 msgstr "Nội dung đã thay đổi. Tải lại trang để tiếp tục."
 
@@ -10482,14 +10485,14 @@ msgid "Execution time"
 msgstr "Thời gian chạy"
 
 #: templates/submission/list.html:207
-#: templates/submission/status-testcases.html:28
-#: templates/submission/status-testcases.html:103
+#: templates/submission/status-testcases.html:40
+#: templates/submission/status-testcases.html:153
 msgid "Time"
 msgstr "Thời gian"
 
 #: templates/submission/list.html:208
-#: templates/submission/status-testcases.html:31
-#: templates/submission/status-testcases.html:104
+#: templates/submission/status-testcases.html:43
+#: templates/submission/status-testcases.html:154
 msgid "Memory"
 msgstr "Bộ nhớ"
 
@@ -10584,89 +10587,142 @@ msgstr "Xem các dòng trước"
 msgid "Show more lines"
 msgstr "Xem thêm dòng"
 
-#: templates/submission/status-testcases.html:16
+#: templates/submission/status-testcases.html:28
 msgid "Pretest score"
 msgstr "Điểm pretest"
 
-#: templates/submission/status-testcases.html:20
-#: templates/submission/status-testcases.html:39
+#: templates/submission/status-testcases.html:32
+#: templates/submission/status-testcases.html:51
 msgid "Awarded points"
 msgstr "Điểm nhận được"
 
-#: templates/submission/status-testcases.html:37
+#: templates/submission/status-testcases.html:49
 msgid "Contest score"
 msgstr "Điểm kỳ thi"
 
-#: templates/submission/status-testcases.html:44
+#: templates/submission/status-testcases.html:56
 msgid "First failed case"
 msgstr "Test sai đầu tiên"
 
-#: templates/submission/status-testcases.html:48
+#: templates/submission/status-testcases.html:60
 msgid "Test details are hidden for this problem."
 msgstr "Bài này ẩn chi tiết từng bộ kiểm thử."
 
-#: templates/submission/status-testcases.html:51
+#: templates/submission/status-testcases.html:63
 msgid "Passing pretests does not guarantee a full score on system tests."
 msgstr ""
 "Đúng các pretest sẽ không đảm bảo được việc đúng toàn bộ test hệ thống."
 
-#: templates/submission/status-testcases.html:58
+#: templates/submission/status-testcases.html:69
+msgid "Compiler output"
+msgstr "Thông báo biên dịch"
+
+#: templates/submission/status-testcases.html:71
 msgid "Compilation Warnings"
 msgstr "Các cảnh báo biên dịch"
 
-#: templates/submission/status-testcases.html:68
-#: templates/submission/status-testcases.html:98
+#: templates/submission/status-testcases.html:74
+msgid "No compiler output is available for this submission."
+msgstr "Bài nộp này không có thông báo chi tiết từ trình biên dịch."
+
+#: templates/submission/status-testcases.html:85
 msgid "Pretest Execution Results"
 msgstr "Kết quả pretest"
 
-#: templates/submission/status-testcases.html:71
+#: templates/submission/status-testcases.html:91
 #, python-format
 msgid "%(count)s case"
 msgid_plural "%(count)s cases"
 msgstr[0] "%(count)s test"
 
-#: templates/submission/status-testcases.html:75
+#: templates/submission/status-testcases.html:90
+#, python-format
+msgid "Showing %(shown)d of %(total)d"
+msgstr "Hiện %(shown)d/%(total)d test"
+
+#: templates/submission/status-testcases.html:109
 msgid "Failed only"
 msgstr "Chỉ test lỗi"
 
-#: templates/submission/status-testcases.html:81
+#: templates/submission/status-testcases.html:98
+msgid "Case number"
+msgstr "Số thứ tự test"
+
+#: templates/submission/status-testcases.html:99
+msgid "Case #"
+msgstr "Test số"
+
+#: templates/submission/status-testcases.html:101
+msgid "Go to case"
+msgstr "Đến test"
+
+#: templates/submission/status-testcases.html:126
 msgid "Individual test results are unavailable for this submission."
 msgstr "Không có kết quả từng test cho bài nộp này."
 
-#: templates/submission/status-testcases.html:87
+#: templates/submission/status-testcases.html:106
+msgid "Failed cases"
+msgstr "Test lỗi"
+
+#: templates/submission/status-testcases.html:114
+msgid "Previous failed case"
+msgstr "Test lỗi trước"
+
+#: templates/submission/status-testcases.html:115
+#, python-format
+msgid "%(count)d failed"
+msgstr "%(count)d lỗi"
+
+#: templates/submission/status-testcases.html:116
+msgid "Next failed case"
+msgstr "Test lỗi tiếp theo"
+
+#: templates/submission/status-testcases.html:121
+msgid "Enter a case number from this report."
+msgstr "Nhập số test có trong bảng kết quả này."
+
+#: templates/submission/status-testcases.html:137
 #, python-format
 msgid "Batch #%(id)d"
 msgstr "Nhóm test #%(id)d"
 
-#: templates/submission/status-testcases.html:142
+#: templates/submission/status-testcases.html:182
 msgid "Answer:"
 msgstr "Kết quả:"
 
-#: templates/submission/status-testcases.html:147
+#: templates/submission/status-testcases.html:186
 msgid "Your output (clipped)"
 msgstr "Output của bạn (đã được lược bỏ)"
 
-#: templates/submission/status-testcases.html:151
+#: templates/submission/status-testcases.html:189
 msgid "Judge feedback"
 msgstr "Phản hồi từ trình chấm"
 
-#: templates/submission/status.html:13
+#: templates/submission/status.html:22
 msgid "Waiting for judge updates"
 msgstr "Đang chờ máy chấm cập nhật"
 
-#: templates/submission/status.html:14
+#: templates/submission/status.html:26
 msgid "Updates paused. The last known result is shown."
 msgstr "Đã tạm dừng cập nhật. Đây là kết quả gần nhất."
 
+#: templates/submission/status.html:23
+msgid "Clear your selection to update the result."
+msgstr "Bỏ chọn văn bản để cập nhật kết quả."
+
 #: templates/submission/status.html:24
+msgid "Refreshing result…"
+msgstr "Đang cập nhật kết quả…"
+
+#: templates/submission/status.html:41
 msgid "Are you sure you want to abort this submission?"
 msgstr "Bạn có chắc muốn dừng chấm bài này?"
 
-#: templates/submission/status.html:27
+#: templates/submission/status.html:44
 msgid "Press Ctrl-Enter or Command-Enter to abort."
 msgstr "Nhấn Ctrl-Enter hoặc Command-Enter để hủy."
 
-#: templates/submission/status.html:27
+#: templates/submission/status.html:44
 msgid "Abort"
 msgstr "Huỷ bỏ"
 
@@ -12512,7 +12568,7 @@ msgstr "Bài nộp của bạn đang được xử lý..."
 msgid "Compilation Error"
 msgstr "Biên dịch gặp lỗi"
 
-#: templates/submission/status-testcases.html:45
+#: templates/submission/status-testcases.html:85
 msgid "Execution Results"
 msgstr "Kết quả"
 

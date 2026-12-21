@@ -157,7 +157,7 @@
                 <div class="profile-badges">
                     {% for badge in badges %}
                         <figure class="profile-badge">
-                            {% if badge.full_size or badge.mini %}<img src="{{ badge.full_size or badge.mini }}" alt="" loading="lazy">{% endif %}
+                            {% if badge.full_size or badge.mini %}<img src="{{ (badge.full_size or badge.mini)|badge_image }}" alt="" loading="lazy">{% endif %}
                             <figcaption>{{ badge.name }}</figcaption>
                         </figure>
                     {% endfor %}

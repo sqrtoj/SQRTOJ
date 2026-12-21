@@ -123,7 +123,8 @@
     @media (min-width: 48rem) and (pointer: fine) and (hover: hover) and (not (any-pointer: coarse)) {
         --nav-height: max(var(--space-7), 2.5rem);
         :where(#problem-table, #submissions-table, .users-table, .organization-table,
-               #ranking-table, #combined-ranking-table, #result_list, #change-history, #recoverlist) {
+               #ranking-table, #combined-ranking-table, #result_list, #change-history, #recoverlist,
+               .submissions-status-table) {
             --target: var(--space-6);
         }
     }

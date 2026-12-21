@@ -18,10 +18,12 @@ from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.utils.functional import cached_property
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _, gettext_lazy
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import DetailView, ListView
 
@@ -244,6 +246,7 @@ def can_abort_submission(request, submission):
     )
 
 
+@method_decorator(never_cache, name='dispatch')
 class SubmissionStatus(SubmissionDetailBase):
     template_name = 'submission/status.html'
 
@@ -281,17 +284,29 @@ class SubmissionStatus(SubmissionDetailBase):
         # A batch may start with a short-circuited case. Its summary cannot
         # tell us which individual cases the reader should investigate.
         if can_view_cases and submission.status == 'D':
-            failed = [case.id for case in cases if case_failed(case)]
+            failed = [case for case in cases if case_failed(case)]
             context['case_count'] = len(cases)
-            context['failed_case_ids'] = set(failed)
+            context['failed_case_ids'] = {case.id for case in failed}
             context['first_failure'] = failed[0] if failed else None
 
-        context['feedback_limit'] = min(3, len(cases) - 1)
-        if submission.contest_object and not submission.contest_object.ended:
-            context['feedback_limit'] = 0
-
-        context['can_view_feedback'] = self.request.user.is_superuser or can_edit_problem or \
-            submission.problem.allow_view_feedback
+        # Use the same limits for rendering and for invalidating a selected live report.
+        feedback_limit = 0
+        if can_view_cases and not self.request.in_contest and (
+                not submission.contest_object or submission.contest_object.ended):
+            feedback_limit = max(0, min(3, len(cases) - 1))
+        context['feedback_limit'] = feedback_limit
+        context['can_view_feedback'] = context['can_view_test'] or self.request.user.is_superuser or \
+            can_edit_problem or problem.allow_view_feedback
+        contest_submission = submission.contest_or_none
+        context['prefix_length'] = 0
+        if contest_submission and context['can_view_test']:
+            context['prefix_length'] = contest_submission.problem.output_prefix_override or 0
+        if can_view_cases:
+            feedback = 'all' if context['can_view_feedback'] else str(feedback_limit)
+            tests = str(context['prefix_length']) if context['can_view_test'] else 'hidden'
+            context['report_access'] = 'cases:%s:%s' % (feedback, tests)
+        else:
+            context['report_access'] = 'batches' if can_view_batches else 'summary'
         context['time_limit'] = submission.problem.time_limit
         try:
             lang_limit = submission.problem.language_limits.get(language=submission.language)
@@ -305,6 +320,11 @@ class SubmissionStatus(SubmissionDetailBase):
 class SubmissionTestCaseQuery(SubmissionStatus):
     template_name = 'submission/status-testcases.html'
     show_source_actions = False
+
+    def handle_no_permission(self):
+        if self.request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return HttpResponse(status=401)
+        return super().handle_no_permission()
 
     def get(self, request, *args, **kwargs):
         try:

@@ -5,13 +5,15 @@ import pytz
 from django.core.cache import cache
 from django.db import connection
 from django.db.models.functions import TruncDate
+from django.templatetags.static import static
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from lxml.html import fromstring
 
-from judge.models import Contest, Language, Profile, Rating, Submission
+from judge.jinja2.reference import link_user
+from judge.models import Badge, Contest, Language, Profile, Rating, Submission
 from judge.models.tests.util import create_contest, create_contest_participation, create_problem, create_user
 from judge.utils.local_dates import local_day_bounds
 
@@ -33,6 +35,28 @@ class ProfileActivityTestCase(TestCase):
 
     def setUp(self):
         cache.clear()
+
+    def test_badges_resolve_only_the_original_site_logo_on_the_current_host(self):
+        mini = 'https://sqrtoj.edu.vn/static/icons/logo.svg'
+        external = 'https://example.org/static/icons/logo.svg?a=1&b=2'
+        badge = Badge.objects.create(name='Admins "<team>"', mini=mini)
+        profile = self.user.profile
+        profile.badges.add(badge)
+        profile.display_badge = badge
+        profile.save(update_fields=['display_badge'])
+        image, = fromstring(link_user(profile)).xpath('./img')
+        self.assertEqual(image.get('src'), static('icons/logo.svg'))
+        self.assertEqual(image.get('alt'), badge.name)
+        self.assertEqual(image.get('title'), badge.name)
+        for url, expected in [('', static('icons/logo.svg')), (external, external)]:
+            badge.full_size = url
+            badge.save(update_fields=['full_size'])
+            page = fromstring(self.client.get(self.url).content)
+            self.assertEqual(page.xpath('//figure[@class="profile-badge"]/img/@src'), [expected])
+        badge.mini = external
+        self.assertEqual(fromstring(link_user(profile)).xpath('./img/@src'), [external])
+        badge.mini = ''
+        self.assertFalse(fromstring(link_user(profile)).xpath('./img'))
 
     def attempt(self, problem=None, contest=None, date=None):
         attempt = Submission.objects.create(

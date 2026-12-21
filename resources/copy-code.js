@@ -70,17 +70,21 @@
         bind(button, function () { return code.isConnected ? code.textContent : ''; });
     }
 
-    document.querySelectorAll('button[data-copy-target]').forEach(function (button) {
-        var code = document.querySelector(button.dataset.copyTarget);
-        var original = button.dataset.original && document.getElementById(button.dataset.original);
-        if (original) {
-            var source = JSON.parse(original.textContent);
-            original.remove();
-            bind(button, function () { return source; });
-        } else if (code) {
-            bindCode(button, code);
-        }
-    });
+    // Live reports insert freshly authorized diagnostics after the initial page load.
+    window.bindCopyTargets = function (root) {
+        root.querySelectorAll('button[data-copy-target]').forEach(function (button) {
+            var code = root.querySelector(button.dataset.copyTarget);
+            var original = button.dataset.original && document.getElementById(button.dataset.original);
+            if (original) {
+                var source = JSON.parse(original.textContent);
+                original.remove();
+                bind(button, function () { return source; });
+            } else if (code && code.textContent) {
+                bindCode(button, code);
+            }
+        });
+    };
+    window.bindCopyTargets(document);
     document.querySelectorAll('button[data-copy-link]').forEach(function (button) {
         bind(button, function () { return new URL(button.dataset.copyLink, location.href).href; });
     });

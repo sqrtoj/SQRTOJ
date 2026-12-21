@@ -1,142 +1,166 @@
 (function () {
     'use strict';
-    var panel = document.querySelector('.judging-status');
-    var list = panel.querySelector('#test-cases');
-    var abort = panel.querySelector('#abort-button');
-    var notice = panel.querySelector('.judging-notice');
-    var label = notice.querySelector('[role=status]');
-    var retry = notice.querySelector('button');
-    var pending = list.querySelector('.result-summary').dataset.graded !== '1';
-    var timer;
-    var loading = false;
-    var requested = false;
-    var failures = 0;
+    // Leave server-rendered feedback and the native refresh form usable on a partial load.
+    if (typeof initSubmissionCases !== 'function') return;
+    const panel = document.querySelector('.judging-status');
+    const list = panel.querySelector('#test-cases');
+    const abort = panel.querySelector('#abort-button');
+    const rejudge = list.querySelector('[data-rejudge]');
+    const viewer = list.querySelector('.result-summary').dataset.viewer;
+    const notice = panel.querySelector('.judging-notice');
+    const label = notice.querySelector('[role=status]');
+    const retry = notice.querySelector('button');
+    const reload = notice.querySelector('a');
+    let cases = initSubmissionCases(list);
+    let pending = list.querySelector('.result-summary').dataset.graded !== '1';
+    let timer;
+    let request;
+    let requested = false;
+    let failures = 0;
+    let waiting = false;
+    let inactive = false;
+    let lostAccess = false;
+    let verdict = '';
 
-    function setExpanded(button, expanded) {
-        button.setAttribute('aria-expanded', String(expanded));
-        document.getElementById(button.getAttribute('aria-controls')).hidden = !expanded;
-    }
+    window.addEventListener('hashchange', function () { cases?.reveal(); });
+    if (location.hash) cases.reveal();
 
-    function filterCases(enabled) {
-        var toggle = list.querySelector('#failed-only');
-        if (!toggle) return;
-        toggle.hidden = false;
-        toggle.setAttribute('aria-pressed', String(enabled));
-        list.querySelectorAll('.testcase-table-scroll').forEach(function (table) {
-            var visible = false;
-            table.querySelectorAll('.case-row').forEach(function (row) {
-                row.hidden = enabled && !row.hasAttribute('data-failed');
-                visible = visible || !row.hidden;
-                var feedback = row.nextElementSibling;
-                if (feedback && feedback.matches('.case-feedback')) {
-                    feedback.hidden = row.hidden || !row.querySelector('[aria-expanded=true]');
-                }
-            });
-            table.hidden = !visible;
-            var heading = table.previousElementSibling;
-            if (heading && heading.matches('.batch-heading')) heading.hidden = !visible;
-        });
-    }
-
-    function revealLinkedCase() {
-        if (!/^#case-\d+$/.test(location.hash)) return;
-        var row = document.getElementById(location.hash.slice(1));
-        if (!row || !row.hidden) return;
-        filterCases(false);
-        row.focus({preventScroll: true});
-        row.scrollIntoView({block: 'nearest'});
-    }
-
-    var filter = list.querySelector('#failed-only');
-    if (filter) filter.hidden = false;
-    window.addEventListener('hashchange', revealLinkedCase);
-    list.addEventListener('click', function (event) {
-        var toggle = event.target.closest('#failed-only');
-        if (toggle) filterCases(toggle.getAttribute('aria-pressed') !== 'true');
-        var button = event.target.closest('button[aria-expanded]');
-        if (button) setExpanded(button, button.getAttribute('aria-expanded') !== 'true');
-    });
-
-    function showState(error) {
-        var message = error ? panel.dataset.error : (pending ? panel.dataset.live : '');
+    function showState() {
+        const online = navigator.onLine;
+        let message = verdict;
+        if (lostAccess) message = panel.dataset.changed;
+        else if (online && waiting) message = panel.dataset.waiting;
+        else if (online && request && document.activeElement === retry) message = panel.dataset.loading;
+        else if (online && failures) message = panel.dataset.error;
+        else if (online && pending) message = panel.dataset.live;
         if (label.textContent !== message) label.textContent = message;
-        retry.hidden = !error;
-        label.classList.toggle('visually-hidden', !error);
-        notice.classList.toggle('field-error', error);
+        retry.hidden = lostAccess || !(pending || failures);
+        retry.setAttribute('aria-disabled', String(!online || !!request || waiting));
+        label.classList.toggle('visually-hidden', !(lostAccess || (online && (waiting || failures))));
+        notice.classList.toggle('field-error', lostAccess || (online && failures > 0));
+        if (reload) reload.hidden = !lostAccess;
     }
 
-    function render(html) {
-        var template = document.createElement('template');
-        template.innerHTML = html;
-        var summary = template.content.querySelector('.result-summary');
-        var report = template.content.querySelector('#case-report');
-        if (!summary || !report || summary.dataset.id !== panel.dataset.id ||
-                !['0', '1'].includes(summary.dataset.graded) || !summary.querySelector('#verdict-title')) return false;
-        var active = document.activeElement;
-        var focused = active.closest('.result-summary, #case-report') ? active : null;
-        var filtered = list.querySelector('#failed-only[aria-pressed=true]');
-        var expanded = Array.from(list.querySelectorAll('[aria-expanded=true]'));
-        var positions = Array.from(list.querySelectorAll('.h-scrollable-table'), function (table) {
-            return table.scrollLeft;
-        });
-        var wasPending = pending;
-        pending = summary.dataset.graded !== '1';
-        var canAbort = pending && summary.dataset.canAbort === '1';
-        var rejudge = list.querySelector('[data-rejudge]');
-        var canRejudge = !pending && summary.dataset.canRejudge === '1';
-        var returnFocus = active === retry || (abort && !canAbort && abort.contains(active)) ||
-            (rejudge && !canRejudge && rejudge.contains(active));
+    function clearReport() {
+        const focused = panel.contains(document.activeElement);
+        lostAccess = true;
+        waiting = false;
+        cases.save();
+        cases = null;
+        list.replaceChildren();
+        if (abort) abort.remove();
+        window.trackSubmission?.(panel.dataset.id, false);
+        showState();
+        if (focused) reload?.focus();
+    }
+
+    function restoreFocus(focused, id, title) {
+        const target = id && document.getElementById(id);
+        if (!target || target.closest('[hidden]')) {
+            (document.querySelector('#failed-only:not([hidden])') || title).focus();
+            return;
+        }
+        target.focus({preventScroll: true});
+        if (target instanceof HTMLInputElement) {
+            target.setSelectionRange(focused.selectionStart, focused.selectionEnd, focused.selectionDirection);
+        }
+    }
+
+    function updateActions(summary) {
+        const graded = summary.dataset.graded === '1';
+        const active = document.activeElement;
+        const canAbort = !graded && summary.dataset.canAbort === '1';
+        const canRejudge = graded && summary.dataset.canRejudge === '1';
+        const moved = (!canAbort && abort?.contains(active)) || (!canRejudge && rejudge?.contains(active));
         if (abort) abort.hidden = !canAbort;
         if (rejudge) rejudge.hidden = !canRejudge;
-        // Source links and forms must keep focus and any in-flight state.
+        return moved;
+    }
+
+    function render(summary, report, returnFocus) {
+        const active = document.activeElement;
+        const focused = active.closest('.result-summary, #case-report') ? active : null;
+        const state = cases.save();
+        const wasPending = pending;
+        pending = summary.dataset.graded !== '1';
+        // Keep the source links and forms intact, including in-flight actions.
         list.querySelector('.result-summary').replaceWith(summary);
         list.querySelector('#case-report').replaceWith(report);
-        expanded.forEach(function (old) {
-            var button = document.getElementById(old.id);
-            if (button) setExpanded(button, true);
-        });
-        if (filtered) filterCases(true);
-        else if (report.querySelector('#failed-only')) report.querySelector('#failed-only').hidden = false;
-        list.querySelectorAll('.h-scrollable-table').forEach(function (table, index) {
-            table.scrollLeft = positions[index] || 0;
-        });
-        var title = document.getElementById('verdict-title');
-        if (focused || returnFocus) {
-            var target = focused && focused.id && document.getElementById(focused.id);
-            if (target && target.closest('[hidden]')) target = report.querySelector('#failed-only');
-            (target || title).focus({preventScroll: true});
+        cases = initSubmissionCases(list);
+        const focusId = cases.restore(state, pending, focused);
+        window.bindCopyTargets?.(summary);
+        window.bindCopyTargets?.(report);
+        const title = summary.querySelector('#verdict-title');
+        if (returnFocus || (active === retry && !pending)) title.focus();
+        else if (focused) restoreFocus(focused, focusId, title);
+        if (pending) verdict = '';
+        else if (wasPending || verdict) verdict = title.textContent.trim();
+        window.trackSubmission?.(panel.dataset.id, pending);
+    }
+
+    function receive(html) {
+        const template = document.createElement('template');
+        template.innerHTML = html;
+        const [summary, report, extra] = template.content.children;
+        if (extra || !summary?.matches('section.result-summary') || !report?.matches('#case-report') ||
+                !report.dataset.access || !summary.dataset.viewer ||
+                summary.dataset.id !== panel.dataset.id || !['0', '1'].includes(summary.dataset.graded) ||
+                !summary.querySelector('#verdict-title')) {
+            ++failures;
+            return;
         }
-        showState(false);
-        if (!pending && wasPending) label.textContent = title.textContent.trim();
-        if (window.trackSubmission) window.trackSubmission(panel.dataset.id, pending);
-        return true;
+        if (summary.dataset.viewer !== viewer) return clearReport();
+        failures = 0;
+        // Defer replacing a selection, but never retain a report after an access change.
+        const previous = list.querySelector('#case-report');
+        waiting = previous.dataset.access === report.dataset.access && hasSelection();
+        const returnFocus = updateActions(summary);
+        if (!waiting) render(summary, report, returnFocus);
+        else if (returnFocus) list.querySelector('#verdict-title').focus();
+    }
+
+    function available() {
+        return !lostAccess && !inactive && navigator.onLine && !document.hidden;
     }
 
     function schedule(delay) {
         clearTimeout(timer);
-        if (!navigator.onLine || document.hidden) return;
-        timer = setTimeout(refresh, delay);
+        if (available() && (!waiting || requested) && !request) timer = setTimeout(refresh, delay);
+    }
+
+    function hasSelection() {
+        const selection = window.getSelection();
+        if (!selection?.rangeCount || selection.isCollapsed) return false;
+        const range = selection.getRangeAt(0);
+        return range.intersectsNode(list.querySelector('.result-summary')) ||
+            range.intersectsNode(list.querySelector('#case-report'));
     }
 
     function refresh() {
-        if (loading || !navigator.onLine || document.hidden) return;
-        loading = true;
+        if (request || !available()) return;
+        clearTimeout(timer);
         requested = false;
-        retry.setAttribute('aria-disabled', 'true');
-        $.ajax({
+        const current = $.ajax({
             url: panel.dataset.url,
             data: {id: panel.dataset.id},
             cache: false,
             timeout: 12000,
             dataType: 'text'
-        }).done(function (html) {
-            failures = render(html) ? 0 : failures + 1;
-        }).fail(function () {
-            ++failures;
+        });
+        request = current;
+        showState();
+        current.done(function (html) {
+            if (request !== current) return;
+            receive(html);
+        }).fail(function (response) {
+            if (request !== current) return;
+            if ([401, 403, 404, 410].includes(response.status)) clearReport();
+            else ++failures;
         }).always(function () {
-            loading = false;
-            retry.removeAttribute('aria-disabled');
-            if (failures) showState(true);
+            if (request !== current) return;
+            request = null;
+            if (lostAccess) return;
+            showState();
             if (requested) schedule(400);
             else if ((pending || failures) && failures < 5) {
                 schedule(failures ? Math.min(30000, 2000 * Math.pow(2, failures)) : 3000);
@@ -144,13 +168,30 @@
         });
     }
 
+    function interrupt() {
+        clearTimeout(timer);
+        if (request) {
+            const old = request;
+            request = null;
+            requested = true;
+            old.abort();
+        }
+        showState();
+    }
+
     function resume() {
+        if (lostAccess) return;
+        if (waiting && !hasSelection()) {
+            waiting = false;
+            requested = true;
+        }
+        showState();
         if (pending || requested || failures) schedule(0);
     }
 
     if (abort) {
         document.addEventListener('keydown', function (event) {
-            if (abort.hidden || event.repeat || event.defaultPrevented || event.key !== 'Enter' ||
+            if (lostAccess || abort.hidden || event.repeat || event.defaultPrevented || event.key !== 'Enter' ||
                 !(event.ctrlKey || event.metaKey) || document.querySelector('dialog[open]') ||
                 event.target.matches('input, textarea, select, button, a') || event.target.isContentEditable) return;
             event.preventDefault();
@@ -158,21 +199,37 @@
         });
     }
 
-    retry.addEventListener('click', refresh);
+    retry.form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (!waiting) refresh();
+    });
+    document.addEventListener('selectionchange', function () { if (waiting && !hasSelection()) resume(); });
+    window.addEventListener('offline', interrupt);
     window.addEventListener('online', resume);
-    window.addEventListener('pageshow', function (event) { if (event.persisted) resume(); });
-    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('pagehide', function () { inactive = true; interrupt(); });
+    window.addEventListener('pageshow', function (event) {
+        if (!event.persisted) return;
+        inactive = false;
+        requested = true;
+        resume();
+    });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) interrupt(); else resume(); });
     if (panel.dataset.channel && window.event_dispatcher) {
         window.event_dispatcher.on(panel.dataset.channel, function () {
-            // Coalesce bursts of test results. Only the permission-checked page fragment is authoritative.
-            if (requested) return;
+            if (requested || lostAccess) return;
             requested = true;
             schedule(250);
         });
-        window.event_dispatcher.onwsclose(function () {
-            if (pending) schedule(0);
+        let disconnected = false;
+        window.event_dispatcher.auto_reconnect = true;
+        window.event_dispatcher.onconnectionchange(function (connected) {
+            if (connected && disconnected) {
+                requested = true;
+                schedule(0);
+            }
+            disconnected = !connected;
         });
     }
-    showState(false);
+    showState();
     if (pending) schedule(1500);
 })();

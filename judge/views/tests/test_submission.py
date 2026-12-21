@@ -13,7 +13,7 @@ from django.utils import timezone
 from lxml.html import fromstring
 
 from judge.models import ContestSubmission, Judge, Language, Submission, SubmissionSource, SubmissionTestCase
-from judge.models.problem import ProblemTestcaseResultAccess, SubmissionSourceAccess
+from judge.models.problem import ProblemTestcaseAccess, ProblemTestcaseResultAccess, SubmissionSourceAccess
 from judge.models.tests.util import create_contest, create_contest_participation, create_contest_problem, \
     create_organization, create_problem, create_user
 from judge.views.api.api_v2 import APISubmissionDetail
@@ -262,6 +262,118 @@ class SubmissionFlowTestCase(TestCase):
                     self.assertNotContains(response, 'Awarded points')
                     self.assertContains(response, 'skeleton--verdict')
 
+    def reports(self):
+        return (self.client.get(self.status, HTTP_ACCEPT_LANGUAGE='en'),
+                self.client.get(self.fragment, {'id': self.submission.pk}, HTTP_ACCEPT_LANGUAGE='en',
+                                HTTP_X_REQUESTED_WITH='XMLHttpRequest'))
+
+    def test_pending_refresh_is_a_read_only_fallback_without_scripts(self):
+        for status in ('QU', 'G', 'D'):
+            with self.subTest(status=status):
+                Submission.objects.filter(pk=self.submission.pk).update(status=status)
+                page, fragment = self.reports()
+                refresh = fromstring(page.content).get_element_by_id('refresh-result')
+                self.assertEqual(refresh.getparent().get('method'), 'get')
+                self.assertEqual(refresh.getparent().get('action'), self.status)
+                self.assertEqual(refresh.get('type'), 'submit')
+                self.assertEqual('hidden' in refresh.attrib, status == 'D')
+                self.assertNotContains(fragment, 'id="refresh-result"')
+
+    def report_access(self, response):
+        doc = fromstring(response.content.decode())
+        summary = doc.xpath('//section[@class="result-summary"]')[0]
+        self.assertEqual(summary.get('data-viewer'), str(self.solver.pk))
+        return doc.get_element_by_id('case-report').get('data-access')
+
+    def test_compilation_result_handles_missing_output_and_escapes_ansi_text(self):
+        attempt = Submission.objects.filter(pk=self.submission.pk)
+        for log in (None, '', '   \n', '\x1b[31merror <tag> & text\x1b[0m\nline two'):
+            with self.subTest(log=log):
+                attempt.update(status='CE', result='CE', error=log)
+                for response in self.reports():
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIn('private', response['Cache-Control'])
+                    self.assertIn('no-store', response['Cache-Control'])
+                    self.assertNotContains(response, 'id="case-jump"')
+                    if log and log.strip():
+                        doc = fromstring(response.content)
+                        output = doc.get_element_by_id('compiler-output')
+                        self.assertEqual(output.text_content(), 'error <tag> & text\nline two')
+                        self.assertFalse(output.xpath('.//tag'))
+                        self.assertTrue(output.xpath('.//span'))
+                        self.assertTrue(doc.xpath('//button[@data-copy-target="#compiler-output" and @hidden]'))
+                    else:
+                        self.assertContains(response, 'No compiler output is available')
+                        self.assertNotContains(response, 'id="copy-compiler-output"')
+
+    @patch('judge.views.submission.get_problem_testcases_data')
+    def test_diagnostics_require_access_and_preserve_line_breaks_without_scripts(self, get_data):
+        get_data.return_value = {8: {'input': '\nfirst\n<second>\n', 'answer': 'one & two\n'}}
+        self.problem.testcase_visibility_mode = ProblemTestcaseAccess.AUTHOR_ONLY
+        self.problem.allow_view_feedback = False
+        self.problem.save(update_fields=['testcase_visibility_mode', 'allow_view_feedback'])
+        attempt = Submission.objects.filter(pk=self.submission.pk)
+        attempt.update(status='D', result='WA', case_points=0, case_total=1)
+        case = SubmissionTestCase.objects.create(
+            submission=self.submission, case=8, status='WA', points=0, total=1,
+            extended_feedback='line 1\n<script>hidden</script>\n', output='12345private',
+        )
+        for response in self.reports():
+            self.assertNotContains(response, 'line 1')
+            self.assertNotContains(response, '12345private')
+            self.assertNotContains(response, 'id="case-jump"')
+            self.assertNotContains(response, 'class="case-feedback"')
+        get_data.assert_not_called()
+        contest = create_contest('live', is_visible=True)
+        task = create_contest_problem(contest, self.problem, output_prefix_override=5)
+        entry = create_contest_participation(contest, self.solver.profile)
+        ContestSubmission.objects.create(problem=task, participation=entry, submission=self.submission)
+        attempt.update(contest_object=contest)
+        self.problem.testcase_visibility_mode = ProblemTestcaseAccess.ALWAYS
+        self.problem.save(update_fields=['testcase_visibility_mode'])
+        for response in self.reports():
+            self.assertEqual(self.report_access(response), 'cases:all:5')
+            doc = fromstring(response.content.decode())
+            self.assertNotContains(response, '12345private')
+            self.assertFalse(doc.xpath('//tr[@class="case-row"]//button | //tr[@class="case-feedback"][@hidden]'))
+            self.assertTrue(doc.xpath('//template[@id="case-disclosure"]/button[@aria-expanded="false"]'))
+            for kind, value in [('note', case.extended_feedback), ('output', '12345'),
+                                ('input', get_data.return_value[8]['input']), ('answer', 'one & two\n')]:
+                key = '%s-%d' % (kind, case.pk)
+                block = doc.get_element_by_id(key)
+                self.assertEqual(block.text_content(), value)
+                self.assertFalse(block.xpath('.//script | .//second'))
+                self.assertEqual(doc.get_element_by_id('copy-' + key).get('data-copy-target'), '#' + key)
+
+        task.output_prefix_override = 2
+        task.save(update_fields=['output_prefix_override'])
+        for response in self.reports():
+            self.assertEqual(self.report_access(response), 'cases:all:2')
+            self.assertNotContains(response, '12345')
+
+    def test_contest_does_not_expose_the_practice_feedback_preview(self):
+        self.problem.testcase_visibility_mode = ProblemTestcaseAccess.AUTHOR_ONLY
+        self.problem.allow_view_feedback = False
+        self.problem.save(update_fields=['testcase_visibility_mode', 'allow_view_feedback'])
+        attempt = Submission.objects.filter(pk=self.submission.pk)
+        attempt.update(status='D', result='WA', case_points=0, case_total=2)
+        for number in (5, 19):
+            SubmissionTestCase.objects.create(submission=self.submission, case=number, status='WA',
+                                              extended_feedback='diagnostic-%d' % number, points=0, total=1)
+        for response in self.reports():
+            self.assertEqual(self.report_access(response), 'cases:1:hidden')
+            self.assertContains(response, 'diagnostic-5')
+            self.assertNotContains(response, 'diagnostic-19')
+            self.assertNotContains(response, 'id="failed-only"')
+            self.assertContains(response, 'id="next-failure"')
+        contest = create_contest('live', is_visible=True, end_time=timezone.now() + timedelta(hours=1))
+        attempt.update(contest_object=contest)
+        for response in self.reports():
+            self.assertEqual(self.report_access(response), 'cases:0:hidden')
+            self.assertNotContains(response, 'diagnostic-5')
+            self.assertNotContains(response, 'diagnostic-19')
+            self.assertNotContains(response, 'class="case-feedback"')
+
     def test_report_leads_with_the_verdict_and_finds_failures_inside_a_batch(self):
         SubmissionSource.objects.create(submission=self.submission, source='code')
         attempt = Submission.objects.filter(pk=self.submission.pk)
@@ -286,9 +398,16 @@ class SubmissionFlowTestCase(TestCase):
             labels = [cell.text_content().strip() for cell in doc.xpath('//tr[@class="case-row"]/th')]
             self.assertEqual(labels, ['#%d' % case.case for case in cases])
             self.assertEqual(doc.xpath('//tr[@data-failed]/@id'), ['case-%d' % case.id for case in cases[1:3]])
+            self.assertEqual(doc.xpath('//tr[@data-failed]/@data-number'), ['4', '6'])
             self.assertEqual(doc.xpath('//a[starts-with(@href, "#case-")]/@href'), ['#case-%d' % cases[1].id])
-            self.assertIn('2', doc.get_element_by_id('failed-only').text_content())
-            self.assertIn('5', doc.xpath('//*[@class="case-count"]')[0].text_content())
+            self.assertIn('#4', doc.get_element_by_id('first-failure').text_content())
+            self.assertEqual(doc.get_element_by_id('failed-only').get('aria-pressed'), 'false')
+            count, = doc.xpath('//*[@class="case-count"]')
+            self.assertIn('5', count.text_content())
+            self.assertEqual(count.get('data-filtered'), 'Showing 2 of 5')
+            self.assertEqual(doc.xpath('//table[contains(@class, "submissions-status-table")]/@aria-labelledby'),
+                             ['case-heading batch-1', 'case-heading batch-2'])
+            self.assertEqual(doc.get_element_by_id('case-number').get('aria-describedby'), 'case-error')
         attempt.update(status='G')
         pending = self.client.get(self.fragment, {'id': self.submission.pk})
         self.assertNotContains(pending, 'id="failed-only"')
@@ -365,7 +484,8 @@ class SubmissionFlowTestCase(TestCase):
         )
         SubmissionTestCase.objects.create(
             submission=self.submission, case=1, batch=1, status='AC', points=5, total=10,
-            feedback='restricted feedback', output='restricted output', time=0.1, memory=1024,
+            feedback='restricted feedback', extended_feedback='restricted note', output='restricted output',
+            time=0.1, memory=1024,
         )
         for visibility in (ProblemTestcaseResultAccess.ONLY_BATCH_RESULT,
                            ProblemTestcaseResultAccess.ONLY_SUBMISSION_RESULT):
@@ -378,6 +498,11 @@ class SubmissionFlowTestCase(TestCase):
                 self.assertNotContains(response, 'KiB')
                 self.assertNotContains(response, 'restricted feedback')
                 self.assertNotContains(response, 'restricted output')
+                self.assertNotContains(response, 'restricted note')
+                self.assertNotContains(response, 'id="case-jump"')
+                self.assertNotContains(response, 'data-number=')
+                self.assertNotContains(response, 'id="case-disclosure"')
+                self.assertNotContains(response, 'id="first-failure"')
                 self.assertNotContains(response, 'class="case-row"')
                 self.assertNotContains(response, 'id="failed-only"')
                 self.assertNotContains(response, 'class="case-count"')
@@ -394,10 +519,16 @@ class SubmissionFlowTestCase(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(urlparse(response.url).path, reverse('auth_login'))
         self.assertEqual(parse_qs(urlparse(response.url).query)['next'], [url])
+        ajax = self.client.get(url, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(ajax.status_code, 401)
+        self.assertEqual(ajax.content, b'')
+        self.assertIn('no-store', ajax['Cache-Control'])
         self.problem.submission_source_visibility_mode = SubmissionSourceAccess.ONLY_OWN
         self.problem.save(update_fields=['submission_source_visibility_mode'])
         self.client.force_login(create_user('viewer'))
-        self.assertNotContains(self.client.get(url), 'restricted feedback', status_code=403)
+        for response in self.reports():
+            self.assertNotContains(response, 'restricted feedback', status_code=403)
+            self.assertIn('no-store', response['Cache-Control'])
 
 
 class SubmissionHistoryTestCase(TestCase):

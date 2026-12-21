@@ -2,6 +2,13 @@
 
 :where(.user-link) { display: inline-block; }
 
+.user-badge {
+    height: 1em;
+    width: auto;
+    vertical-align: text-bottom;
+    margin-inline-start: var(--space-1);
+}
+
 .admin a, .admin {
     color: var(--color-text) !important;
     font-weight: bold !important;

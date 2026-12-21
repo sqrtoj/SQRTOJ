@@ -31,6 +31,8 @@ submission times, and corrections from the test site.
 reading resource measurements and keeping feed controls available after a release.
 [Review 35](38-live-submissions.md) covers following a run, reading a busy
 submission list and recovering a filtered view after a connection gap.
+[Review 36](39-testcase-reports.md) covers investigating individual failures,
+copying judge feedback and recovering an interrupted result.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and
