@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from judge.models import ContestParticipation
+from judge.models import ContestParticipation, ContestSubmission, Language, Submission
 from judge.models.tests.util import create_contest, create_contest_participation, create_contest_problem, create_user
 from judge.utils.resolver import build_resolver_standings
 from judge.views.contests import base_contest_frozen_ranking_queryset
@@ -81,6 +81,8 @@ class ResolverViewTests(TestCase):
         self.assertContains(response, 'id="next"')
         self.assertContains(response, 'resolver-screen.css')
         self.assertContains(response, 'id="theme-toggle"')
+        self.assertContains(response, 'id="compact-toggle"', count=1)
+        self.assertContains(response, 'value="super-compact"', count=1)
         self.assertContains(response, 'lang="vi"')
         self.assertNotContains(response, 'example-private-token')
         self.assertNotContains(response, 'fonts.googleapis.com')
@@ -94,6 +96,8 @@ class ResolverViewTests(TestCase):
     def test_first_response_does_not_expose_pending_solution(self):
         response = self.client.get(self.data, {'view': 'standings'})
         initial = response.json()
+        self.assertEqual(initial['freezeMinutes'], 60)
+        self.assertEqual(initial['rows'][0]['steps'], [[0]])
         self.assertNotIn('results', initial)
         self.assertEqual(initial['rows'][0]['standing'], {
             'points': 0, 'penalty': 0, 'tie': 0, 'cells': [{'pending': True, 'points': 0}],
@@ -133,6 +137,7 @@ class ResolverViewTests(TestCase):
         self.entry.save()
         data = self.client.get(self.data, {'view': 'standings', 'reveal': 1}).json()
         self.assertEqual(data['format'], 'vnoj')
+        self.assertEqual(data['rows'][0]['steps'], [[0]])
         self.assertEqual(data['rows'][0]['standing'], {
             'points': 0.25, 'penalty': 300, 'tie': 300, 'cells': [{'pending': True, 'points': 0.25}],
         })
@@ -145,6 +150,8 @@ class ResolverViewTests(TestCase):
         self.contest.frozen_last_minutes = 0
         self.contest.save(update_fields=['frozen_last_minutes'])
         data = self.client.get(self.data, {'view': 'standings'}).json()
+        self.assertEqual(data['freezeMinutes'], 0)
+        self.assertEqual(data['rows'][0]['steps'], [])
         self.assertEqual(data['rows'][0]['standing']['points'], 1)
         self.assertNotIn('pending', data['rows'][0]['standing']['cells'][0])
 
@@ -169,8 +176,96 @@ class ResolverViewTests(TestCase):
         self.assertEqual([row['name'] for row in data['rows']], ['one', 'two', 'three'])
         self.assertEqual([result['order'] for result in data['results']], [0, 1, 2])
         self.assertEqual(data['rows'][2]['standing']['cells'], [{'pending': True, 'points': 0}] * 2)
+        self.assertEqual([row['steps'] for row in data['rows']], [[[1]], [], [[0], [1]]])
         self.assertEqual([cell['first'] for cell in data['results'][0]['cells']], [True, True])
         self.assertFalse(data['results'][1]['cells'][0]['first'])
+
+    def test_configured_freeze_without_pending_attempts_keeps_duration_and_team_style(self):
+        self.entry.user.display_rank = 'daor'
+        self.entry.user.save(update_fields=['display_rank'])
+        self.entry.format_data = {}
+        self.entry.save(update_fields=['format_data'])
+        data = self.client.get(self.data, {'view': 'standings'}).json()
+        self.assertEqual(data['freezeMinutes'], 60)
+        self.assertIn('daor', data['rows'][0]['rating'].split())
+        self.assertEqual(data['rows'][0]['steps'], [])
+        self.assertNotIn('results', data)
+
+    def test_moving_the_end_recomputes_the_exact_freeze_boundary(self):
+        end = self.contest.end_time.replace(microsecond=0)
+        self.contest.start_time = end - timedelta(hours=5)
+        self.contest.save(update_fields=['start_time'])
+        submission = Submission.objects.create(
+            user=self.entry.user, contest_object=self.contest, problem=self.problem.problem,
+            language=Language.objects.first(), status='D', result='AC',
+        )
+        Submission.objects.filter(pk=submission.pk).update(date=end - timedelta(hours=1))
+        ContestSubmission.objects.create(
+            submission=submission, participation=self.entry, problem=self.problem, points=1,
+        )
+        for offset, expected in [(0, [[0]]), (1, []), (-1, [[0]])]:
+            with self.subTest(offset=offset):
+                self.contest.end_time = end + timedelta(seconds=offset)
+                self.contest.save(update_fields=['end_time'])
+                ContestParticipation.objects.get(pk=self.entry.pk).recompute_results()
+                data = self.client.get(self.data, {'view': 'standings'}).json()
+                self.assertEqual(data['rows'][0]['steps'], expected)
+                self.assertEqual(data['rows'][0]['standing']['points'], 0 if expected else 1)
+                self.assertNotIn('results', data)
+
+    def test_icpc_reveal_uses_configured_penalty_and_preserves_totals_after_a_wrong_attempt(self):
+        self.contest.format_config = {'penalty': 7}
+        self.contest.save(update_fields=['format_config'])
+        second = create_contest_problem(self.contest, 'lines', points=1, order=2)
+        third = create_contest_problem(self.contest, 'circles', points=1, order=3)
+        original = self.saved[str(self.problem.pk)]
+        self.entry.format_data = {
+            **self.saved,
+            str(second.pk): dict(original, points=0, time=5350, tries=6),
+            str(third.pk): dict(original, time=5460, tries=1),
+        }
+        self.entry.score, self.entry.cumtime, self.entry.tiebreaker = 2, 190, 91
+        self.entry.save()
+        initial = self.client.get(self.data, {'view': 'standings'}).json()
+        self.assertEqual(initial['rows'][0]['steps'], [[0], [1], [2]])
+        self.assertEqual(initial['rows'][0]['standing']['cells'], [{'pending': True, 'points': 0}] * 3)
+        reveal = self.client.get(self.data, {'view': 'standings', 'reveal': 1}).json()
+        final, = reveal.pop('results')
+        self.assertEqual(reveal, initial)
+        self.assertEqual(final['intermediate'], [{'points': 1, 'penalty': 99, 'tie': 85}] * 2)
+        self.assertEqual((final['points'], final['penalty'], final['tie']), (2, 190, 91))
+
+    def test_partial_credit_uses_unrounded_points_and_saved_final_penalty(self):
+        self.contest.points_precision = 1
+        self.contest.save(update_fields=['points_precision'])
+        second = create_contest_problem(self.contest, 'lines', points=1, order=2)
+        third = create_contest_problem(self.contest, 'circles', points=1, order=3)
+        original = self.saved[str(self.problem.pk)]
+        self.entry.format_data = {
+            str(self.problem.pk): dict(original, frozen_points=0.14, frozen_time=600),
+            str(second.pk): dict(original, points=0.34, time=5401, tries=1),
+            str(third.pk): dict(original, frozen_points=0.1, frozen_time=1200),
+        }
+        self.entry.frozen_score, self.entry.frozen_cumtime, self.entry.frozen_tiebreaker = 0.2, 30, 20
+        self.entry.score, self.entry.cumtime, self.entry.tiebreaker = 2.3, 340, 90
+        self.entry.save()
+        data = self.client.get(self.data, {'view': 'standings', 'reveal': 1}).json()
+        self.assertEqual(data['rows'][0]['steps'], [[1], [0, 2]])
+        final = data['results'][0]
+        self.assertEqual(final['intermediate'], [{'points': 0.6, 'penalty': 120, 'tie': 90}])
+        self.assertEqual((final['points'], final['penalty']), (2.3, 340))
+
+    def test_vnoj_multiple_results_open_together(self):
+        self.contest.format_name = 'vnoj'
+        self.contest.save(update_fields=['format_name'])
+        second = create_contest_problem(self.contest, 'lines', points=1, order=2)
+        record = {'points': 1, 'time': 5105, 'penalty': 2, 'pending': 2, 'frozen_points': 0,
+                  'frozen_time': 0, 'frozen_penalty': 0}
+        self.entry.format_data = {str(self.problem.pk): record, str(second.pk): record}
+        self.entry.save(update_fields=['format_data'])
+        data = self.client.get(self.data, {'view': 'standings', 'reveal': 1}).json()
+        self.assertEqual(data['rows'][0]['steps'], [[0, 1]])
+        self.assertNotIn('intermediate', data['results'][0])
 
     def test_frozen_vnoj_requires_an_explicit_pending_count(self):
         self.contest.format_name = 'vnoj'

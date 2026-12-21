@@ -80,6 +80,37 @@ def _first_solves(contest, problems, entries, frozen):
     return first
 
 
+def _reveal_steps(standing, icpc):
+    pending = [index for index, cell in enumerate(standing['cells']) if cell and cell.get('pending')]
+    if not pending:
+        return []
+    if not icpc:
+        return [pending]
+    # A partially solved task can already contribute a penalty. Its original
+    # try count isn't saved separately, so settle such tasks with the official total.
+    partial = [index for index in pending if standing['cells'][index]['points']]
+    steps = [[index] for index in pending if not standing['cells'][index]['points']]
+    if partial:
+        steps.append(partial)
+    return steps
+
+
+def _intermediate_totals(contest, row, result):
+    """Only ICPC tasks with no earlier credit can precede the last step."""
+    standing = row['standing']
+    # The stored total was already rounded. Add raw cell values before rounding each displayed score.
+    points = sum(cell['points'] for cell in standing['cells'] if cell)
+    penalty, tie = standing['penalty'], standing['tie']
+    for (index,) in row['steps'][:-1]:
+        cell = result['cells'][index]
+        if cell and cell['points']:
+            minutes = cell['time'] // 60
+            points += cell['points']
+            penalty += minutes + max(0, cell.get('tries', 0) - 1) * contest.format.config['penalty']
+            tie = max(tie, minutes)
+        yield {'points': round(points, contest.points_precision), 'penalty': penalty, 'tie': tie}
+
+
 def build_resolver_standings(contest, queryset, reveal=False):
     """Project the stored standings. Never replay judging or derive penalties from a submission log."""
     problems = list(contest.contest_problems.only('contest_id', 'points', 'order').order_by('order', 'pk'))
@@ -88,8 +119,8 @@ def build_resolver_standings(contest, queryset, reveal=False):
     entries = list(
         queryset.filter(virtual=ContestParticipation.LIVE, is_disqualified=False)
         .select_related('user__user').only(
-            'user__user__username', 'user__rating', 'user__username_display_override', 'format_data',
-            'contest_id', 'virtual', 'is_disqualified', 'score', 'cumtime', 'tiebreaker',
+            'user__user__username', 'user__rating', 'user__display_rank', 'user__username_display_override',
+            'contest_id', 'virtual', 'is_disqualified', 'score', 'cumtime', 'tiebreaker', 'format_data',
             'frozen_score', 'frozen_cumtime', 'frozen_tiebreaker',
         ),
     )
@@ -100,13 +131,16 @@ def build_resolver_standings(contest, queryset, reveal=False):
         name = entry.user.display_name
         if names[name] > 1:
             name = f'{name} ({entry.user.username})'
+        standing = _snapshot(entry, problems, first, frozen, icpc)
         rows.append({
             'name': name,
-            'rating': rating_class(entry.user.rating) if entry.user.rating is not None else 'rate-none',
-            'standing': _snapshot(entry, problems, first, frozen, icpc),
+            'rating': entry.user.css_class,
+            'standing': standing,
+            'steps': _reveal_steps(standing, icpc),
         })
     data = {
         'format': contest.format_name,
+        'freezeMinutes': contest.frozen_last_minutes,
         'precision': contest.points_precision,
         'problems': [
             {'label': str(contest.get_label_for_problem(index)), 'points': problem.points}
@@ -121,10 +155,13 @@ def build_resolver_standings(contest, queryset, reveal=False):
         ))
         final_first = _first_solves(contest, problems, official, False)
         order = {entry.pk: index for index, entry in enumerate(official)}
-        data['results'] = [
-            dict(_snapshot(entry, problems, final_first, False, icpc), order=order[entry.pk])
-            for entry in entries
-        ]
+        data['results'] = []
+        for row, entry in zip(rows, entries):
+            result = _snapshot(entry, problems, final_first, False, icpc)
+            result['order'] = order[entry.pk]
+            if len(row['steps']) > 1:
+                result['intermediate'] = list(_intermediate_totals(contest, row, result))
+            data['results'].append(result)
     return data
 
 

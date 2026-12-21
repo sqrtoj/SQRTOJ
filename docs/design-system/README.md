@@ -27,6 +27,8 @@ and two-factor authentication.
 including Super Compact and touch targets.
 [Review 33](36-contest-readability.md) covers reading a 12-task contest,
 submission times, and corrections from the test site.
+[Review 34](37-resolver-and-results.md) covers operating an ICPC reveal,
+reading resource measurements and keeping feed controls available after a release.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.contrib import admin
 from django.contrib.admin.models import ADDITION, DELETION, LogEntry
 from django.contrib.contenttypes.models import ContentType
 from django.forms import Media
@@ -11,6 +12,7 @@ from lxml.html import fromstring
 from reversion import revisions
 from reversion.models import Version
 
+from judge.admin.contest import ContestAdmin
 from judge.admin.interface import BlogPostAdmin
 from judge.models import BlogPost, ContestAnnouncement, ContestSubmission, Judge, Language, ProblemGroup, ProblemType, \
     Submission, SubmissionSource, SubmissionTestCase, Ticket, TicketMessage, WebAuthnCredential
@@ -417,6 +419,22 @@ class StaffActionTests(TestCase):
 
     def setUp(self):
         self.client.force_login(self.owner)
+
+    @patch('judge.tasks.rescore_contest.s')
+    def test_admin_refreshes_standings_after_a_schedule_change_on_commit(self, signature):
+        editor = ContestAdmin(type(self.contest), admin.site)
+        for field in ('start_time', 'end_time', 'frozen_last_minutes', 'points_precision', 'time_limit', 'name'):
+            with self.subTest(field=field):
+                signature.reset_mock()
+                form = SimpleNamespace(changed_data=[field], cleaned_data={})
+                with self.captureOnCommitCallbacks(execute=True):
+                    editor.save_model(SimpleNamespace(user=self.owner), self.contest, form, True)
+                    signature.return_value.delay.assert_not_called()
+                if field == 'name':
+                    signature.assert_not_called()
+                else:
+                    signature.assert_called_once_with(self.contest.key)
+                    signature.return_value.delay.assert_called_once_with()
 
     def test_language_checklist_preserves_native_group_validation_and_popup(self):
         problem = create_problem('languages')

@@ -26,7 +26,7 @@
         <li>{{ icon('problems', 18) }} {{ submission.language }}</li>
         {% if show_score and can_view_testcase_status %}
             <li>{{ icon('clock', 18) }} <span class="visually-hidden">{{ _('Time') }}</span>
-                {% if submission.result == 'TLE' %}<span>&gt;{{ time_limit|execution_time_ms }}</span>{% else %}{{ submission.time|execution_time_ms }}{% endif %}
+                {% if submission.result == 'TLE' %}<span>&gt;{{ time_limit|time_limit_ms }}</span>{% else %}{{ submission.time|execution_time_ms }}{% endif %}
             </li>
             <li>{{ icon('memory', 18) }} <span class="visually-hidden">{{ _('Memory') }}</span> {{ submission.memory|memory_mb }}</li>
         {% endif %}
@@ -128,7 +128,7 @@
                                     {% if case.feedback %}<span class="case-note">{{ case.feedback }}</span>{% endif %}
                                 </td>
                                 <td>
-                                    {% if case.status == 'SC' %}—{% elif case.status == 'TLE' %}&gt;{{ time_limit|execution_time_ms }}{% else %}{{ case.time|execution_time_ms }}{% endif %}
+                                    {% if case.status == 'SC' %}—{% elif case.status == 'TLE' %}&gt;{{ time_limit|time_limit_ms }}{% else %}{{ case.time|execution_time_ms }}{% endif %}
                                 </td>
                                 <td>{{ case.memory|memory_mb if case.status != 'SC' else '—' }}</td>
                                 {% if batch.id is none %}<td>{{ case.points|submission_points }} / {{ case.total|submission_points }}</td>{% endif %}

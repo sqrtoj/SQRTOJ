@@ -72,6 +72,12 @@ class SubmissionAdminTestCase(TestCase):
         self.assertNotContains(listing, '.actions({')
         self.judge.assert_not_called()
 
+    def test_staff_list_uses_the_same_precision_as_public_results(self):
+        Submission.objects.filter(pk=self.submission.pk).update(time=0.0995, memory=1280)
+        listing = self.client.get(self.list_url, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertContains(listing, '100<span class="metric-unit"> ms')
+        self.assertContains(listing, 'title="1280 KiB">1.3<span class="metric-unit"> MB')
+
     def test_colours_keep_verdict_separate_from_case_points_and_pending_status(self):
         cases = [
             (self.attempt(case_points=50, case_total=100), 'WA', '50 / 100'),

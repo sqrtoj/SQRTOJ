@@ -95,6 +95,12 @@ class CombinedContestRanking(models.Model):
 
 
 class Contest(models.Model):
+    # Both editors must refresh saved scores when the time origin or freeze boundary moves.
+    SCORING_FIELDS = frozenset({
+        'format_name', 'format_config', 'frozen_last_minutes', 'start_time', 'end_time', 'time_limit',
+        'points_precision',
+    })
+
     SCOREBOARD_VISIBLE = 'V'
     SCOREBOARD_HIDDEN = 'H'
     SCOREBOARD_AFTER_CONTEST = 'C'

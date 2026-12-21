@@ -123,8 +123,8 @@ class SubmissionFlowTestCase(TestCase):
         other = Language.objects.get(key='PY3')
         self.problem.allowed_languages.add(other)
         Judge.objects.get(name='fixture').runtimes.add(other)
-        self.problem.language_limits.create(language=other, time_limit=2.125, memory_limit=131584)
-        for lang, expected in [('vi', ('2,125 s', '128,5 MB')), ('en', ('2.125 s', '128.5 MB'))]:
+        self.problem.language_limits.create(language=other, time_limit=2.125, memory_limit=131200)
+        for lang, expected in [('vi', ('2,125 s', '128,125 MB')), ('en', ('2.125 s', '128.125 MB'))]:
             headers = {'HTTP_ACCEPT_LANGUAGE': lang}
             for page in (
                 self.client.get(self.submit, **headers),
@@ -139,7 +139,7 @@ class SubmissionFlowTestCase(TestCase):
                 self.assertEqual((default.get('data-time'), default.get('data-memory')), ('1 s', '64 MB'))
                 selected = options[other.pk]
                 self.assertEqual((selected.get('data-time'), selected.get('data-memory')), expected)
-                self.assertEqual(selected.get('data-kib'), '131584 KiB')
+                self.assertEqual(selected.get('data-kib'), '131200 KiB')
                 self.assertIn(expected[0], doc.xpath('.//noscript/details/dl')[0].text_content())
                 if page.context_data['form'].is_bound:
                     self.assertIn('selected', selected.attrib)
@@ -294,6 +294,21 @@ class SubmissionFlowTestCase(TestCase):
         self.assertNotContains(pending, 'id="failed-only"')
         self.assertNotContains(pending, 'class="case-count"')
         self.assertNotContains(pending, '50 / 100')
+
+    def test_timeout_keeps_the_language_limit_in_both_the_summary_and_live_cases(self):
+        self.problem.language_limits.create(language=self.language, time_limit=0.000125, memory_limit=65536)
+        Submission.objects.filter(pk=self.submission.pk).update(
+            status='D', result='TLE', case_points=0, case_total=1, time=0.001, memory=1536,
+        )
+        SubmissionTestCase.objects.create(
+            submission=self.submission, case=1, status='TLE', points=0, total=1, time=0.001, memory=1536,
+        )
+        for path, params in ((self.status, {}), (self.fragment, {'id': self.submission.pk})):
+            for lang, limit in [('vi', '0,125'), ('en', '0.125')]:
+                with self.subTest(path=path, lang=lang):
+                    response = self.client.get(path, params, HTTP_ACCEPT_LANGUAGE=lang)
+                    self.assertContains(response, '&gt;<span>%s<span class="metric-unit"> ms' % limit, count=2)
+                    self.assertNotContains(response, '&lt; 1<span class="metric-unit"> ms')
 
     def test_batch_summary_and_api_distinguish_skips_from_failures_without_leaking_cases(self):
         def api_detail():
@@ -751,7 +766,7 @@ class SubmissionHistoryTestCase(TestCase):
             self.assertContains(response, 'style="--score: 50.0%"')
             self.assertContains(response, '50 / 100')
             self.assertContains(response, '132<span class="metric-unit"> ms</span>')
-            self.assertContains(response, 'title="6172 KiB">6.03<span class="metric-unit"> MB</span>')
+            self.assertContains(response, 'title="6172 KiB">6<span class="metric-unit"> MB</span>')
             self.assertContains(response, '<small>Pretest</small>')
             self.assertContains(response, reverse('submission_source', args=[self.partial.pk]))
             self.assertNotContains(response, 'class="sub-management"')
@@ -813,13 +828,28 @@ class SubmissionHistoryTestCase(TestCase):
         self.assertContains(page, '>Bộ nhớ</th>')
         self.assertNotContains(page, '(ms)')
         self.assertNotContains(page, '(KiB)')
-        self.assertContains(page, '0,13<span class="metric-unit"> ms</span>')
-        self.assertContains(page, 'title="4 KiB">&lt; 0,01<span class="metric-unit"> MB</span>')
+        self.assertContains(page, '&lt; 1<span class="metric-unit"> ms</span>')
+        self.assertContains(page, 'title="4 KiB">&lt; 0,1<span class="metric-unit"> MB</span>')
         for result, seconds, memory in [('AC', None, None), ('TLE', 12, None)]:
             Submission.objects.filter(pk=self.partial.pk).update(result=result, time=seconds, memory=memory)
             response = self.client.get(self.fragment, {'id': self.partial.pk})
             self.assertNotContains(response, 'class="metric-unit"')
             self.assertNotContains(response, ' KiB')
+
+    def test_results_round_halves_up_without_trimming_integer_zeroes(self):
+        Submission.objects.filter(pk=self.partial.pk).update(case_points=1.125)
+        for seconds, milliseconds, kib, expected in [
+            (0.0995, '100', 43520, '42.5'), (0.37331, '373', 43397, '42.4'),
+            (1, '1000', 1280, '1.3'), (0.00099, '&lt; 1', 1, '&lt; 0.1'),
+        ]:
+            Submission.objects.filter(pk=self.partial.pk).update(time=seconds, memory=kib)
+            for lang in ('en', 'vi'):
+                with self.subTest(lang=lang, seconds=seconds, kib=kib):
+                    response = self.client.get(self.fragment, {'id': self.partial.pk}, HTTP_ACCEPT_LANGUAGE=lang)
+                    mb = expected.replace('.', ',') if lang == 'vi' else expected
+                    self.assertContains(response, '>%s<span class="metric-unit"> ms' % milliseconds)
+                    self.assertContains(response, 'title="%d KiB">%s<span class="metric-unit"> MB' % (kib, mb))
+                    self.assertContains(response, '1,125 / 100' if lang == 'vi' else '1.125 / 100')
 
     def test_row_colour_uses_actual_verdict_and_score_and_preserves_rating(self):
         profile = self.solver.profile

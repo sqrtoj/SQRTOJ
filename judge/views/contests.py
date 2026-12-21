@@ -1776,11 +1776,7 @@ class EditContest(ContestMixin, LoginRequiredMixin, TitleMixin, DraftUpdateView)
         form_set = self.get_contest_problem_formset()
 
         if form.is_valid() and form_set.is_valid():
-            scoring_fields = (
-                'format_name', 'format_config', 'frozen_last_minutes',
-                'start_time', 'end_time', 'points_precision',
-            )
-            needs_rescore = any(field in form.changed_data for field in scoring_fields) or form_set.has_changed()
+            needs_rescore = not Contest.SCORING_FIELDS.isdisjoint(form.changed_data) or form_set.has_changed()
             with revisions.create_revision(atomic=True):
                 self.object = form.save()
                 problems = form_set.save(commit=False)

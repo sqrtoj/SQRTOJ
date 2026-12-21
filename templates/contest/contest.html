@@ -278,7 +278,7 @@
                             <span class="contest-limits">{{ limits(problem) }}</span>
                         </td>
                         <td class="contest-problem-limit">{{ problem.time_limit|time_limit_s }}</td>
-                        <td class="contest-problem-limit">{{ problem.memory_limit|memory_mb }}</td>
+                        <td class="contest-problem-limit">{{ problem.memory_limit|memory_limit_mb }}</td>
                         {% if not is_ICPC_format %}
                             <td class="contest-problem-points">{{ problem.points|floatformat(-2) }}</td>
                         {% endif %}

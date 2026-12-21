@@ -295,9 +295,7 @@ class ContestAdmin(NoBatchDeleteMixin, VersionAdmin):
         super().save_model(request, obj, form, change)
         # Store flag on request (not self) for thread safety between `save_model` and `save_related`.
         request._contest_rescored = False
-        if form.changed_data and any(
-            f in form.changed_data for f in ('frozen_last_minutes', 'format_config', 'format_name')
-        ):
+        if not Contest.SCORING_FIELDS.isdisjoint(form.changed_data):
             self._rescore(obj.key)
             request._contest_rescored = True
 

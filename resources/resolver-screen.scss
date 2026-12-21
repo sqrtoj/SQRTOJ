@@ -1,7 +1,8 @@
-// An isolated projector surface. The only imports are the shared type, colour and rating rules.
+// Keep the projector independent of the main site layout.
 @import "tokens";
 @import "icons";
 @import "ranks";
+@import "density";
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -30,7 +31,7 @@ nav, main {
     margin-inline: auto;
     padding-inline: var(--gutter);
 }
-nav, .brand, a, button, .controls, .position, .message, .legend, .legend li {
+nav, nav ul, .brand, a, button, .controls, .position, .message, .legend, .legend li {
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -41,6 +42,8 @@ nav {
     font-weight: var(--weight-semibold);
     gap: var(--space-4);
     .brand { margin-right: auto; gap: var(--space-3); }
+    ul { margin: 0; padding: 0; list-style: none; gap: inherit; }
+    .density-picker { padding: 0; }
 }
 a, button {
     min-height: var(--target);
@@ -68,9 +71,30 @@ button {
 #theme-toggle[data-next=dark] .ui-icon:last-child, #theme-toggle[data-next=light] .ui-icon:first-child,
 #auto:not(.playing) .ui-icon:nth-child(2), #auto.playing .ui-icon:first-child { display: none; }
 
-main { padding-block: var(--section-gap); }
+main {
+    display: flex;
+    flex-direction: column;
+    padding-block: var(--section-gap);
+    max-height: calc(100dvh - var(--nav-height) - 1px);
+    > :not(.scores) { flex: none; }
+}
+.resolver-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    flex-wrap: wrap;
+    margin-bottom: var(--heading-gap);
+}
+#freeze {
+    color: var(--verdict-progress);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    white-space: nowrap;
+    .fa { margin-right: var(--space-1); }
+}
 h1 {
-    margin: 0 0 var(--heading-gap);
+    margin: 0;
     font-size: var(--text-2xl);
     line-height: var(--leading-2xl);
     font-weight: var(--weight-bold);
@@ -94,11 +118,40 @@ h1 {
 .position, #up-next { min-width: 0; }
 #counter { color: var(--color-accent); white-space: nowrap; }
 #up-next strong { margin-left: var(--space-1); }
+.cue .team-name {
+    display: inline-block;
+    max-width: min(28ch, 30vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+#last-result {
+    font-size: var(--text-sm);
+    &:empty { display: none; }
+    b { color: var(--color-text); font-weight: var(--weight-semibold); }
+    .movement { white-space: nowrap; }
+    .first, .solved { color: var(--verdict-ac); }
+    .failed { color: var(--verdict-wa); }
+    .partial { color: var(--verdict-partial); }
+}
 #auto, #retry {
     border-color: var(--color-border-strong);
     padding-inline: var(--space-4);
 }
 #auto { min-width: 8rem; }
+#speed {
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    min-width: var(--target);
+    min-height: var(--target);
+    padding-inline: var(--space-2);
+    &:hover:enabled { border-color: var(--color-accent); cursor: pointer; }
+    &:disabled { opacity: .46; }
+}
 #next {
     padding-inline: var(--space-4);
     background: var(--color-accent);
@@ -128,7 +181,7 @@ progress {
 }
 .scores {
     position: relative;
-    max-height: max(48vh, calc(100dvh - 20rem));
+    min-height: min(14rem, 36dvh);
     overflow: auto;
     overscroll-behavior-inline: contain;
     border-bottom: 1px solid var(--color-rule);
@@ -138,12 +191,12 @@ table {
     border-spacing: 0;
     width: 100%;
     text-align: center;
-    font-size: var(--text-md);
-    --row-height: calc(var(--target) + 3 * var(--row-padding));
+    font-size: var(--text-base);
+    --row-height: calc(var(--space-6) + 2 * var(--row-padding));
 }
 th, td {
     height: var(--row-height);
-    padding: var(--row-padding) var(--space-3);
+    padding: var(--row-padding) var(--space-2);
     background: var(--color-surface);
     white-space: nowrap;
 }
@@ -166,30 +219,41 @@ thead th {
     text-align: left;
     white-space: normal;
     min-width: 12rem;
-    width: 26%;
+    width: 20%;
     span { display: block; max-width: 20rem; }
 }
 thead .participant { z-index: 3; }
 tbody {
     tr + tr > * { border-top: 1px solid var(--color-border); }
-    tr.current > * { background-color: var(--color-accent-soft); }
+    tr.current > :not(.problem) { background-color: var(--color-accent-soft); }
     tr.current .participant { box-shadow: inset 3px 0 var(--color-accent); }
     tr.current .place { color: var(--color-accent); }
     tr:hover > :is(.place, .participant) { background-color: var(--color-surface-hover); }
     .points { font-size: var(--text-lg); font-weight: var(--weight-bold); }
     .penalty { color: var(--color-text-secondary); }
-    .problem { min-width: 6rem; font-weight: var(--weight-semibold); }
+    .problem {
+        min-width: 4rem;
+        padding-block: min(var(--row-padding), var(--space-1));
+        padding-inline: var(--space-1);
+        border-inline-start: 1px solid var(--color-border);
+        font-weight: var(--weight-semibold);
+        line-height: var(--leading-sm);
+        small { line-height: var(--leading-xs); }
+    }
     .label { display: none; }
     small { display: block; color: var(--color-text-secondary); font-size: var(--text-xs); }
-    .pending { color: var(--color-accent); }
-    .solved { color: var(--verdict-ac); }
-    .first { background-color: var(--color-text); color: var(--color-surface); }
-    .first small { color: inherit; }
-    .failed { color: var(--verdict-wa); }
-    .partial { color: var(--verdict-partial); }
+    .pending {
+        color: var(--verdict-progress);
+        background-color: var(--verdict-progress-bg);
+    }
+    .next-cell { outline: 3px solid currentColor; outline-offset: -3px; }
+    .solved, .first { background-color: color-mix(in srgb, var(--verdict-ac-bg) 48%, var(--color-surface)); }
+    .first { background-color: var(--verdict-ac-bg); }
+    .solved .fa, .first .fa { color: var(--verdict-ac); }
+    .failed .fa { color: var(--verdict-wa); }
+    .partial .fa { color: var(--verdict-partial); }
     .untried { color: var(--color-text-muted); font-weight: var(--weight-regular); }
 }
-tbody tr.current .first { background-color: var(--color-text); }
 .legend {
     margin: var(--space-4) 0 0;
     padding: 0;
@@ -199,6 +263,10 @@ tbody tr.current .first { background-color: var(--color-text); }
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     .fa { color: var(--color-text); }
+    .fa-question, #remaining { color: var(--verdict-progress); }
+    .fa-star, .fa-check { color: var(--verdict-ac); }
+    .fa-times { color: var(--verdict-wa); }
+    .fa-adjust { color: var(--verdict-partial); }
 }
 .skeleton::after {
     content: '';
@@ -210,7 +278,21 @@ tbody tr.current .first { background-color: var(--color-text); }
     background: var(--color-surface-alt);
 }
 .participant.skeleton::after { margin-left: 0; width: 75%; }
+@media (min-width: 901px) {
+    :root[data-compact] {
+        thead th { height: var(--space-6); }
+        tbody .problem { font-size: var(--text-sm); line-height: var(--leading-lg); }
+        tbody .problem small { line-height: var(--leading-lg); }
+        tbody .points { font-size: var(--text-md); }
+        .legend { margin-top: var(--space-2); }
+    }
+    :root[data-compact="super-compact"] {
+        h1 { font-size: var(--text-xl); }
+        .presentation { gap: var(--space-2); }
+    }
+}
 @media (max-width: 900px) {
+    nav .density-picker > span { display: none; }
     .presentation { grid-template-columns: 1fr; gap: var(--space-3); }
     .controls { grid-row: 1; justify-content: flex-end; }
     .cue { justify-content: space-between; }
@@ -220,10 +302,9 @@ tbody tr.current .first { background-color: var(--color-text); }
         box-shadow: 1px 0 var(--color-border);
         span { max-width: min(12rem, 32vw); }
     }
-    .scores { max-height: max(48vh, calc(100dvh - 24rem)); }
 }
 // Keep the full score and the problem being revealed in the same viewport.
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 479px) and (max-width: 900px) {
     table, thead, tbody { display: block; }
     thead { position: sticky; top: 0; z-index: 2; }
     tr { display: flex; flex-wrap: wrap; align-items: stretch; }
@@ -268,27 +349,31 @@ tbody tr.current .first { background-color: var(--color-text); }
         font-weight: var(--weight-medium);
         color: var(--color-text-secondary);
     }
-    tbody .first .label { color: inherit; }
-    tbody .problem small {
-        position: absolute;
-        clip-path: inset(50%);
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
+    tbody .first .label, tbody .pending .label { color: inherit; }
+    tbody tr td.problem:has(.attempts) {
+        display: flex;
+        flex-wrap: wrap;
+        column-gap: var(--space-1);
+        align-content: center;
+        .label, .attempts { order: -1; }
+        &::before { content: ''; flex-basis: 100%; }
     }
 }
 @media (max-width: 600px) {
     nav { gap: var(--space-2); }
-    nav .brand { gap: var(--space-2); }
+    nav .brand span { display: none; }
+    nav .density-option { min-width: 0; }
+    nav .density-picker #compact-toggle { max-width: 36vw; }
     h1 { font-size: var(--text-xl); }
     .cue { font-size: var(--text-sm); gap: var(--space-1) var(--space-3); }
     .cue strong { font-size: var(--text-base); }
     .controls {
         display: grid;
-        grid-template-columns: var(--target) var(--target) auto 1fr;
+        grid-template-columns: auto var(--target) var(--target) auto minmax(0, 1fr);
         gap: var(--space-1);
+        #speed { padding-inline: var(--space-1); }
         button { padding-inline: var(--space-1); gap: var(--space-1); font-size: var(--text-sm); }
-        #auto { min-width: 6rem; }
+        #auto { min-width: 5rem; padding-inline: var(--space-2); }
         #next { padding-inline: var(--space-2); }
     }
     table { font-size: var(--text-base); }
@@ -298,8 +383,50 @@ tbody tr.current .first { background-color: var(--color-text); }
     .participant { font-size: var(--text-sm); }
     tbody .points { font-size: var(--text-md); }
     tbody .problem { min-width: 4.5rem; }
-    .scores { max-height: max(50vh, calc(100dvh - 22rem)); }
     .legend { gap: var(--space-1) var(--space-3); }
+}
+// Preserve the operator's controls on short screens.
+@media (max-height: 640px) {
+    :root { --nav-height: var(--space-7); }
+    main { padding-block: var(--space-1); }
+    .resolver-title { margin-bottom: var(--space-1); }
+    h1 { font-size: var(--text-lg); }
+    .presentation { gap: var(--space-1); }
+    .cue { font-size: var(--text-sm); column-gap: var(--space-3); }
+    .cue strong { font-size: var(--text-base); }
+    thead th { height: var(--space-6); min-height: var(--space-6); padding-block: var(--space-1); }
+    .legend { margin-top: var(--space-1); }
+}
+@media (max-height: 479px) and (min-width: 480px) and (max-width: 900px) {
+    .participant span {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    tbody tr > .participant { font-size: var(--text-sm); line-height: var(--leading-sm); }
+    tbody tr td.problem {
+        flex-basis: calc(100% / var(--wide-columns));
+        font-size: var(--text-xs);
+        padding-inline: 0;
+    }
+    .cue .team-name { max-width: 15vw; }
+}
+@media (max-width: 415px) {
+    .controls #next .ui-icon { display: none; }
+}
+@media (max-width: 379px) {
+    .controls #next { padding-inline: var(--space-1); }
+    .controls #auto {
+        min-width: var(--target);
+        span {
+            position: absolute;
+            clip-path: inset(50%);
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+        }
+    }
 }
 @media (max-width: 359px) {
     tr > .participant { flex-basis: calc(51% - var(--target)); }
@@ -307,9 +434,6 @@ tbody tr.current .first { background-color: var(--color-text); }
     thead th:nth-child(4) { padding-inline: 0; }
     nav .brand img { width: 36px; }
     nav { font-size: var(--text-xs); }
-    #auto .ui-icon { display: none; }
-    .controls #auto { min-width: 5rem; }
-    .controls #next .ui-icon { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
     tbody tr.changed > * { animation: settle var(--motion-base) var(--ease-standard); }

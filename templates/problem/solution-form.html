@@ -71,7 +71,7 @@
                     {% for lang in form.fields.language.queryset %}
                         {% set limit = language_limits.get(lang.id, problem) %}
                         <option value="{{ lang.id }}" data-info="{{ lang.info or runtime_versions(lang.runtime_versions()) }}"
-                                data-time="{{ limit.time_limit|time_limit_s }}" data-memory="{{ limit.memory_limit|memory_mb(plain=true) }}"
+                                data-time="{{ limit.time_limit|time_limit_s }}" data-memory="{{ limit.memory_limit|memory_limit_mb(plain=true) }}"
                                 data-kib="{{ limit.memory_limit }} KiB"
                                 data-ace="{{ lang.ace }}" data-fileonly="{{ lang.file_only }}"
                                 data-ext="{{ lang.extension }}" data-file-size="{{ lang.file_size_limit }}"
@@ -91,7 +91,7 @@
                             {% for lang in form.fields.language.queryset %}
                                 {% set limit = language_limits.get(lang.id, problem) %}
                                 <dt>{{ lang.name }}</dt>
-                                <dd>{{ limit.time_limit|time_limit_s }} · {{ limit.memory_limit|memory_mb }}</dd>
+                                <dd>{{ limit.time_limit|time_limit_s }} · {{ limit.memory_limit|memory_limit_mb }}</dd>
                             {% endfor %}
                         </dl>
                     </details>

@@ -1,10 +1,13 @@
 from judge.models import SubmissionSourceAccess
-from judge.utils.submission_metrics import execution_time_ms, memory_mb, submission_points, time_limit_s
+from judge.utils.submission_metrics import execution_time_ms, memory_limit_mb, memory_mb, submission_points, \
+    time_limit_ms, time_limit_s
 from . import registry
 
 registry.filter(execution_time_ms)
+registry.filter(memory_limit_mb)
 registry.filter(memory_mb)
 registry.filter(submission_points)
+registry.filter(time_limit_ms)
 registry.filter(time_limit_s)
 
 

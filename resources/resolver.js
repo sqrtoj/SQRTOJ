@@ -19,9 +19,13 @@
     const previous = document.getElementById('previous');
     const restart = document.getElementById('restart');
     const auto = document.getElementById('auto');
+    const speed = document.getElementById('speed');
+    const freeze = document.getElementById('freeze');
+    const remaining = document.getElementById('remaining');
     const retry = document.getElementById('retry');
     const reload = document.getElementById('reload');
     const legend = main.querySelector('.legend');
+    const frozenLegend = document.getElementById('frozen-legend');
     const revealed = [];
     const leaders = [];
     let data;
@@ -29,6 +33,7 @@
     let results;
     let entries;
     let current;
+    let opened = 0;
     let playing = false;
     let timer;
     let request;
@@ -44,12 +49,15 @@
 
     function setMessage(text, recovery) {
         status.textContent = text;
-        status.parentNode.classList.toggle('error', Boolean(recovery));
+        status.parentNode.classList.toggle('error', recovery === 'reload' || recovery === 'retry');
         retry.hidden = recovery !== 'retry';
-        reload.hidden = recovery !== 'reload';
+        reload.hidden = recovery !== 'reload' && recovery !== 'refresh';
+        if (document.activeElement.closest('.controls')) {
+            if (recovery === 'retry') retry.focus();
+            if (recovery === 'reload') reload.focus();
+        }
         if (recovery === 'reload') {
-            if (next === document.activeElement || auto === document.activeElement) reload.focus();
-            next.disabled = auto.disabled = true;
+            next.disabled = auto.disabled = speed.disabled = true;
         }
     }
 
@@ -79,26 +87,39 @@
             [cell.time, cell.tries, cell.penalty].every(value => value === undefined || Number.isInteger(value));
     }
 
+    function validTotals(standing) {
+        return standing && [standing.points, standing.penalty, standing.tie].every(Number.isFinite);
+    }
+
     function validStanding(standing, count, final) {
-        return standing && [standing.points, standing.penalty, standing.tie].every(Number.isFinite) &&
-            Array.isArray(standing.cells) && standing.cells.length === count &&
+        return validTotals(standing) && Array.isArray(standing.cells) && standing.cells.length === count &&
             standing.cells.every(cell => validCell(cell, final));
+    }
+
+    function validSteps(row) {
+        const pending = new Set(row.standing.cells.flatMap((cell, i) => cell?.pending ? [i] : []));
+        return Array.isArray(row.steps) && row.steps.every(step =>
+            Array.isArray(step) && step.length && step.every(index => pending.delete(index))) && !pending.size;
     }
 
     function validStandings(value) {
         return value && ['icpc', 'vnoj'].includes(value.format) && Number.isInteger(value.precision) &&
+            Number.isInteger(value.freezeMinutes) && value.freezeMinutes >= 0 &&
             value.precision >= 0 && value.precision <= 10 && Array.isArray(value.problems) &&
             value.problems.every(problem => problem && typeof problem.label === 'string' && Number.isFinite(problem.points)) &&
             Array.isArray(value.rows) && value.rows.every(row => row && typeof row.name === 'string' &&
-                typeof row.rating === 'string' && validStanding(row.standing, value.problems.length, false));
+                typeof row.rating === 'string' && validStanding(row.standing, value.problems.length, false) && validSteps(row));
     }
 
     function validResults(final) {
         if (!Array.isArray(final) || final.length !== entries.length) return false;
         const positions = new Set();
-        return final.every(row => {
+        return final.every((row, index) => {
             if (!validStanding(row, data.problems.length, true) || !Number.isInteger(row.order) ||
                 row.order < 0 || row.order >= entries.length || positions.has(row.order)) return false;
+            const steps = data.rows[index].steps;
+            if (steps.length > 1 && (!Array.isArray(row.intermediate) ||
+                row.intermediate.length !== steps.length - 1 || !row.intermediate.every(validTotals))) return false;
             positions.add(row.order);
             return true;
         });
@@ -110,43 +131,45 @@
         return hours + ':' + minutes + ':' + String(seconds % 60).padStart(2, '0');
     }
 
+    function cellState(record, index, first) {
+        if (!record) return 'untried';
+        if (record.pending) return 'pending';
+        if (first) return 'first';
+        if (record.points === data.problems[index].points) return 'solved';
+        return record.points ? 'partial' : 'failed';
+    }
+
+    function cellLabel(state) {
+        return state === 'failed' ? labels.failedCell : labels[state];
+    }
+
+    const icons = {pending: 'question', first: 'star', solved: 'check', partial: 'adjust', failed: 'times'};
+
     function problemCell(record, index, first) {
-        const cell = element('td', 'problem');
-        let state;
-        let icon;
+        const state = cellState(record, index, first);
+        const cell = element('td', 'problem ' + state);
         let value = '';
-        if (!record) {
-            state = 'untried';
-            icon = 'minus';
-        } else if (record.pending) {
-            state = 'pending';
-            icon = 'question';
+        if (record?.pending) {
             if (record.points) value = points.format(record.points);
-        } else {
-            if (first) {
-                state = 'first';
-                icon = 'star';
-            } else if (record.points === data.problems[index].points) {
-                state = 'solved';
-                icon = 'check';
-            } else if (record.points) {
-                state = 'partial';
-                icon = 'adjust';
-            } else {
-                state = 'failed';
-                icon = 'times';
-            }
+        } else if (record) {
             if (data.format === 'vnoj' || state === 'partial') value = points.format(record.points);
             else if (record.time !== undefined) value = Math.floor(record.time / 60) + '′';
         }
-        cell.classList.add(state);
-        const marker = element('i', 'fa fa-' + icon);
-        marker.setAttribute('aria-hidden', 'true');
-        const label = state === 'failed' ? labels.failedCell : labels[state];
         const problem = element('span', 'label', data.problems[index].label);
         problem.setAttribute('aria-hidden', 'true');
-        cell.append(problem, marker, element('span', 'sr-only', label), value ? ' ' + value : '');
-        if (record?.tries) cell.append(element('small', '', labels.attempts + ' · ' + record.tries));
+        cell.append(problem);
+        if (icons[state]) {
+            const marker = element('i', 'fa fa-' + icons[state]);
+            marker.setAttribute('aria-hidden', 'true');
+            cell.append(marker);
+        }
+        cell.append(element('span', 'sr-only', cellLabel(state)), value ? ' ' + value : '');
+        if (record?.tries) {
+            const tries = element('small', 'attempts');
+            tries.title = labels.attempts + ' · ' + record.tries;
+            tries.append(element('span', 'sr-only', labels.attempts + ' '), '×' + record.tries);
+            cell.append(tries);
+        }
         if (data.format === 'vnoj' && record && !record.pending) {
             const time = record.time !== undefined ? elapsed(record.time) : '';
             const penalty = record.penalty ? '(' + record.penalty + ')' : '';
@@ -155,13 +178,25 @@
         return cell;
     }
 
-    function showRow(entry, final) {
-        entry.final = final;
-        entry.value = final ? results[entry.index] : entry.source.standing;
+    function visibleStanding(entry) {
+        const {source, step, index} = entry;
+        if (!step) return source.standing;
+        const result = results[index];
+        if (step === source.steps.length) return result;
+        const cells = source.standing.cells.slice();
+        for (const group of source.steps.slice(0, step)) {
+            for (const column of group) cells[column] = result.cells[column];
+        }
+        return {...result.intermediate[step - 1], cells};
+    }
+
+    function showRow(entry) {
+        entry.value = visibleStanding(entry);
         const {row, source, value} = entry;
         const name = element('th', 'participant');
         name.scope = 'row';
         name.setAttribute('role', 'rowheader');
+        name.title = source.name;
         name.append(element('span', source.rating, source.name));
         const penalty = data.format === 'icpc' ? value.penalty : elapsed(value.penalty);
         row.replaceChildren(element('td', 'place'), name, element('td', 'points', points.format(value.points)),
@@ -199,22 +234,24 @@
         });
     }
 
-    function showParticipant(entry) {
+    function showParticipant(entry, columns) {
         if (!entry) {
             board.scrollTo(0, 0);
             return;
         }
         const bounds = board.getBoundingClientRect();
-        const row = entry.row.getBoundingClientRect();
         const top = bounds.top + header.getBoundingClientRect().height;
         const bottom = bounds.top + board.clientHeight;
-        if (row.top < top || row.bottom > bottom) {
-            board.scrollTop += row.top - top - Math.max(0, (bottom - top - row.height) / 2);
+        const row = entry.row.getBoundingClientRect();
+        const first = entry.row.cells[columns[0] + 4].getBoundingClientRect();
+        const last = entry.row.cells[columns[columns.length - 1] + 4].getBoundingClientRect();
+        // Stacked problems can be taller than the viewport. Keep the reveal itself visible.
+        const target = row.height <= bottom - top ? row : first;
+        if (target.top < top || target.bottom > bottom) {
+            board.scrollTop += target.top - top - Math.max(0, (bottom - top - target.height) / 2);
         }
         if (board.scrollWidth <= board.clientWidth) return;
         const left = entry.row.cells[1].getBoundingClientRect().width;
-        const first = entry.row.cells[entry.pending[0] + 4].getBoundingClientRect();
-        const last = entry.row.cells[entry.pending[entry.pending.length - 1] + 4].getBoundingClientRect();
         const right = bounds.left + board.clientWidth;
         if (first.left < bounds.left + left || last.right > right) {
             board.scrollLeft += Math.min(first.left - bounds.left - left, last.right - right);
@@ -230,15 +267,43 @@
         playing = false;
         auto.classList.remove('playing');
         auto.querySelector('span').textContent = labels.play;
+        auto.title = labels.play + ' (A)';
     }
 
-    function updateBoard(changed) {
-        // A whole participant is revealed at once. This preserves the stored LSO and penalty totals.
-        const finished = revealed.length === progress.max;
+    function teamAndTasks(entry, columns) {
+        const name = element('span', 'team-name', entry.source.name);
+        name.title = entry.source.name;
+        const tasks = columns.map(index => data.problems[index].label).join(', ');
+        return [name, ' · ' + tasks];
+    }
+
+    function showLastResult(last) {
+        announcement.replaceChildren();
+        body.querySelector('.changed')?.classList.remove('changed');
+        if (!last) return;
+        const {entry, columns, rank} = last;
+        entry.row.classList.add('changed');
+        const place = rank === entry.rank ? '#' + rank : '#' + rank + ' → #' + entry.rank;
+        const team = element('b');
+        team.append(...teamAndTasks(entry, columns));
+        announcement.append(labels.last + ' ', team, ' · ');
+        if (columns.length === 1) {
+            const [index] = columns;
+            const state = cellState(entry.value.cells[index], index, leaders[index] === entry);
+            announcement.append(element('span', state, cellLabel(state)), ' · ');
+        }
+        announcement.append(element('span', 'sr-only', labels.rank + ' '), element('b', 'movement', place));
+    }
+
+    function updateBoard() {
+        const finished = opened === progress.max;
         entries.sort((a, b) => compare(a, b) ||
             (finished ? results[a.index].order - results[b.index].order : a.index - b.index));
         updateFirstSolves(finished);
-        if (current) current.row.classList.remove('current');
+        if (current) {
+            current.row.classList.remove('current');
+            current.row.querySelectorAll('.next-cell').forEach(cell => cell.classList.remove('next-cell'));
+        }
         current = null;
         let rank;
         let cursor = body.firstElementChild;
@@ -248,29 +313,28 @@
             entry.rank = rank;
             if (entry.row !== cursor) body.insertBefore(entry.row, cursor);
             else cursor = cursor.nextElementSibling;
-            if (entry.pending.length && !entry.final) current = entry;
+            if (entry.step < entry.source.steps.length) current = entry;
         });
         if (!current) stop();
         previous.disabled = restart.disabled = !revealed.length;
-        auto.disabled = next.disabled = !current;
-        progress.value = revealed.length;
-        counter.textContent = revealed.length + ' / ' + progress.max;
+        speed.disabled = auto.disabled = next.disabled = !current;
+        progress.value = opened;
+        counter.textContent = opened + ' / ' + progress.max;
+        remaining.textContent = current ? progress.max - opened : 0;
+        freeze.hidden = !data.freezeMinutes || finished;
+        frozenLegend.hidden = !current;
         stage.textContent = current ? initialStage : labels.final;
         cue.hidden = !current;
         if (current) {
             current.row.classList.add('current');
-            const problems = current.pending.map(index => data.problems[index].label);
-            cue.querySelector('strong').textContent = current.source.name + ' · ' + problems.join(', ');
+            const upcoming = current.source.steps[current.step];
+            for (const index of upcoming) current.row.cells[index + 4].classList.add('next-cell');
+            cue.querySelector('strong').replaceChildren(...teamAndTasks(current, upcoming));
         }
-        if (changed) {
-            const {row, source, value} = changed;
-            announcement.textContent = source.name + ' · #' + changed.rank + ' · ' + points.format(value.points);
-            body.querySelector('.changed')?.classList.remove('changed');
-            row.classList.add('changed');
-        } else {
-            announcement.textContent = '';
-        }
-        showParticipant(changed || current);
+        const last = revealed[revealed.length - 1];
+        showLastResult(last);
+        // A solve can move the last team to the top. Keep the operator's next target in view.
+        showParticipant(current || last?.entry, current ? current.source.steps[current.step] : last?.columns);
         setScrollable();
     }
 
@@ -279,9 +343,11 @@
         points = new Intl.NumberFormat(document.documentElement.lang, {maximumFractionDigits: data.precision});
         body.replaceChildren();
         board.removeAttribute('aria-hidden');
+        document.getElementById('freeze-time').textContent = data.freezeMinutes;
+        freeze.hidden = !data.freezeMinutes;
         if (!data.rows.length) {
             board.hidden = true;
-            setMessage(labels.empty);
+            setMessage(labels.empty, 'refresh');
             return;
         }
         data.problems.forEach(problem => {
@@ -292,21 +358,25 @@
         });
         // Balance the last line on phones instead of stretching one problem to the entire width.
         const total = data.problems.length;
-        if (total) table.style.setProperty('--columns', Math.ceil(total / Math.ceil(total / 5)));
+        if (total) {
+            table.style.setProperty('--columns', Math.ceil(total / Math.ceil(total / 5)));
+            table.style.setProperty('--wide-columns', Math.ceil(total / Math.ceil(total / 12)));
+        }
         const fragment = document.createDocumentFragment();
+        let count = 0;
         entries = data.rows.map((source, index) => {
-            const pending = source.standing.cells.flatMap((cell, i) => cell?.pending ? [i] : []);
-            const entry = {index, source, row: element('tr'), pending};
-            showRow(entry, false);
+            for (const group of source.steps) count += group.length;
+            const entry = {index, source, row: element('tr'), step: 0};
+            showRow(entry);
             fragment.append(entry.row);
             return entry;
         });
         body.append(fragment);
-        const count = entries.filter(entry => entry.pending.length).length;
         progress.max = count || 1;
         presentation.hidden = !count;
         legend.hidden = !data.problems.length;
-        setMessage(count ? '' : labels.resolved);
+        if (count) setMessage('');
+        else setMessage(data.freezeMinutes ? labels.resolved : labels.unfrozen, 'refresh');
         updateBoard();
     }
 
@@ -380,15 +450,17 @@
     }
 
     async function advance() {
-        if (request || !current) return;
+        if (request || !current || next.disabled) return;
         if (!results && !await fetchStandings(true)) return;
         const entry = current;
-        revealed.push(entry);
-        showRow(entry, true);
-        const hadFocus = next === document.activeElement || auto === document.activeElement;
-        updateBoard(entry);
+        const columns = entry.source.steps[entry.step++];
+        opened += columns.length;
+        revealed.push({entry, columns, rank: entry.rank});
+        showRow(entry);
+        const hadFocus = [next, auto, speed].includes(document.activeElement);
+        updateBoard();
         if (!current && hadFocus) previous.focus({preventScroll: true});
-        if (playing) timer = setTimeout(advance, 3000);
+        if (playing) timer = setTimeout(advance, Number(speed.value));
     }
 
     function pause() {
@@ -402,13 +474,19 @@
 
     function rewind(all) {
         pause();
-        let entry;
-        do {
-            entry = revealed.pop();
-            showRow(entry, false);
-        } while (all && revealed.length);
-        if (all) body.querySelector('.changed')?.classList.remove('changed');
-        updateBoard(all ? null : entry);
+        if (all) {
+            for (const entry of new Set(revealed.map(step => step.entry))) {
+                entry.step = 0;
+                showRow(entry);
+            }
+            revealed.length = opened = 0;
+        } else {
+            const {entry, columns} = revealed.pop();
+            entry.step--;
+            opened -= columns.length;
+            showRow(entry);
+        }
+        updateBoard();
         if (!revealed.length) next.focus({preventScroll: true});
     }
 
@@ -418,7 +496,13 @@
         playing = true;
         auto.classList.add('playing');
         auto.querySelector('span').textContent = labels.playing;
-        timer = setTimeout(advance, 1500);
+        auto.title = labels.playing + ' (A)';
+        timer = setTimeout(advance, Math.min(1500, Number(speed.value)));
+    });
+    speed.addEventListener('change', () => {
+        if (!playing || request) return;
+        clearTimeout(timer);
+        timer = setTimeout(advance, Number(speed.value));
     });
     next.addEventListener('click', () => {
         if (request) return;
@@ -442,11 +526,33 @@
         }
     });
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !event.defaultPrevented) pause();
+        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === 'Escape') return pause();
+        if (presentation.hidden || event.repeat) return;
+        if (event.target === document.body && event.key === 'Enter' && !next.disabled) {
+            event.preventDefault();
+            next.focus();
+            return;
+        }
+        // Letter shortcuts apply only while a playback button has focus.
+        if (!event.target.closest('.controls button')) return;
+        const action = {n: next, arrowright: next, arrowleft: previous, a: auto, r: restart}[event.key.toLowerCase()];
+        if (action && !action.disabled) {
+            event.preventDefault();
+            action.click();
+        }
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
     window.addEventListener('pagehide', pause);
-    if (window.ResizeObserver) new ResizeObserver(setScrollable).observe(table);
+    if (window.ResizeObserver) {
+        const resize = new ResizeObserver(() => {
+            setScrollable();
+            if (current) showParticipant(current, current.source.steps[current.step]);
+        });
+        resize.observe(board);
+        resize.observe(table);
+    }
+    stop();
     placeholder();
     fetchStandings(false);
 }());

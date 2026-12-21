@@ -194,13 +194,13 @@ class ReadingPageTests(TestCase):
     def test_statement_and_print_include_the_same_precise_limits(self):
         lang = Language.objects.get(key='CPP17')
         self.problem.allowed_languages.add(lang)
-        self.problem.language_limits.create(language=lang, time_limit=1.0125, memory_limit=130560)
+        self.problem.language_limits.create(language=lang, time_limit=1.0125, memory_limit=130176)
         for name in ('problem_detail', 'problem_raw'):
             page = self.client.get(reverse(name, args=['demo']), HTTP_ACCEPT_LANGUAGE='en')
             doc = fromstring(page.content)
-            for value in ['1 s', '1.0125 s', '64 MB', '127.5 MB']:
+            for value in ['1 s', '1.0125 s', '64 MB', '127.125 MB']:
                 self.assertIn(value, doc.text_content())
-            self.assertTrue(doc.xpath('//span[@title="130560 KiB"]'))
+            self.assertTrue(doc.xpath('//span[@title="130176 KiB"]'))
 
     def test_editorial_actions_match_judge_availability_and_the_readers_own_history(self):
         path = create_solution(self.problem, authors=[self.editor.username], content='Hint').get_absolute_url()

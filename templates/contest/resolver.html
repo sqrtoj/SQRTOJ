@@ -17,14 +17,17 @@
 <body>
 <header>
     <nav aria-label="{{ _('Contest') }}">
-        <a href="{{ url('contest_view', contest.key) }}" class="brand">
+        <a href="{{ url('contest_view', contest.key) }}" class="brand" aria-label="{{ _('Back to contest') }}">
             <img src="{{ static('icons/logo.svg') }}" alt="{{ SITE_NAME }}" width="44" height="36">
-            {{ _('Back to contest') }}
+            <span>{{ _('Back to contest') }}</span>
         </a>
-        {% if contest.can_see_own_scoreboard(request.user) %}
-            <a href="{{ url('contest_ranking', contest.key) }}">{{ _('Rankings') }}</a>
-        {% endif %}
-        {% include "theme-toggle.html" %}
+        <ul>
+            {% if contest.can_see_own_scoreboard(request.user) %}
+                <li><a href="{{ url('contest_ranking', contest.key) }}">{{ _('Rankings') }}</a></li>
+            {% endif %}
+            {% include "compact-toggle.html" %}
+            <li>{% include "theme-toggle.html" %}</li>
+        </ul>
     </nav>
 </header>
 <main id="resolver" data-url="{{ resolver_data_url }}"
@@ -36,11 +39,19 @@
       data-offline="{{ _('You are offline. Reconnect and try again.') }}"
       data-denied="{{ _('Access expired or denied. Open the contest to check your access.') }}"
       data-empty="{{ _('No participants found.') }}" data-resolved="{{ _('No pending results.') }}"
-      data-final="{{ _('Final standings') }}" data-pending="{{ _('Awaiting reveal') }}"
+      data-unfrozen="{{ _('No freeze is configured for this contest.') }}"
+      data-final="{{ _('Final standings') }}" data-pending="{{ _('Frozen') }}"
+      data-last="{{ _('Last result') }}" data-rank="{{ _('Rank') }}"
       data-first="{{ _('Solved first') }}" data-solved="{{ _('Solved') }}"
       data-partial="{{ _('Partial score') }}" data-failed-cell="{{ _('Tried, incorrect') }}"
       data-untried="{{ _('Untried') }}" data-attempts="{{ _('Attempts') }}">
-    <h1>{{ contest.name }}</h1>
+    <div class="resolver-title">
+        <h1>{{ contest.name }}</h1>
+        <span id="freeze" hidden>
+            <i class="fa fa-lock" aria-hidden="true"></i>
+            {{ _('Frozen') }} · <span id="freeze-time"></span> {{ _('min') }}
+        </span>
+    </div>
     <div class="presentation" hidden>
         <div class="cue" role="status" aria-atomic="true">
             <div class="position">
@@ -48,19 +59,25 @@
                 <strong id="counter"></strong>
             </div>
             <div id="up-next"><span>{{ _('Up next') }}</span> <strong></strong></div>
-            <span id="last-result" class="sr-only"></span>
+            <span id="last-result"></span>
         </div>
         <div class="controls">
-            <button type="button" id="restart" title="{{ _('Restart') }}" aria-label="{{ _('Restart') }}" disabled>
+            <select id="speed" aria-label="{{ _('Playback speed') }}" title="{{ _('Playback speed') }}">
+                <option value="6000">½×</option>
+                <option value="3000" selected>1×</option>
+                <option value="1500">2×</option>
+                <option value="750">4×</option>
+            </select>
+            <button type="button" id="restart" aria-keyshortcuts="R" title="{{ _('Restart') }} (R)" aria-label="{{ _('Restart') }}" disabled>
                 {{ icon('rejudge') }}
             </button>
-            <button type="button" id="previous" title="{{ _('Previous result') }}" aria-label="{{ _('Previous result') }}" disabled>
+            <button type="button" id="previous" aria-keyshortcuts="ArrowLeft" title="{{ _('Previous result') }} (←)" aria-label="{{ _('Previous result') }}" disabled>
                 {{ icon('back') }}
             </button>
-            <button type="button" id="auto">
+            <button type="button" id="auto" aria-keyshortcuts="A">
                 {{ icon('play', 18) }}{{ icon('pause', 18) }} <span>{{ _('Play') }}</span>
             </button>
-            <button type="button" id="next">{{ _('Reveal') }} {{ icon('arrow', 18) }}</button>
+            <button type="button" id="next" aria-keyshortcuts="N ArrowRight" title="{{ _('Reveal') }} (N, →)">{{ _('Reveal') }} {{ icon('arrow', 18) }}</button>
         </div>
         <progress aria-label="{{ _('Results revealed') }}" value="0" max="1"></progress>
     </div>
@@ -89,7 +106,8 @@
         <li><i class="fa fa-check" aria-hidden="true"></i> {{ _('Solved') }}</li>
         <li><i class="fa fa-adjust" aria-hidden="true"></i> {{ _('Partial score') }}</li>
         <li><i class="fa fa-times" aria-hidden="true"></i> {{ _('Tried, incorrect') }}</li>
-        <li><i class="fa fa-question" aria-hidden="true"></i> {{ _('Awaiting reveal') }}</li>
+        <li id="frozen-legend" hidden><i class="fa fa-question" aria-hidden="true"></i> {{ _('Frozen') }}
+            <strong id="remaining"></strong></li>
     </ul>
 </main>
 </body>

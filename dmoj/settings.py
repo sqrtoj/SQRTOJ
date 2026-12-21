@@ -641,6 +641,7 @@ STATICFILES_DIRS = [
     os.path.join(BASE_DIR, 'resources'),
 ]
 STATIC_URL = '/static/'
+COMPRESS_CACHE_KEY_FUNCTION = 'judge.utils.static_assets.compressor_cache_key'
 
 # Define a cache
 CACHES = {}

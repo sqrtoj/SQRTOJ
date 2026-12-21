@@ -41,9 +41,9 @@
             </div>
             <div>
                 <dt>{{ _('Memory limit') }}</dt>
-                <dd>{{ problem.memory_limit|memory_mb }}</dd>
+                <dd>{{ problem.memory_limit|memory_limit_mb }}</dd>
                 {% for name, limit in problem.language_memory_limit %}
-                    <dd>{{ name }} · {{ limit|memory_mb }}</dd>
+                    <dd>{{ name }} · {{ limit|memory_limit_mb }}</dd>
                 {% endfor %}
             </div>
         </dl>

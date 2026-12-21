@@ -21,5 +21,5 @@
 
 {% macro limits(problem) -%}
     <span>{{ icon('clock', 16) }} <span class="visually-hidden">{{ _('Time limit:') }}</span>{{ problem.time_limit|time_limit_s }}</span>
-    <span>{{ icon('memory', 16) }} <span class="visually-hidden">{{ _('Memory limit:') }}</span>{{ problem.memory_limit|memory_mb }}</span>
+    <span>{{ icon('memory', 16) }} <span class="visually-hidden">{{ _('Memory limit:') }}</span>{{ problem.memory_limit|memory_limit_mb }}</span>
 {%- endmacro %}
