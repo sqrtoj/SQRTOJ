@@ -3,7 +3,9 @@
 
 {% block post_tab_spacer %}
     {% if rejudge_url %}
-        <a class="button btn-secondary rejudge-all" href="{{ rejudge_url }}">{{ icon('rejudge', 16) }} {{ _('Rejudge all') }}</a>
+        <a class="button btn-secondary rejudge-all" href="{{ rejudge_url }}"{% if not submissions %} hidden{% endif %}>
+            {{ icon('rejudge', 16) }} {{ _('Rejudge all') }}
+        </a>
     {% endif %}
 {% endblock %}
 

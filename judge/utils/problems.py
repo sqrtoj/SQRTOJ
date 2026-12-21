@@ -73,13 +73,28 @@ def user_attempted_ids(profile):
 
 
 ERROR_RESULTS = ('MLE', 'OLE', 'IR', 'RTE', 'AB', 'IE')
+PARTIAL_ACCEPT = Q(status='D', result='AC') & ~Q(case_points=F('case_total'))
+
+
+def submission_status_filter(codes):
+    """Match the displayed outcome, keeping old AC links inclusive of partial accepts."""
+    states = codes.difference({'PENDING', 'PA', 'AC_ONLY'})
+    if 'PENDING' in codes:
+        states.update(Submission.IN_PROGRESS_GRADING_STATUS)
+    # A previous verdict can outlive its completed state during a rejudge.
+    matches = Q(status__in=states) | Q(status='D', result__in=states)
+    if 'PA' in codes:
+        matches |= PARTIAL_ACCEPT
+    if 'AC_ONLY' in codes:
+        matches |= Q(status='D', result='AC', case_points=F('case_total'))
+    return matches
 
 
 def submission_outcome():
     """Mirror Submission.display_outcome, including a verdict left over during a rejudge."""
     return Case(
         When(status__in=Submission.IN_PROGRESS_GRADING_STATUS, then=Value('PENDING')),
-        When(~Q(case_points=F('case_total')), status='D', result='AC', then=Value('PA')),
+        When(PARTIAL_ACCEPT, then=Value('PA')),
         When(status='D', then=F('result')),
         default=F('status'), output_field=CharField(),
     )

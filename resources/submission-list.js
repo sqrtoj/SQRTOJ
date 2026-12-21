@@ -128,26 +128,93 @@
     var table = document.getElementById('submissions-table');
     var list = table.tBodies[0];
     var config = table.dataset;
-    if (!config.url || !window.event_dispatcher) return;
+    if (!config.scope || !window.event_dispatcher) return;
 
-    var filters = new URLSearchParams(location.search);
-    var statuses = filters.getAll('status');
-    var languages = filters.getAll('language');
-    var organization = Number(filters.get('organization'));
+    var applied = new URL(location.href);
+    var languages = applied.searchParams.getAll('language');
+    var organization = Number(config.organization);
     var limit = Number(config.limit);
-    var warning = document.querySelector('.submission-disconnected');
-    var empty = document.querySelector('.submission-history .empty-state');
+    var history = browser.querySelector('.submission-history');
+    var controls = history.querySelector('.submission-live');
+    var toggleUpdates = controls.querySelector('[data-pause]');
+    var pauseLabel = toggleUpdates.title;
+    var refresh = controls.querySelector('[data-refresh]');
+    var feedback = history.querySelector('[data-feed-status]');
+    var reload = feedback.nextElementSibling;
+    var empty = history.querySelector('.empty-state');
+    var rejudge = document.querySelector('.rejudge-all');
     var queue = new Set();
-    var refreshTimer, statsTimer;
-    var loading = false;
-    var statsPending = false;
-    var incomplete = false;
+    var paused = false;
+    var disconnected = false;
+    var leaving = false;
+    var needsPage = false;
+    var manualRefresh = false;
+    var failure = '';
+    var request, refreshTimer;
+    var scopeChanged = new Error('Submission view changed');
 
-    function showWarning() {
-        incomplete = true;
-        warning.hidden = false;
+    function available() {
+        return !leaving && !document.hidden && navigator.onLine && failure !== 'changed';
     }
 
+    function following() {
+        return available() && !paused && !disconnected && !failure;
+    }
+
+    function showState(updated) {
+        var busy = Boolean(request?.page);
+        var state = '';
+        if (!navigator.onLine) state = 'offline';
+        else if (busy) state = 'loading';
+        else if (manualRefresh) state = 'waiting';
+        else if (failure) state = failure;
+        else if (paused) state = 'paused';
+        else if (disconnected) state = 'disconnected';
+        else if (updated) state = 'updated';
+        var message = feedback.dataset[state] || '';
+        if (message !== feedback.textContent) feedback.textContent = message;
+        feedback.classList.toggle('visually-hidden', !state || state === 'updated' || state === 'loading');
+        feedback.toggleAttribute('data-warning', Boolean(failure) || state === 'disconnected');
+        if ((!failure || !navigator.onLine) && reload === document.activeElement) refresh.focus({preventScroll: true});
+        reload.hidden = !failure || !navigator.onLine;
+        refresh.setAttribute('aria-disabled', String(!navigator.onLine || busy || failure === 'changed'));
+        refresh.setAttribute('aria-busy', String(busy));
+        table.setAttribute('aria-busy', String(busy));
+    }
+
+    // Read the same server-filtered view as the current page. Never submit draft filters.
+    async function read(updates, controller) {
+        var url = new URL(applied);
+        url.searchParams.set('updates', updates);
+        var timer = setTimeout(function () { controller.abort(); }, 12000);
+        try {
+            var response = await fetch(url, {cache: 'no-store', redirect: 'manual', signal: controller.signal});
+            if (response.type === 'opaqueredirect' || [401, 403, 404].includes(response.status)) throw scopeChanged;
+            if (!response.ok) throw new Error('Cannot read submissions');
+            var data = await response.json();
+            if (typeof data?.scope !== 'string') throw new Error('Invalid submission response');
+            if (data.scope !== config.scope) throw scopeChanged;
+            return data;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    function requireReload() {
+        interrupt();
+        failure = 'changed';
+        showState();
+        if (history.contains(document.activeElement) || stats.contains(document.activeElement) ||
+                rejudge === document.activeElement) reload.focus();
+        list.replaceChildren();
+        stats.replaceChildren();
+        table.hidden = empty.hidden = stats.hidden = controls.hidden = true;
+        if (rejudge) rejudge.hidden = true;
+        history.querySelectorAll('.pagination').forEach(function (bar) { bar.remove(); });
+    }
+
+    var statsPending = false;
+    var statsTimer, statsRequest;
     var stats = browser.querySelector('.submission-stats');
     var recovery = stats.querySelector('.stats-recovery');
     var categories = Array.from(stats.querySelectorAll('[data-category]'));
@@ -172,156 +239,319 @@
         return true;
     }
 
-    function readStats() {
+    function stopStats() {
         clearTimeout(statsTimer);
         statsTimer = null;
-        if (stats.hasAttribute('aria-busy')) return;
-        if (document.hidden || !navigator.onLine) {
-            statsPending = true;
-            return;
-        }
+        if (statsRequest) statsRequest.abort();
+        statsRequest = null;
+        stats.removeAttribute('aria-busy');
+    }
+
+    async function readStats() {
+        if (!stats.open || !available() || statsRequest || request?.page) return;
+        clearTimeout(statsTimer);
+        statsTimer = null;
         statsPending = false;
+        var controller = new AbortController();
+        statsRequest = controller;
         stats.setAttribute('aria-busy', 'true');
-        var url = new URL(location.href);
-        url.searchParams.set('results', '');
-        $.ajax({url: url.href, dataType: 'json', timeout: 12000}).done(function (data) {
-            var valid = applyStats(data);
-            if (valid && recovery.contains(document.activeElement)) stats.querySelector('summary').focus();
-            recovery.hidden = valid;
-        }).fail(function () {
+        try {
+            var data = await read('stats', controller);
+            if (controller !== statsRequest) return;
+            if (!applyStats(data.results)) throw new Error('Invalid statistics');
+            if (recovery.contains(document.activeElement)) stats.querySelector('summary').focus();
+            recovery.hidden = true;
+        } catch (error) {
+            if (controller !== statsRequest) return;
+            if (error === scopeChanged) return requireReload();
             recovery.hidden = false;
-            if (!navigator.onLine) statsPending = true;
-        }).always(function () {
-            stats.removeAttribute('aria-busy');
-            if (statsPending) refreshStats();
-        });
+        } finally {
+            if (controller === statsRequest) {
+                statsRequest = null;
+                stats.removeAttribute('aria-busy');
+                if (statsPending) refreshStats();
+            }
+        }
     }
 
     function refreshStats() {
         statsPending = true;
-        if (statsTimer || stats.hasAttribute('aria-busy') || document.hidden || !navigator.onLine) return;
+        if (!stats.open || statsTimer || statsRequest || request?.page || !following()) return;
         statsTimer = setTimeout(readStats, Number(config.interval) * 1000);
     }
 
     recovery.querySelector('button').addEventListener('click', readStats);
+    stats.addEventListener('toggle', function () {
+        if (!stats.open) {
+            if (statsRequest) statsPending = true;
+            stopStats();
+        } else if (statsPending && !needsPage && available()) readStats();
+    });
 
-    function trimRows() {
-        while (list.childElementCount > limit) {
-            var last = list.lastElementChild;
-            if (last.contains(document.activeElement)) {
-                if (list.childElementCount === limit + 1) break;
-                last = last.previousElementSibling;
-            }
-            last.remove();
+    function selected(element) {
+        var selection = window.getSelection();
+        if (!selection || selection.isCollapsed) return false;
+        for (var i = 0; i < selection.rangeCount; i++) {
+            if (selection.getRangeAt(i).intersectsNode(element)) return true;
+        }
+        return false;
+    }
+
+    function readingPage(wholePage) {
+        if (selected(history) || history.querySelector('.empty-state:focus-within') ||
+                rejudge === document.activeElement) return true;
+        return wholePage && (list.contains(document.activeElement) ||
+            history.querySelector('.pagination:focus-within, .sub-management[open]:not(.inline-actions)'));
+    }
+
+    function readingRow(row) {
+        return row && (row.contains(document.activeElement) || row.querySelector('.sub-management[open]:not(.inline-actions)'));
+    }
+
+    // Deferred replies and new events share the same one-page limit.
+    function enqueue(id) {
+        if (needsPage) return;
+        queue.add(id);
+        if (queue.size > limit) {
+            queue.clear();
+            needsPage = true;
         }
     }
 
-    function removeRow(id) {
-        var row = document.getElementById(id);
-        if (!row || row.parentElement !== list) return;
-        if (row.contains(document.activeElement)) {
-            queue.add(id);
-            return;
-        }
-        row.remove();
-        if (!list.childElementCount) {
-            table.hidden = true;
-            empty.hidden = false;
-        }
+    function validId(id) {
+        return typeof id === 'string' && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
     }
 
-    function renderRow(id, html) {
+    function parseRows(data, requested) {
+        if (typeof data.rows !== 'string' || !Array.isArray(data.ids) || data.ids.length > limit) {
+            throw new Error('Invalid submission list');
+        }
+        var template = document.createElement('template');
+        template.innerHTML = data.rows;
+        var rows = Array.from(template.content.children);
+        if (rows.length !== data.ids.length || (data.rows.trim() && !data.rows.trimEnd().endsWith('</tr>')) ||
+                template.content.querySelector('script') ||
+                !rows.every(function (row, index) {
+                    var result = row.querySelector('.sub-result');
+                    return row.matches('tr.submission-row') && validId(row.id) && data.ids[index] === row.id &&
+                        row.cells.length === table.tHead.rows[0].cells.length &&
+                        (!index || Number(row.id) < Number(rows[index - 1].id)) && (!requested || requested.includes(row.id)) &&
+                        result?.dataset.id === row.id && result.dataset.status && row.dataset.handle &&
+                        row.querySelector('.sub-author') && (config.showProblem === '1') === Boolean(row.querySelector('.sub-main'));
+                })) throw new Error('Invalid submission row');
+        fitActions(template.content);
+        return rows;
+    }
+
+    function updatePagination(html) {
+        if (typeof html !== 'string') throw new Error('Invalid pagination');
         var template = document.createElement('template');
         template.innerHTML = html;
-        var incoming = template.content.querySelector('tr.submission-row');
-        var result = incoming && incoming.querySelector('.sub-result');
-        if (!result || incoming.id !== id || result.dataset.id !== id || !result.dataset.status ||
-                !incoming.dataset.handle || !incoming.querySelector('.sub-author') ||
-                (config.showProblem === '1') !== Boolean(incoming.querySelector('.sub-main'))) return showWarning();
-        if ((config.day && incoming.querySelector('.sub-date time')?.dataset.day !== config.day) ||
-                (config.username && config.username.toLowerCase() !== incoming.dataset.handle.toLowerCase()) ||
-                (config.code && config.code !== incoming.dataset.code) ||
-                (languages.length && !languages.includes(incoming.dataset.language)) ||
-                (statuses.length && !statuses.includes(result.dataset.status) &&
-                    !statuses.includes(result.dataset.result))) return removeRow(id);
-        var row = document.getElementById(id);
-        if (row && row.parentElement !== list) return;
-        // Keep the keyboard target, selection and scroll position until focus leaves the row.
-        if (row && row.contains(document.activeElement)) {
-            queue.add(id);
+        var next = template.content.firstElementChild;
+        if (html && (!html.trimEnd().endsWith('</ul>') || template.content.children.length !== 1 ||
+                !next?.matches('ul.pagination') || next.querySelector('script') ||
+                !next.querySelector('[aria-current="page"]'))) throw new Error('Invalid pagination');
+        var previous = history.querySelector('.top-pagination-bar .pagination');
+        if (previous?.isEqualNode(next) || (!previous && !next)) return;
+        previous?.remove();
+        history.querySelector('.bottom-pagination-bar')?.remove();
+        if (next) {
+            controls.before(next);
+            var bottom = document.createElement('div');
+            bottom.className = 'bottom-pagination-bar';
+            bottom.append(next.cloneNode(true));
+            history.append(bottom);
+        }
+    }
+
+    function patchRows(ids, rows) {
+        var hasNext = Boolean(history.querySelector('.pagination'));
+        var boundary = list.childElementCount >= limit ? Number(list.lastElementChild.id) : 0;
+        var incomingById = new Map(rows.map(function (row) { return [row.id, row]; }));
+        ids.forEach(function (id) {
+            var row = document.getElementById(id);
+            if (row && row.parentElement !== list) return;
+            var incoming = incomingById.get(id);
+            if (row) {
+                if (readingRow(row)) return enqueue(id);
+                if (incoming) row.replaceWith(incoming);
+                else row.remove();
+            } else if (incoming) {
+                // An older update may not be the next row when a filtered run leaves this page.
+                if (Number(id) < boundary) {
+                    if (!hasNext) needsPage = true;
+                    return;
+                }
+                var next = Array.from(list.children).find(function (item) { return Number(item.id) < Number(id); });
+                list.insertBefore(incoming, next || null);
+            }
+        });
+        // Refill a gap from page two, or obtain links when the first page fills up.
+        if (hasNext ? list.childElementCount < limit : list.childElementCount > limit) needsPage = true;
+        while (list.childElementCount > limit) {
+            if (readingRow(list.lastElementChild)) {
+                needsPage = true;
+                break;
+            }
+            list.lastElementChild.remove();
+        }
+    }
+
+    function render(data, ids) {
+        var rows = parseRows(data, ids);
+        if (readingPage(!ids)) {
+            if (ids) ids.forEach(enqueue);
+            else needsPage = true;
             return;
         }
-        fitActions(incoming);
-        if (row) row.replaceWith(incoming);
-        else {
-            var next = Array.from(list.children).find(function (element) { return Number(element.id) < Number(id); });
-            if (!next && list.childElementCount >= limit) return;
-            list.insertBefore(incoming, next || null);
-            empty.hidden = true;
-            table.hidden = false;
+        if (ids) {
+            patchRows(ids, rows);
+        } else {
+            updatePagination(data.pagination);
+            list.replaceChildren(...rows);
+            manualRefresh = false;
         }
-        trimRows();
+        table.hidden = !list.childElementCount;
+        empty.hidden = !table.hidden;
+        if (rejudge) rejudge.hidden = table.hidden;
+    }
+
+    async function load(ids) {
+        var batch = {page: !ids, controller: new AbortController()};
+        request = batch;
+        if (batch.page) {
+            needsPage = false;
+            queue.clear();
+            stopStats();
+            showState();
+        } else {
+            ids.forEach(function (id) { queue.delete(id); });
+        }
+        try {
+            var data = await read(ids ? ids.join(',') : 'page', batch.controller);
+            if (request !== batch) return;
+            render(data, ids);
+            failure = '';
+        } catch (error) {
+            if (request !== batch) return;
+            if (error === scopeChanged) return requireReload();
+            manualRefresh = false;
+            failure = 'failed';
+            needsPage = true;
+        } finally {
+            if (request === batch) {
+                request = null;
+                if (batch.page || failure) showState(batch.page && !needsPage);
+                if (batch.page && !needsPage) {
+                    statsPending = true;
+                    if (stats.open) readStats();
+                }
+                schedule();
+            }
+        }
+    }
+
+    function readyToRead() {
+        // A requested snapshot may have been deferred by a selection, even while paused.
+        return !request && (manualRefresh ? available() : following());
     }
 
     function schedule() {
-        if (!queue.size || loading || refreshTimer || document.hidden || !navigator.onLine) return;
+        if (refreshTimer || (!needsPage && !queue.size) || !readyToRead()) return;
         refreshTimer = setTimeout(function () {
             refreshTimer = null;
-            if (document.hidden || !navigator.onLine) return;
-            var updates = Array.from(queue).filter(function (id) {
-                var row = document.getElementById(id);
-                return !row || !row.contains(document.activeElement);
-            }).slice(0, 5);
-            if (!updates.length) return;
-            loading = true;
-            Promise.all(updates.map(function (id) {
-                queue.delete(id);
-                return $.ajax({
-                    url: config.url, data: {id: id, show_problem: config.showProblem},
-                    timeout: 12000, dataType: 'text', cache: false
-                }).then(function (html) { renderRow(id, html); }, function (xhr) {
-                    // Visibility can change during a contest freeze.
-                    if (xhr.status === 404 || xhr.status === 403) removeRow(id);
-                    else if (!navigator.onLine) queue.add(id);
-                    else showWarning();
-                });
-            })).finally(function () {
-                loading = false;
-                schedule();
+            if (!readyToRead() || readingPage(needsPage)) return;
+            if (needsPage) return load();
+            var ids = Array.from(queue).filter(function (id) {
+                return !readingRow(document.getElementById(id));
             });
+            if (ids.length) load(ids);
         }, 350);
     }
 
-    function resumeReads() {
-        if (statsPending) refreshStats();
+    function interrupt() {
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
+        if (request) request.controller.abort();
+        request = null;
+        manualRefresh = false;
+        stopStats();
+        queue.clear();
+        needsPage = true;
+        showState();
+    }
+
+    function restore() {
+        if (failure === 'failed') failure = '';
+        showState();
         schedule();
     }
 
-    list.addEventListener('focusout', function () {
-        // Wait for the next target. A Tab within the final row must not remove it.
-        if (list.childElementCount > limit) requestAnimationFrame(trimRows);
+    toggleUpdates.addEventListener('click', function () {
+        paused = !paused;
+        toggleUpdates.toggleAttribute('data-paused', paused);
+        toggleUpdates.title = paused ? toggleUpdates.dataset.resumeLabel : pauseLabel;
+        toggleUpdates.setAttribute('aria-label', toggleUpdates.title);
+        toggleUpdates.firstElementChild.hidden = paused;
+        toggleUpdates.lastElementChild.hidden = !paused;
+        interrupt();
+        if (!paused && available()) load();
+    });
+    refresh.addEventListener('click', function () {
+        if (!available() || request?.page) return;
+        interrupt();
+        manualRefresh = true;
+        failure = '';
+        if (readingPage(true)) showState();
+        else load();
+    });
+
+    history.addEventListener('focusout', schedule);
+    list.addEventListener('toggle', schedule, true);
+    if (rejudge) rejudge.addEventListener('focusout', schedule);
+    document.addEventListener('selectionchange', schedule);
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) interrupt();
+        else schedule();
+    });
+    window.addEventListener('pagehide', function () {
+        leaving = true;
+        interrupt();
+    });
+    window.addEventListener('pageshow', function (event) {
+        leaving = false;
+        if (event.persisted) needsPage = true;
+        showState();
         schedule();
     });
-    document.addEventListener('visibilitychange', resumeReads);
-    window.addEventListener('online', resumeReads);
+    window.addEventListener('offline', interrupt);
+    window.addEventListener('online', restore);
     window.event_dispatcher.auto_reconnect = true;
     window.event_dispatcher.onconnectionchange(function (connected) {
-        if (!warning.contains(document.activeElement)) warning.hidden = connected && !incomplete;
-        if (connected) resumeReads();
+        if (connected === !disconnected) return;
+        disconnected = !connected;
+        if (disconnected) {
+            // The HTTP refresh can still finish while the event stream is down.
+            if (!manualRefresh) interrupt();
+        } else {
+            needsPage = true;
+            restore();
+        }
     });
     window.event_dispatcher.on('submissions', function (message) {
-        if (!message || !['update-submission', 'done-submission'].includes(message.type) ||
+        if (!following() || needsPage || !message ||
+            !['update-submission', 'done-submission'].includes(message.type) ||
             (config.user && String(message.user) !== config.user) ||
             (config.problem && String(message.problem) !== config.problem) ||
             (config.contest && String(message.contest) !== config.contest) ||
             (languages.length && !languages.includes(message.language)) ||
             (organization && (!Array.isArray(message.organizations) || !message.organizations.includes(organization)))) return;
         var id = String(message.id);
-        if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) return;
-        if (message.type === 'done-submission') refreshStats();
-        if (message.state === 'test-case' && !document.getElementById(id)) return;
-        if (queue.size >= limit && !queue.has(id)) return showWarning();
-        queue.add(id);
+        if (!validId(id) || (message.state === 'test-case' && !document.getElementById(id))) return;
+        if (message.type === 'done-submission' || message.state !== 'test-case') refreshStats();
+        enqueue(id);
         schedule();
     });
+    controls.hidden = false;
+    showState();
 })();

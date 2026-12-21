@@ -51,20 +51,15 @@
         {% endif %}
     </p></div>
     {% endif %}
-    <div class="alert alert-warning" data-frozen-warning{% if not is_frozen %} hidden{% endif %}>
-        <p>
-        {%- trans frozen_minutes=contest.frozen_last_minutes -%}
-            The scoreboard was frozen with {{frozen_minutes}} minutes remaining - submissions in the last {{frozen_minutes}} minutes of the contest are still shown as pending.
-        {%- endtrans -%}
-    </p></div>
+    <p class="ranking-notice" data-frozen-warning{% if not is_frozen %} hidden{% endif %}>
+        <i class="fa fa-lock" aria-hidden="true"></i>
+        {{ _('Frozen · Results from the last %(minutes)s min are hidden.', minutes=contest.frozen_last_minutes) }}
+    </p>
     {% if not contest.ended and cache_timeout %}
-        <div class="alert alert-warning">
-            <p>
-                {%- trans -%}
-                The scoreboard is cached for {{cache_timeout}} seconds, your submission might take some time before it appears here.
-            {%- endtrans -%}
-            </p>
-        </div>
+        <p class="ranking-notice">
+            <i class="fa fa-clock-o" aria-hidden="true"></i>
+            {{ _('Standings may be up to %(seconds)s s behind.', seconds=cache_timeout) }}
+        </p>
     {% endif %}
     {{ super() }}
 {% endblock %}

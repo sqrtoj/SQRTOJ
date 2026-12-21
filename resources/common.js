@@ -282,7 +282,7 @@ $(function () {
         });
         document.addEventListener('click', function (event) {
             if (navigator.onLine || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-            var link = event.target.closest('form[role=search] a, .submission-toolbar .applied-filters a, [data-search-tab]');
+            var link = event.target.closest('form[role=search] a, .submission-browser .applied-filters a, [data-search-tab]');
             if (link) protectOffline(event, link.closest('form') || document.querySelector('.submission-filters'));
         });
         function updateNetworkStatus() {

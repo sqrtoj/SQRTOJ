@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 17:04+0000\n"
+"POT-Creation-Date: 2026-12-21 18:25+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -58,7 +58,7 @@ msgstr ""
 #: templates/problem/problem-list-tabs.html:16
 #: templates/submission/info-base.html:17 templates/submission/row.html:107
 #: templates/submission/row.html:108 templates/submission/row.html:109
-#: templates/submission/submission-list-tabs.html:22
+#: templates/submission/submission-list-tabs.html:24
 #: templates/tag/problem.html:16 templates/tag/tag-list-tabs.html:9
 #: templates/ticket/ticket.html:69
 msgid "Admin"
@@ -117,7 +117,7 @@ msgstr ""
 
 #: judge/admin/accounts.py:15 judge/admin/submission.py:161
 #: judge/templatetags/admin_navigation.py:92
-#: templates/admin/object_history.html:21 templates/submission/list.html:176
+#: templates/admin/object_history.html:21 templates/submission/list.html:203
 #: templates/ticket/list.html:82 templates/ticket/row.html:8
 #: templates/user/base-users-table.html:11
 #: templates/user/base-users-table.html:12
@@ -251,7 +251,7 @@ msgstr ""
 #: judge/views/problem_manage.py:95 templates/contest/contest.html:236
 #: templates/contest/edit.html:9 templates/contest/moss.html:17
 #: templates/contest/stats.html:31 templates/problem/list.html:94
-#: templates/submission/list.html:177 templates/tag/list.html:25
+#: templates/submission/list.html:204 templates/tag/list.html:25
 msgid "Problem"
 msgstr ""
 
@@ -273,7 +273,7 @@ msgstr ""
 #: judge/admin/contest.py:139 judge/admin/contest.py:143
 #: judge/admin/submission.py:336 templates/admin/actions.html:4
 #: templates/comments/entry.html:59 templates/organization/users-table.html:5
-#: templates/submission/list.html:182 templates/submission/row.html:88
+#: templates/submission/list.html:209 templates/submission/row.html:88
 msgid "Actions"
 msgstr ""
 
@@ -636,13 +636,13 @@ msgid "Limits"
 msgstr ""
 
 #: judge/admin/problem.py:157 judge/forms.py:928
-#: judge/views/problem_manage.py:98 judge/views/submission.py:564
-#: judge/views/submission.py:599
+#: judge/views/problem_manage.py:98 judge/views/submission.py:566
+#: judge/views/submission.py:603
 #: templates/admin/judge/submission/search_form.html:13
 #: templates/contest/stats.html:63 templates/problem/editor.html:9
 #: templates/problem/solution-form.html:67
 #: templates/problem/submission-diff.html:42 templates/status/versions.html:16
-#: templates/submission/list.html:67 templates/submission/list.html:178
+#: templates/submission/list.html:70 templates/submission/list.html:205
 msgid "Language"
 msgstr ""
 
@@ -757,9 +757,9 @@ msgid "Capabilities"
 msgstr ""
 
 #: judge/admin/submission.py:41 judge/admin/ticket.py:14
-#: judge/views/status.py:26 judge/views/submission.py:563
+#: judge/views/status.py:26 judge/views/submission.py:565
 #: templates/base.html:278 templates/contest/contest.html:234
-#: templates/problem/list.html:92 templates/submission/list.html:66
+#: templates/problem/list.html:92 templates/submission/list.html:69
 #: templates/ticket/list.html:79
 msgid "Status"
 msgstr ""
@@ -779,7 +779,7 @@ msgstr ""
 #: judge/admin/submission.py:61 judge/admin/submission.py:80
 #: judge/admin/submission.py:316 judge/forms.py:929
 #: judge/views/problem_manage.py:99 templates/problem/submission-diff.html:41
-#: templates/submission/list.html:179
+#: templates/submission/list.html:206
 #: templates/submission/status-testcases.html:102
 msgid "Result"
 msgstr ""
@@ -874,9 +874,9 @@ msgid "memory"
 msgstr ""
 
 #: judge/admin/submission.py:322 judge/contest_format/icpc.py:231
-#: judge/utils/problems.py:115 judge/views/stats.py:19
-#: templates/contest/resolver.html:46 templates/contest/resolver.html:107
-#: templates/submission/verdict.html:7
+#: judge/utils/problems.py:130 judge/views/stats.py:19
+#: judge/views/submission.py:573 templates/contest/resolver.html:46
+#: templates/contest/resolver.html:107 templates/submission/verdict.html:7
 msgid "Partial score"
 msgstr ""
 
@@ -922,7 +922,7 @@ msgstr ""
 
 #: judge/admin/taxon.py:14 templates/problem/list.html:94
 #: templates/problem/submission-diff.html:35
-#: templates/status/language-list.html:16 templates/submission/list.html:172
+#: templates/status/language-list.html:16 templates/submission/list.html:199
 #: templates/ticket/list.html:80
 msgid "ID"
 msgstr ""
@@ -1101,8 +1101,10 @@ msgstr ""
 msgid "ICPC"
 msgstr ""
 
-#: judge/contest_format/icpc.py:224
-msgid "Tried, pending"
+#: judge/contest_format/icpc.py:224 templates/contest/ranking.html:29
+#: templates/contest/resolver.html:43 templates/contest/resolver.html:52
+#: templates/contest/resolver.html:109
+msgid "Frozen"
 msgstr ""
 
 #: judge/contest_format/icpc.py:227 templates/contest/ranking.html:25
@@ -1408,8 +1410,8 @@ msgstr ""
 msgid "Only accept alphanumeric characters (a-z, 0-9) and underscore (_)"
 msgstr ""
 
-#: judge/forms.py:348 judge/forms.py:409 judge/views/submission.py:561
-#: templates/submission/list.html:56
+#: judge/forms.py:348 judge/forms.py:409 judge/views/submission.py:563
+#: templates/submission/list.html:59
 msgid "Problem code"
 msgstr ""
 
@@ -1463,13 +1465,13 @@ msgstr ""
 msgid "Choose a statement for the default site language."
 msgstr ""
 
-#: judge/forms.py:407 judge/forms.py:432 judge/views/submission.py:383
+#: judge/forms.py:407 judge/forms.py:432 judge/views/submission.py:386
 #: judge/views/submission_rejudge.py:72 templates/contest/contest-tabs.html:18
 #: templates/contest/global-submit-widget.html:13 templates/navigation.html:41
 #: templates/organization/tabs.html:16 templates/prepare-data.html:53
 #: templates/problem/submission-diff.html:24
 #: templates/status/oj-status.html:50 templates/submission/actions.html:33
-#: templates/submission/list.html:154 templates/submission/list.html:161
+#: templates/submission/list.html:148 templates/submission/list.html:189
 #: templates/user/user-about.html:26 templates/user/user-about.html:34
 msgid "Submissions"
 msgstr ""
@@ -3559,7 +3561,7 @@ msgstr ""
 msgid "state"
 msgstr ""
 
-#: judge/models/profile.py:511 judge/utils/problems.py:116
+#: judge/models/profile.py:511 judge/utils/problems.py:131
 #: judge/views/stats.py:19 templates/contest/ranking.html:28
 #: templates/contest/stats.html:38 templates/contest/stats.html:67
 #: templates/organization/requests/tabs.html:3
@@ -3802,7 +3804,8 @@ msgid "judge"
 msgstr ""
 
 #: judge/models/submission.py:22 judge/models/submission.py:56
-#: judge/models/tests/test_submission.py:126 judge/utils/problems.py:93
+#: judge/models/tests/test_submission.py:126 judge/utils/problems.py:108
+#: judge/views/submission.py:573
 msgid "Accepted"
 msgstr ""
 
@@ -3831,7 +3834,7 @@ msgid "Runtime Error"
 msgstr ""
 
 #: judge/models/submission.py:29 judge/models/submission.py:41
-#: judge/models/submission.py:64 judge/utils/problems.py:95
+#: judge/models/submission.py:64 judge/utils/problems.py:110
 msgid "Compile Error"
 msgstr ""
 
@@ -4124,7 +4127,7 @@ msgid "message time"
 msgstr ""
 
 #: judge/social_auth.py:57 judge/views/register.py:27
-#: judge/views/submission.py:560 templates/admin/login.html:28
+#: judge/views/submission.py:562 templates/admin/login.html:28
 #: templates/blog/leaderboard.html:31
 #: templates/contest/combined-ranking.html:37
 #: templates/contest/official-ranking-table.html:5
@@ -4132,7 +4135,7 @@ msgstr ""
 #: templates/problem/submission-diff.html:40
 #: templates/registration/login.html:20
 #: templates/registration/registration_form.html:26
-#: templates/submission/list.html:52
+#: templates/submission/list.html:55
 msgid "Username"
 msgstr ""
 
@@ -4510,19 +4513,19 @@ msgstr ""
 msgid "How did you corrupt the generator path?"
 msgstr ""
 
-#: judge/utils/problems.py:94 templates/contest/ranking.html:27
+#: judge/utils/problems.py:109 templates/contest/ranking.html:27
 msgid "Wrong"
 msgstr ""
 
-#: judge/utils/problems.py:96
+#: judge/utils/problems.py:111
 msgid "Timeout"
 msgstr ""
 
-#: judge/utils/problems.py:97
+#: judge/utils/problems.py:112
 msgid "Error"
 msgstr ""
 
-#: judge/utils/problems.py:118 judge/views/stats.py:19
+#: judge/utils/problems.py:133 judge/views/stats.py:19
 #: templates/contest/ranking-controls.html:3
 msgid "Other"
 msgstr ""
@@ -4975,7 +4978,7 @@ msgstr ""
 msgid "Access to this contest is denied."
 msgstr ""
 
-#: judge/views/contests.py:1553 judge/views/submission.py:134
+#: judge/views/contests.py:1553 judge/views/submission.py:135
 msgid "Permission denied."
 msgstr ""
 
@@ -5051,7 +5054,7 @@ msgid "This page may have moved or may no longer be available."
 msgstr ""
 
 #: judge/views/error.py:57 judge/views/problem.py:1012
-#: judge/views/submission.py:177
+#: judge/views/submission.py:178
 msgid "Access denied"
 msgstr ""
 
@@ -5687,8 +5690,8 @@ msgid "New Problems"
 msgstr ""
 
 #: judge/views/status.py:38 templates/contest/contest-tabs.html:25
-#: templates/status/status-tabs.html:5 templates/submission/list.html:107
-#: templates/submission/list.html:108
+#: templates/status/status-tabs.html:5 templates/submission/list.html:110
+#: templates/submission/list.html:111
 msgid "Statistics"
 msgstr ""
 
@@ -5697,117 +5700,121 @@ msgstr ""
 msgid "Versions"
 msgstr ""
 
-#: judge/views/submission.py:127
+#: judge/views/submission.py:128
 #, python-format
 msgid "Permission denied. Solve %(problem)s in order to view it."
 msgstr ""
 
-#: judge/views/submission.py:132 judge/views/submission.py:134
+#: judge/views/submission.py:133 judge/views/submission.py:135
 msgid "Can't access submission"
 msgstr ""
 
-#: judge/views/submission.py:138 judge/views/submission.py:145
+#: judge/views/submission.py:139 judge/views/submission.py:146
 #, python-format
 msgid "Submission of %(problem)s by %(user)s"
 msgstr ""
 
-#: judge/views/submission.py:178
+#: judge/views/submission.py:179
 msgid "This source cannot be viewed by normal users."
 msgstr ""
 
-#: judge/views/submission.py:202
+#: judge/views/submission.py:203
 #, python-format
 msgid "Comparing submission %(first)s with %(second)s"
 msgstr ""
 
-#: judge/views/submission.py:382 templates/problem/problem.html:186
+#: judge/views/submission.py:385 templates/problem/problem.html:186
 #: templates/problem/problem.html:195
 msgid "All submissions"
 msgstr ""
 
-#: judge/views/submission.py:557 templates/contest/list.html:174
+#: judge/views/submission.py:392
+msgid "Awaiting verdict"
+msgstr ""
+
+#: judge/views/submission.py:559 templates/contest/list.html:174
 #: templates/contest/resolver.html:19 templates/user/user-about.html:124
 msgid "Contest"
 msgstr ""
 
-#: judge/views/submission.py:558 judge/views/submission.py:601
+#: judge/views/submission.py:560 judge/views/submission.py:605
 #: templates/base.html:280 templates/organization/home.html:17
-#: templates/submission/list.html:83
+#: templates/submission/list.html:86
 msgid "Organization"
 msgstr ""
 
-#: judge/views/submission.py:559
+#: judge/views/submission.py:561
 msgid "Member organization"
 msgstr ""
 
-#: judge/views/submission.py:562 judge/views/submission.py:592
-#: templates/submission/list.html:70 templates/submission/list.html:75
-#: templates/submission/list.html:147 templates/user/user-about.html:42
+#: judge/views/submission.py:564 judge/views/submission.py:597
+#: templates/submission/list.html:73 templates/submission/list.html:78
+#: templates/submission/list.html:140 templates/user/user-about.html:42
 msgid "Submission date"
 msgstr ""
 
-#: judge/views/submission.py:606
+#: judge/views/submission.py:610
 msgid "Unknown status"
 msgstr ""
 
-#: judge/views/submission.py:606
+#: judge/views/submission.py:610
 msgid "Unknown language"
 msgstr ""
 
-#: judge/views/submission.py:670
+#: judge/views/submission.py:721
 msgid "Invalid date"
 msgstr ""
 
-#: judge/views/submission.py:765 judge/views/submission.py:770
+#: judge/views/submission.py:823 judge/views/submission.py:828
 msgid "All my submissions"
 msgstr ""
 
-#: judge/views/submission.py:766 judge/views/submission.py:771
+#: judge/views/submission.py:824 judge/views/submission.py:829
 #, python-format
 msgid "All submissions by %s"
 msgstr ""
 
-#: judge/views/submission.py:812 judge/views/submission.py:815
+#: judge/views/submission.py:869 judge/views/submission.py:872
 #, python-format
 msgid "All submissions for %s"
 msgstr ""
 
-#: judge/views/submission.py:886 judge/views/submission.py:893
+#: judge/views/submission.py:942 judge/views/submission.py:949
 #, python-format
 msgid "My submissions for %(problem)s"
 msgstr ""
 
-#: judge/views/submission.py:887 judge/views/submission.py:897
+#: judge/views/submission.py:943 judge/views/submission.py:953
 #, python-format
 msgid "%(user)s's submissions for %(problem)s"
 msgstr ""
 
-#: judge/views/submission.py:1039
+#: judge/views/submission.py:1095
 #, python-brace-format
 msgid "All submissions in <a href=\"{1}\">{0}</a>"
 msgstr ""
 
-#: judge/views/submission.py:1051 judge/views/submission.py:1069
+#: judge/views/submission.py:1107 judge/views/submission.py:1125
 #, python-format
 msgid "My submissions in %(contest)s"
 msgstr ""
 
-#: judge/views/submission.py:1052 judge/views/submission.py:1073
+#: judge/views/submission.py:1108 judge/views/submission.py:1129
 #, python-format
 msgid "%(user)s's submissions in %(contest)s"
 msgstr ""
 
-#: judge/views/submission.py:1090 judge/views/submission.py:1110
+#: judge/views/submission.py:1146 judge/views/submission.py:1166
 #, python-brace-format
 msgid "{user}'s submissions for {problem} in {contest}"
 msgstr ""
 
-#: judge/views/submission.py:1095
+#: judge/views/submission.py:1151
 #, python-brace-format
 msgid "{user}'s submissions for problem {number} in {contest}"
 msgstr ""
 
-#: judge/views/submission.py:1117
+#: judge/views/submission.py:1173
 #, python-brace-format
 msgid "{user}'s submissions for problem {label} in {contest}"
 msgstr ""
@@ -5830,7 +5837,7 @@ msgstr ""
 
 #: judge/views/submission_rejudge.py:71
 #: templates/organization/submission-list.html:10
-#: templates/submission/submission-list-tabs.html:6
+#: templates/submission/submission-list-tabs.html:7
 msgid "Rejudge all"
 msgstr ""
 
@@ -6155,7 +6162,7 @@ msgstr ""
 #: templates/newsletter/subscription.html:39 templates/problem/raw.html:27
 #: templates/problem/source-tools.html:58
 #: templates/registration/preferences.html:12
-#: templates/status/oj-status.html:82 templates/submission/list.html:129
+#: templates/status/oj-status.html:82 templates/submission/list.html:132
 #: templates/submission/source-diff.html:53 templates/ticket/list.html:71
 #: templates/ticket/ticket.html:84 templates/user/ranking-missing.html:7
 msgid "Try again"
@@ -6438,9 +6445,9 @@ msgstr ""
 
 #: templates/admin/actions.html:9 templates/contest/ranking-controls.html:29
 #: templates/problem/search-form.html:112 templates/status/oj-status.html:77
-#: templates/submission/list.html:78 templates/submission/list.html:91
-#: templates/submission/list.html:97 templates/submission/list.html:150
-#: templates/ticket/list.html:51
+#: templates/submission/list.html:36 templates/submission/list.html:81
+#: templates/submission/list.html:94 templates/submission/list.html:100
+#: templates/submission/list.html:143 templates/ticket/list.html:51
 msgid "Apply"
 msgstr ""
 
@@ -6522,7 +6529,7 @@ msgstr ""
 #: templates/problem/list.html:195
 #: templates/problem/manage_submission.html:107
 #: templates/problem/search-form.html:114
-#: templates/problem/search-form.html:149 templates/submission/list.html:141
+#: templates/problem/search-form.html:149 templates/submission/list.html:158
 #: templates/tag/list.html:56 templates/tag/search-form.html:21
 #: templates/ticket/list.html:52 templates/ticket/list.html:94
 msgid "Clear filters"
@@ -6558,7 +6565,7 @@ msgid "Select %(name)s #%(id)s"
 msgstr ""
 
 #: templates/admin/change_list_results.html:72
-#: templates/submission/list.html:194
+#: templates/submission/list.html:217
 msgid "No submissions to display."
 msgstr ""
 
@@ -6567,7 +6574,7 @@ msgstr ""
 #: templates/problem/search-form.html:108
 #: templates/problem/source-search.html:3
 #: templates/registration/preferences.html:46
-#: templates/submission/list.html:32 templates/tag/list.html:55
+#: templates/submission/list.html:34 templates/tag/list.html:55
 #: templates/widgets/organization-picker.html:7
 msgid "No matches"
 msgstr ""
@@ -6805,17 +6812,17 @@ msgid "Submission #%(id)s"
 msgstr ""
 
 #: templates/admin/judge/submission/change_list.html:10
-#: templates/submission/list.html:101
+#: templates/submission/list.html:104
 msgid "Result colors"
 msgstr ""
 
 #: templates/admin/judge/submission/change_list.html:12
-#: templates/submission/list.html:103
+#: templates/submission/list.html:106
 msgid "Color by score"
 msgstr ""
 
 #: templates/admin/judge/submission/change_list.html:13
-#: templates/submission/list.html:104
+#: templates/submission/list.html:107
 msgid "Color by verdict"
 msgstr ""
 
@@ -6831,14 +6838,14 @@ msgstr ""
 #: templates/admin/judge/submission/search_form.html:15
 #: templates/problem/manage_submission.html:69
 #: templates/problem/search-form.html:34 templates/problem/search-form.html:56
-#: templates/submission/submission-list-tabs.html:11
+#: templates/submission/submission-list-tabs.html:13
 msgid "All"
 msgstr ""
 
 #: templates/admin/judge/submission/search_form.html:29
 #: templates/admin/search_form.html:4 templates/admin/search_form.html:10
 #: templates/contest/list.html:155 templates/home.html:42
-#: templates/problem/search-form.html:26 templates/submission/list.html:58
+#: templates/problem/search-form.html:26 templates/submission/list.html:61
 #: templates/tag/find.html:9 templates/tag/search-form.html:20
 msgid "Search"
 msgstr ""
@@ -7659,7 +7666,7 @@ msgid "No recent submissions."
 msgstr ""
 
 #: templates/contest/global-submit-widget.html:6
-#: templates/submission/list.html:174
+#: templates/submission/list.html:201
 msgid "Submitted"
 msgstr ""
 
@@ -7941,7 +7948,7 @@ msgid "Updates paused. Showing the last available standings."
 msgstr ""
 
 #: templates/contest/ranking-controls.html:57
-#: templates/problem/search-form.html:7 templates/submission/list.html:138
+#: templates/problem/search-form.html:7 templates/submission/list.html:155
 msgid "Remove filter"
 msgstr ""
 
@@ -7984,11 +7991,6 @@ msgstr ""
 msgid "Cell colours"
 msgstr ""
 
-#: templates/contest/ranking.html:29 templates/contest/resolver.html:43
-#: templates/contest/resolver.html:52 templates/contest/resolver.html:109
-msgid "Frozen"
-msgstr ""
-
 #: templates/contest/ranking.html:30 templates/contest/resolver.html:47
 msgid "Untried"
 msgstr ""
@@ -8005,20 +8007,15 @@ msgstr ""
 
 #: templates/contest/ranking.html:52
 #, python-format
-msgid ""
-"The scoreboard was frozen with %(frozen_minutes)s minutes remaining - "
-"submissions in the last %(frozen_minutes)s minutes of the contest are still "
-"shown as pending."
+msgid "Frozen · Results from the last %(minutes)s min are hidden."
 msgstr ""
 
 #: templates/contest/ranking.html:57
 #, python-format
-msgid ""
-"The scoreboard is cached for %(cache_timeout)s seconds, your submission "
-"might take some time before it appears here."
+msgid "Standings may be up to %(seconds)s s behind."
 msgstr ""
 
-#: templates/contest/resolver.html:34
+#: templates/contest/resolver.html:34 templates/submission/list.html:167
 msgid "Pause"
 msgstr ""
 
@@ -8094,7 +8091,7 @@ msgstr ""
 msgid "Reveal"
 msgstr ""
 
-#: templates/contest/resolver.html:87
+#: templates/contest/resolver.html:87 templates/submission/list.html:186
 msgid "Reload"
 msgstr ""
 
@@ -8389,7 +8386,7 @@ msgid "Organizations you manage"
 msgstr ""
 
 #: templates/organization/create-limit-error.html:24
-#: templates/submission/list.html:84
+#: templates/submission/list.html:87
 msgid "All organizations"
 msgstr ""
 
@@ -9056,7 +9053,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: templates/problem/problem.html:42
-#: templates/submission/submission-list-tabs.html:16
+#: templates/submission/submission-list-tabs.html:18
 msgid "Best"
 msgstr ""
 
@@ -9286,7 +9283,7 @@ msgstr ""
 msgid "Filter by type..."
 msgstr ""
 
-#: templates/problem/search-form.html:120 templates/submission/list.html:135
+#: templates/problem/search-form.html:120 templates/submission/list.html:152
 msgid "Applied filters"
 msgstr ""
 
@@ -9712,7 +9709,7 @@ msgstr ""
 msgid "Need an account?"
 msgstr ""
 
-#: templates/registration/logout.html:4 templates/submission/list.html:199
+#: templates/registration/logout.html:4 templates/submission/list.html:222
 msgid "Browse problems"
 msgstr ""
 
@@ -10248,51 +10245,99 @@ msgstr ""
 msgid "Filter by language..."
 msgstr ""
 
-#: templates/submission/list.html:42
+#: templates/submission/list.html:45
 msgid "Filter submissions"
 msgstr ""
 
-#: templates/submission/list.html:62
+#: templates/submission/list.html:65
 msgid "Filters"
 msgstr ""
 
-#: templates/submission/list.html:113
+#: templates/submission/list.html:116
 msgid "Site-wide results"
 msgstr ""
 
-#: templates/submission/list.html:128
+#: templates/submission/list.html:131
 msgid "Statistics may be out of date."
 msgstr ""
 
-#: templates/submission/list.html:151
+#: templates/submission/list.html:144
 msgid "Choose a valid submission date or remove the date filter."
 msgstr ""
 
-#: templates/submission/list.html:159
-msgid "You were disconnected. Refresh to show latest updates."
+#: templates/submission/list.html:163
+msgid "Live updates"
 msgstr ""
 
-#: templates/submission/list.html:173
+#: templates/submission/list.html:165
+msgid "Pause live updates"
+msgstr ""
+
+#: templates/submission/list.html:166
+msgid "Resume live updates"
+msgstr ""
+
+#: templates/submission/list.html:168
+msgid "Resume"
+msgstr ""
+
+#: templates/submission/list.html:170 templates/submission/list.html:171
+msgid "Refresh submissions"
+msgstr ""
+
+#: templates/submission/list.html:179
+msgid "Live updates paused."
+msgstr ""
+
+#: templates/submission/list.html:179
+msgid "Refreshing submissions…"
+msgstr ""
+
+#: templates/submission/list.html:180
+msgid "Clear the selection or move focus outside the table to refresh."
+msgstr ""
+
+#: templates/submission/list.html:181
+msgid "Offline. Showing the last available submissions."
+msgstr ""
+
+#: templates/submission/list.html:182
+msgid "Live updates disconnected. Reconnecting…"
+msgstr ""
+
+#: templates/submission/list.html:183
+msgid "Could not refresh submissions."
+msgstr ""
+
+#: templates/submission/list.html:184
+msgid "This view has changed. Reload to continue."
+msgstr ""
+
+#: templates/submission/list.html:185
+msgid "Submissions updated."
+msgstr ""
+
+#: templates/submission/list.html:200
 msgid "Submitted at"
 msgstr ""
 
-#: templates/submission/list.html:180
+#: templates/submission/list.html:207
 msgid "Execution time"
 msgstr ""
 
-#: templates/submission/list.html:180
+#: templates/submission/list.html:207
 #: templates/submission/status-testcases.html:28
 #: templates/submission/status-testcases.html:103
 msgid "Time"
 msgstr ""
 
-#: templates/submission/list.html:181
+#: templates/submission/list.html:208
 #: templates/submission/status-testcases.html:31
 #: templates/submission/status-testcases.html:104
 msgid "Memory"
 msgstr ""
 
-#: templates/submission/list.html:197
+#: templates/submission/list.html:220
 msgid "Contest problems"
 msgstr ""
 
@@ -10467,11 +10512,11 @@ msgstr ""
 msgid "Abort"
 msgstr ""
 
-#: templates/submission/submission-list-tabs.html:13
+#: templates/submission/submission-list-tabs.html:15
 msgid "Mine"
 msgstr ""
 
-#: templates/submission/submission-list-tabs.html:19
+#: templates/submission/submission-list-tabs.html:21
 #, python-format
 msgid "%(user)s's"
 msgstr ""

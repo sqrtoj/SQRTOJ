@@ -9,12 +9,13 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.cache import cache
-from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, PermissionDenied
+from django.core.exceptions import EmptyResultSet, ImproperlyConfigured, ObjectDoesNotExist, PermissionDenied
 from django.core.files.storage import default_storage
 from django.db.models import F, Prefetch, Q
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseNotFound, HttpResponseRedirect, \
     JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import cached_property
@@ -32,7 +33,7 @@ from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.lazy import memo_lazy
 from judge.utils.local_dates import local_day_bounds
 from judge.utils.problem_data import get_problem_testcases_data
-from judge.utils.problems import get_result_data, user_completed_ids, user_tester_ids
+from judge.utils.problems import get_result_data, submission_status_filter, user_completed_ids, user_tester_ids
 from judge.utils.raw_sql import join_sql_subquery, use_straight_join
 from judge.utils.submission_visibility import visible_submission_list, visible_submission_organizations
 from judge.utils.views import DiggPaginatorMixin, TitleMixin, add_file_response, generic_message
@@ -376,6 +377,8 @@ def filter_submissions_by_visible_problems(queryset, user):
 class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     model = Submission
     allow_rejudge_all = True
+    dynamic_update = False
+    update_ids = None
     paginate_by = 50
     show_problem = True
     problem_checked = False
@@ -386,6 +389,13 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     context_object_name = 'submissions'
     first_page_href = None
     stats_update_interval = 60
+    status_labels = {'AC': 'AC + PA', 'AC_ONLY': 'AC', 'PENDING': gettext_lazy('Awaiting verdict')}
+
+    @property
+    def pending_only(self):
+        return bool(self.selected_statuses) and self.selected_statuses.issubset(
+            ('PENDING', *Submission.IN_PROGRESS_GRADING_STATUS),
+        )
 
     def get_result_data(self):
         result = self._get_result_data()
@@ -393,53 +403,49 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             category['name'] = _(category['name'])
         return result
 
-    def _get_result_data_cache_key(self):
+    @cached_property
+    def live_scope(self):
+        # Compare the account and applied filters even when live requests only fetch a few IDs.
         if self.in_contest and self.contest:
-            can_see_full = self.contest.can_see_full_submission_list(self.request.user)
-            user_scope = 'contest_full' if can_see_full else (
-                f'u:{self.request.profile.id}' if getattr(self.request, 'profile', None) else 'anon'
-            )
-        elif self.request.user.is_superuser:
-            user_scope = 'super'
-        elif self.request.user.is_authenticated:
-            user_scope = f'u:{self.request.user.id}'
+            contest_scope = (self.contest.pk, self.contest.can_see_full_submission_list(self.request.user))
         else:
-            user_scope = 'anon'
-
+            contest_scope = None
         parts = [
-            self.__class__.__name__,
-            user_scope,
-            str(self.contest.id) if (self.in_contest and self.contest) else '',
+            self.__class__.__name__, self.request.user.pk, self.request.user.is_staff,
+            self.request.user.is_superuser, self.can_rejudge_all(), contest_scope,
             str(self.problem.id) if hasattr(self, 'problem') else '',
             str(self.profile.id) if hasattr(self, 'profile') else '',
             str(self.organization.id) if hasattr(self, 'organization') else '',
             sorted(self.selected_languages),
             sorted(self.selected_statuses),
             str(self.selected_organization or ''),
-            self.selected_username,
-            self.selected_problem,
+            self.selected_username, self.selected_problem, self.selected_day,
+            timezone.get_current_timezone_name(), self.request.LANGUAGE_CODE,
         ]
-        # Empty and comma-containing legacy choices are distinct from omitted or repeated choices.
-        digest = hashlib.md5(json.dumps(parts).encode('utf-8')).hexdigest()
-        return f'submission_result_data:v2:{digest}'
+        return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
     def _get_result_data(self, queryset=None):
         if queryset is not None:
             return get_result_data(queryset.order_by())
-        if self.selected_day:
-            # Reuse the page's scoped query. A fresh calendar and a cached total can disagree
-            # after a new attempt, a rejudge or a visibility change.
-            matches = self.object_list if hasattr(self, 'object_list') else self.get_queryset()
-            return get_result_data(matches.order_by())
+        matches = (self.object_list if hasattr(self, 'object_list') else self.get_queryset()).order_by()
+        if self.selected_day or self.pending_only or self.selected_username or hasattr(self, 'profile'):
+            # Personal histories, the activity calendar and the queue follow individual verdicts.
+            return get_result_data(matches)
 
-        cache_key = self._get_result_data_cache_key()
+        # The list query already contains the visible contest and problem IDs. A freeze or
+        # change of access can alter these without changing the URL or the viewer's account.
+        try:
+            query = matches.query.sql_with_params()
+        except EmptyResultSet:
+            return get_result_data(matches)
+        digest = hashlib.sha256(repr(query).encode()).hexdigest()
+        cache_key = f'submission_result_data:v4:{digest}'
         result = cache.get(cache_key)
         if result is not None:
             return result
 
-        # Use the base ID queryset (not the values_list one) for proper aggregation
-        result = get_result_data(self._get_base_id_queryset().order_by())
-        cache.set(cache_key, result, self.stats_update_interval)
+        result = get_result_data(matches)
+        cache.set(cache_key, result, self.result_refresh_interval)
         return result
 
     def access_check(self, request):
@@ -465,9 +471,12 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         if self.day_error:
             return Submission.objects.none()
         queryset = Submission.objects.order_by('-id')
-        queryset = visible_submission_list(queryset, self.request.user,
-                                           contest=self.contest if self.in_contest else None,
-                                           problem_checked=self.problem_checked)
+        if self.update_ids is not None:
+            queryset = queryset.filter(pk__in=self.update_ids)
+        queryset = visible_submission_list(
+            queryset, self.request.user, contest=self.contest if self.in_contest else None,
+            problem_checked=self.problem_checked, limit_to_batch=self.update_ids is not None,
+        )
         if self.day_bounds:
             queryset = queryset.filter(date__gte=self.day_bounds[0], date__lt=self.day_bounds[1])
         if self.selected_username:
@@ -478,9 +487,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             queryset = queryset.filter(language__in=list(
                 Language.objects.filter(key__in=self.selected_languages).values_list('id', flat=True)))
         if self.selected_statuses:
-            # During a rejudge the last verdict can outlive its completed state.
-            queryset = queryset.filter(Q(status='D', result__in=self.selected_statuses) |
-                                       Q(status__in=self.selected_statuses))
+            queryset = queryset.filter(submission_status_filter(self.selected_statuses))
         if self.selected_organization:
             queryset = queryset.filter(user__organizations=self.filtered_organization)
 
@@ -540,11 +547,6 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     def get_searchable_organizations(self):
         return visible_submission_organizations(self.request.user).values_list('pk', 'name')
 
-    @cached_property
-    def filtered_organization(self):
-        organizations = visible_submission_organizations(self.request.user)
-        return get_object_or_404(organizations, pk=self.selected_organization)
-
     def can_rejudge_all(self):
         if not self.allow_rejudge_all or not Submission.can_rejudge_all(self.request.user):
             return False
@@ -560,16 +562,19 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             (_('Username'), getattr(self, 'username', self.selected_username)),
             (_('Problem code'), self.problem.code if hasattr(self, 'problem') else self.selected_problem),
             (_('Submission date'), self.day_label),
-            (_('Status'), ', '.join(sorted(self.selected_statuses))),
+            (_('Status'), ', '.join(str(self.status_labels.get(key, key)) for key in sorted(self.selected_statuses))),
             (_('Language'), ', '.join(sorted(self.selected_languages))),
         ]
 
     def get_searchable_status_codes(self):
-        hidden_codes = ['SC']
+        hidden_codes = ['SC', 'AC']
         if not self.request.user.is_superuser and not self.request.user.is_staff:
             hidden_codes += ['IE', 'QU', 'P', 'G', 'D']
-        return [(key, value) for key, value in Submission.SEARCHABLE_STATUS
-                if key not in hidden_codes or key in self.selected_statuses]
+        choices = [('AC_ONLY', _('Accepted')), ('PA', _('Partial score')), ('PENDING', self.status_labels['PENDING'])]
+        choices.extend((key, value) for key, value in Submission.SEARCHABLE_STATUS
+                       if key not in hidden_codes or key in self.selected_statuses)
+        # The menu already has a separate column for the code.
+        return [(key, str(name).removesuffix(' (%s)' % ('AC' if key == 'AC_ONLY' else key))) for key, name in choices]
 
     def filter_url(self, path, *, mine=False, contest_problem=False, remove=()):
         if not path:
@@ -592,8 +597,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             yield self.day_label, _('Submission date'), self.filter_url('.', remove={('date', self.selected_day)})
         for code, name in context['all_statuses']:
             if code in self.selected_statuses:
-                # Partial accepts are stored as AC even when the visible row says PA.
-                yield 'AC + PA' if code == 'AC' else code, name, self.filter_url('.', remove={('status', code)})
+                yield self.status_labels.get(code, code), name, self.filter_url('.', remove={('status', code)})
         for key, name in context['all_languages']:
             if key in self.selected_languages:
                 yield name, _('Language'), self.filter_url('.', remove={('language', key)})
@@ -609,7 +613,9 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super(SubmissionsListBase, self).get_context_data(**kwargs)
         context.update(submission_row_context(self.request))
-        context['dynamic_update'] = False
+        context['dynamic_update'] = self.dynamic_update and context['page_obj'].number == 1 and not self.day_error
+        if context['dynamic_update']:
+            context['live_scope'] = self.live_scope
         context['dynamic_contest_id'] = self.contest.id if (self.in_contest and self.contest) else None
         context['show_problem'] = self.show_problem
         context['show_username_filter'] = not hasattr(self, 'profile')
@@ -618,7 +624,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         context['selected_day'] = self.selected_day
         context['day_error'] = self.day_error
         context['filtered'] = self.has_filters
-        if self.can_rejudge_all() and context['submissions']:
+        if not self.pending_only and self.can_rejudge_all() and (context['submissions'] or context['dynamic_update']):
             query = self.request.GET.copy()
             query['rejudge'] = 'all'
             context['rejudge_url'] = '?' + query.urlencode()
@@ -636,6 +642,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         context['selected_languages'] = self.selected_languages
 
         context['all_statuses'] = self.get_searchable_status_codes()
+        context['status_labels'] = self.status_labels
         context['selected_statuses'] = self.selected_statuses
 
         context['all_organizations'] = self.get_searchable_organizations()
@@ -649,15 +656,59 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
 
         context['results'] = self.get_result_data()
 
-        context['page_suffix'] = suffix = ('?' + self.request.GET.urlencode()) if self.request.GET else ''
-        context['first_page_href'] = (self.first_page_href or '.') + suffix
+        context.update(self.pagination_links())
         context['my_submissions_link'] = self.filter_url(self.get_my_submissions_page(), mine=True)
         context['all_submissions_link'] = self.filter_url(
             self.get_all_submissions_page(), contest_problem=self.in_contest and hasattr(self, 'problem'),
         )
         context['tab'] = self.tab
-        context['stats_update_interval'] = 60 if self.selected_day else self.stats_update_interval
+        context['stats_update_interval'] = self.result_refresh_interval
         return context
+
+    @property
+    def result_refresh_interval(self):
+        if self.pending_only:
+            return 5
+        # The hour-long site aggregate is too stale for a filtered list.
+        return 60 if self.has_filters or self.in_contest else self.stats_update_interval
+
+    def pagination_links(self):
+        query = self.request.GET.copy()
+        query.pop('updates', None)
+        suffix = '?' + query.urlencode() if query else ''
+        return {'page_suffix': suffix, 'first_page_href': (self.first_page_href or '.') + suffix}
+
+    def live_updates(self, request):
+        request.no_profile_update = True
+        page = self.kwargs.get(self.page_kwarg) or request.GET.get(self.page_kwarg) or 1
+        if not self.dynamic_update or self.day_error or str(page) != '1':
+            return HttpResponseBadRequest()
+
+        updates = request.GET['updates']
+        data = {'scope': self.live_scope}
+        headers = {'Cache-Control': 'private, no-store'}
+        if updates == 'stats':
+            return JsonResponse({**data, 'results': self.get_result_data()}, headers=headers)
+        if updates == 'page':
+            self.object_list = self.get_queryset()
+            _, page, submissions, has_other = self.paginate_queryset(self.object_list, self.paginate_by)
+            data['pagination'] = render_to_string('list-pages.html', {
+                'page_obj': page, **self.pagination_links(),
+            }) if has_other else ''
+        else:
+            ids = updates.split(',')
+            if len(ids) > self.paginate_by or not all(
+                0 < len(pk) <= 16 and pk.isascii() and pk.isdecimal() and pk[0] != '0' for pk in ids
+            ):
+                return HttpResponseBadRequest()
+            # Event IDs are hints. Apply the exact same permissions and filters as the list.
+            self.update_ids = [int(pk) for pk in ids]
+            submissions = self._fetch_full_submissions(list(self.get_queryset()))
+        data['ids'] = [str(submission.pk) for submission in submissions]
+        data['rows'] = render_to_string('submission/rows.html', {
+            **submission_row_context(request), 'submissions': submissions, 'show_problem': self.show_problem,
+        }, request=request)
+        return JsonResponse(data, headers=headers)
 
     @property
     def has_filters(self):
@@ -698,6 +749,9 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
                 raise Http404()
             if self.selected_organization <= 0:
                 raise Http404()
+            # Validate membership even on statistics cache hits.
+            organizations = visible_submission_organizations(request.user)
+            self.filtered_organization = get_object_or_404(organizations, pk=self.selected_organization)
 
         return super().dispatch(request, *args, **kwargs)
 
@@ -723,6 +777,8 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     def get(self, request, *args, **kwargs):
         if request.GET.get('rejudge') == 'all':
             return self.review_rejudge(request)
+        if 'updates' in request.GET:
+            return self.live_updates(request)
         if 'results' in request.GET:
             return JsonResponse(self.get_result_data())
 
@@ -754,6 +810,8 @@ class ConditionalUserTabMixin(object):
 
 
 class AllUserSubmissions(ConditionalUserTabMixin, UserMixin, SubmissionsListBase):
+    dynamic_update = True
+
     def _get_base_id_queryset(self):
         return super(AllUserSubmissions, self)._get_base_id_queryset().filter(user_id=self.profile.id)
 
@@ -776,7 +834,6 @@ class AllUserSubmissions(ConditionalUserTabMixin, UserMixin, SubmissionsListBase
 
     def get_context_data(self, **kwargs):
         context = super(AllUserSubmissions, self).get_context_data(**kwargs)
-        context['dynamic_update'] = context['page_obj'].number == 1
         context['dynamic_user_id'] = self.profile.id
         return context
 
@@ -847,7 +904,6 @@ class ProblemSubmissionsBase(SubmissionsListBase):
     def get_context_data(self, **kwargs):
         context = super(ProblemSubmissionsBase, self).get_context_data(**kwargs)
         if self.dynamic_update:
-            context['dynamic_update'] = context['page_obj'].number == 1
             context['dynamic_problem_id'] = self.problem.id
         if self.in_contest and self.contest:
             best = reverse('contest_ranked_submissions', kwargs={'problem': self.problem.code,
@@ -945,6 +1001,7 @@ def single_submission(request):
 
 
 class AllSubmissions(InfinitePaginationMixin, SubmissionsListBase):
+    dynamic_update = True
     stats_update_interval = 3600
 
     @property
@@ -970,7 +1027,6 @@ class AllSubmissions(InfinitePaginationMixin, SubmissionsListBase):
 
     def get_context_data(self, **kwargs):
         context = super(AllSubmissions, self).get_context_data(**kwargs)
-        context['dynamic_update'] = context['page_obj'].number == 1
         context['site_wide_results'] = self.site_wide_results
         return context
 

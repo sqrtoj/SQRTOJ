@@ -538,6 +538,202 @@ class SubmissionHistoryTestCase(TestCase):
         self.assertEqual(page.context_data['results']['total'], 2)
         self.assertContains(page, 'AC + PA')
 
+    def test_filter_matches_visible_verdict_and_legacy_accept_links(self):
+        partial_ac = Submission.objects.create(
+            problem=self.problem, user=self.other.profile, language=self.language, status='D', result='AC',
+            case_points=2.5, case_total=5,
+        )
+        judging = Submission.objects.create(
+            problem=self.problem, user=self.solver.profile, language=self.language, status='G', result='AC',
+            case_points=1, case_total=5,
+        )
+        for statuses, expected in (
+            (['AC_ONLY'], [self.other_attempt]),
+            (['PA'], [partial_ac]),
+            (['WA'], [self.partial]),
+            (['AC'], [partial_ac, self.other_attempt]),
+            (['PA', 'AC_ONLY'], [partial_ac, self.other_attempt]),
+            (['PA', 'PENDING', 'WA'], [judging, partial_ac, self.partial]),
+            (['PENDING', 'OLD'], [judging]),
+        ):
+            with self.subTest(statuses=statuses):
+                params = {'status': statuses, 'problem': self.problem.code}
+                response = self.assert_history(self.history, params, expected)
+                self.assertEqual(response.context_data['results']['total'], len(expected))
+                self.assertEqual(self.client.get(self.history, dict(params, results='')).json()['total'], len(expected))
+                form = fromstring(response.content).get_element_by_id('submission-filter-form')
+                self.assertCountEqual(form.xpath('.//input[@name="status" and (@checked or @type="hidden")]/@value'),
+                                      statuses)
+
+    def test_pending_filter_tracks_current_queue_and_preserves_scope(self):
+        params = {'status': 'PENDING', 'organization': self.group.pk}
+        self.client.force_login(self.solver)
+        for status in Submission.IN_PROGRESS_GRADING_STATUS:
+            Submission.objects.filter(pk__in=[self.partial.pk, self.other_attempt.pk]).update(status=status)
+            response = self.assert_history(self.history, params, [self.partial])
+            self.assertEqual(response.context_data['results']['total'], 1)
+            self.assertContains(response, 'value="PENDING" checked')
+            self.assertNotContains(response, 'value="AC_ONLY" checked')
+            self.assertContains(response, 'data-result=""')
+            self.assertIn('status=PENDING', response.context_data['my_submissions_link'])
+        Submission.objects.filter(pk=self.partial.pk).update(status='D')
+        self.assert_history(self.history, params, [])
+        self.assertEqual(self.client.get(self.history, dict(params, results='')).json()['total'], 0)
+        self.assert_history(self.history, {'status': 'PENDING'}, [self.other_attempt])
+
+    @patch('judge.template_context.event.last', return_value=1)
+    @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
+    def test_live_actions_only_on_eligible_first_pages(self, last_message):
+        self.assertContains(self.client.get(self.history), 'class="submission-live"')
+        for path, params in (
+            (self.history, {'date': 'invalid'}), (reverse('all_submissions', args=[2]), {}),
+            (reverse('ranked_submissions', args=[self.problem.code]), {}),
+        ):
+            with self.subTest(path=path):
+                self.assertNotContains(self.client.get(path, params), 'class="submission-live"')
+        last_message.return_value = None
+        self.assertNotContains(self.client.get(self.history), 'class="submission-live"')
+
+    @patch('judge.template_context.event.last', return_value=1)
+    def test_live_batches_reuse_filters_permissions_and_row_markup(self, last_message):
+        private = create_problem('internal', is_public=False)
+        hidden = Submission.objects.create(problem=private, user=self.solver.profile, language=self.language)
+        ids = ','.join(str(row.pk) for row in (self.partial, self.other_attempt, hidden, self.failure))
+        self.client.force_login(self.other)
+        for path, query, allowed in (
+            (self.history, {}, [self.failure, self.other_attempt, self.partial]),
+            (self.history, {'status': ['AC_ONLY', 'PA']}, [self.other_attempt]),
+            (self.history, {'organization': self.group.pk, 'problem': 'ranges'}, [self.partial]),
+            (self.history, {'language': 'PY3'}, []),
+            (self.history, {'status': 'PENDING'}, []),
+            (reverse('user_submissions', args=['ranges', 'river']), {'username': 'brook'}, [self.partial]),
+        ):
+            with self.subTest(path=path, query=query):
+                page = self.assert_history(path, query, allowed)
+                table = fromstring(page.content).get_element_by_id('submissions-table')
+                for updates in (ids, 'page', 'stats'):
+                    response = self.client.get(path, dict(query, updates=updates))
+                    self.assertIn('no-store', response['Cache-Control'])
+                    data = response.json()
+                    self.assertEqual(data['scope'], table.get('data-scope'))
+                    if updates == 'stats':
+                        self.assertEqual(data['results'], page.context_data['results'])
+                        continue
+                    self.assertEqual(data['ids'], [str(row.pk) for row in allowed])
+                    self.assertEqual(data['rows'].count('<tr class="submission-row"'), len(allowed))
+                    self.assertNotIn(reverse('submission_source', args=[self.partial.pk]), data['rows'])
+                    self.assertNotIn('<script', data['rows'])
+                    self.assertEqual('pagination' in data, updates == 'page')
+                    if path != self.history:
+                        self.assertNotIn('class="sub-main"', data['rows'])
+
+    def test_live_batches_require_first_page_and_bounded_ids(self):
+        for value in ('', '0', '-1', '4,', '3.1', '9' * 17, ','.join(map(str, range(1, 52)))):
+            self.assertEqual(self.client.get(self.history, {'updates': value}).status_code, 400)
+        for path, query in (
+            (self.history, {'date': 'invalid'}), (reverse('all_submissions', args=[2]), {}),
+            (reverse('ranked_submissions', args=['ranges']), {}),
+        ):
+            self.assertEqual(self.client.get(path, dict(query, updates='page')).status_code, 400)
+
+    @patch('judge.template_context.event.last', return_value=8)
+    @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
+    def test_fragments_do_not_query_the_event_daemon(self, last_message):
+        self.assertContains(self.client.get(self.history), 'class="submission-live"')
+        last_message.assert_called_once_with()
+        last_message.reset_mock()
+        for update in ('page', 'stats', str(self.partial.pk)):
+            self.assertEqual(self.client.get(self.history, {'updates': update}).status_code, 200)
+        last_message.assert_not_called()
+
+    def test_organization_access_is_rechecked_before_serving_cached_statistics(self):
+        self.client.force_login(self.solver)
+        self.group.is_unlisted = True
+        self.group.save(update_fields=['is_unlisted'])
+        params = {'organization': self.group.pk, 'updates': 'stats'}
+        self.assertEqual(self.client.get(self.history, params).json()['results']['total'], 2)
+        self.solver.profile.organizations.remove(self.group)
+        for update in ('stats', 'page', str(self.partial.pk)):
+            self.assertEqual(self.client.get(self.history, dict(params, updates=update)).status_code, 404)
+
+    def test_freezing_an_open_icpc_list_restricts_rows_and_breakdown_together(self):
+        contest = create_contest('live', is_visible=True, format_name='icpc', show_submission_list=True,
+                                 end_time=timezone.now() + timedelta(minutes=30))
+        create_contest_problem(contest, self.problem)
+        ids = [self.partial.pk, self.other_attempt.pk]
+        Submission.objects.filter(pk__in=ids).update(contest_object=contest)
+        self.client.force_login(self.solver)
+        path = reverse('contest_all_submissions', args=[contest.key])
+        opened = self.client.get(path, {'updates': 'stats'}).json()
+        self.assertEqual(opened['results']['total'], 2)
+        contest.frozen_last_minutes = 60
+        contest.save(update_fields=['frozen_last_minutes'])
+        frozen = self.client.get(path, {'updates': 'stats'}).json()
+        self.assertNotEqual(frozen['scope'], opened['scope'])
+        self.assertEqual(frozen['results']['total'], 1)
+        for update in ('page', ','.join(map(str, ids))):
+            data = self.client.get(path, {'updates': update}).json()
+            self.assertEqual(data['scope'], frozen['scope'])
+            self.assertEqual(data['ids'], [str(self.partial.pk)])
+            self.assertNotIn(self.other.username, data['rows'])
+
+    def test_filtered_history_stops_counting_hidden_runs_after_freeze(self):
+        contest = create_contest('follow', is_visible=True, format_name='icpc', show_submission_list=True,
+                                 end_time=timezone.now() + timedelta(minutes=30))
+        create_contest_problem(contest, self.problem)
+        Submission.objects.filter(pk=self.other_attempt.pk).update(contest_object=contest)
+        query = {'problem': self.problem.code}
+        self.assertEqual(self.client.get(self.history, query).context_data['results']['total'], 2)
+        contest.frozen_last_minutes = 60
+        contest.save(update_fields=['frozen_last_minutes'])
+        page = self.assert_history(self.history, query, [self.partial])
+        self.assertEqual(page.context_data['results']['total'], 1)
+        self.assertEqual(self.client.get(self.history, dict(query, updates='stats')).json()['results']['total'], 1)
+
+    def test_personal_breakdown_reflects_a_new_verdict_after_refresh(self):
+        self.client.force_login(self.solver)
+        for path, params in (
+            (reverse('all_user_submissions', args=['river']), {}),
+            (self.history, {'username': 'river'}),
+        ):
+            with self.subTest(path=path):
+                Submission.objects.filter(pk=self.partial.pk).update(status='G')
+                counts = self.client.get(path, params).context_data['results']['categories']
+                self.assertEqual(next(row['count'] for row in counts if row['code'] == 'PENDING'), 1)
+                Submission.objects.filter(pk=self.partial.pk).update(status='D')
+                results = self.client.get(path, dict(params, updates='stats')).json()['results']
+                counts = {row['code']: row['count'] for row in results['categories']}
+                self.assertEqual(counts['PENDING'], 0)
+                self.assertEqual(counts['WA'], 1)
+
+    @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
+    def test_live_refresh_preserves_pagination_and_detects_account_changes(self):
+        query = {'updates': 'page', 'status': ['WA', 'AC_ONLY']}
+        guest = self.client.get(self.history, query).json()
+        self.assertEqual(guest['ids'], [str(self.other_attempt.pk)])
+        self.assertIn('status=WA&amp;status=AC_ONLY', guest['pagination'])
+        self.assertNotIn('updates=', guest['pagination'])
+        self.client.force_login(self.solver)
+        owner = self.client.get(self.history, query).json()
+        self.assertNotEqual(guest['scope'], owner['scope'])
+        self.client.force_login(self.other)
+        self.assertNotEqual(owner['scope'], self.client.get(self.history, query).json()['scope'])
+
+    def test_live_contest_rows_follow_scoreboard_access(self):
+        contest = create_contest('warmup', is_visible=True, show_submission_list=False)
+        create_contest_problem(contest, self.problem)
+        Submission.objects.filter(pk__in=[self.partial.pk, self.other_attempt.pk]).update(contest_object=contest)
+        path = reverse('contest_all_submissions', args=[contest.key])
+        query = {'updates': ','.join(str(row.pk) for row in (self.partial, self.other_attempt, self.failure))}
+        self.client.force_login(self.solver)
+        hidden = self.client.get(path, query).json()
+        self.assertEqual(hidden['ids'], [str(self.partial.pk)])
+        contest.show_submission_list = True
+        contest.save(update_fields=['show_submission_list'])
+        opened = self.client.get(path, query).json()
+        self.assertEqual(opened['ids'], [str(self.other_attempt.pk), str(self.partial.pk)])
+        self.assertNotEqual(hidden['scope'], opened['scope'])
+
     @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
     def test_best_statistics_use_the_ranked_attempts_across_pages(self):
         path = reverse('ranked_submissions', args=[self.problem.code])
@@ -602,6 +798,12 @@ class SubmissionHistoryTestCase(TestCase):
         filters, = form.xpath('.//details[@class="submission-advanced"]')
         self.assertTrue(filters.xpath('./summary'))
         self.assertTrue(filters.xpath('.//input[@name="status" and @value="WA" and @checked]'))
+        for name in ('status', 'language'):
+            # Nested scroll regions otherwise receive two extra Tab stops in Firefox.
+            choices, = filters.xpath('.//*[@role="group" and .//input[@name=$name]]', name=name)
+            self.assertEqual(choices.get('tabindex'), '-1')
+            self.assertEqual(choices.getparent().get('tabindex'), '-1')
+            self.assertTrue(choices.getparent().xpath('./button[@type="submit"]'))
         self.assertFalse(filters.xpath('.//*[@id="submission-facets" and @hidden]'))
         self.assertTrue(form.xpath('.//button[@type="submit"]'))
 

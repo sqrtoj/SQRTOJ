@@ -21,16 +21,19 @@
             {% if field == 'language' and items|length > 10 %}
                 <input type="search" hidden aria-label="{{ _('Filter by language...') }}" placeholder="{{ _('Filter by language...') }}">
             {% endif %}
-            <div class="submission-choices" role="group" aria-label="{{ title }}">
+            <div class="submission-choices" role="group" aria-label="{{ title }}" tabindex="-1">
                 {% for key, name in items %}
                     <label>
                         <input type="checkbox" name="{{ field }}" value="{{ key }}"{% if key in selected %} checked{% endif %}>
-                        {% if field == 'status' %}<strong>{{ 'AC + PA' if key == 'AC' else key }}</strong>{% endif %}
+                        {% if field == 'status' %}
+                            <strong>{% if key == 'PENDING' %}{{ icon('clock', 16) }}{% else %}{{ status_labels.get(key, key) }}{% endif %}</strong>
+                        {% endif %}
                         {{ name }}
                     </label>
                 {% endfor %}
                 <p hidden role="status">{{ _('No matches') }}</p>
             </div>
+            <button type="submit" class="apply-choice">{{ _('Apply') }}</button>
         </div>
     </details>
 {% endmacro %}
@@ -131,16 +134,6 @@
                     </div>
                 </details>
             </div>
-            {% if filtered %}
-                <div class="applied-filters" role="group" aria-label="{{ _('Applied filters') }}">
-                    {% for text, description, href in active_choices %}
-                        <a href="{{ href }}" class="button btn-ghost" data-remove-filter{% if description %} title="{{ description }}"{% endif %}>
-                            <span><span class="visually-hidden">{{ _('Remove filter') }} {{ description }} </span>{{ text }}</span>{{ icon('close', 16) }}
-                        </a>
-                    {% endfor %}
-                    <a class="button btn-ghost" href="{{ reset_url }}">{{ _('Clear filters') }}</a>
-                </div>
-            {% endif %}
         </div>
         {% if day_error %}
             <div class="submission-day-correction">
@@ -151,20 +144,54 @@
                 <p class="field-error" id="day-error" role="alert">{{ _('Choose a valid submission date or remove the date filter.') }}</p>
             </div>
         {% endif %}
+        {% set live = dynamic_update and EVENT_LAST_MSG %}
         <section class="submission-history" aria-label="{{ _('Submissions') }}">
-            {% if page_obj.has_other_pages() %}
-                <div class="top-pagination-bar">{% include "list-pages.html" %}</div>
+            {% if live or filtered or page_obj.has_other_pages() %}
+                <div class="top-pagination-bar">
+                    {% if filtered %}
+                        <div class="applied-filters" role="group" aria-label="{{ _('Applied filters') }}">
+                            {% for text, description, href in active_choices %}
+                                <a href="{{ href }}" class="button btn-ghost" data-remove-filter{% if description %} title="{{ description }}"{% endif %}>
+                                    <span><span class="visually-hidden">{{ _('Remove filter') }} {{ description }} </span>{{ text }}</span>{{ icon('close', 16) }}
+                                </a>
+                            {% endfor %}
+                            <a class="button btn-ghost" href="{{ reset_url }}">{{ _('Clear filters') }}</a>
+                        </div>
+                    {% endif %}
+                    {% if page_obj.has_other_pages() %}{% include "list-pages.html" %}{% endif %}
+                    {% if live %}
+                        <div class="submission-live" role="group" aria-label="{{ _('Live updates') }}" hidden>
+                            <button type="button" class="btn-ghost" data-pause
+                                    aria-label="{{ _('Pause live updates') }}" title="{{ _('Pause live updates') }}"
+                                    data-resume-label="{{ _('Resume live updates') }}">
+                                <span>{{ icon('pause', 16) }} <span>{{ _('Pause') }}</span></span>
+                                <span hidden>{{ icon('play', 16) }} <span>{{ _('Resume') }}</span></span>
+                            </button>
+                            <button type="button" class="btn-ghost" data-refresh aria-label="{{ _('Refresh submissions') }}"
+                                    title="{{ _('Refresh submissions') }}">{{ icon('refresh', 16) }}</button>
+                        </div>
+                    {% endif %}
+                </div>
             {% endif %}
-            <p class="submission-disconnected" role="status" hidden>
-                <a href="{{ request.get_full_path() }}">{{ _('You were disconnected. Refresh to show latest updates.') }}</a>
-            </p>
+            {% if live %}
+                <div class="submission-feedback">
+                    <span role="status" data-feed-status
+                          data-paused="{{ _('Live updates paused.') }}" data-loading="{{ _('Refreshing submissions…') }}"
+                          data-waiting="{{ _('Clear the selection or move focus outside the table to refresh.') }}"
+                          data-offline="{{ _('Offline. Showing the last available submissions.') }}"
+                          data-disconnected="{{ _('Live updates disconnected. Reconnecting…') }}"
+                          data-failed="{{ _('Could not refresh submissions.') }}"
+                          data-changed="{{ _('This view has changed. Reload to continue.') }}"
+                          data-updated="{{ _('Submissions updated.') }}"></span>
+                    <a href="{{ request.get_full_path() }}" hidden>{{ _('Reload') }}</a>
+                </div>
+            {% endif %}
             <table id="submissions-table" role="table" aria-label="{{ _('Submissions') }}"{% if not submissions %} hidden{% endif %}
-                {% if dynamic_update and EVENT_LAST_MSG and not day_error %}
-                    data-url="{{ url('submission_single_query') }}" data-limit="{{ paginator.per_page }}"
+                {% if live %}
+                    data-scope="{{ live_scope }}" data-limit="{{ paginator.per_page }}"
                     data-user="{{ dynamic_user_id or '' }}" data-contest="{{ dynamic_contest_id or '' }}"
                     data-problem="{{ dynamic_problem_id or '' }}" data-show-problem="{{ 1 if show_problem else 0 }}"
-                    data-username="{{ selected_username }}" data-code="{{ selected_problem }}"
-                    data-day="{{ selected_day }}"
+                    data-organization="{{ selected_organization or '' }}"
                     data-interval="{{ stats_update_interval }}"
                 {% endif %}>
                 <thead role="rowgroup">
@@ -183,11 +210,7 @@
                     </tr>
                 </thead>
                 <tbody role="rowgroup">
-                    {% for submission in submissions %}
-                        {% with problem_name=show_problem and (submission.problem.i18n_name or submission.problem.name) %}
-                            {% include "submission/row.html" %}
-                        {% endwith %}
-                    {% endfor %}
+                    {% include "submission/rows.html" %}
                 </tbody>
             </table>
             <div class="empty-state"{% if submissions %} hidden{% endif %}>

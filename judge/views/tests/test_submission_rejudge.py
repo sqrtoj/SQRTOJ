@@ -81,6 +81,29 @@ class RejudgeAllTestCase(TestCase):
                     self.assertEqual(response.status_code, 404)
         self.queue.assert_not_called()
 
+    def test_verdict_filters_rejudge_only_the_reviewed_completed_runs(self):
+        accepted = self.attempt_for(self.task, result='AC', case_points=5, case_total=5)
+        partial = self.attempt_for(self.task, result='AC', case_points=2, case_total=5)
+        self.attempt_for(self.task, status='G', result='AC', case_points=2, case_total=5)
+        for status, expected in (
+            ('AC_ONLY', [accepted.pk]), ('PA', [partial.pk]), ('AC', [accepted.pk, partial.pk]),
+            ('PA&status=PENDING', [partial.pk]),
+        ):
+            with self.subTest(status=status):
+                self.queue.reset_mock()
+                review = self.review + '&status=' + status
+                token = self.token(review)
+                self.assertEqual(self.client.post(review, {'selection': token}).status_code, 302)
+                self.queue.assert_called_once_with(args=(expected, self.editor.pk), kwargs={}, retry=False)
+
+    def test_queue_only_has_no_rejudge_action(self):
+        self.attempt_for(self.task, status='G', result='AC')
+        for status in ('PENDING', 'G', 'QU&status=G'):
+            path = self.path + '?status=' + status
+            self.assertNotContains(self.client.get(path), 'class="button btn-secondary rejudge-all"')
+            self.assertNotContains(self.client.get(path + '&rejudge=all'), 'name="selection"')
+        self.queue.assert_not_called()
+
     def test_problem_management_preserves_filters_and_excludes_hidden_contests(self):
         contest = create_contest('hidden', is_visible=True, show_submission_list=False)
         create_contest_problem(contest, self.task)

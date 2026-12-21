@@ -221,7 +221,7 @@ class ICPCContestFormat(DefaultContestFormat):
                           args=[self.contest.key, participation.user.user.username, contest_problem.problem.code])
             if pending:
                 state = 'pending'
-                icon, label = 'question', _('Tried, pending')
+                icon, label = 'question', _('Frozen')
             elif first:
                 state = 'first-solve ' + state
                 icon, label = 'star', _('Solved first')

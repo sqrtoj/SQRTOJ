@@ -23,7 +23,7 @@
     margin-bottom: var(--space-2);
     white-space: nowrap;
 }
-.tabs:has(.rejudge-all) {
+.tabs:has(.rejudge-all:not([hidden])) {
     align-items: center;
     .rejudge-all { margin: 0 0 0 auto; }
     h1 { padding-bottom: 0; }
@@ -93,13 +93,17 @@
 
 .submission-display {
     flex-wrap: nowrap;
+    min-width: 0;
+    max-width: 100%;
     gap: var(--space-4);
     margin-left: auto;
 }
 
 .submission-toolbar {
     margin-bottom: var(--heading-gap);
+    &:has(~ .submission-history .top-pagination-bar) { margin-bottom: var(--space-2); }
     #result-colors {
+        min-width: 0;
         font-size: inherit;
         background-color: transparent;
         border-color: transparent;
@@ -112,6 +116,7 @@
 }
 
 .submission-browser {
+    container: submissions / inline-size;
     summary, .row-actions > a {
         display: inline-flex;
         align-items: center;
@@ -170,6 +175,18 @@
         &:has(span:not(:empty)) { border-color: var(--color-accent); }
     }
     .btn-ghost { padding-inline: var(--space-2); }
+    .submission-popover:has(.apply-choice) {
+        display: flex;
+        flex-direction: column;
+        max-height: min(24rem, max(12rem, 55dvh));
+        > :not(.submission-choices) { flex-shrink: 0; }
+    }
+    .submission-choices {
+        overflow-y: auto;
+        scroll-padding: var(--space-1);
+        padding-inline: var(--space-1);
+    }
+    .apply-choice { margin-top: var(--space-2); }
     .submission-advanced { display: contents; }
     .filter-toggle {
         min-height: var(--target);
@@ -218,6 +235,7 @@
     gap: var(--space-2);
     align-items: center;
     cursor: pointer;
+    overflow-wrap: anywhere;
     &:hover { color: var(--color-accent); }
     input { width: var(--space-4); height: var(--space-4); flex: none; margin: 0; }
     strong { min-width: 4rem; flex: none; }
@@ -452,7 +470,7 @@
         &:has(.submission-lookup) .submission-options .submission-popover { right: auto; left: 0; }
         select { font-size: var(--text-base); }
     }
-    #submission-facets { flex-basis: 100%; }
+    #submission-facets { flex-basis: 100%; max-width: 100cqi; }
 }
 
 @media (min-width: 800px) and (max-width: 1120px) {
@@ -467,8 +485,10 @@
 @media (max-width: 960px) {
     // Let the tint extend into the gutter while text stays aligned with the filters.
     .submission-history { margin-inline: calc(-1 * var(--space-2)); }
+}
 
-    // Reflow the same cells and keep their table roles for assistive technology.
+// A desktop with enlarged text can have less room for the same columns than a tablet.
+@container submissions (max-width: 56rem) {
     #submissions-table {
         display: block;
         thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
@@ -476,25 +496,37 @@
         tbody tr + tr > * { border: none; }
         .submission-row {
             display: grid;
-            grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr) minmax(0, 1.25fr) minmax(0, 1.5fr);
+            // Reserve room for a six-digit ID, both date formats and a score.
+            grid-template-columns: minmax(3.625rem, .85fr) minmax(3.25rem, 1fr) 1.25rem
+                minmax(0, 1fr) minmax(6.75rem, 1.5fr);
             grid-template-areas:
-                "id date author tools"
-                "problem problem problem result"
-                "language runtime memory result";
+                "id date date author author"
+                "problem problem problem problem result"
+                "language runtime memory memory tools";
             align-items: center;
-            column-gap: var(--space-2);
+            column-gap: var(--space-1);
             padding: 0 var(--space-2) var(--row-padding);
             overflow-wrap: anywhere;
             &:not(:first-child) { border-top: 1px solid var(--color-border); }
-            &:not(:has(.row-actions)) .sub-author { grid-column: 3 / -1; }
+            &:has(.row-actions) { padding-bottom: 0; }
             &:not(:has(.sub-main)) {
                 grid-template-areas:
-                    "id date author tools"
-                    "language runtime memory result";
+                    "id date date author author"
+                    "language runtime memory memory memory"
+                    "result result result tools tools";
             }
             > :is(td, th) { padding: 0; width: auto; min-width: 0; white-space: normal; font-size: var(--text-xs); }
         }
         .submission-row > .sub-id { grid-area: id; white-space: nowrap; text-align: left; }
+        &:not(:has(.row-actions)) .submission-row {
+            .sub-verdict { grid-row: 2 / -1; }
+            &:not(:has(.sub-main)) {
+                grid-template-areas:
+                    "id date date author author"
+                    "language runtime memory memory result";
+            }
+        }
+        &:not(:has(.row-actions)) .sub-tools { display: none; }
         .sub-id a { justify-content: flex-start; }
         .sub-date { grid-area: date; }
         .sub-author { grid-area: author; text-align: right; }
@@ -504,11 +536,36 @@
         .sub-memory { grid-area: memory; text-align: left; }
         .language { grid-area: language; }
         .sub-verdict { grid-area: result; }
-        .result-label { padding-inline: var(--space-2); gap: 0 var(--space-1); }
-        .name { font-size: var(--text-base); }
+        .result-label { padding-inline: var(--space-1); gap: 0 var(--space-1); }
+        .name { margin-right: var(--space-1); font-size: var(--text-base); }
         .sub-author a { justify-content: flex-end; }
         .sub-date time span { font-size: inherit; }
         .row-actions { flex-wrap: wrap; }
+    }
+}
+
+// On tablets keep verdicts aligned even when action permissions differ across rows.
+@container submissions (30rem <= width <= 56rem) {
+    #submissions-table:has(.row-actions) {
+        --actions-width: var(--target);
+        &:has(.row-actions > :nth-child(2)) { --actions-width: calc(var(--target) * 2); }
+        &:has(.row-actions > :nth-child(3)) { --actions-width: calc(var(--target) * 3); }
+        &:has(.row-actions > .inline-actions) { --actions-width: max-content; }
+        .submission-row {
+            grid-template-columns: minmax(3.625rem, .85fr) minmax(3.5rem, 1fr) 1.25rem
+                minmax(0, 1fr) minmax(7rem, 1.4fr) var(--actions-width);
+            grid-template-areas:
+                "id date date author author author"
+                "problem problem problem problem result tools"
+                "language runtime memory memory result tools";
+            padding-bottom: var(--row-padding);
+            &:not(:has(.sub-main)) {
+                grid-template-areas:
+                    "id date date author author author"
+                    "language runtime memory memory result tools";
+                padding-bottom: 0;
+            }
+        }
     }
 }
 
@@ -530,47 +587,30 @@
             }
         }
     }
-    #submissions-table {
-        .submission-row {
-            // A six-digit ID and a two-line timestamp share tracks with the metrics below.
-            column-gap: var(--space-1);
-            grid-template-columns: minmax(3.625rem, .85fr) minmax(3rem, 1.15fr) var(--space-5)
-                minmax(0, 1.2fr) var(--space-3) var(--target) var(--target);
-            grid-template-areas:
-                "id date date author author tools tools"
-                "problem problem problem problem result result result"
-                "language runtime memory memory result result result";
-            &:not(:has(.sub-main)) {
-                grid-template-areas:
-                    "id date date author author tools tools"
-                    "language runtime memory memory result result result";
-            }
-            &:has(.row-actions > :only-child) .sub-author { grid-column: 4 / 7; }
-            &:not(:has(.row-actions)) .sub-author { grid-column: 4 / -1; }
-        }
-        .result-label { padding-inline: var(--space-1); }
-        .name { margin-right: var(--space-1); }
+}
+
+// At large text sizes the handle and verdict each need their own line.
+@container submissions (width < 18rem) {
+    .submission-filters .submission-lookup {
+        flex-wrap: wrap;
+        input:has(+ input) { flex-basis: 100%; }
+    }
+    .submission-choices strong { min-width: 2.5rem; }
+    .submission-stats :is(strong, dl > div) { flex-wrap: wrap; overflow-wrap: anywhere; }
+    #submissions-table .submission-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-1) var(--space-3);
+        .sub-author, .sub-main { flex-basis: 100%; text-align: left; }
+        .sub-date time { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); }
+        .sub-verdict { order: 1; flex: 1 0 min(7rem, 100%); }
+        .sub-tools { order: 1; margin-inline-start: auto; }
+        .sub-author a { justify-content: flex-start; }
     }
 }
 
-@media (max-width: 430px) {
-    // Give long names and team marks the timestamp's space, with the date below the ID.
-    #submissions-table .submission-row:has([data-long-handle], .daor):has(.row-actions) {
-        grid-template-areas:
-            "id author author author author tools tools"
-            "date date date date date tools tools"
-            "problem problem problem problem result result result"
-            "language runtime memory memory result result result";
-        &:not(:has(.sub-main)) {
-            grid-template-areas:
-                "id author author author author tools tools"
-                "date date date date date tools tools"
-                "language runtime memory memory result result result";
-        }
-        .sub-author, .sub-author a { text-align: left; justify-content: flex-start; }
-        &:has(.row-actions > :only-child) .sub-author { grid-column: 2 / 7; }
-        .sub-date time { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-    }
+@supports not (container-type: inline-size) {
+    .submission-history { overflow-x: auto; }
 }
 
 .submission-stats summary .stats-icon { display: none; }
@@ -584,8 +624,62 @@
     }
 }
 
-.submission-disconnected a {
-    display: inline-block;
-    min-height: var(--target);
-    text-decoration: underline;
+.submission-history {
+    .top-pagination-bar {
+        margin: 0 0 var(--space-2);
+        justify-content: flex-start;
+        gap: var(--space-1) var(--space-4);
+        &:not(:has(.pagination, .applied-filters, .submission-live:not([hidden]))) { display: none; }
+        .applied-filters { flex-basis: auto; }
+        @media (max-width: 960px) {
+            padding-inline: var(--space-2);
+            &:has(.pagination) .applied-filters { flex-basis: 100%; }
+        }
+    }
+    @media (max-width: 600px) {
+        .top-pagination-bar:has(.submission-live:not([hidden])) {
+            gap: 0;
+            .pagination { gap: 0; }
+            .disabled-page:first-child { display: none; }
+            @media (max-width: 359px) {
+                .pagination li:nth-child(n+4):not(:last-child) { display: none; }
+            }
+        }
+    }
+}
+
+.submission-live {
+    display: flex;
+    margin-inline-start: auto;
+    button {
+        min-width: var(--target);
+        min-height: var(--target);
+        padding-inline: var(--space-2);
+        font-weight: var(--weight-semibold);
+        &:not([aria-disabled=true], :hover, [data-paused]) { color: var(--color-text-secondary); }
+    }
+    [data-pause] > span {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+    }
+    [data-paused] { background: var(--color-accent-soft); }
+    [aria-busy=true] { cursor: progress; }
+    @media (max-width: 600px) {
+        :is(.pagination, .applied-filters) + & [data-pause] > span > span { display: none; }
+    }
+}
+
+.submission-feedback {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    [data-warning] { color: var(--color-danger); }
+    [data-feed-status]:not(:empty, .visually-hidden) { display: inline-block; margin-bottom: var(--space-2); }
+    a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--target);
+        padding-inline: var(--space-2);
+        text-decoration: underline;
+    }
 }

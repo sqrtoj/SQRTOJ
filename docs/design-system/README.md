@@ -29,6 +29,8 @@ including Super Compact and touch targets.
 submission times, and corrections from the test site.
 [Review 34](37-resolver-and-results.md) covers operating an ICPC reveal,
 reading resource measurements and keeping feed controls available after a release.
+[Review 35](38-live-submissions.md) covers following a run, reading a busy
+submission list and recovering a filtered view after a connection gap.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

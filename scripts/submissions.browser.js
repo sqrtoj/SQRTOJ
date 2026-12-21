@@ -1,0 +1,331 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { chromium, firefox } from "playwright";
+
+const script = readFileSync(new URL("../resources/submission-list.js", import.meta.url), "utf8");
+const pagination = '<ul class="pagination"><li><a href="./" aria-current="page">1</a></li><li><a href="2">2</a></li></ul>';
+const row = (id) => `<tr class="submission-row" id="${id}" data-handle="solver">
+  <th><a href="/${id}">#${id}</a></th><td class="sub-author">solver</td>
+  <td><span class="sub-result" data-status="G" data-id="${id}">Grading</span></td></tr>`;
+const snapshot = (...ids) => ({ scope: "initial", ids: ids.map(String), rows: ids.map(row).join(""), pagination: "" });
+const fixture = `<!doctype html><html lang="en"><a class="rejudge-all" href="?rejudge=all">Review</a>
+<main class="submission-browser">
+  <form class="submission-filters"><input name="problem" value="prime">
+    <div id="submission-facets"><input type="date" name="date"></div>
+  </form>
+  <details class="submission-stats"><summary>Statistics</summary>
+    <strong id="total-submission-count">2</strong>
+    <dl><div data-category="PENDING"><dt>Pending</dt><dd><meter></meter><span>2</span></dd></div></dl>
+    <div class="stats-recovery" hidden><button>Retry</button></div>
+  </details>
+  <section class="submission-history">
+    <div class="top-pagination-bar"><div class="submission-live" hidden>
+      <button data-pause title="Pause" data-resume-label="Resume"><span>Pause</span><span hidden>Resume</span></button>
+      <button data-refresh>Refresh</button>
+    </div></div>
+    <div><span data-feed-status role="status" data-paused="Paused" data-loading="Loading" data-updated="Updated"
+      data-waiting="Waiting" data-disconnected="Disconnected" data-offline="Offline" data-failed="Failed" data-changed="Changed"></span>
+      <a href="./" hidden>Reload</a></div>
+    <table id="submissions-table" data-scope="initial" data-limit="3" data-interval="5">
+      <thead><tr><th>ID</th><th>User</th><th>Status</th></tr></thead>
+      <tbody>${row(12)}${row(11)}</tbody>
+    </table>
+    <div class="empty-state" hidden><a href="/problems/">Find problems</a></div>
+  </section>
+</main></html>`;
+
+async function openFeed(t, engine) {
+  const browser = await engine.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  t.after(() => assert.deepEqual(errors, []));
+  await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: fixture }));
+  await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+  await page.goto("http://list.test/submissions/?problem=prime&status=PA&status=PENDING");
+  await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
+  await page.evaluate(() => {
+    window.event_dispatcher = {
+      on(channel, callback) { this[channel] = callback; },
+      onconnectionchange(callback) { this.connection = callback; },
+    };
+    // Control the response order, including late arrivals after the client aborted.
+    window.reads = [];
+    window.fetch = (url, { signal }) => new Promise((resolve, reject) => {
+      const query = url.searchParams;
+      if (query.get("problem") !== "prime" || query.getAll("status").join() !== "PA,PENDING") {
+        throw new Error("A draft or missing filter changed the request");
+      }
+      window.reads.push({ key: query.get("updates"), resolve, reject, signal });
+    });
+  });
+  await page.addScriptTag({ content: script });
+  const send = (...ids) => page.evaluate((ids) => {
+    for (const id of ids) window.event_dispatcher.submissions({ type: "update-submission", id });
+  }, ids);
+  const tick = (ms = 400) => page.clock.runFor(ms);
+  const reads = () => page.evaluate(() => window.reads.map((r) => r.key));
+  const reply = (data, index = -1) => page.evaluate(({ data, index }) => {
+    const read = window.reads.at(index);
+    read.resolve({ ok: true, status: 200, json: async () => data });
+  }, { data, index });
+  const ids = () => page.locator("tbody tr").evaluateAll((rows) => rows.map((r) => Number(r.id)));
+  const state = () => page.locator("[data-feed-status]").textContent();
+  const press = (selector) => page.locator(selector).press("Enter");
+  return { page, send, tick, reads, reply, ids, state, press };
+}
+
+// Network and disclosure events run as browser tasks, independently of the feed timer.
+async function afterEvent(page, name, action) {
+  await page.evaluate((name) => {
+    window.completed = new Promise((resolve) => {
+      window.addEventListener(name, () => resolve(), { capture: true, once: true });
+    });
+  }, name);
+  await action();
+  await page.evaluate(() => window.completed);
+}
+
+for (const engine of [chromium, firefox]) {
+  test(`keep selections and focus during live bursts in ${engine.name()}`, async (t) => {
+    const { page, send, tick, reads, reply, ids, press } = await openFeed(t, engine);
+    await page.fill("[name=problem]", "draft");
+    await send(12, 12, 11);
+    await tick();
+    assert.deepEqual(await reads(), ["12,11"]);
+    await page.evaluate(() => {
+      document.activeElement.blur();
+      getSelection().removeAllRanges();
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector("tbody"));
+      getSelection().addRange(range);
+    });
+    assert.match(await page.evaluate(() => getSelection().toString()), /solver/);
+    await send(13, 14);
+    await reply(snapshot());
+    await tick();
+    assert.match(await page.evaluate(() => getSelection().toString()), /solver/);
+    assert.deepEqual(await ids(), [12, 11]);
+    await afterEvent(page, "selectionchange", () => page.evaluate(() => getSelection().removeAllRanges()));
+    await tick();
+    assert.deepEqual(await reads(), ["12,11", "page"]);
+    await reply({ ...snapshot(14, 13, 12), pagination });
+    assert.equal(await page.locator(".pagination").count(), 2);
+    assert.equal(await page.inputValue("[name=problem]"), "draft");
+
+    await page.focus("tbody tr:last-child a");
+    await send(12, 14, 7);
+    await tick();
+    assert.deepEqual((await reads()).at(-1), "14,7");
+    await reply(snapshot(7));
+    assert.deepEqual(await ids(), [13, 12]);
+    await tick();
+    assert.equal(await page.locator(":focus").innerText(), "#12");
+    assert.equal((await reads()).length, 3);
+    await page.focus(".top-pagination-bar .pagination a");
+    await tick();
+    assert.equal((await reads()).length, 3);
+    await page.focus("[name=problem]");
+    await tick();
+    assert.equal((await reads()).at(-1), "page");
+    await reply(snapshot(13, 11, 10));
+    assert.equal(await page.locator(".pagination").count(), 0);
+    await send(9);
+    await tick();
+    await reply(snapshot(9));
+    await tick();
+    assert.deepEqual((await reads()).slice(-2), ["9", "page"]);
+    await reply({ ...snapshot(13, 11, 10), pagination });
+    await press("[data-refresh]");
+    await reply(snapshot());
+    assert(await page.locator(".empty-state").isVisible());
+    assert(await page.locator(".rejudge-all").isHidden());
+    await send(100001);
+    await tick();
+    await reply(snapshot(100001));
+    assert.deepEqual(await ids(), [100001]);
+    assert(await page.locator(".rejudge-all").isVisible());
+  });
+
+  test(`pause, reconnect and reconcile an interrupted page in ${engine.name()}`, async (t) => {
+    const { page, send, tick, reads, reply, ids, state, press } = await openFeed(t, engine);
+    const connection = (connected) => page.evaluate((value) => window.event_dispatcher.connection(value), connected);
+    await send(13);
+    await tick();
+    await press("[data-pause]");
+    assert.equal(await state(), "Paused");
+    assert(await page.evaluate(() => window.reads[0].signal.aborted));
+    await connection(false);
+    await connection(true);
+    await send(14);
+    await tick();
+    assert.deepEqual(await reads(), ["13"]);
+    await press("[data-pause]");
+    await press("[data-refresh]");
+    assert.deepEqual(await reads(), ["13", "page"]);
+    await send(16, 16);
+    await reply(snapshot(15));
+    await reply({ scope: "stale" }, 0);
+    await tick();
+    assert.deepEqual(await ids(), [15]);
+    assert.equal((await reads()).at(-1), "16");
+    await reply(snapshot(16));
+    assert.deepEqual(await ids(), [16, 15]);
+    await afterEvent(page, "offline", () => page.context().setOffline(true));
+    assert.equal(await state(), "Offline");
+    await press("[data-refresh]");
+    await connection(false);
+    await afterEvent(page, "online", () => page.context().setOffline(false));
+    assert.equal(await state(), "Disconnected");
+    await connection(true);
+    await tick();
+    assert.deepEqual(await reads(), ["13", "page", "16", "page"]);
+    await reply(snapshot(20));
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+    await send(22);
+    await tick();
+    assert.equal((await reads()).length, 4);
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await tick();
+    assert.equal((await reads()).at(4), "page");
+    await reply(snapshot(22));
+    assert.deepEqual(await ids(), [22]);
+    await send(...Array.from({ length: 55 }, (_, i) => i + 1));
+    await tick();
+    assert.deepEqual((await reads()).slice(5), ["page"]);
+    await reply(snapshot(55, 54, 53));
+    assert.deepEqual(await ids(), [55, 54, 53]);
+  });
+
+  test(`complete a manual refresh once while paused in ${engine.name()}`, async (t) => {
+    const { page, send, tick, reads, reply, ids, state, press } = await openFeed(t, engine);
+    await press("[data-pause]");
+    await press("[data-refresh]");
+    await page.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector("tbody"));
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+    });
+    await reply(snapshot(14, 13));
+    await send(15);
+    await tick(1500);
+    assert.deepEqual(await ids(), [12, 11]);
+    assert.deepEqual(await reads(), ["page"]);
+    assert.equal(await state(), "Waiting");
+    assert.match(await page.evaluate(() => getSelection().toString()), /solver/);
+    await afterEvent(page, "selectionchange", () => page.evaluate(() => getSelection().removeAllRanges()));
+    await tick();
+    assert.deepEqual(await reads(), ["page", "page"]);
+    await reply(snapshot(15));
+    assert.deepEqual(await ids(), [15]);
+    assert.equal(await state(), "Paused");
+    await send(16);
+    await tick(6000);
+    assert.deepEqual(await reads(), ["page", "page"]);
+    await afterEvent(page, "toggle", () => press("summary"));
+    assert.equal((await reads()).at(-1), "stats");
+    await reply({ scope: "initial", results: { total: 1, categories: [{ code: "PENDING", count: 1 }] } });
+    assert.equal(await page.locator("#total-submission-count").innerText(), "1");
+    await send(17);
+    await tick(6000);
+    assert.deepEqual(await reads(), ["page", "page", "stats"]);
+    assert.deepEqual(await ids(), [15]);
+  });
+
+  test(`keep a requested snapshot across a socket outage in ${engine.name()}`, async (t) => {
+    const { page, send, tick, reads, reply, ids, state, press } = await openFeed(t, engine);
+    const connection = (connected) => page.evaluate((value) => window.event_dispatcher.connection(value), connected);
+    await press("[data-pause]");
+    await press("[data-refresh]");
+    await connection(false);
+    assert.equal(await page.evaluate(() => window.reads[0].signal.aborted), false);
+    await reply(snapshot(14));
+    assert.deepEqual(await ids(), [14]);
+    assert.equal(await state(), "Paused");
+    await connection(true);
+    await send(15);
+    await tick(2500);
+    assert.deepEqual(await reads(), ["page"]);
+    await press("[data-pause]");
+    await reply(snapshot(15, 14));
+    await connection(false);
+    await press("[data-refresh]");
+    await connection(true);
+    await reply(snapshot(16, 15));
+    await tick();
+    assert.equal((await reads()).length, 4);
+    await reply(snapshot(17, 16, 15));
+    assert.deepEqual(await ids(), [17, 16, 15]);
+  });
+
+  test(`reject incomplete rows, retry safely and clear lost access in ${engine.name()}`, async (t) => {
+    const { page, send, tick, reads, reply, ids, state, press } = await openFeed(t, engine);
+    for (const invalid of [
+      {}, { ...snapshot(14), rows: row(14).replace("</tr>", "") },
+      snapshot(12, 14), { ...snapshot(15), pagination: "<ul>" },
+    ]) {
+      await press("[data-refresh]");
+      await reply(invalid);
+      assert.equal(await state(), "Failed");
+      assert.deepEqual(await ids(), [12, 11]);
+    }
+    await press("[data-refresh]");
+    await page.evaluate(() => {
+      const read = window.reads.at(-1);
+      read.signal.addEventListener("abort", () => read.reject(read.signal.reason));
+    });
+    await tick(12010);
+    assert.equal(await state(), "Failed");
+    await press("[data-refresh]");
+    await reply(snapshot(14));
+    assert.equal(await state(), "Updated");
+    await send(15);
+    await tick();
+    await page.focus("tbody a");
+    await reply({ ...snapshot(15), scope: "changed" });
+    assert.equal(await state(), "Changed");
+    assert.deepEqual(await ids(), []);
+    assert.equal(await page.locator(":focus").innerText(), "Reload");
+    assert(await page.locator(".submission-stats").isHidden());
+    const count = (await reads()).length;
+    await send(16);
+    await tick();
+    assert.equal((await reads()).length, count);
+  });
+
+  test(`refresh statistics only when open and recover separately in ${engine.name()}`, async (t) => {
+    const { page, send, tick, reads, reply, ids, state, press } = await openFeed(t, engine);
+    const stats = (total) => ({ scope: "initial", results: { total, categories: [{ code: "PENDING", count: 1 }] } });
+    const toggleStats = () => afterEvent(page, "toggle", () => press("summary"));
+    await send(12);
+    await tick();
+    await reply(snapshot());
+    await tick(6000);
+    assert.deepEqual(await reads(), ["12"]);
+    await toggleStats();
+    assert.equal((await reads()).at(-1), "stats");
+    await reply(stats(3));
+    assert(await page.locator(".stats-recovery").isVisible());
+    assert.equal(await state(), "");
+    assert.equal(await page.locator("#total-submission-count").innerText(), "2");
+    await press(".stats-recovery button");
+    await reply(stats(1));
+    assert.equal(await page.locator("#total-submission-count").innerText(), "1");
+    assert.equal(await page.locator(":focus").innerText(), "Statistics");
+    await send(11);
+    await tick();
+    await reply(snapshot(11));
+    await tick(5000);
+    await toggleStats();
+    assert(await page.evaluate(() => window.reads.at(-1).signal.aborted));
+    await reply({ scope: "stale" });
+    await toggleStats();
+    assert.deepEqual(await reads(), ["12", "stats", "stats", "11", "stats", "stats"]);
+    await reply(stats(1));
+    assert.deepEqual(await ids(), [11]);
+  });
+}

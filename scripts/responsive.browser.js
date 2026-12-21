@@ -183,6 +183,100 @@ for (const engine of [chromium, firefox]) {
     }
   });
 
+  test(`submission filters and six-digit rows survive text zoom in ${engine.name()}`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    await page.route("**/*", (route) => route.abort());
+    await page.setContent(`<!doctype html><style>${styles[0]}${styles[1]}</style>
+      <main id="content"><div class="submission-browser">
+        <div class="submission-toolbar">
+          <form class="submission-filters">
+            <div class="submission-lookup"><input type="search"><input type="search"><button>Go</button></div>
+            <details open class="submission-advanced"><summary class="filter-toggle">Bộ lọc</summary>
+              <div id="submission-facets">
+                <details open class="submission-options"><summary>Trạng thái <span>3</span></summary>
+                  <div class="submission-popover"><div class="submission-choices">
+                    <label><input type="checkbox" value="PA"><strong>PA</strong>Điểm thành phần</label>
+                  </div><button type="submit" class="apply-choice">Áp dụng</button></div>
+                </details>
+                <select><option>Tất cả tổ chức và nhóm luyện tập</option></select>
+              </div>
+            </details>
+          </form>
+        </div>
+        <section class="submission-history"><table id="submissions-table"><tbody>
+          <tr class="submission-row">
+            <th class="sub-id"><a href="#">#100001</a></th>
+            <td class="sub-date"><time><span>21:02:03</span>21/12/2026</time></td>
+            <td class="sub-author"><span class="daor"><a href="#">Long_handle_12072001</a></span></td>
+            <td class="sub-main"><div class="sub-problem"><a href="#" class="name">
+              Tìm đường đi ngắn nhất trong mê cung <code>(shortest_path)</code></a></div></td>
+            <td class="language">C++17</td>
+            <td class="sub-verdict"><a class="sub-result" href="#"><span class="result-label">
+              <span class="status">WA</span><span class="score">50 / 100</span></span></a></td>
+            <td class="sub-time">12345 ms</td><td class="sub-memory">1234,5 MB</td>
+            <td class="sub-tools"><div class="row-actions"><a href="#">Src</a>
+              <details class="sub-management"><summary>...</summary>
+                <div class="submission-popover"><button>1</button><a href="#">2</a><a href="#">3</a></div>
+              </details>
+            </div></td>
+          </tr>
+        </tbody></table></section>
+      </div></main>`);
+    for (const width of [320, 390, 650, 980, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const zoom of [100, 200]) {
+        const errors = await page.evaluate((zoom) => {
+          document.documentElement.style.fontSize = zoom + "%";
+          const issues = [];
+          const table = document.querySelector("table");
+          const row = table.rows[0];
+          const problem = row.querySelector(".sub-main");
+          const tools = row.querySelector(".sub-tools");
+          const actions = tools.querySelector("details");
+          actions.open = innerWidth >= 1153;
+          actions.classList.toggle("inline-actions", actions.open);
+          function inspectRow() {
+            if (document.documentElement.scrollWidth > innerWidth) issues.push("page overflow");
+            const cells = Array.from(row.cells);
+            for (const el of [...cells, ...document.querySelectorAll(".submission-popover, #submission-facets")]) {
+              if (!el.checkVisibility()) continue;
+              const box = el.getBoundingClientRect();
+              // The open menu may extend past its trigger, but must fit inside the viewport.
+              if (box.left < -1 || box.right > innerWidth + 1 ||
+                  (el.id !== "submission-facets" && el.scrollWidth > el.clientWidth + 2)) {
+                issues.push("clipped " + (el.id || el.className));
+              }
+            }
+            for (const [index, first] of cells.entries()) {
+              const a = first.getBoundingClientRect();
+              for (const second of cells.slice(index + 1)) {
+                const b = second.getBoundingClientRect();
+                if (a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1) {
+                  issues.push(first.className + " overlaps " + second.className);
+                }
+              }
+            }
+            if (row.querySelector(".result-label").offsetWidth < 84 * zoom / 100) issues.push("narrow verdict");
+            const verdict = row.querySelector(".sub-result").getBoundingClientRect();
+            if (tools.isConnected && tools.getBoundingClientRect().bottom < verdict.top) issues.push("reverse tab order");
+          }
+          inspectRow();
+          problem.remove();
+          inspectRow();
+          tools.remove();
+          inspectRow();
+          row.querySelector(".language").before(problem);
+          inspectRow();
+          row.append(tools);
+          return issues;
+        }, zoom);
+        assert.deepEqual(errors, [], `submission table at ${width}px, ${zoom}%`);
+      }
+    }
+  });
+
   test(`contest sections stay readable without scripting in ${engine.name()}`, async (t) => {
     const browser = await engine.launch();
     t.after(() => browser.close());

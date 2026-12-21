@@ -52,7 +52,8 @@ def comet_location(request):
         poll = settings.EVENT_DAEMON_POLL
     return {'EVENT_DAEMON_LOCATION': websocket,
             'EVENT_DAEMON_POLL_LOCATION': poll,
-            'EVENT_LAST_MSG': event.last()}
+            # Row and pagination fragments do not open a new event stream.
+            'EVENT_LAST_MSG': SimpleLazyObject(event.last)}
 
 
 @functools.lru_cache(maxsize=512)
