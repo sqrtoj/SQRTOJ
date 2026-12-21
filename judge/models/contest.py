@@ -247,16 +247,16 @@ class Contest(models.Model):
     def clean(self):
         # Django will complain if you didn't fill in start_time or end_time, so we don't have to.
         if self.start_time and self.end_time and self.start_time >= self.end_time:
-            raise ValidationError('What is this? A contest that ended before it starts?')
+            raise ValidationError({'end_time': _('End time must be later than start time.')})
 
         if self.registration_start and self.registration_end and self.registration_start >= self.registration_end:
-            raise ValidationError('Registration window must start before it ends.')
+            raise ValidationError(_('Registration must end after it starts.'))
 
         if self.registration_start and self.start_time and self.registration_start >= self.start_time:
-            raise ValidationError('Registration window must start before the contest starts.')
+            raise ValidationError(_('Registration must open before the contest starts.'))
 
         if self.registration_end and self.end_time and self.registration_end >= self.end_time:
-            raise ValidationError('Registration window must end before the contest ends.')
+            raise ValidationError(_('Registration must close before the contest ends.'))
 
         if self.frozen_last_minutes is not None:
             if self.frozen_last_minutes < 0:
@@ -796,6 +796,9 @@ class ContestSubmission(models.Model):
     is_pretest = models.BooleanField(verbose_name=_('is pretested'),
                                      help_text=_('Whether this submission was ran only on pretests.'),
                                      default=False)
+
+    def __str__(self):
+        return f'#{self.pk}' if self.pk else ''
 
     class Meta:
         verbose_name = _('contest submission')

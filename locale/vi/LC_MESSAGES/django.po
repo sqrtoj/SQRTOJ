@@ -712,7 +712,7 @@ msgstr[0] "Mật khẩu cần có ít nhất %(min_length)d ký tự."
 #: judge/custom_translations.py:18
 #, python-format
 msgid "The password is too similar to the %(verbose_name)s."
-msgstr "Mật khẩu không được quá giống với %(verbose_name)s."
+msgstr "Mật khẩu quá giống thông tin trong trường %(verbose_name)s."
 
 #: judge/custom_translations.py:19
 msgid "Your password can't be too similar to your other personal information."
@@ -720,7 +720,7 @@ msgstr "Mật khẩu không được quá giống với các thông tin các nh�
 
 #: judge/custom_translations.py:20
 msgid "This password is entirely numeric."
-msgstr "Mật khẩu này chỉ toàn các số."
+msgstr "Mật khẩu này chỉ gồm chữ số."
 
 #: judge/custom_translations.py:21
 msgid "Your password can't be entirely numeric."
@@ -745,14 +745,13 @@ msgstr "đã bình luận {time}"
 #: templates/organization/home.html:156
 #, python-format
 msgid "%(duration)s long"
-msgstr "Thời gian làm bài: %(duration)s"
+msgstr "Thời lượng %(duration)s"
 
-#: judge/custom_translations.py:32 templates/contest/list.html:147
-#: templates/organization/home.html:155
+#: judge/custom_translations.py:34 templates/contest/list.html:82
+#: templates/contest/contest.html:72 templates/organization/home.html:113
 #, python-format
-msgid "%(time_limit)s window"
-msgstr ""
-"Thời gian làm bài: %(time_limit)s (bắt đầu tính giờ khi nhấn tham gia kỳ thi)"
+msgid "%(time_limit)s to solve after joining"
+msgstr "%(time_limit)s kể từ khi tham gia"
 
 #: judge/forms.py:37
 #, python-brace-format
@@ -1018,27 +1017,70 @@ msgstr "Mã kỳ thi đã tồn tại."
 msgid "No such problem."
 msgstr "Không tìm thấy bài tập."
 
-#: judge/forms.py:680
-msgid "Problems must have distinct order."
-msgstr "Các bài tập phải có thứ tự khác nhau."
+#: judge/forms.py
+#, python-format
+msgid "Same as row %(row)d."
+msgstr "Trùng dòng %(row)d."
+
+#: judge/custom_translations.py
+msgid "Enter a whole number."
+msgstr "Nhập số nguyên."
+
+#: judge/custom_translations.py
+#, python-format
+msgid "Ensure this value is greater than or equal to %(limit_value)s."
+msgstr "Giá trị tối thiểu là %(limit_value)s."
+
+#: judge/custom_translations.py
+#, python-format
+msgid "Ensure this value is less than or equal to %(limit_value)s."
+msgstr "Giá trị tối đa là %(limit_value)s."
 
 #: judge/forms.py:732
 #, python-format
 msgid "Contest duration cannot be longer than %d days"
-msgstr "Thời gian diễn ra contest không được kéo dài quá %d ngày"
+msgstr "Kỳ thi không được kéo dài quá %d ngày."
 
 #: judge/forms.py:744
 #, python-format
 msgid "Contest id must starts with `%s`"
 msgstr "Mã kỳ thi phải bắt đầu bằng `%s`"
 
-#: judge/forms.py:776
-msgid ""
-"Users are able to pratice contest problems even if the contest has ended, so "
-"don't set the contest time too high if you don't really need it."
-msgstr ""
-"Người dùng vẫn có thể làm bài sau khi kỳ thi đã kết thúc, do đó đừng để thời "
-"gian diễn ra kỳ thi quá dài nếu không cần thiết."
+#: judge/forms.py
+msgid "Show contest"
+msgstr "Hiển thị kỳ thi"
+
+#: judge/forms.py
+msgid "Access restrictions still apply to private contests."
+msgstr "Kỳ thi riêng tư vẫn giới hạn người được xem."
+
+#: judge/forms.py
+msgid "Use clarifications instead of comments"
+msgstr "Dùng mục Hỏi đáp thay cho bình luận"
+
+#: judge/forms.py
+msgid "Show contest rules on the contest page"
+msgstr "Hiện thể lệ trên trang kỳ thi"
+
+#: judge/forms.py
+msgid "Standings during the contest"
+msgstr "Hiển thị bảng xếp hạng khi thi"
+
+#: judge/models/contest.py
+msgid "End time must be later than start time."
+msgstr "Giờ kết thúc phải sau giờ bắt đầu."
+
+#: judge/models/contest.py
+msgid "Registration must end after it starts."
+msgstr "Thời gian đóng đăng ký phải sau thời gian mở đăng ký."
+
+#: judge/models/contest.py
+msgid "Registration must open before the contest starts."
+msgstr "Cần mở đăng ký trước khi kỳ thi bắt đầu."
+
+#: judge/models/contest.py
+msgid "Registration must close before the contest ends."
+msgstr "Cần đóng đăng ký trước khi kỳ thi kết thúc."
 
 #: judge/jinja2/datetime.py:29 templates/blog/content.html:57
 #: templates/submission/info-base.html:6
@@ -1397,11 +1439,11 @@ msgstr "Nếu kỳ thi riêng tư, chỉ người thành viên này có thể th
 
 #: judge/models/contest.py:162
 msgid "hide problem tags"
-msgstr "ẩn các thẻ đầu bài"
+msgstr "ẩn thẻ bài tập"
 
 #: judge/models/contest.py:163
 msgid "Whether problem tags should be hidden by default."
-msgstr "Ẩn tags của bài tập"
+msgstr "Mặc định ẩn thẻ của bài tập."
 
 #: judge/models/contest.py:165
 msgid "hide problem authors"
@@ -1537,7 +1579,7 @@ msgid ""
 "A custom Lua function to generate problem labels. Requires a single function "
 "with an integer parameter, the zero-indexed contest problem index, and "
 "returns a string, the label."
-msgstr ""
+msgstr "Hàm Lua dùng để đặt nhãn bài tập. Nhập một hàm nhận chỉ số bài tập là số nguyên bắt đầu từ 0 và trả về chuỗi nhãn."
 
 #: judge/models/contest.py:207
 msgid "contest lock"
@@ -1623,7 +1665,7 @@ msgstr "Thay đổi hiển thị kỳ thi"
 
 #: judge/models/contest.py:574
 msgid "Edit contest problem label script"
-msgstr ""
+msgstr "Chỉnh sửa mã đặt nhãn bài tập trong kỳ thi"
 
 #: judge/models/contest.py:575
 msgid "Change lock status of contest"
@@ -1689,11 +1731,11 @@ msgstr "có bị hủy tư cách tham gia"
 
 #: judge/models/contest.py:610
 msgid "tie-breaking field"
-msgstr ""
+msgstr "tiêu chí phân hạng khi bằng điểm"
 
 #: judge/models/contest.py:611
 msgid "frozen tie-breaking field"
-msgstr ""
+msgstr "tiêu chí phân hạng khi bằng điểm lúc đóng băng"
 
 #: judge/models/contest.py:612
 msgid "virtual participation id"
@@ -1769,7 +1811,7 @@ msgstr "Tại sao lại thêm bài mà bạn không thể nộp?"
 
 #: judge/models/contest.py:739
 msgid "Only for format new IOI. Separated by commas, e.g: 2, 3"
-msgstr ""
+msgstr "Chỉ dùng cho thể thức IOI mới. Phân cách bằng dấu phẩy, ví dụ 2, 3."
 
 #: judge/models/contest.py:740
 msgid "frozen subtasks"
@@ -1797,11 +1839,11 @@ msgstr "Bài nộp này chỉ chạy trên pretest."
 
 #: judge/models/contest.py:766
 msgid "contest submission"
-msgstr "bài nộp của contest"
+msgstr "bài nộp trong kỳ thi"
 
 #: judge/models/contest.py:767
 msgid "contest submissions"
-msgstr "bài nộp của contest"
+msgstr "bài nộp trong kỳ thi"
 
 #: judge/models/contest.py:775
 msgid "rank"
@@ -2158,7 +2200,7 @@ msgstr "giới hạn bộ nhớ"
 msgid ""
 "The memory limit for this problem, in kilobytes (e.g. 64mb = 65536 "
 "kilobytes)."
-msgstr "Giới hạn bộ nhớ theo KILOBYTES. Muốn bài 256MB thì điền 262144."
+msgstr "Giới hạn bộ nhớ tính bằng KiB. Ví dụ 65536 KiB tương ứng 64 MiB."
 
 #: judge/models/problem.py:188
 msgid ""
@@ -2273,7 +2315,7 @@ msgstr "Đề xuất bài mới"
 
 #: judge/models/problem.py:660
 msgid "Edit problems with full markup"
-msgstr ""
+msgstr "Chỉnh sửa bài tập với đầy đủ định dạng"
 
 #: judge/models/problem.py:661 templates/problem/problem.html:198
 msgid "Clone problem"
@@ -2281,19 +2323,19 @@ msgstr "Nhân bản bài"
 
 #: judge/models/problem.py:662
 msgid "Upload file-type statement"
-msgstr ""
+msgstr "Tải tệp đề bài lên"
 
 #: judge/models/problem.py:663
 msgid "Change is_public field"
-msgstr ""
+msgstr "Thay đổi chế độ công khai của bài tập"
 
 #: judge/models/problem.py:664
 msgid "Change is_manually_managed field"
-msgstr ""
+msgstr "Thay đổi chế độ quản lý thủ công"
 
 #: judge/models/problem.py:665
 msgid "See organization-private problems"
-msgstr ""
+msgstr "Xem bài tập riêng của tổ chức"
 
 #: judge/models/problem.py:666
 msgid "Import Codeforces Polygon package"
@@ -2433,27 +2475,27 @@ msgstr "Sử dụng file"
 
 #: judge/models/problem_data.py:46
 msgid "Themis checker"
-msgstr ""
+msgstr "Trình kiểm tra Themis"
 
 #: judge/models/problem_data.py:47
 msgid "Testlib checker"
-msgstr ""
+msgstr "Trình kiểm tra Testlib"
 
 #: judge/models/problem_data.py:48
 msgid "CMS checker"
-msgstr ""
+msgstr "Trình kiểm tra CMS"
 
 #: judge/models/problem_data.py:49
 msgid "COCI checker"
-msgstr ""
+msgstr "Trình kiểm tra COCI"
 
 #: judge/models/problem_data.py:50
 msgid "PEG checker"
-msgstr ""
+msgstr "Trình kiểm tra PEG"
 
 #: judge/models/problem_data.py:51
 msgid "DMOJ checker"
-msgstr ""
+msgstr "Trình kiểm tra DMOJ"
 
 #: judge/models/problem_data.py:58
 msgid "data zip file"
@@ -2465,7 +2507,7 @@ msgstr "trình sinh test"
 
 #: judge/models/problem_data.py:62 judge/models/problem_data.py:132
 msgid "output prefix length"
-msgstr ""
+msgstr "độ dài phần đầu của đầu ra"
 
 #: judge/models/problem_data.py:63 judge/models/problem_data.py:133
 msgid "output limit length"
@@ -2485,11 +2527,11 @@ msgstr "Trình chấm"
 
 #: judge/models/problem_data.py:67
 msgid "enable unicode"
-msgstr ""
+msgstr "bật Unicode"
 
 #: judge/models/problem_data.py:68
 msgid "disable bigInteger / bigDecimal"
-msgstr ""
+msgstr "tắt BigInteger và BigDecimal"
 
 #: judge/models/problem_data.py:69 judge/models/problem_data.py:135
 msgid "checker arguments"
@@ -2671,11 +2713,11 @@ msgstr "tên huy hiệu"
 
 #: judge/models/profile.py:160
 msgid "mini badge URL"
-msgstr ""
+msgstr "URL huy hiệu thu nhỏ"
 
 #: judge/models/profile.py:161
 msgid "full size badge URL"
-msgstr ""
+msgstr "URL huy hiệu đầy đủ"
 
 #: judge/models/profile.py:168
 msgid "user associated"
@@ -2747,15 +2789,15 @@ msgstr "Thành viên không được xếp hạng."
 
 #: judge/models/profile.py:198
 msgid "Show to banned user in login page."
-msgstr ""
+msgstr "Hiển thị cho người dùng bị cấm trên trang đăng nhập."
 
 #: judge/models/profile.py:199
 msgid "Allow tagging"
-msgstr "Cho phép tag bài"
+msgstr "Cho phép gắn thẻ"
 
 #: judge/models/profile.py:200
 msgid "User will be allowed to tag problems."
-msgstr "Người dùng có thể tag bài."
+msgstr "Thành viên có thể gắn thẻ cho bài tập."
 
 #: judge/models/profile.py:203
 msgid "user script"
@@ -2783,7 +2825,7 @@ msgstr "Đã bật xác thực 2 yếu tố TOTP"
 
 #: judge/models/profile.py:211
 msgid "Check to enable TOTP-based two-factor authentication."
-msgstr ""
+msgstr "Bật xác thực hai bước bằng mã TOTP."
 
 #: judge/models/profile.py:212
 msgid "WebAuthn 2FA enabled"
@@ -2791,7 +2833,7 @@ msgstr "Đã bật xác thực 2 yếu tố WebAuthn"
 
 #: judge/models/profile.py:213
 msgid "Check to enable WebAuthn-based two-factor authentication."
-msgstr ""
+msgstr "Bật xác thực hai bước bằng WebAuthn."
 
 #: judge/models/profile.py:214
 msgid "TOTP key"
@@ -2811,16 +2853,16 @@ msgstr "mã dự phòng"
 
 #: judge/models/profile.py:219
 msgid "JSON array of 16-character Base32-encoded codes for scratch codes."
-msgstr ""
+msgstr "Mảng JSON chứa các mã dự phòng Base32, mỗi mã dài 16 ký tự."
 
 #: judge/models/profile.py:223
 msgid ""
 "Scratch codes must be empty or a JSON array of 16-character Base32 codes."
-msgstr ""
+msgstr "Để trống hoặc nhập một mảng JSON chứa các mã dự phòng Base32, mỗi mã dài 16 ký tự."
 
 #: judge/models/profile.py:225
 msgid "last TOTP timecode"
-msgstr ""
+msgstr "mốc thời gian TOTP gần nhất"
 
 #: judge/models/profile.py:226
 msgid "API token"
@@ -2828,11 +2870,11 @@ msgstr "mã API"
 
 #: judge/models/profile.py:227
 msgid "64-character hex-encoded API access token."
-msgstr ""
+msgstr "Mã truy cập API gồm 64 ký tự hệ thập lục phân."
 
 #: judge/models/profile.py:229
 msgid "API token must be None or hexadecimal"
-msgstr ""
+msgstr "Mã truy cập API phải là None hoặc một chuỗi thập lục phân."
 
 #: judge/models/profile.py:230
 msgid "internal notes"
@@ -2844,35 +2886,35 @@ msgstr "Ghi chú cho quản trị viên chấm lại cho thành viên này."
 
 #: judge/models/profile.py:233
 msgid "display name override"
-msgstr ""
+msgstr "tên hiển thị thay thế"
 
 #: judge/models/profile.py:234
 msgid "Name displayed in place of username."
-msgstr ""
+msgstr "Tên hiển thị thay cho tên đăng nhập."
 
 #: judge/models/profile.py:446
 msgid "Shows in-progress development stuff"
-msgstr ""
+msgstr "Xem các tính năng đang phát triển"
 
 #: judge/models/profile.py:447
 msgid "Edit TOTP settings"
-msgstr ""
+msgstr "Chỉnh sửa thiết lập TOTP"
 
 #: judge/models/profile.py:448
 msgid "Can upload image directly to server via martor"
-msgstr ""
+msgstr "Tải ảnh trực tiếp lên máy chủ bằng Martor"
 
 #: judge/models/profile.py:449
 msgid "Can set high problem timelimit"
-msgstr ""
+msgstr "Đặt giới hạn thời gian cao cho bài tập"
 
 #: judge/models/profile.py:450
 msgid "Can set long contest duration"
-msgstr ""
+msgstr "Thiết lập kỳ thi có thời lượng dài"
 
 #: judge/models/profile.py:451
 msgid "Can create unlimitted number of testcases for a problem"
-msgstr ""
+msgstr "Tạo số lượng test không giới hạn cho một bài tập"
 
 #: judge/models/profile.py:452
 msgid "Ban users"
@@ -2900,7 +2942,7 @@ msgstr "khóa công khai"
 
 #: judge/models/profile.py:471
 msgid "sign counter"
-msgstr ""
+msgstr "bộ đếm chữ ký"
 
 #: judge/models/profile.py:489
 #, python-format
@@ -3032,7 +3074,7 @@ msgstr "mô tả ngôn ngữ"
 msgid ""
 "Use this field to inform users of quirks with your environment, additional "
 "restrictions, etc."
-msgstr ""
+msgstr "Mô tả đặc điểm môi trường chạy và các giới hạn bổ sung cho người dùng."
 
 #: judge/models/runtime.py:45
 msgid "extension"
@@ -3104,7 +3146,7 @@ msgstr "thời gian tạo"
 
 #: judge/models/runtime.py:136
 msgid "A key to authenticate this judge."
-msgstr ""
+msgstr "Khoá dùng để xác thực máy chấm này."
 
 #: judge/models/runtime.py:137
 msgid "authentication key"
@@ -3118,7 +3160,7 @@ msgstr "khóa trình chấm"
 msgid ""
 "Whether this judge should be blocked from connecting, even if its key is "
 "correct."
-msgstr ""
+msgstr "Chặn kết nối của máy chấm ngay cả khi khoá hợp lệ."
 
 #: judge/models/runtime.py:141
 msgid "disable judge"
@@ -3126,7 +3168,7 @@ msgstr "tắt trình chấm"
 
 #: judge/models/runtime.py:142
 msgid "Whether this judge should be removed from judging queue."
-msgstr ""
+msgstr "Loại máy chấm khỏi hàng đợi chấm bài."
 
 #: judge/models/runtime.py:143
 msgid "judge tier"
@@ -3136,7 +3178,7 @@ msgstr "bậc máy chấm"
 msgid ""
 "The tier of this judge. Only online judges of the minimum tier will be used. "
 "This is used for high-availability."
-msgstr ""
+msgstr "Mức ưu tiên dự phòng. Hệ thống chỉ dùng các máy trực tuyến có số thứ tự ưu tiên nhỏ nhất."
 
 #: judge/models/runtime.py:146
 msgid "judge online status"
@@ -3160,7 +3202,7 @@ msgstr "Mức tải ở phút vừa qua, chia cho số bộ vi xử lý."
 
 #: judge/models/runtime.py:152
 msgid "last connected IP"
-msgstr ""
+msgstr "IP kết nối gần nhất"
 
 #: judge/models/runtime.py:154 judge/models/runtime.py:203
 msgid "judges"
@@ -3244,7 +3286,7 @@ msgstr "thời điểm nộp bài"
 
 #: judge/models/submission.py:76 judge/models/submission.py:307
 msgid "execution time"
-msgstr "thời gian chạy tối đa"
+msgstr "thời gian chạy"
 
 #: judge/models/submission.py:77 judge/models/submission.py:308
 msgid "memory usage"
@@ -3252,7 +3294,7 @@ msgstr "bộ nhớ sử dụng"
 
 #: judge/models/submission.py:78 judge/models/submission.py:309
 msgid "points granted"
-msgstr "điểm được cho"
+msgstr "điểm đạt được"
 
 #: judge/models/submission.py:79
 msgid "submission language"
@@ -3354,19 +3396,19 @@ msgstr "Mã nguồn của %(submission)s"
 
 #: judge/models/submission.py:305
 msgid "test case ID"
-msgstr "mã testcase"
+msgstr "mã test"
 
 #: judge/models/submission.py:306
 msgid "status flag"
-msgstr "cờ trạng thái"
+msgstr "trạng thái"
 
 #: judge/models/submission.py:310
 msgid "points possible"
-msgstr "khả năng điểm"
+msgstr "điểm tối đa"
 
 #: judge/models/submission.py:311
 msgid "batch number"
-msgstr "nhóm test số"
+msgstr "nhóm test"
 
 #: judge/models/submission.py:312
 msgid "judging feedback"
@@ -3390,11 +3432,11 @@ msgstr "các test case của bài"
 
 #: judge/models/tag.py:11
 msgid "Tag group ID"
-msgstr "ID của tag"
+msgstr "Mã nhóm thẻ"
 
 #: judge/models/tag.py:12
 msgid "Tag group name"
-msgstr "Tên nhóm tag"
+msgstr "Tên nhóm thẻ"
 
 #: judge/models/tag.py:19
 msgid "Tag ID"
@@ -3402,11 +3444,11 @@ msgstr "Mã thẻ"
 
 #: judge/models/tag.py:20
 msgid "Tag name"
-msgstr "Tên tag"
+msgstr "Tên thẻ"
 
 #: judge/models/tag.py:21
 msgid "Parent tag group"
-msgstr "Nhóm tag gốc"
+msgstr "Nhóm thẻ cha"
 
 #: judge/models/tag.py:29
 msgid "Problem code must be ^[a-zA-Z0-9_]+$"
@@ -3438,11 +3480,11 @@ msgstr "AC"
 
 #: judge/models/ticket.py:20
 msgid "ticket title"
-msgstr "tên vấn đề"
+msgstr "tiêu đề"
 
 #: judge/models/ticket.py:21
 msgid "ticket creator"
-msgstr "người báo cáo vấn đề"
+msgstr "người gửi"
 
 #: judge/models/ticket.py:23
 msgid "creation time"
@@ -3470,11 +3512,11 @@ msgstr "mã nội dung liên quan"
 
 #: judge/models/ticket.py:32
 msgid "is ticket contributive?"
-msgstr ""
+msgstr "tính điểm đóng góp cho phiếu này"
 
 #: judge/models/ticket.py:33
 msgid "is ticket open?"
-msgstr ""
+msgstr "phiếu đang mở"
 
 #: judge/models/ticket.py:37
 msgid "ticket"
@@ -3592,11 +3634,11 @@ msgstr "Tổng điểm của các test phải lớn hơn 0."
 
 #: judge/utils/problem_data.py:306
 msgid "How did you corrupt the zip path?"
-msgstr ""
+msgstr "Đường dẫn tới tệp ZIP không hợp lệ."
 
 #: judge/utils/problem_data.py:312
 msgid "How did you corrupt the generator path?"
-msgstr ""
+msgstr "Đường dẫn tới trình sinh test không hợp lệ."
 
 #: judge/utils/problems.py:67
 msgid "Wrong"
@@ -3927,7 +3969,7 @@ msgstr "Bạn đã đăng ký kỳ thi này rồi."
 #: judge/views/contests.py:570 judge/views/contests.py:685
 #, python-format
 msgid "Enter access code for \"%s\""
-msgstr "Nhập access code của \"%s\""
+msgstr "Nhập mã truy cập kỳ thi “%s”"
 
 #: judge/views/contests.py:593
 msgid "Contest not ongoing"
@@ -3962,11 +4004,11 @@ msgstr "Bạn đang không tham gia kỳ thi \"%s\"."
 #: judge/views/contests.py:760
 #, python-format
 msgid "Contests in %(month)s"
-msgstr "Các kỳ thi · %(month)s"
+msgstr "Lịch thi tháng %(month)s"
 
 #: judge/views/contests.py:760
 msgid "F Y"
-msgstr "F Y"
+msgstr "m/Y"
 
 #: judge/views/contests.py:818
 #, python-format
@@ -4688,7 +4730,7 @@ msgstr ""
 #: judge/views/register.py:68 templates/contest/contest-tabs.html:97
 #: templates/contest/list.html:202
 msgid "Register"
-msgstr "Đăng ký"
+msgstr "Đăng ký"
 
 #: judge/views/register.py:117
 msgid "Activation Key Invalid"
@@ -4808,29 +4850,29 @@ msgstr "Danh sách bài nộp của {user} cho bài {label} trong {contest}"
 
 #: judge/views/tag.py:29
 msgid "Cannot tag"
-msgstr "Không thể tag"
+msgstr "Không thể gắn thẻ"
 
 #: judge/views/tag.py:30
 msgid "You are not allowed to tag problem."
-msgstr "Bạn không có quyền tag bài tập."
+msgstr "Bạn không có quyền gắn thẻ cho bài tập."
 
 #: judge/views/tag.py:57
-msgid "Tag problem list"
-msgstr "Danh sách bài theo nhãn"
+msgid "Problems by tag"
+msgstr "Bài tập theo thẻ"
 
 #: judge/views/tag.py:142 templates/tag/tag-list-tabs.html:5
-msgid "Create new tag problem"
+msgid "Add a problem by URL"
 msgstr "Thêm bài theo liên kết"
 
 #: judge/views/tag.py:198 judge/views/tag.py:206
 #, python-format
-msgid "Assign new tags for %s"
-msgstr "Thêm tag cho bài %s"
+msgid "Add tags to %s"
+msgstr "Gắn thẻ cho bài %s"
 
 #: judge/views/tag.py:222
 #, python-format
 msgid "Assigned new tag %s from site"
-msgstr "Thêm tag %s từ trang web"
+msgstr "Đã gắn thẻ %s từ trang web"
 
 #: judge/views/ticket.py:35 judge/views/ticket.py:42
 msgid "Ticket title"
@@ -4957,7 +4999,7 @@ msgstr "Ban bởi %s"
 #: judge/views/user.py:261
 #, python-brace-format
 msgid "Unban {0}"
-msgstr "Bỏ cấm {0}"
+msgstr "Gỡ cấm {0}"
 
 #: judge/views/user.py:268
 msgid "Unbanned by %s"
@@ -5767,6 +5809,10 @@ msgstr "Xuất"
 msgid "Hide private contests"
 msgstr "Ẩn các kỳ thi riêng tư"
 
+#: templates/contest/contest-list-tabs.html
+msgid "Include private contests"
+msgstr "Hiện cả kỳ thi riêng tư"
+
 #: templates/contest/contest-list-tabs.html:29
 msgid "Add new contest"
 msgstr "Thêm kỳ thi"
@@ -5791,11 +5837,11 @@ msgstr "Thống kê"
 
 #: templates/contest/contest-tabs.html:17
 msgid "Rankings"
-msgstr "Bảng xếp hạng"
+msgstr "Xếp hạng"
 
 #: templates/contest/contest-tabs.html:22
 msgid "Official Rankings"
-msgstr "Bảng xếp hạng chính thức"
+msgstr "Xếp hạng chính thức"
 
 #: templates/contest/contest-tabs.html:25
 msgid "Hidden Rankings"
@@ -5882,11 +5928,6 @@ msgstr "Kỳ thi sẽ kết thúc sau %(countdown)s."
 #: templates/contest/contest.html:73 templates/contest/contest.html:75
 msgid "F j, Y, G:i T"
 msgstr "j F, Y, G:i T"
-
-#: templates/contest/contest.html:77
-#, python-format
-msgid "%(time_limit)s window between %(start_time)s and %(end_time)s"
-msgstr "%(time_limit)s giữa %(start_time)s và %(end_time)s"
 
 #: templates/contest/contest.html:80
 #, python-format
@@ -6178,11 +6219,11 @@ msgstr "Mở đăng ký sau %(countdown)s"
 
 #: templates/contest/list.html:219
 msgid "Filter by contest tag:"
-msgstr "Lọc theo tag kỳ thi:"
+msgstr "Lọc theo thẻ kỳ thi:"
 
 #: templates/contest/list.html:221
 msgid "All contest tags"
-msgstr "Tất cả tag kỳ thi"
+msgstr "Tất cả thẻ kỳ thi"
 
 #: templates/contest/list.html:244
 msgid "Active contests"
@@ -6613,19 +6654,19 @@ msgstr ""
 "đã được gửi đến bạn. Trong email đó, bạn sẽ tìm thấy một liên kết mà bạn cần "
 "phải làm theo để cập nhật đăng ký của bạn."
 
-#: templates/organization/create-limit-error.html:4
+#: templates/organization/create-limit-error.html:7
 #, python-format
-msgid ""
-"You are not allowed to create new organizations because you are the "
-"administrator of **more than %(limit)s** organizations. Please use your "
-"existing organizations."
-msgstr ""
-"Bạn không thể tạo tổ chức mới vì bạn là admin của **nhiều hơn %(limit)s** tổ "
-"chức. Hãy sử dụng các tổ chức có sẵn."
+msgid "You’ve reached your limit of %(limit)s organization."
+msgid_plural "You’ve reached your limit of %(limit)s organizations."
+msgstr[0] "Bạn đã đạt giới hạn quản lý %(limit)s tổ chức."
 
-#: templates/organization/create-limit-error.html:6
-msgid "Below are a list of organizations in which you are the administrator:"
-msgstr "Dưới đây là danh sách các tổ chức mà bạn là admin:"
+#: templates/organization/create-limit-error.html:10
+msgid "Organization creation is disabled for this account."
+msgstr "Tài khoản này không được phép tạo tổ chức."
+
+#: templates/organization/create-limit-error.html:13
+msgid "Organizations you manage"
+msgstr "Tổ chức bạn quản lý"
 
 #: templates/organization/home.html:43 templates/user/edit-profile.html:153
 msgid "Are you sure you want to leave this organization?"
@@ -6967,11 +7008,11 @@ msgstr "Chỉ sử dụng tính năng này nếu thật sự cần thiết!"
 
 #: templates/problem/editor.html:301
 msgid "Time limit (seconds)"
-msgstr "Giới hạn thời gian (giây):"
+msgstr "Giới hạn thời gian (giây)"
 
 #: templates/problem/editor.html:302
 msgid "Memory limit (KiB)"
-msgstr "Giới hạn bộ nhớ (KiB):"
+msgstr "Giới hạn bộ nhớ (KiB)"
 
 #: templates/problem/editorial.html:23
 msgid ""
@@ -7729,8 +7770,8 @@ msgid "This activation link is invalid or has expired."
 msgstr "Liên kết kích hoạt không hợp lệ hoặc đã hết hạn."
 
 #: templates/registration/registration_form.html:220
-msgid "Default language"
-msgstr "Ngôn ngữ mặc định"
+msgid "Default programming language"
+msgstr "Ngôn ngữ lập trình mặc định"
 
 #: templates/registration/registration_form.html:223
 #: templates/user/edit-profile.html:344
@@ -7784,7 +7825,7 @@ msgstr "Hoặc nhập mã này thủ công:"
 
 #: templates/registration/totp_enable.html:85
 msgid "Enter the 6-digit code generated by your app:"
-msgstr "Nhập mã 6 chữ số sinh ra bởi ứng dụng của bạn:"
+msgstr "Nhập mã 6 chữ số từ ứng dụng xác thực:"
 
 #: templates/registration/totp_enable.html:90
 msgid "Refresh Two Factor Authentication"
@@ -8255,8 +8296,8 @@ msgid "Problem name"
 msgstr "Tên bài"
 
 #: templates/tag/problem.html:25
-msgid "Assign new tag"
-msgstr "Thêm nhãn"
+msgid "Add tags"
+msgstr "Gắn thẻ mới"
 
 #: templates/tag/problem.html:47
 msgid ""
@@ -8280,11 +8321,11 @@ msgstr "Lọc theo online judge..."
 
 #: templates/task_status.html:92
 msgid "Completed!"
-msgstr "Đã Hoàn Thành!"
+msgstr "Đã hoàn thành"
 
 #: templates/task_status.html:95
 msgid "Failed!"
-msgstr "Thất bại!"
+msgstr "Không thành công"
 
 #: templates/ticket/list.html:69 templates/ticket/ticket.html:116
 msgid "Reopened: "
@@ -8671,7 +8712,7 @@ msgstr "Chọn tất cả"
 
 #: templates/user/ban.html:7
 msgid "Unban user"
-msgstr "Bỏ cấm người dùng"
+msgstr "Gỡ cấm người dùng"
 
 #: templates/contest/ranking-table.html:103
 msgid "Total AC"
@@ -8800,8 +8841,8 @@ msgid "You do not have permission to make a public contest visible."
 msgstr "Bạn không có quyền công khai kỳ thi này."
 
 #: judge/forms.py:657
-msgid "Must specify either totp_or_scratch_code or webauthn_response."
-msgstr "Nhập mã xác thực, mã dự phòng hoặc dùng khóa bảo mật."
+msgid "Enter a verification code."
+msgstr "Hãy nhập mã xác thực."
 
 #: judge/forms.py:110
 #, python-format
@@ -9011,9 +9052,13 @@ msgstr "Nếu vừa nộp bài, hãy kiểm tra lịch sử nộp bài trước 
 msgid "Practice"
 msgstr "Luyện tập"
 
-#: templates/home.html:17 templates/problem/search-form.html:7
+#: templates/home.html:41
 msgid "Problem name or code"
 msgstr "Tên hoặc mã bài"
+
+#: templates/problem/search-form.html:15 templates/tag/search-form.html:5
+msgid "Name or code"
+msgstr "Tên hoặc mã"
 
 #: templates/home.html:35 templates/problem/list.html:79
 #: templates/problem/search-form.html:40
@@ -9427,10 +9472,13 @@ msgstr "Đọc từ tệp"
 msgid "Choose a file or drop it here."
 msgstr "Chọn hoặc thả tệp vào đây."
 
-#: templates/problem/solution-form.html:79
-msgid "Esc to leave the editor. Ctrl or Command + Enter to submit."
-msgstr ""
-"Nhấn Esc để rời trình soạn thảo. Nhấn Ctrl hoặc Command + Enter để nộp."
+#: templates/problem/solution-form.html:108
+msgid "Esc to go forward, Shift + Esc to go back. Ctrl or Command + Enter to submit."
+msgstr "Esc để đi tiếp, Shift + Esc để quay lại. Ctrl hoặc Command + Enter để nộp."
+
+#: django_ace/widgets.py
+msgid "Esc, then Tab to leave the editor."
+msgstr "Nhấn Esc rồi Tab để rời trình soạn thảo."
 
 #: templates/submission/verdict.html:4
 msgid "Partial score"
@@ -10669,7 +10717,7 @@ msgstr "Chưa có kết quả MOSS."
 
 #: templates/tag/assign.html
 msgid "No tags available to assign."
-msgstr "Không còn nhãn nào có thể thêm."
+msgstr "Không còn thẻ nào để thêm."
 
 #: templates/tag/create.html
 msgid "Open a ticket"
@@ -10677,11 +10725,11 @@ msgstr "Gửi phiếu hỗ trợ"
 
 #: templates/tag/list.html
 msgid "No tags"
-msgstr "Chưa có nhãn"
+msgstr "Chưa có thẻ"
 
 #: templates/tag/search-form.html
 msgid "All tags"
-msgstr "Tất cả nhãn"
+msgstr "Tất cả thẻ"
 
 #: templates/magazine.html
 msgid "VNOI Magazine 2025"
@@ -11560,3 +11608,525 @@ msgstr "Chọn Áp dụng để cập nhật báo cáo theo khoảng thời gian
 #: templates/status/oj-status.html
 msgid "Organization activity"
 msgstr "Hoạt động của tổ chức"
+
+#: templates/admin/change_form.html
+msgid "Save options"
+msgstr "Tuỳ chọn lưu"
+
+#: templates/admin/delete_confirmation.html
+msgid "Delete selected items?"
+msgstr "Xoá các mục đã chọn?"
+
+#: templates/admin/delete_confirmation.html
+#, python-format
+msgid "Delete “%(name)s”?"
+msgstr "Xoá “%(name)s”?"
+
+#: templates/admin/delete_review.html
+msgid "You do not have permission to delete these related items."
+msgstr "Bạn không có quyền xoá các mục liên quan dưới đây."
+
+#: templates/admin/delete_review.html
+msgid "These related items are protected from deletion."
+msgstr "Các mục liên quan dưới đây được bảo vệ nên không thể xoá."
+
+#: templates/admin/delete_review.html
+msgid "Go back"
+msgstr "Quay lại"
+
+#: templates/admin/delete_review.html
+msgid "Deleting this selection also removes its related records. Review the full list before continuing."
+msgstr "Các bản ghi liên quan cũng sẽ bị xoá. Hãy kiểm tra danh sách trước khi xác nhận."
+
+#: templates/admin/delete_review.html
+msgid "Items to delete"
+msgstr "Các mục sẽ bị xoá"
+
+#: templates/admin/delete_review.html
+msgid "Confirm deletion"
+msgstr "Xác nhận xoá"
+
+#: templates/admin/object_history.html
+msgid "Back to record"
+msgstr "Quay lại bản ghi"
+
+#: templates/admin/object_history.html
+msgid "No changes recorded for this item."
+msgstr "Chưa có thay đổi nào được ghi nhận."
+
+#: templates/blog/edit.html templates/contest/edit.html
+msgid "Edit in admin"
+msgstr "Sửa trong trang quản trị"
+
+#: templates/contest/edit.html
+msgid "Contest settings"
+msgstr "Thiết lập kỳ thi"
+
+#: templates/contest/list.html
+msgid "This organization has no contests yet."
+msgstr "Tổ chức này chưa có kỳ thi nào."
+
+#: templates/contest/list.html templates/organization/problem-list.html
+msgid "Back to organization"
+msgstr "Về trang tổ chức"
+
+#: templates/organization/problem-list.html
+msgid "This organization has no problems yet."
+msgstr "Tổ chức này chưa có bài tập nào."
+
+#: templates/problem/editor.html
+msgid "Limits and scoring"
+msgstr "Giới hạn và cách tính điểm"
+
+#: templates/problem/editor.html
+msgid "Files and categories"
+msgstr "Tệp và phân loại"
+
+#: templates/problem/editor.html
+msgid "Language limits"
+msgstr "Giới hạn theo ngôn ngữ"
+
+#: templates/problem/editor.html
+msgid "Update from Polygon"
+msgstr "Cập nhật từ Polygon"
+
+#: templates/problem/suggest-list.html
+msgid "No suggested problems yet."
+msgstr "Chưa có bài tập nào được đề xuất."
+
+#: templates/problem/suggest.html
+msgid "Import from Polygon"
+msgstr "Nhập từ Polygon"
+
+#: templates/reversion/change_list.html templates/reversion/recover_list.html templates/reversion/revision_form.html
+msgid "Deleted items"
+msgstr "Mục đã xoá"
+
+#: templates/reversion/object_history.html
+msgid "Select a date to review that version."
+msgstr "Chọn thời điểm để xem lại phiên bản tương ứng."
+
+#: templates/reversion/recover_list.html
+msgid "Select a record to review it before restoring."
+msgstr "Chọn bản ghi để xem trước khi khôi phục."
+
+#: templates/reversion/recover_list.html
+msgid "Last saved"
+msgstr "Lần lưu cuối"
+
+#: templates/reversion/revision_form.html
+msgid "Save to restore this deleted record."
+msgstr "Nhấn Lưu để khôi phục bản ghi đã xoá."
+
+#: templates/reversion/revision_form.html
+msgid "Saving replaces the current record with this version."
+msgstr "Khi bạn lưu, phiên bản này sẽ thay thế bản ghi hiện tại."
+
+#: templates/tabs-base.html
+msgid "Manage"
+msgstr "Quản lý"
+
+#: templates/user/ban.html
+msgid "Ban user"
+msgstr "Cấm người dùng"
+
+#: templates/user/ban.html
+#, python-format
+msgid "Ban %(user)s?"
+msgstr "Cấm %(user)s?"
+
+#: templates/user/ban.html
+#, python-format
+msgid "Unban %(user)s?"
+msgstr "Gỡ cấm %(user)s?"
+
+#: templates/user/ban.html
+msgid "This disables sign-in, hides the profile from rankings and revokes the API token."
+msgstr "Tài khoản sẽ không thể đăng nhập, hồ sơ sẽ ẩn khỏi bảng xếp hạng và mã truy cập API sẽ bị thu hồi."
+
+#: templates/user/ban.html
+msgid "This restores sign-in and lists the profile again. The previous API token stays revoked."
+msgstr "Tài khoản có thể đăng nhập và xuất hiện lại trên bảng xếp hạng. Mã truy cập API cũ vẫn bị thu hồi."
+
+#: templates/user/ban.html judge/admin/profile.py judge/forms.py
+msgid "Ban reason"
+msgstr "Lý do cấm"
+
+#: templates/user/comment.html
+msgid "Moderate comments"
+msgstr "Kiểm duyệt bình luận"
+
+#: templates/user/comment.html
+#, python-format
+msgid "This hides all comments by %(user)s and all replies to them."
+msgstr "Thao tác này sẽ ẩn tất cả bình luận của %(user)s và mọi phản hồi bên dưới."
+
+#: judge/models/contest.py
+msgid "Time limit must be positive."
+msgstr "Giới hạn thời gian phải lớn hơn 0."
+
+#: judge/models/contest.py
+msgid "Rating floor cannot be greater than rating ceiling."
+msgstr "Rating tối thiểu không được lớn hơn rating tối đa."
+
+#: judge/models/contest.py
+msgid "Frozen last minutes must be non-negative."
+msgstr "Thời gian đóng băng không được âm."
+
+#: judge/models/contest.py
+msgid "Frozen last minutes cannot exceed contest duration."
+msgstr "Thời gian đóng băng không được dài hơn kỳ thi."
+
+#: judge/models/profile.py
+msgid "quick submit enabled"
+msgstr "bật nộp nhanh"
+
+#: judge/models/profile.py
+msgid "Check to enable quick submit widget during contests."
+msgstr "Cho phép nộp nhanh trong kỳ thi."
+
+#: judge/utils/problem_data.py
+msgid "Custom checker is only supported at the problem level, not per test case."
+msgstr "Chỉ có thể đặt trình kiểm tra tuỳ chỉnh cho cả bài tập, không thể đặt riêng cho từng test."
+
+#: judge/utils/problem_data.py
+msgid "Grader arguments must be a JSON object."
+msgstr "Tham số trình chấm phải là một đối tượng JSON."
+
+#: judge/utils/problem_data.py
+msgid "Custom grader file must be provided for interactive grader."
+msgstr "Hãy cung cấp tệp trình chấm tuỳ chỉnh cho bài tương tác."
+
+#: judge/utils/problem_data.py
+msgid "Custom grader file must be provided for signature grader."
+msgstr "Hãy cung cấp tệp trình chấm tuỳ chỉnh cho bài chấm theo chữ ký hàm."
+
+#: judge/utils/problem_data.py
+msgid "Custom header file must be provided for signature grader."
+msgstr "Hãy cung cấp tệp tiêu đề tuỳ chỉnh cho bài chấm theo chữ ký hàm."
+
+#: judge/utils/problem_data.py
+msgid "Grader arguments is invalid JSON."
+msgstr "Tham số trình chấm không phải là JSON hợp lệ."
+
+#: judge/views/contests.py
+msgid "Access code"
+msgstr "Mã truy cập"
+
+#: judge/views/register.py
+msgid "Authentication failed."
+msgstr "Xác thực không thành công."
+
+#: judge/views/tasks.py
+msgid "Task Progress"
+msgstr "Tiến trình tác vụ"
+
+#: judge/views/tasks.py
+msgid "This task was cancelled."
+msgstr "Tác vụ đã bị huỷ."
+
+#: judge/views/tasks.py
+msgid "An error occurred while running the task."
+msgstr "Đã xảy ra lỗi khi thực hiện tác vụ."
+
+#: templates/user/comment.html
+msgid "Hide all comments"
+msgstr "Ẩn tất cả bình luận"
+
+#: judge/admin/organization.py
+msgid "Available credit (seconds)"
+msgstr "Thời gian chấm còn lại (giây)"
+
+#: judge/admin/organization.py
+msgid "Judging credit"
+msgstr "Thời gian chấm"
+
+#: judge/admin/organization.py
+msgid "Used this month (seconds)"
+msgstr "Đã dùng tháng này (giây)"
+
+#: judge/admin/problem.py
+msgid "License"
+msgstr "Giấy phép"
+
+#: judge/admin/problem.py
+msgid "Show checker feedback"
+msgstr "Hiện phản hồi từ trình kiểm tra"
+
+#: judge/admin/problem.py
+msgid "With partial scoring off, judging stops at the first failed test."
+msgstr "Nếu tắt chấm điểm từng phần, hệ thống sẽ dừng chấm ở test đầu tiên không đạt."
+
+#: judge/admin/profile.py
+msgid "VNOJ points"
+msgstr "Điểm VNOJ"
+
+#: judge/admin/profile.py
+msgid "Moderation"
+msgstr "Kiểm duyệt"
+
+#: judge/admin/ticket.py
+msgid "Linked item"
+msgstr "Nội dung liên quan"
+
+#: judge/forms.py
+msgid "Fractional seconds are allowed, e.g. 1.5."
+msgstr "Có thể nhập số thập phân, ví dụ 1.5."
+
+#: judge/forms.py
+msgid "For 256 MiB, enter 262144."
+msgstr "Nhập 262144 cho giới hạn 256 MiB."
+
+#: judge/forms.py
+msgid "Points for a full solution."
+msgstr "Điểm khi giải đúng toàn bộ bài."
+
+msgid "Choose items and order by drag & drop."
+msgstr "Chọn các mục rồi kéo thả để sắp xếp."
+
+msgid "Your password can’t be entirely numeric."
+msgstr "Mật khẩu không được chỉ gồm chữ số."
+
+msgid "Your password can’t be too similar to your other personal information."
+msgstr "Mật khẩu không được quá giống thông tin cá nhân của bạn."
+
+msgid "Enter the same password as before, for verification."
+msgstr "Nhập lại mật khẩu để xác nhận."
+
+msgid "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only."
+msgstr "Bắt buộc. Tối đa 150 ký tự, chỉ gồm chữ cái, chữ số và các ký tự @ . + - _"
+
+#, python-brace-format
+msgid "Raw passwords are not stored, so there is no way to see this user’s password, but you can change the password using <a href=\"{}\">this form</a>."
+msgstr "Bạn không thể xem mật khẩu hiện tại. Dùng <a href=\"{}\">biểu mẫu đổi mật khẩu</a> để đặt mật khẩu mới."
+
+msgid "First, enter a username and password. Then, you’ll be able to edit more user options."
+msgstr "Nhập tên đăng nhập và mật khẩu. Bạn có thể bổ sung thông tin sau khi tạo tài khoản."
+
+msgid "The groups this user belongs to. A user will get all permissions granted to each of their groups."
+msgstr "Người dùng được cấp tất cả quyền của các nhóm mà họ tham gia."
+
+msgid "Example: “/about/contact/”. Make sure to have leading and trailing slashes."
+msgstr "Bắt đầu và kết thúc đường dẫn bằng dấu gạch chéo, ví dụ “/about/contact/”."
+
+msgid "Example: “flatpages/contact_page.html”. If this isn’t provided, the system will use “flatpages/default.html”."
+msgstr "Ví dụ “flatpages/contact_page.html”. Để trống để dùng “flatpages/default.html”."
+
+msgid "This can be either an absolute path (as above) or a full URL starting with a scheme such as “https://”."
+msgstr "Nhập đường dẫn tuyệt đối hoặc URL đầy đủ bắt đầu bằng giao thức như “https://”."
+
+msgid "This should be an absolute path, excluding the domain name. Example: “/events/search/”."
+msgstr "Nhập đường dẫn tuyệt đối, bỏ tên miền, ví dụ “/events/search/”."
+
+msgid "flat page"
+msgstr "trang tĩnh"
+
+msgid "flat pages"
+msgstr "trang tĩnh"
+
+msgid "activation key"
+msgstr "mã kích hoạt"
+
+msgid "activated"
+msgstr "đã kích hoạt"
+
+msgid "Session started at"
+msgstr "Bắt đầu phiên"
+
+msgid "Session state"
+msgstr "Trạng thái phiên"
+
+msgid "Has date"
+msgstr "Có ngày"
+
+msgid "No date"
+msgstr "Chưa có ngày"
+
+msgid "Complete"
+msgstr "Hoàn tất"
+
+msgid "Incomplete"
+msgstr "Chưa hoàn tất"
+
+#: templates/admin/pagination.html
+#, python-format
+msgid "%(count)s result"
+msgid_plural "%(count)s results"
+msgstr[0] "%(count)s kết quả"
+
+msgid "Activated"
+msgstr "Đã kích hoạt"
+
+msgid "Provider"
+msgstr "Nhà cung cấp"
+
+msgid "User ID"
+msgstr "Mã người dùng"
+
+msgid "Extra data"
+msgstr "Dữ liệu bổ sung"
+
+msgid "Created"
+msgstr "Ngày tạo"
+
+msgid "Modified"
+msgstr "Cập nhật lần cuối"
+
+msgid "Server URL"
+msgstr "URL máy chủ"
+
+msgid "Association handle"
+msgstr "Mã liên kết"
+
+msgid "Secret"
+msgstr "Khóa bí mật"
+
+msgid "Issued"
+msgstr "Thời điểm cấp"
+
+msgid "Lifetime"
+msgstr "Thời hạn hiệu lực"
+
+msgid "Association type"
+msgstr "Loại liên kết"
+
+msgid "Timestamp"
+msgstr "Mốc thời gian"
+
+msgid "Salt"
+msgstr "Chuỗi ngẫu nhiên (salt)"
+
+msgid "Impersonator"
+msgstr "Người đăng nhập thay"
+
+msgid "Impersonated user"
+msgstr "Tài khoản được truy cập"
+
+msgid "Session key"
+msgstr "Mã phiên"
+
+msgid "Session ended at"
+msgstr "Kết thúc phiên"
+
+msgid "badge"
+msgstr "huy hiệu"
+
+msgid "comment lock"
+msgstr "khóa bình luận"
+
+msgid "tag"
+msgstr "thẻ"
+
+msgid "tag group"
+msgstr "nhóm thẻ"
+
+msgid "tagged problem"
+msgstr "bài tập gắn thẻ"
+
+msgid "support ticket"
+msgstr "phiếu hỗ trợ"
+
+msgid "impersonation log"
+msgstr "nhật ký đăng nhập thay"
+
+msgid "association"
+msgstr "liên kết xác thực"
+
+msgid "nonce"
+msgstr "mã dùng một lần"
+
+msgid "social account"
+msgstr "tài khoản mạng xã hội"
+
+msgid "registration profile"
+msgstr "hồ sơ đăng ký"
+
+msgid "registration profiles"
+msgstr "hồ sơ đăng ký"
+
+msgid "Duration"
+msgstr "Thời lượng"
+
+msgid "Activation key expired"
+msgstr "Mã kích hoạt đã hết hạn"
+
+msgid "No security keys registered."
+msgstr "Chưa đăng ký khóa bảo mật nào."
+
+#: judge/admin/submission.py
+msgid "No test results available."
+msgstr "Chưa có kết quả chấm."
+
+#: judge/admin/submission.py
+#, python-format
+msgid "Batch %(number)d"
+msgstr "Nhóm %(number)d"
+
+msgid "Show more organizations"
+msgstr "Xem thêm tổ chức"
+
+#: templates/admin/change_form.html
+msgid "Previous month"
+msgstr "Tháng trước"
+
+#: templates/admin/change_form.html
+msgid "Next month"
+msgstr "Tháng sau"
+
+#: templates/contest/edit.html
+msgid "Leave the submission limit blank for unlimited attempts."
+msgstr "Để trống số lần nộp tối đa nếu không giới hạn."
+
+#: templates/form-fields.html
+#, python-format
+msgid "Row %(number)s"
+msgstr "Dòng %(number)s"
+
+#: templates/form-fields.html
+msgid "Remove row"
+msgstr "Bỏ dòng"
+
+#: templates/form-fields.html
+msgid "Undo removal"
+msgstr "Hoàn tác bỏ dòng"
+
+#: judge/forms.py
+msgid "One of the organizations is unavailable. Check your selection and try again."
+msgstr "Một tổ chức bạn chọn không còn trong danh sách. Hãy kiểm tra và chọn lại."
+
+#: judge/forms.py
+#, python-brace-format
+msgid "Supported judges: {judges}"
+msgstr "Hỗ trợ các hệ thống chấm bài sau: {judges}"
+
+#: judge/forms.py
+msgid "Select at least one new tag."
+msgstr "Chọn ít nhất một thẻ mới."
+
+#: judge/forms.py
+msgid "A tag is no longer available. Check your selection and try again."
+msgstr "Một thẻ bạn chọn không còn trong danh sách. Hãy kiểm tra và chọn lại."
+
+#: judge/views/tag.py
+msgid "Enter a problem link from a supported judge."
+msgstr "Nhập liên kết bài tập từ một hệ thống được hỗ trợ."
+
+#: judge/views/tag.py
+msgid "Could not reach the judge. Try again later."
+msgstr "Không kết nối được với hệ thống chấm bài. Hãy thử lại sau."
+
+#: judge/views/tag.py
+msgid "Problem not found. Check the link and try again."
+msgstr "Không tìm thấy bài tập. Hãy kiểm tra lại liên kết."
+
+#: judge/views/tag.py
+msgid "The problem title is too long to import."
+msgstr "Tên bài tập quá dài nên không thể thêm bài."
+
+#: templates/contest/tag-ajax.html
+msgid "View contests with this tag"
+msgstr "Xem các kỳ thi có thẻ này"
+
+#: templates/tag/problem.html
+msgid "Added by"
+msgstr "Người gắn thẻ"

@@ -1,0 +1,5 @@
+{% load i18n %}
+<div class="column-scroll" hidden>
+    <button type="button" aria-label="{% trans 'Previous columns' %}"{% if table_id %} aria-controls="{{ table_id }}"{% endif %}>←</button>
+    <button type="button" aria-label="{% trans 'Next columns' %}"{% if table_id %} aria-controls="{{ table_id }}"{% endif %}>→</button>
+</div>

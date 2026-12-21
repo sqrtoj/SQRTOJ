@@ -15,7 +15,10 @@
 {% endblock %}
 
 {% block body %}
-    <form class="editor-form task-form{% if wide %} task-wide{% endif %}" method="post" data-guard-draft
+    {% block before_form %}{% endblock %}
+    <form class="editor-form task-form{% if wide %} task-wide{% endif %}" method="post"
+          {{ 'data-guard-submit' if submit_only else 'data-guard-draft' }}
+          {% if not submit_only and form.is_bound %}data-unsaved{% endif %} {% block form_attributes %}{% endblock %}
           {% if form.is_multipart() %}enctype="multipart/form-data"{% endif %}
           {% if confirmation %}data-confirm="{{ confirmation }}"{% endif %}>
         {% csrf_token %}
@@ -25,8 +28,9 @@
         {% endblock %}
         {% block after_fields %}{% endblock %}
         <div class="editor-actions">
-            {% if submit_label %}<button type="submit">{{ submit_label }}</button>{% endif %}
+            {% if submit_label %}<button type="submit"{% if destructive %} class="btn-danger"{% endif %}>{{ submit_label }}</button>{% endif %}
             <a class="button btn-ghost" href="{{ cancel_url }}">{{ _('Cancel') }}</a>
+            {% block other_actions %}{% endblock %}
         </div>
     </form>
 {% endblock %}

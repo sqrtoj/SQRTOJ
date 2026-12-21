@@ -44,14 +44,14 @@
     }
 
     .site-brand {
-        flex: none;
+        flex: 0 1 auto;
         color: var(--color-text);
         padding: 0;
         margin-right: var(--space-4);
         background: transparent;
 
         min-width: var(--target);
-        img { max-height: var(--space-7); max-width: 28vw; object-fit: contain; }
+        img { min-width: 0; max-height: var(--space-7); max-width: 28vw; object-fit: contain; }
         img[width="40"] { width: var(--space-7); }
     }
 
@@ -91,12 +91,13 @@
     }
 
     #nav-list ul, #nav-more, #nav-more ul, #user-menu {
+        box-sizing: border-box;
         display: none;
         position: absolute;
         top: 100%;
         left: 0;
-        min-width: 13rem;
-        max-width: min(22rem, 90vw);
+        min-width: min(13rem, 100vw - 2 * var(--gutter));
+        max-width: min(22rem, 100vw - 2 * var(--gutter));
         max-height: calc(100dvh - var(--nav-height) - var(--space-4));
         overflow-y: auto;
         padding: var(--space-1);
@@ -124,14 +125,16 @@
             border: 0;
             padding: 0 0 0 var(--space-3);
             min-width: 0;
+            max-height: none;
+            overflow: visible;
             box-shadow: none;
         }
     }
 
     #nav-more {
-        box-sizing: border-box;
         left: var(--gutter);
         right: var(--gutter);
+        min-width: 0;
         max-width: none;
         a[aria-current] { box-shadow: inset 3px 0 var(--color-accent); }
     }
@@ -145,9 +148,13 @@
         width: 100%;
         justify-content: space-between;
         gap: var(--space-4);
+        white-space: normal;
+        text-align: left;
+        overflow-wrap: anywhere;
         .ui-icon { display: none; }
         .switch-track {
             display: flex;
+            flex: none;
             align-items: center;
             width: var(--space-6);
             height: var(--space-4);
@@ -201,6 +208,9 @@
         justify-content: flex-end;
         gap: var(--space-2);
         min-height: var(--target);
+        line-height: var(--leading-lg);
+        overflow-wrap: anywhere;
+        &:focus-visible { outline-offset: -3px; }
         cursor: pointer;
         list-style: none;
         &::-webkit-details-marker { display: none; }
@@ -225,6 +235,7 @@
         overflow-wrap: anywhere;
         padding-inline: var(--space-2);
     }
+    #set_language button { width: auto; white-space: nowrap; }
     #user-menu { border-top: 1px solid var(--color-border); }
     .anon-signup { display: inline-flex; }
     .nav-expand, #user-menu-toggle { display: none; }
@@ -237,6 +248,10 @@
     margin: auto;
     padding: 0 var(--gutter);
     height: var(--nav-height);
+    &:has(#nav-directory) {
+        height: auto;
+        min-height: var(--nav-height);
+    }
 }
 
 .nav-pages {
@@ -244,7 +259,7 @@
     height: 100%;
     align-items: center;
     flex: 1;
-    min-width: 0;
+    min-width: var(--target);
     &:not(.nav-ready) { overflow: hidden; }
     // Keep links inside their allocation while ResizeObserver moves overflow into the menu.
     &:not(:has(.show-list)) { overflow: clip; }
@@ -264,11 +279,12 @@
     position: relative;
     align-items: center;
     margin-left: auto;
-    flex: none;
+    flex: 0 1 auto;
     padding-left: var(--space-1);
     gap: var(--space-1);
     img { border-radius: 50%; }
     .nav-initial {
+        &::before { content: attr(data-initial); }
         width: var(--space-6);
         line-height: var(--space-6);
         text-align: center;
@@ -277,6 +293,12 @@
         color: var(--color-accent);
     }
     .nav-username { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; }
+}
+
+#navigation #user-links > a {
+    line-height: var(--leading-lg);
+    white-space: normal;
+    text-align: center;
 }
 
 @media (max-width: 1080px) {
@@ -288,7 +310,7 @@
 }
 
 @media (min-width: 601px) {
-    #nav-more .mobile-signup { display: none; }
+    #navigation #nav-more .mobile-signup { display: none; }
 }
 
 @media (max-width: 600px) {

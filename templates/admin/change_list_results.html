@@ -8,6 +8,7 @@
             <thead>
                 <tr>
                     {% for header in result_headers %}
+                        {% with caption=header.text|admin_caption %}
                         <th scope="col"{{ header.class_attrib }}{% if header.sort_priority == 1 %} aria-sort="{% if header.ascending %}ascending{% else %}descending{% endif %}"{% endif %}>
                             {% if forloop.first and cl.list_display.0 == 'action_checkbox' %}
                                 <label><input type="checkbox" id="action-toggle">
@@ -16,23 +17,24 @@
                             {% elif header.sortable %}
                                 <div class="sort-links">
                                     <a href="{{ header.url_primary }}">
-                                        {{ header.text|capfirst }}
+                                        {{ caption }}
                                         {% if header.sorted %}
                                             <span aria-hidden="true">{% if header.ascending %}↑{% else %}↓{% endif %}{% if num_sorted_fields > 1 %}{{ header.sort_priority }}{% endif %}</span>
                                         {% endif %}
                                     </a>
                                     {% if header.sort_priority > 1 %}
-                                        <a href="{{ header.url_toggle }}" aria-label="{% trans 'Toggle sorting' %} · {{ header.text }}">⇅</a>
+                                        <a href="{{ header.url_toggle }}" aria-label="{% trans 'Toggle sorting' %} · {{ caption }}">⇅</a>
                                     {% endif %}
                                     {% if header.sorted %}
-                                        <a class="sortremove" href="{{ header.url_remove }}" aria-label="{% trans 'Remove from sorting' %} · {{ header.text }}"
-                                           title="{% trans 'Remove from sorting' %} · {{ header.text }}">×</a>
+                                        <a class="sortremove" href="{{ header.url_remove }}" aria-label="{% trans 'Remove from sorting' %} · {{ caption }}"
+                                           title="{% trans 'Remove from sorting' %} · {{ caption }}">×</a>
                                     {% endif %}
                                 </div>
                             {% else %}
-                                {{ header.text|capfirst }}
+                                {{ caption }}
                             {% endif %}
                         </th>
+                        {% endwith %}
                     {% endfor %}
                 </tr>
             </thead>
@@ -51,7 +53,7 @@
                                             {% if cl.opts.model_name == 'submission' %}
                                                 {% blocktranslate with id=obj.pk %}Select submission #{{ id }}{% endblocktranslate %}
                                             {% else %}
-                                                {% blocktranslate with name=cl.opts.verbose_name id=obj.pk %}Select {{ name }} #{{ id }}{% endblocktranslate %}
+                                                {% blocktranslate with name=cl.opts|admin_item_name id=obj.pk %}Select {{ name }} #{{ id }}{% endblocktranslate %}
                                             {% endif %}
                                         </span>
                                     </label>

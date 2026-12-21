@@ -304,11 +304,15 @@
     min-width: var(--target);
     justify-content: center;
     font-weight: var(--weight-regular);
-    > [aria-hidden] { display: none; }
+    gap: var(--space-1);
     &:hover { color: var(--color-accent); }
+    @media (min-width: 641px) {
+        .ui-icon { display: none; }
+        [data-count]::before { content: '('; }
+        [data-count]::after { content: ')'; }
+    }
     @media (max-width: 640px) {
-        > span { display: none; }
-        > [aria-hidden] { display: inline-flex; align-items: center; gap: var(--space-1); }
+        .comment-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
     }
 }
 

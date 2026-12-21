@@ -1,7 +1,10 @@
 from django import template
 from django.contrib.admin.views.main import SEARCH_VAR
 from django.forms import Media
-from django.utils.translation import gettext_lazy as _
+from django.utils.html import format_html
+from django.utils.http import urlencode
+from django.utils.text import capfirst
+from django.utils.translation import gettext, gettext_lazy as _
 
 register = template.Library()
 
@@ -52,6 +55,66 @@ LABELS = {
 }
 
 
+# Django derives these names from class names when models omit verbose_name.
+ITEM_NAMES = {
+    'judge.Badge': _('badge'),
+    'judge.CommentLock': _('comment lock'),
+    'judge.Tag': _('tag'),
+    'judge.TagGroup': _('tag group'),
+    'judge.TagProblem': _('tagged problem'),
+    'judge.Ticket': _('support ticket'),
+    'impersonate.ImpersonationLog': _('impersonation log'),
+    'social_django.Association': _('association'),
+    'social_django.Nonce': _('nonce'),
+    'social_django.UserSocialAuth': _('social account'),
+}
+COLUMN_LABELS = {
+    'Session state': _('Session state'),
+    'Session started at': _('Session started at'),
+    'Session key': _('Session key'),
+    'Duration': _('Duration'),
+    'Impersonator': _('Impersonator'),
+    'Impersonating': _('Impersonated user'),
+    'Activation key expired': _('Activation key expired'),
+    'Server url': _('Server URL'),
+    'Assoc type': _('Association type'),
+    'Timestamp': _('Timestamp'),
+    'Salt': _('Salt'),
+    'Provider': _('Provider'),
+    'User': _('User'),
+    'Uid': _('User ID'),
+    'Created': _('Created'),
+    'Modified': _('Modified'),
+}
+
+
+@register.filter
+def admin_caption(text):
+    """Translate literal extension headings. Never translate row data or user-defined options."""
+    caption = capfirst(text)
+    return COLUMN_LABELS.get(caption, caption)
+
+
+@register.filter
+def admin_choice(text, spec):
+    # Provider names and other data can coincide with a translated status.
+    if getattr(spec, 'parameter_name', None) == 'session':
+        return {'Complete': _('Complete'), 'Incomplete': _('Incomplete')}.get(text, text)
+    return text
+
+
+@register.filter
+def admin_item_name(opts):
+    return ITEM_NAMES.get(opts.label, opts.verbose_name)
+
+
+@register.filter
+def admin_add_title(title, opts):
+    if opts.label in ITEM_NAMES:
+        return gettext('Add %s') % admin_item_name(opts)
+    return title
+
+
 @register.simple_tag
 def admin_navigation(apps):
     """Group only the destinations and actions Django already authorised."""
@@ -77,6 +140,16 @@ def admin_model_label(opts):
     return LABELS.get(opts.label, str(opts.verbose_name_plural).capitalize())
 
 
+class StaffMedia(Media):
+    def render_js(self):
+        # Keep jQuery UI in dependency order and let the form and its styles load first.
+        return [
+            format_html('<script src="{}"{}></script>', self.absolute_path(path),
+                        ' defer' if path.startswith('adminsortable2/js/') or path == 'staff-checklist.js' else '')
+            for path in self._js
+        ]
+
+
 @register.simple_tag
 def staff_media(media, opts, adminform=None, inlines=()):
     """Keep Django's slug tools for configured forms, inline forms and external apps."""
@@ -90,7 +163,19 @@ def staff_media(media, opts, adminform=None, inlines=()):
         'admin/js/urlify.js', 'admin/js/prepopulate.js',
         'admin/js/vendor/xregexp/xregexp.js', 'admin/js/vendor/xregexp/xregexp.min.js',
     }
-    return media['css'] + Media(js=[path for path in media._js if path not in slug_scripts])
+    return StaffMedia(css=media._css, js=[path for path in media._js if path not in slug_scripts])
+
+
+@register.filter
+def has_datetime_shortcuts(media):
+    return 'admin/js/admin/DateTimeShortcuts.js' in media._js
+
+
+@register.simple_tag
+def recovery_filters(request):
+    """Reversion's recovery list omits the preserved_filters context of a ModelAdmin."""
+    filters = request.GET.get('_changelist_filters')
+    return urlencode({'_changelist_filters': filters}) if filters else ''
 
 
 @register.filter

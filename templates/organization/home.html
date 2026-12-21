@@ -16,7 +16,14 @@
             <section class="u-stack" aria-label="{{ _('Organization') }}">
                 <div class="organization-summary">
                     <dl class="profile-stats">
-                        <div><dt>{{ _('Members') }}</dt><dd><a href="{{ organization.get_users_url() }}" aria-label="{{ _('Members') }} ({{ organization.member_count }})">{{ organization.member_count }}</a></dd></div>
+                        <div>
+                            <dt>{{ _('Members') }}</dt>
+                            <dd>
+                                <a href="{{ organization.get_users_url() }}">
+                                    {{ organization.member_count }} <span class="visually-hidden">{{ _('Members') }}</span>
+                                </a>
+                            </dd>
+                        </div>
                         <div><dt>{{ _('Points') }}</dt><dd>{{ organization.performance_points|floatformat(2) }}</dd></div>
                     </dl>
                     {% if not request.user.is_authenticated %}
@@ -61,10 +68,9 @@
                 {% if page_obj.has_other_pages() %}{% include "list-pages.html" %}{% endif %}
             {% endif %}
         </div>
-        {% set can_manage = can_edit or (request.user.is_staff and perms.judge.change_organization) %}
-        {% if can_manage or new_contests or new_problems %}
+        {% if can_edit or new_contests or new_problems %}
             <aside class="blog-sidebar">
-                {% if can_manage %}
+                {% if can_edit %}
                     <nav class="home-panel organization-tools" aria-labelledby="org-tools">
                         <header class="panel-heading"><h2 id="org-tools">{{ _('Manage organization') }}</h2></header>
                         {% if is_owner and not organization.is_open %}
@@ -72,20 +78,18 @@
                                 {{ _('View requests') }}{% if num_requests %} ({{ num_requests }}){% endif %}
                             </a>
                         {% endif %}
-                        {% if can_edit %}
-                            {% if perms.judge.create_organization_problem %}
-                                <a href="{{ url('problem_create_organization', organization.slug) }}">{{ _('Create new problem') }}</a>
-                            {% endif %}
-                            {% if perms.judge.create_private_contest %}
-                                <a href="{{ url('contest_create_organization', organization.slug) }}">{{ _('Create new contest') }}</a>
-                            {% endif %}
-                            {% if perms.judge.edit_organization_post %}
-                                <a href="{{ url('blog_post_create_organization', organization.slug) }}">{{ _('Create blog post') }}</a>
-                            {% endif %}
-                            <a href="{{ url('organization_monthly_usage', organization.slug) }}">{{ _('Organization cost') }}</a>
-                            {% if not is_owner %}
-                                <a href="{{ url('edit_organization', organization.slug) }}">{{ _('Edit organization') }}</a>
-                            {% endif %}
+                        {% if perms.judge.create_organization_problem %}
+                            <a href="{{ url('problem_create_organization', organization.slug) }}">{{ _('Create new problem') }}</a>
+                        {% endif %}
+                        {% if perms.judge.create_private_contest %}
+                            <a href="{{ url('contest_create_organization', organization.slug) }}">{{ _('Create new contest') }}</a>
+                        {% endif %}
+                        {% if perms.judge.edit_organization_post %}
+                            <a href="{{ url('blog_post_create_organization', organization.slug) }}">{{ _('Create blog post') }}</a>
+                        {% endif %}
+                        <a href="{{ url('organization_monthly_usage', organization.slug) }}">{{ _('Organization cost') }}</a>
+                        {% if not is_owner %}
+                            <a href="{{ url('edit_organization', organization.slug) }}">{{ _('Edit organization') }}</a>
                         {% endif %}
                         {% if request.user.is_staff and perms.judge.change_organization %}
                             <a href="{{ url('admin:judge_organization_change', organization.id) }}">{{ _('Admin organization') }}</a>
@@ -103,9 +107,9 @@
                                         {{ contest.start_time|date(_("M j, Y, G:i")) }}
                                         {% if contest.time_limit %}
                                             – {{ contest.end_time|date(_("M j, Y, G:i")) }} ·
-                                            {% trans time_limit=contest.time_limit|timedelta('localized-no-seconds') %}{{ time_limit }} window{% endtrans %}
+                                            {{ _('%(time_limit)s to solve after joining', time_limit=contest.time_limit|timedelta('localized-duration')) }}
                                         {% else %}
-                                            · {{ contest.contest_window_length|timedelta('localized-no-seconds') }}
+                                            · {{ contest.contest_window_length|timedelta('localized-duration') }}
                                         {% endif %}
                                     </small>
                                 </span></a></li>

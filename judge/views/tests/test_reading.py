@@ -4,12 +4,14 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.flatpages.models import FlatPage
+from django.contrib.redirects.models import Redirect
+from django.contrib.sites.models import Site
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from lxml.html import fromstring
 
-from judge.jinja2.reference import indexed_article
+from judge.jinja2.reference import has_guide, indexed_article
 from judge.models import License, ProblemTranslation
 from judge.models.tests.util import create_problem, create_user
 from judge.utils.pdfoid import render_statement_pdf
@@ -75,13 +77,44 @@ class ReadingPageTests(TestCase):
                 self.assertContains(public, 'class="article-index"')
                 self.assertContains(public, 'href="#section-4"')
                 self.assertEqual(b'data-math-library=' in public.content, variant != 'markdown')
-                self.assertContains(public, 'data-samples')
+                self.assertContains(public, 'data-samples data-wrap="Wrap lines"')
                 self.assertNotContains(public, 'libs/select2/')
 
     def test_empty_flatpage_has_a_way_back(self):
         response = self.client.get(self.page('').url, HTTP_ACCEPT_LANGUAGE='en')
         self.assertContains(response, 'There is no content on this page yet.')
         self.assertNotContains(response, 'class="article-index"')
+
+    def test_optional_writing_guides_are_scoped_to_the_current_site(self):
+        site = Site.objects.get_current()
+        other = Site.objects.create(domain='other.example.org')
+        path = '/about/comment/'
+        self.client.force_login(self.editor)
+        page = FlatPage.objects.create(url=path, title='Guide', content='Read before posting.')
+        page.sites.add(other)
+        self.assertNotContains(self.client.get(self.problem.get_absolute_url()), path)
+        with self.assertNumQueries(1):
+            self.assertFalse(has_guide(site, path))
+        page.sites.add(site)
+        self.assertContains(self.client.get(self.problem.get_absolute_url()), 'href="%s"' % path)
+        page.content = ''
+        page.save()
+        self.assertFalse(has_guide(site, path))
+        redirect = Redirect.objects.create(site=site, old_path=path, new_path=reverse('problem_list'))
+        self.assertTrue(has_guide(site, path))
+        redirect.new_path = ''
+        redirect.save()
+        self.assertFalse(has_guide(site, path))
+        with self.assertNumQueries(0):
+            self.assertTrue(has_guide(site, reverse('problem_list')))
+
+    def test_nonstaff_content_permissions_do_not_offer_staff_links(self):
+        editor = create_user('author', user_permissions=['change_flatpage', 'change_license'])
+        self.client.force_login(editor)
+        page = self.page('Content')
+        self.assertNotContains(self.client.get(page.url), reverse('admin:flatpages_flatpage_change', args=[page.pk]))
+        self.assertNotContains(self.client.get(self.license.get_absolute_url()),
+                               reverse('admin:judge_license_change', args=[self.license.pk]))
 
     def test_licence_source_and_edit_permission(self):
         url = self.license.get_absolute_url()

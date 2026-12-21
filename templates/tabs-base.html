@@ -6,7 +6,16 @@
     </li>
 {% endmacro %}
 
-<div class="tabs">
+{% macro manage_links(links, current=None) %}
+    {% if links|trim %}
+        <details class="section-tools">
+            <summary>{{ current or _('Manage') }}</summary>
+            <div>{{ links }}</div>
+        </details>
+    {% endif %}
+{% endmacro %}
+
+<div class="tabs{% block tabs_class %}{% endblock %}">
     {% if not left_align_tabs %}
         <h1>{{ content_title or title }}</h1>
     {% endif %}

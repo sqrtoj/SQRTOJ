@@ -2,12 +2,25 @@
 {% set page_styles = ['problem'] %}
 
 {% set cancel_url = object.get_absolute_url() %}
-{% set submit_label = _('Assign') if can_assign else none %}
+{% set source_name = object.name %}
+{% set content_title = _('Add tags') %}
+{% set submit_label = _('Assign') %}
+
+{% block body %}
+    {% if can_assign %}
+        {{ super() }}
+    {% else %}
+        <div class="task-form">
+            <p>{{ _('No tags available to assign.') }}</p>
+            <a class="button btn-ghost" href="{{ cancel_url }}">{{ _('Back to problem') }}</a>
+        </div>
+    {% endif %}
+{% endblock %}
 
 {% block fields %}
     {% if form.tags.errors %}<div id="tags-error" role="alert">{{ form.tags.errors }}</div>{% endif %}
     {% for group in groups %}
-        <fieldset class="tag-choices"{% if form.tags.errors %} aria-describedby="tags-error"{% endif %}>
+        <fieldset class="tag-choices"{% if form.tags.errors %} aria-describedby="tags-error" aria-invalid="true"{% endif %}>
             <legend>{{ group.name }}</legend>
             <div class="u-cluster">
                 {% for tag in group.tags.all() %}
@@ -20,5 +33,4 @@
             </div>
         </fieldset>
     {% endfor %}
-    {% if not can_assign %}<p>{{ _('No tags available to assign.') }}</p>{% endif %}
 {% endblock %}

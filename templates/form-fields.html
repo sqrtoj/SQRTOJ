@@ -1,10 +1,12 @@
-{% macro field_row(field, label=None, wide=false) %}
+{% macro field_row(field, label=None, wide=false, shared_help=None) %}
     {% set attrs = {} %}
     {% set checked = field.field.widget.input_type == 'checkbox' %}
+    {% set help_id = shared_help or (field.auto_id + '-help' if field.help_text else '') %}
     {% if field.errors %}
-        {% set updated = attrs.update({'aria-invalid': 'true', 'aria-describedby': field.auto_id + '-error'}) %}
-    {% elif field.help_text %}
-        {% set updated = attrs.update({'aria-describedby': field.auto_id + '-help'}) %}
+        {% set description = field.auto_id + '-error' + (' ' + help_id if help_id else '') %}
+        {% set updated = attrs.update({'aria-invalid': 'true', 'aria-describedby': description}) %}
+    {% elif help_id %}
+        {% set updated = attrs.update({'aria-describedby': help_id}) %}
     {% endif %}
     <div class="form-field{% if wide %} form-field-wide{% endif %}">
         <label for="{{ field.id_for_label }}"{% if checked %} class="check-field"{% endif %}>
@@ -35,7 +37,7 @@
                   data-failed="{{ _('Could not check usernames. Try again.') }}"></span>
         {% endif %}
         {% if field.errors %}<div id="{{ field.auto_id }}-error" role="alert">{{ field.errors }}</div>{% endif %}
-        {% if field.help_text %}<div id="{{ field.auto_id }}-help" class="field-help">{{ field.help_text|safe }}</div>{% endif %}
+        {% if field.help_text and not shared_help %}<div id="{{ help_id }}" class="field-help">{{ field.help_text|safe }}</div>{% endif %}
     </div>
 {% endmacro %}
 
@@ -47,12 +49,25 @@
     {% endfor %}
 {% endmacro %}
 
-{% macro repeated_fields(formset, render_record, add_id, add_label) %}
-    <div data-formset="{{ formset.prefix }}">
+{% macro repeated_fields(formset, render_fields, row_class, add_id, add_label) %}
+    {% macro record(row, number=None) %}
+        <div class="editor-record {{ row_class }}" role="group"
+             {% if number %}aria-label="{{ _('Row %(number)s', number=number) }}"{% endif %}>
+            {{ hidden_fields(row) }}
+            {{ render_fields(row) }}
+            {% if not number %}
+                <button type="button" class="btn-ghost" data-remove-record>{{ _('Remove row') }}</button>
+            {% elif formset.can_delete %}
+                {{ field_row(row.DELETE, _('Delete')) }}
+            {% endif %}
+        </div>
+    {% endmacro %}
+    <div data-formset="{{ formset.prefix }}" data-row-label="{{ _('Row %(number)s', number='%(number)s') }}">
         {{ formset.management_form }}
         {% if formset.non_form_errors() %}<div role="alert">{{ formset.non_form_errors() }}</div>{% endif %}
-        {% for row in formset %}{{ render_record(row) }}{% endfor %}
-        <template>{{ render_record(formset.empty_form) }}</template>
+        {% for row in formset %}{{ record(row, loop.index) }}{% endfor %}
+        <template>{{ record(formset.empty_form) }}</template>
+        <button class="btn-ghost" type="button" data-undo-record hidden>{{ _('Undo removal') }}</button>
         <button class="button btn-secondary" type="button" id="{{ add_id }}" data-add-record hidden>{{ add_label }}</button>
     </div>
 {% endmacro %}

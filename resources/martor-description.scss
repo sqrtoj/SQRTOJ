@@ -1,5 +1,6 @@
 @use "vars" as *;
 @use "base-description";
+@use "ace-theme";
 
 // The same widget also runs in Django admin, outside the site token scope.
 .main-martor {
@@ -186,17 +187,8 @@
             outline: 3px solid var(--editor-action);
             outline-offset: 2px;
         }
-        &, .ace_scroller {
-            background: var(--editor-bg);
-            color: var(--editor-ink);
-        }
-        .ace_gutter {
-            background: var(--color-surface-alt, var(--editor-bg));
-            color: var(--color-text-muted, var(--editor-ink));
-        }
-        .ace_cursor { color: var(--editor-action); }
-        .ace_marker-layer .ace_active-line { background: var(--color-accent-soft, transparent); }
     }
+    @include ace-theme.automatic;
 
     .martor-preview {
         @include base-description.content-description;

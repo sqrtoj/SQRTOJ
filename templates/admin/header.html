@@ -35,8 +35,8 @@
             </button>
             {% if user.is_active and user.is_staff %}
                 <details class="staff-account">
-                    <summary aria-label="{% trans 'Account' %} · {{ user.get_username }}">
-                        <span class="initial" aria-hidden="true">{{ user.get_username|first|upper }}</span>
+                    <summary aria-label="{{ user.get_username }} · {% trans 'Account' %}">
+                        <span class="initial" data-initial="{{ user.get_username|first|upper }}" aria-hidden="true"></span>
                         <span class="staff-name">{{ user.get_username }}</span>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
                     </summary>

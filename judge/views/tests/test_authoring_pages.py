@@ -4,17 +4,20 @@ from io import BytesIO
 from unittest.mock import patch
 from zipfile import ZipFile
 
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from lxml.html import fromstring
 
 from judge.forms import ContestForm, ProblemEditForm
-from judge.models import (ContestAnnouncement, ContestMoss, ProblemClarification, ProblemTranslation, Tag, TagData,
-                          TagGroup, TagProblem)
+from judge.models import (ContestAnnouncement, ContestMoss, Language, ProblemClarification, ProblemTranslation, Tag,
+                          TagData, TagGroup, TagProblem)
 from judge.models.tests.util import (create_contest, create_contest_participation, create_contest_problem,
                                      create_organization, create_problem, create_user)
 from judge.utils.codeforces_polygon import ImportPolygonError
+from judge.utils.judge_api import APIError
 
 
 @override_settings(VNOJ_UPLOAD_SCAN_MODE='disabled')
@@ -161,6 +164,8 @@ class TagPageTests(TestCase):
         TagData.objects.create(assigner=cls.user.profile, tag=cls.tag, problem=cls.problem)
         cls.url = reverse('tagproblem_list')
         cls.assign = reverse('tagproblem_assign', args=[cls.problem.code])
+        cls.create = reverse('tagproblem_create')
+        cls.find = reverse('tagproblem_find')
 
     def test_filtered_list_and_random_preserve_context(self):
         query = '?search=Square&judge=Codeforces&tag_id=binary'
@@ -180,14 +185,236 @@ class TagPageTests(TestCase):
         self.assertNotContains(page, self.assign)
         self.client.force_login(self.user)
         page = self.client.get(self.problem.get_absolute_url())
-        self.assertContains(page, self.assign)
+        self.assertNotContains(page, self.assign)
         self.assertContains(page, self.user.username)
-        self.assertContains(self.client.get(self.assign), 'No tags available to assign.')
+        empty = self.client.get(self.assign)
+        self.assertContains(empty, 'No tags available to assign.')
+        self.assertContains(empty, 'href="%s"' % self.problem.get_absolute_url())
+        self.assertNotContains(empty, 'name="tags"')
+        self.assertNotContains(empty, 'data-guard-draft')
         Tag.objects.create(name='Greedy', code='greedy', group=self.tag.group)
+        self.assertContains(self.client.get(self.problem.get_absolute_url()), self.assign)
         form = fromstring(self.client.get(self.assign).content)
         self.assertTrue(form.xpath('//input[@value="binary" and @checked and @disabled]'))
         self.assertTrue(form.xpath('//input[@value="greedy" and not(@disabled)]'))
         self.assertTrue(form.xpath('//form[@data-guard-draft]//button[@type="submit"]'))
+        self.client.force_login(create_user('viewer'))
+        self.assertNotContains(self.client.get(self.problem.get_absolute_url()), self.assign)
+        self.assertEqual(self.client.post(self.assign, {'tags': ['greedy']}).status_code, 403)
+        self.assertEqual(self.problem.tag.count(), 1)
+
+    def test_stale_filters_stay_visible_and_can_be_cleared(self):
+        response = self.client.get(self.url, {'judge': ['Old', 'Codeforces', 'Old'], 'tag_id': 'gone'})
+        form, = fromstring(response.content).xpath('//form[@class="tag-search"]')
+        self.assertEqual(form.xpath('.//option[@selected]/@value'), ['gone'])
+        self.assertCountEqual(form.xpath('.//input[@checked]/@value'), ['Codeforces', 'Old'])
+        self.assertContains(response, 'Clear filters', count=1)
+        self.assertNotContains(response, self.problem.get_absolute_url())
+
+    @patch('judge.views.tag.on_new_tag.delay')
+    def test_rejected_tags_keep_valid_choices_and_do_not_partially_assign(self, notify):
+        self.client.force_login(self.user)
+        Tag.objects.create(name='Greedy', code='greedy', group=self.tag.group)
+        for selection, message in [([], 'Select at least one new tag.'),
+                                   (['greedy', 'removed-id'], 'A tag is no longer available.')]:
+            response = self.client.post(self.assign, {'tags': selection})
+            self.assertContains(response, message)
+            self.assertNotContains(response, 'removed-id')
+            doc = fromstring(response.content)
+            self.assertTrue(doc.xpath('//fieldset[@aria-invalid="true" and @aria-describedby="tags-error"]'))
+            self.assertEqual(bool(doc.xpath('//input[@value="greedy" and @checked]')), bool(selection))
+        self.assertEqual(self.problem.tag.count(), 1)
+        notify.assert_not_called()
+
+    @patch('judge.views.tag.on_new_tag.delay')
+    def test_only_new_assignments_are_notified_even_on_resubmission(self, notify):
+        other = create_user('other', user_permissions=['add_tagproblem'])
+        self.client.force_login(other)
+        Tag.objects.create(name='Greedy', code='greedy', group=self.tag.group)
+        for _ in range(2):
+            with self.captureOnCommitCallbacks(execute=True):
+                page = self.client.post(self.assign, {'tags': ['binary', 'greedy', 'greedy']})
+                self.assertRedirects(page, self.problem.get_absolute_url())
+        notify.assert_called_once_with(self.problem.code, ['greedy'])
+        self.assertEqual(dict(self.problem.tagdata_set.values_list('tag__code', 'assigner_id')),
+                         {'binary': self.user.profile.pk, 'greedy': other.profile.pk})
+
+    @patch('judge.views.tag.on_new_tag_problem.delay')
+    @patch('judge.views.tag.OJAPI.CodeforcesProblemAPI')
+    def test_problem_lookup_errors_stay_inline_without_disclosing_remote_details(self, lookup, notify):
+        self.client.force_login(self.user)
+        link = 'https://codeforces.com/problemset/problem/2/B'
+        for url, result, message in [
+            ('https://example.org/unsupported', None, 'Enter a problem link from a supported judge.'),
+            (link + 'x' * 33, None, 'Enter a problem link from a supported judge.'),
+            (link, APIError('private detail'), 'Could not reach the judge.'),
+            (link, None, 'Problem not found.'),
+            (link, {'title': '  '}, 'Problem not found.'),
+            (link, {'title': 'x' * 101}, 'The problem title is too long to import.'),
+        ]:
+            with self.subTest(message=message):
+                lookup.side_effect = [result]
+                response = self.client.post(self.create, {'problem_url': url})
+                self.assertContains(response, message)
+                self.assertNotContains(response, 'private detail')
+                doc = fromstring(response.content)
+                field, = doc.xpath('//input[@type="url" and @name="problem_url" and @aria-invalid="true"]')
+                self.assertEqual(field.get('value'), url)
+                self.assertIn('id_problem_url-error', field.get('aria-describedby'))
+        notify.assert_not_called()
+        self.assertEqual(TagProblem.objects.count(), 1)
+
+    @patch('judge.utils.judge_api.requests.get')
+    def test_lookup_is_read_only_and_keeps_an_unrecognized_link_editable(self, remote):
+        self.assertRedirects(self.client.get(self.find), self.url)
+        for link in ['https://example.org/a?foo=1&bar=2', self.problem.link + 'x' * 33]:
+            response = self.client.get(self.find, {'problem_url': link})
+            self.assertContains(response, 'Enter a problem link from a supported judge.')
+            form, = fromstring(response.content).xpath('//main//form[@method="get"]')
+            self.assertEqual(form.xpath('.//input[@aria-invalid="true"]/@value'), [link])
+            self.assertTrue(form.xpath('.//a[@href=$list]', list=self.url))
+            self.assertFalse(form.xpath('.//input[@name="csrfmiddlewaretoken"]'))
+        existing = TagProblem.objects.create(code='CF_2_A', link='https://codeforces.com/contest/2/problem/A',
+                                             judge='Codeforces', name='Winner')
+        self.assertRedirects(self.client.get(self.find, {'problem_url': existing.link}), existing.get_absolute_url())
+        self.client.force_login(create_user('reader'))
+        response = self.client.get(self.find, {'problem_url': 'https://codeforces.com/contest/3/problem/A'})
+        self.assertContains(response, 'Problem not found.')
+        self.assertNotContains(response, self.create)
+        remote.assert_not_called()
+
+    @patch('judge.views.tag.on_new_tag_problem.delay')
+    @patch('judge.utils.judge_api.cache')
+    @patch('judge.utils.judge_api.OJAPI._get_json')
+    def test_malformed_judge_reply_keeps_the_link_for_retry(self, get_json, cache, notify):
+        self.client.force_login(self.user)
+        cache.get.return_value = ['2']
+        link = 'https://codeforces.com/contest/2/problem/B'
+        malformed = [
+            None, {}, {'contestId': 2, 'name': 'Missing index'},
+            {'contestId': 2, 'index': 'B', 'name': None},
+            {'contestId': 'unknown', 'index': 'B', 'name': 'Invalid contest'},
+        ]
+        for result in [None, [], {'problems': None}] + [{'problems': [row]} for row in malformed]:
+            get_json.return_value = {'status': 'OK', 'result': result}
+            response = self.client.post(self.create, {'problem_url': link})
+            self.assertContains(response, 'Could not reach the judge.')
+            self.assertContains(response, 'value="%s"' % link)
+        self.assertEqual(TagProblem.objects.count(), 1)
+        notify.assert_not_called()
+
+    @patch('judge.views.tag.on_new_tag_problem.delay')
+    @patch('judge.utils.judge_api.cache')
+    @patch('judge.utils.judge_api.OJAPI._get_json')
+    def test_incomplete_lists_are_retryable_and_never_cached(self, get_json, cache, notify):
+        self.client.force_login(self.user)
+        cache.get.return_value = None
+        codeforces = 'https://codeforces.com/contest/2/problem/B'
+        atcoder = 'https://atcoder.jp/contests/abc064/tasks/abc064_c'
+        for link, result in [
+            (codeforces, {'status': 'FAILED'}),
+            (codeforces, {'status': 'OK', 'result': [{'id': 3}, {}]}),
+            (codeforces, {'status': 'OK', 'result': [{'id': 3}, {'id': 'bad'}]}),
+            (atcoder, {}),
+            (atcoder, [None]),
+            (atcoder, [{'title': 'Missing ID'}]),
+            (atcoder, [{'id': 'abc064_c', 'title': '  '}]),
+        ]:
+            with self.subTest(link=link, result=result):
+                get_json.return_value = result
+                response = self.client.post(self.create, {'problem_url': link})
+                self.assertContains(response, 'Could not reach the judge.')
+                self.assertContains(response, 'value="%s"' % link)
+        cache.set.assert_not_called()
+        self.assertEqual(TagProblem.objects.count(), 1)
+        notify.assert_not_called()
+
+    @patch('judge.views.tag.on_new_tag_problem.delay')
+    @patch('judge.utils.judge_api.cache')
+    @patch('judge.utils.judge_api.OJAPI._get_json')
+    def test_judge_links_import_the_matching_problem_and_distinguish_a_missing_code(self, get_json, cache, notify):
+        self.client.force_login(self.user)
+        cache.get.return_value = None
+        contests = {'status': 'OK', 'result': [{'id': 2}]}
+        problems = {'status': 'OK', 'result': {'problems': [{'contestId': 2, 'index': 'B', 'name': 'Grid'}]}}
+        atcoder = [{'id': 'abc064_c', 'contest_id': 'abc064', 'title': 'C - Colorful Leaderboard'}]
+        for link, responses, code, title in [
+            ('https://codeforces.com/contest/2/problem/B', [contests, problems], 'CF_2_B', 'Grid'),
+            ('https://codeforces.com/gym/2/problem/B', [contests, problems], 'CFGYM_2_B', 'Grid'),
+            ('https://atcoder.jp/contests/abc064/tasks/abc064_c', [atcoder], 'AC_abc064_c', atcoder[0]['title']),
+        ]:
+            with self.subTest(code=code):
+                notify.reset_mock()
+                get_json.side_effect = responses
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post(self.create, {'problem_url': link})
+                    problem = TagProblem.objects.get(code=code)
+                    self.assertRedirects(response, problem.get_absolute_url())
+                    self.assertEqual((problem.name, problem.link), (title, link))
+                    notify.assert_not_called()
+                notify.assert_called_once_with(code)
+
+                notify.reset_mock()
+                get_json.side_effect = responses
+                with self.captureOnCommitCallbacks(execute=True):
+                    missing = self.client.post(self.create, {'problem_url': link[:-1] + 'Z'})
+                    self.assertContains(missing, 'Problem not found.')
+                notify.assert_not_called()
+
+    @patch('judge.views.tag.on_new_tag_problem.delay')
+    @patch('judge.utils.judge_api.requests.get')
+    def test_missing_kattis_problem_is_distinct_from_an_unavailable_service(self, get, notify):
+        self.client.force_login(self.user)
+        link = 'https://open.kattis.com/problems/hello'
+        for status in (404, 429, 503):
+            get.return_value.status_code = status
+            response = self.client.post(self.create, {'problem_url': link})
+            self.assertContains(response, 'Problem not found.' if status == 404 else 'Could not reach the judge.')
+            self.assertContains(response, 'value="%s"' % link)
+            self.assertEqual(get.call_args.kwargs['url'], link)
+        self.assertEqual(TagProblem.objects.count(), 1)
+        notify.assert_not_called()
+
+    @patch('judge.views.tag.on_new_tag_problem.delay')
+    @patch('judge.views.tag.OJAPI.CodeforcesProblemAPI', return_value={'title': 'Grid'})
+    def test_failed_revision_rolls_back_problem_and_notification(self, lookup, notify):
+        self.client.force_login(self.user)
+        with self.captureOnCommitCallbacks(execute=True):
+            with patch('judge.views.tag.revisions.set_user', side_effect=RuntimeError('revision failed')):
+                with self.assertRaisesMessage(RuntimeError, 'revision failed'):
+                    self.client.post(self.create, {'problem_url': 'https://codeforces.com/contest/2/problem/B'})
+        self.assertFalse(TagProblem.objects.filter(code='CF_2_B').exists())
+        notify.assert_not_called()
+
+    @patch('judge.views.tag.on_new_tag.delay')
+    def test_failed_second_assignment_does_not_publish_or_save_the_first(self, notify):
+        self.client.force_login(self.user)
+        for code in ('greedy', 'dp'):
+            Tag.objects.create(name=code, code=code, group=self.tag.group)
+        with self.captureOnCommitCallbacks(execute=True):
+            with patch('judge.views.tag.revisions.set_user', side_effect=[None, RuntimeError('revision failed')]):
+                with self.assertRaisesMessage(RuntimeError, 'revision failed'):
+                    self.client.post(self.assign, {'tags': ['greedy', 'dp']})
+        self.assertEqual(list(self.problem.tag.all()), [self.tag])
+        notify.assert_not_called()
+
+    @patch('judge.views.tag.on_new_tag_problem.delay')
+    @patch('judge.views.tag.OJAPI.CodeforcesProblemAPI', return_value={'title': 'The least round way'})
+    def test_create_prefills_the_link_and_reuses_an_existing_problem(self, lookup, notify):
+        self.client.force_login(self.user)
+        link = 'https://codeforces.com/problemset/problem/2/B'
+        data = {'problem_url': link}
+        form = self.client.get(self.find, data, follow=True)
+        self.assertContains(form, 'value="%s"' % link)
+        self.assertContains(form, 'Supported judges:')
+        for _ in range(2):
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(self.create, data)
+                problem = TagProblem.objects.get(code='CF_2_B')
+                self.assertRedirects(response, problem.get_absolute_url())
+        self.assertEqual(problem.link, link)
+        lookup.assert_called_once_with(problem.code)
+        notify.assert_called_once_with(problem.code)
 
 
 class ContestAuthorPagesTests(TestCase):
@@ -196,13 +423,206 @@ class ContestAuthorPagesTests(TestCase):
         cls.author = create_user('author', user_permissions=[
             'clone_problem', 'clone_contest', 'moss_contest', 'edit_own_contest', 'edit_own_problem',
         ])
-        cls.contest = create_contest('weekly', authors=['author'], is_visible=True)
-        cls.problem = create_problem('strings', authors=['author'], is_public=True)
+        now = timezone.now().replace(microsecond=0)
+        cls.contest = create_contest('weekly', authors=['author'], is_visible=True, description='Weekly round',
+                                     start_time=now - timedelta(hours=1), end_time=now + timedelta(hours=1))
+        cls.problem = create_problem('strings', authors=['author'], is_public=True, description='Count strings')
+        cls.problem.types.create(name='trees', full_name='Trees')
         cls.booklet = reverse('contest_all_problems', args=[cls.contest.key])
         cls.moss = reverse('contest_moss', args=[cls.contest.key])
 
     def setUp(self):
         self.client.force_login(self.author)
+
+    def test_editor_index_links_to_real_fields_and_keeps_the_formset_management_data(self):
+        for route, key, section in [('contest_edit', self.contest.key, 'editor-problems'),
+                                    ('problem_edit', self.problem.code, 'editorial')]:
+            with self.subTest(route=route):
+                doc = fromstring(self.client.get(reverse(route, args=[key])).content)
+                self.assertEqual(len(doc.xpath('//link[contains(@href, "/pages/authoring.css")]')), 1)
+                index, = doc.xpath('//details[@class="editor-index"]')
+                targets = index.xpath('./nav/a/@href')
+                self.assertEqual(targets[0], '#editor-general')
+                self.assertEqual(targets[-1], '#editor-save')
+                self.assertIn('#editor-description', targets)
+                self.assertIn('#' + section, targets)
+                form, = doc.xpath('//form[@data-guard-draft]')
+                for target in targets:
+                    self.assertEqual(len(form.xpath('.//*[@id=$anchor]', anchor=target[1:])), 1)
+                record_set, = form.xpath('.//*[@data-formset]')
+                prefix = record_set.get('data-formset')
+                self.assertTrue(record_set.xpath('.//input[@name=$name]', name=prefix + '-TOTAL_FORMS'))
+                draft, = record_set.xpath('./template')
+                self.assertTrue(draft.xpath('.//select[contains(@name, "__prefix__")]'))
+                self.assertTrue(draft.xpath('.//button[@data-remove-record and @type="button"]'))
+                self.assertFalse(draft.xpath('.//input[@type="checkbox"]'))
+                self.assertTrue(record_set.xpath('./button[@data-undo-record and @type="button" and @hidden]'))
+                self.assertTrue(record_set.xpath('./button[@data-add-record and @type="button" and @hidden]'))
+                first, = record_set.xpath('./div[@role="group" and @aria-label="Row 1"]')
+                self.assertTrue(first.xpath('.//input[@type="checkbox" and @name=$name]', name=prefix + '-0-DELETE'))
+                self.assertFalse(first.xpath('.//button[@data-remove-record]'))
+                if route == 'contest_edit':
+                    hint, = form.xpath('.//*[@id="submission-limit-hint"]')
+                    for row in (first, draft):
+                        limit, = row.xpath('.//input[contains(@name, "-max_submissions")]')
+                        self.assertEqual(limit.get('aria-describedby'), hint.get('id'))
+                if route == 'problem_edit':
+                    self.assertEqual(form.get('enctype'), 'multipart/form-data')
+                    self.assertIn('#limit-heading', targets)
+                    self.assertTrue(form.xpath('.//input[@type="file" and @name="statement_file"]'))
+
+    def editor_values(self, url):
+        form, = fromstring(self.client.get(url).content).xpath('//form[@data-guard-draft]')
+        for template in form.xpath('.//template'):
+            template.drop_tree()
+        return dict(form.form_values())
+
+    def test_invalid_rename_preserves_the_saved_destination_and_the_typed_draft(self):
+        for route, obj, identifier in [('contest_edit', self.contest, 'key'), ('problem_edit', self.problem, 'code')]:
+            with self.subTest(route=route):
+                url = reverse(route, args=[getattr(obj, identifier)])
+                data = self.editor_values(url)
+                data.update(name='Draft title', additional_usernames='missing_user', **{identifier: 'renamed'})
+                page = self.client.post(url, data)
+                self.assertEqual(page.status_code, 200)
+                doc = fromstring(page.content)
+                self.assertEqual(doc.xpath('//main//h1/a/@href'), [obj.get_absolute_url()])
+                self.assertEqual(doc.xpath('//main//h1/a/text()'), [obj.name])
+                form, = doc.xpath('//form[@data-guard-draft and @data-unsaved]')
+                self.assertEqual(form.xpath('.//div[@class="editor-actions"]/a/@href'), [obj.get_absolute_url()])
+                self.assertEqual(form.xpath('.//input[@name=$name]/@value', name=identifier), ['renamed'])
+                self.assertEqual(form.xpath('.//input[@name="name"]/@value'), ['Draft title'])
+                self.assertFalse(doc.xpath('//a[contains(@href, "renamed")]'))
+                self.assertEqual(list(page.context_data['form'].errors), ['additional_usernames'])
+
+    @patch('judge.views.problem.rescore_problem.delay')
+    @patch('judge.models.problem.problem_data_storage.rename')
+    def test_problem_rename_updates_its_existing_limits_and_testers(self, rename, rescore):
+        url = reverse('problem_edit', args=[self.problem.code])
+        language = Language.objects.create(key='TEST', name='Example')
+        limit = self.problem.language_limits.create(language=language, time_limit=1, memory_limit=65536)
+        tester = create_user('tester')
+        data = self.editor_values(url)
+        data.update({
+            'code': 'newstrings', 'additional_usernames': tester.username, 'language_limits-0-time_limit': '2',
+        })
+        if self.problem.partial:
+            data.pop('partial')
+        else:
+            data['partial'] = 'on'
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, data)
+        self.assertRedirects(response, reverse('problem_detail', args=['newstrings']), fetch_redirect_response=False)
+        rename.assert_called_once_with('strings', 'newstrings')
+        rescore.assert_called_once_with(self.problem.pk, False)
+        self.problem.refresh_from_db()
+        self.assertEqual(self.problem.code, 'newstrings')
+        self.assertEqual(list(self.problem.testers.all()), [tester.profile])
+        self.assertEqual(list(self.problem.types.values_list('name', flat=True)), ['trees'])
+        self.assertEqual(self.problem.language_limits.get(pk=limit.pk).time_limit, 2)
+
+    @patch('judge.views.problem.pdf_statement_uploader')
+    @patch('judge.forms.validate_pdf_upload')
+    def test_rejected_problem_edit_explicitly_requests_the_file_again(self, validate, upload):
+        author = create_user('uploader', user_permissions=['edit_own_problem', 'upload_file_statement'])
+        self.problem.authors.add(author.profile)
+        self.client.force_login(author)
+        url = reverse('problem_edit', args=[self.problem.code])
+        data = self.editor_values(url)
+        data.update(name='', statement_file=SimpleUploadedFile('draft.pdf', b'example'))
+        response = self.client.post(url, data)
+        self.assertContains(response, 'Choose any new files again before saving.')
+        self.assertContains(response, 'Maximum file size is')
+        self.assertNotContains(response, 'draft.pdf')
+        validate.assert_called_once()
+        validate.side_effect = ValidationError('Invalid file')
+        data.update(name=self.problem.name, statement_file=SimpleUploadedFile('draft.pdf', b'example'))
+        doc = fromstring(self.client.post(url, data).content)
+        field, = doc.xpath('//input[@name="statement_file" and @aria-invalid="true"]')
+        error, help_text = field.get('aria-describedby').split()
+        self.assertTrue(doc.xpath('//*[@id=$ref and @role="alert"]', ref=error))
+        hint, = doc.xpath('//*[@id=$ref]', ref=help_text)
+        self.assertIn('Choose any new files again before saving.', hint.text_content())
+        self.assertIn('Maximum file size is', hint.text_content())
+        upload.assert_not_called()
+
+    @override_settings(VNOJ_CONTEST_DURATION_LIMIT=1)
+    def test_invalid_schedule_marks_the_end_time(self):
+        url = reverse('contest_edit', args=[self.contest.key])
+        data = self.editor_values(url)
+        data['start_time'] = '2026-10-01T10:00:00'
+        for end in ['2026-10-01T09:00:00', data['start_time'], '2026-10-02T10:00:01']:
+            with self.subTest(end=end):
+                doc = fromstring(self.client.post(url, {**data, 'end_time': end}).content)
+                field, = doc.xpath('//input[@name="end_time" and @aria-invalid="true"]')
+                self.assertEqual(field.get('value'), end)
+                self.assertTrue(doc.xpath('//*[@id=$ref and @role="alert"]', ref=field.get('aria-describedby')))
+
+    def test_public_editor_can_report_registration_errors_without_registration_fields(self):
+        url = reverse('contest_edit', args=[self.contest.key])
+        data = self.editor_values(url)
+        start = self.contest.start_time
+        for opening, closing, message in [
+            (start - timedelta(hours=1), start - timedelta(hours=1), 'Thời gian đóng đăng ký'),
+            (start, None, 'Cần mở đăng ký'),
+            (None, self.contest.end_time, 'Cần đóng đăng ký'),
+        ]:
+            with self.subTest(message=message):
+                self.contest.registration_start = opening
+                self.contest.registration_end = closing
+                self.contest.save(update_fields=['registration_start', 'registration_end'])
+                page = self.client.post(url, data, HTTP_ACCEPT_LANGUAGE='vi')
+                self.assertContains(page, message)
+                self.assertTrue(page.context_data['form'].non_field_errors())
+
+    @patch('judge.views.contests.rescore_contest.delay')
+    def test_duplicate_zero_blocks_rename_until_the_conflicting_row_is_deleted(self, rescore):
+        original = create_contest_problem(self.contest, self.problem, order=0)
+        retained = create_contest_problem(self.contest, create_problem('trees', is_public=True), order=10)
+        member = create_user('contestant')
+        url = reverse('contest_edit', args=[self.contest.key])
+        data = self.editor_values(url)
+        data.update(key='newweekly', additional_usernames=member.username)
+        data['contest_problems-1-order'] = '0'
+        with self.captureOnCommitCallbacks(execute=True):
+            page = self.client.post(url, data)
+        self.assertEqual(page.status_code, 200)
+        self.assertFalse(page.context_data['form'].errors)
+        self.contest.refresh_from_db()
+        self.assertEqual(self.contest.key, 'weekly')
+        self.assertFalse(self.contest.private_contestants.exists())
+        self.assertEqual(list(self.contest.contest_problems.all()), [original, retained])
+        rescore.assert_not_called()
+        doc = fromstring(page.content)
+        self.assertEqual(doc.xpath('//main//h1/a/@href'), [self.contest.get_absolute_url()])
+        self.assertEqual(doc.xpath('//form[@data-unsaved]//input[@name="key"]/@value'), ['newweekly'])
+        field, = doc.xpath('//input[@name="contest_problems-1-order" and @aria-invalid="true"]')
+        error, = doc.xpath('//*[@id=$ref and @role="alert"]', ref=field.get('aria-describedby'))
+        self.assertIn('row 1', error.text_content())
+        data['contest_problems-0-DELETE'] = 'on'
+        with self.captureOnCommitCallbacks(execute=True):
+            page = self.client.post(url, data)
+        self.assertRedirects(page, reverse('contest_view', args=['newweekly']), fetch_redirect_response=False)
+        rescore.assert_called_once_with('newweekly')
+        self.contest.refresh_from_db()
+        self.assertEqual(self.contest.key, 'newweekly')
+        self.assertEqual(list(self.contest.private_contestants.all()), [member.profile])
+        problem = self.contest.contest_problems.get()
+        self.assertEqual((problem.pk, problem.order), (retained.pk, 0))
+
+    def test_invalid_language_limit_opens_its_disclosure_and_links_the_error(self):
+        url = reverse('problem_edit', args=[self.problem.code])
+        data = self.editor_values(url)
+        name = 'language_limits-0-time_limit'
+        data.update(code='newstrings')
+        data[name] = 'not-a-number'
+        invalid = self.client.post(url, data)
+        self.assertFalse(invalid.context_data['form'].errors)
+        self.assertEqual(invalid.context_data['object'].code, self.problem.code)
+        self.assertEqual(invalid.context_data['form'].instance.code, 'newstrings')
+        limits, = fromstring(invalid.content).xpath('//details[@id="language-limits" and @open]')
+        field, = limits.xpath('.//input[@name=$name and @aria-invalid="true"]', name=name)
+        self.assertTrue(limits.xpath('.//*[@id=$ref and @role="alert"]', ref=field.get('aria-describedby')))
 
     def test_user_list_fields_offer_native_additions_without_scripts(self):
         for route, key, name in [('contest_edit', self.contest.key, 'private_contestants'),
@@ -256,18 +676,12 @@ class ContestAuthorPagesTests(TestCase):
         previous = create_user('previous').profile
         added = create_user('newcomer').profile
         self.problem.testers.add(previous)
-        self.problem.types.create(name='trees', full_name='Trees')
         self.contest.private_contestants.add(previous)
-        self.contest.end_time = self.contest.start_time + timedelta(hours=2)
-        self.contest.save(update_fields=['end_time'])
         for route, key, users in [('contest_edit', self.contest.key, self.contest.private_contestants),
                                   ('problem_edit', self.problem.code, self.problem.testers)]:
             with self.subTest(route=route):
                 url = reverse(route, args=[key])
-                editor, = fromstring(self.client.get(url).content).xpath('//form[@data-guard-draft]')
-                for template in editor.xpath('.//template'):
-                    template.drop_tree()
-                data = dict(editor.form_values())
+                data = self.editor_values(url)
                 data.update(description='A short description', additional_usernames='previous, newcomer\nnewcomer')
                 response = self.client.post(url, data)
                 self.assertEqual(response.status_code, 302)

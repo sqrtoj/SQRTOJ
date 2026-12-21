@@ -1,21 +1,21 @@
-{% load i18n %}
+{% load i18n admin_navigation %}
 <details class="list-filter">
     <summary>
-        {{ title|capfirst }}
+        {{ title|admin_caption }}
         {% for choice in choices %}
-            {% if choice.selected and not forloop.first %}<strong>{{ choice.display }}</strong>{% endif %}
+            {% if choice.selected and not forloop.first %}<strong>{{ choice.display|admin_choice:spec }}</strong>{% endif %}
         {% endfor %}
     </summary>
     <div class="menu-panel">
         {% if choices|length > 8 %}
             <label class="choice-search" hidden>
-                <span class="staff-sr-only">{% trans "Search options" %} · {{ title }}</span>
+                <span class="staff-sr-only">{% trans "Search options" %} · {{ title|admin_caption }}</span>
                 <input type="search" autocomplete="off" placeholder="{% trans 'Search options' %}">
             </label>
         {% endif %}
         <ul>
             {% for choice in choices %}
-                <li><a href="{{ choice.query_string|iriencode }}"{% if choice.selected %} aria-current="true"{% endif %}>{{ choice.display }}</a></li>
+                <li><a href="{{ choice.query_string|iriencode }}"{% if choice.selected %} aria-current="true"{% endif %}>{{ choice.display|admin_choice:spec }}</a></li>
             {% endfor %}
         </ul>
         {% if choices|length > 8 %}

@@ -5,8 +5,9 @@
         <span>{{ credential.name }}</span>
         {% if not locked %}
             <button type="button" class="webauthn-delete btn-ghost" hidden
-                    aria-label="{{ _('Delete %(name)s', name=credential.name) }}"
-                    data-delete-url="{{ url('webauthn_delete', credential.id) }}">{{ _('Delete') }}</button>
+                    data-delete-url="{{ url('webauthn_delete', credential.id) }}">
+                {{ _('Delete') }} <span class="visually-hidden">{{ credential.name }}</span>
+            </button>
         {% endif %}
     </div>
 {% endfor %}

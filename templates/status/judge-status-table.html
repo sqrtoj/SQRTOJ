@@ -2,7 +2,7 @@
     <section class="judge-row" aria-labelledby="judge-{{ judge.id }}" data-judge="{{ judge.id }}">
         <header>
             <h2 id="judge-{{ judge.id }}">
-                {% if perms.judge.change_judge %}
+                {% if request.user.is_staff and perms.judge.change_judge %}
                     <a href="{{ url('admin:judge_judge_change', judge.id) }}" id="edit-judge-{{ judge.id }}">{{ judge.name }}</a>
                 {% else %}
                     {{ judge.name }}

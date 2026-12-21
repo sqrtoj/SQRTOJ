@@ -7,7 +7,7 @@
     <section class="message-page" aria-labelledby="message-title">
         {% if code and code >= 400 %}<p class="message-code">HTTP {{ code }}</p>{% endif %}
         <h1 id="message-title">{{ title }}</h1>
-        <div class="message-body message-text">{{ message }}</div>
-        {% include "recovery-actions.html" %}
+        {% block message_body %}<div class="message-body message-text">{{ message }}</div>{% endblock %}
+        {% block message_actions %}{% include "recovery-actions.html" %}{% endblock %}
     </section>
 {% endblock %}

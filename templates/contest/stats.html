@@ -24,7 +24,7 @@
             {% if problem_stats %}
             <section>
                 <h2 id="problem-stats">{{ _('Problem Status Distribution') }}</h2>
-                <div class="h-scrollable-table" role="region" aria-labelledby="problem-stats" tabindex="0">
+                <div class="h-scrollable-table" data-scrollable role="region" aria-labelledby="problem-stats" tabindex="0">
                     <table class="table" aria-labelledby="problem-stats">
                         <thead>
                             <tr>
@@ -56,7 +56,7 @@
             {% endif %}
             <section>
                 <h2 id="language-stats">{{ _('Submissions by Language') }}</h2>
-                <div class="h-scrollable-table" role="region" aria-labelledby="language-stats" tabindex="0">
+                <div class="h-scrollable-table" data-scrollable role="region" aria-labelledby="language-stats" tabindex="0">
                     <table class="table" aria-labelledby="language-stats">
                         <thead>
                             <tr>
@@ -83,7 +83,7 @@
             </section>
         </div>
     {% else %}
-        <div class="empty-state card">
+        <div class="empty-state">
             <p>{{ _('No submissions') }}</p>
             <a class="button btn-secondary" href="{{ url('contest_view', contest.key) }}">{{ _('Back to contest') }}</a>
         </div>

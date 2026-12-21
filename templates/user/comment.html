@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 
+{% block title %}{{ user.username }} · {{ super() }}{% endblock %}
+
 {% block js_media %}
     {% include "comments/base-media-js.html" %}
 {% endblock %}
@@ -13,13 +15,6 @@
 
 {% block body %}
     {% block before_comments %}{% endblock %}
-        {% if request.user.has_perm('judge.change_comment') %}
-        <form action="{{ url('user_comment', user.username) }}" method="post"
-              data-confirm="{{ _('Are you sure you want to delete all comments?') }}">
-            {% csrf_token %}
-            <button id="btn-delete-all" class="button btn-danger" type="submit">{{ _('Delete all comments') }}</button>
-        </form>
-        {% endif %}
         {% if comments %}
         <ul class="comments">
             {% for node in comments %}
@@ -36,6 +31,17 @@
 
     {% if page_obj.has_other_pages() %}
         <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>
+    {% endif %}
+    {% if comments and request.user.has_perm('judge.change_comment') %}
+        <details class="bulk-moderation">
+            <summary>{{ _('Moderate comments') }}</summary>
+            {% set warning = _('This hides all comments by %(user)s and all replies to them.', user=user.username) %}
+            <form action="{{ url('user_comment', user.username) }}" method="post" data-guard-submit data-confirm="{{ warning }}">
+                {% csrf_token %}
+                <p>{{ warning }}</p>
+                <button id="btn-delete-all" class="btn-danger" type="submit">{{ _('Hide all comments') }}</button>
+            </form>
+        </details>
     {% endif %}
     {% block after_comments %}{% endblock %}
 {% endblock %}

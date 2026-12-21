@@ -1,23 +1,13 @@
-{% extends "base.html" %}
-{% set page_styles = ['ticket'] %}
-{% from "form-fields.html" import field_row %}
+{% extends "task-form.html" %}
+{% set wide = true %}
+{% set cancel_url = url('problem_detail', problem.code) if problem else url('ticket_list') %}
+{% set submit_label = _('Create ticket') %}
 
-{% block media %}{{ form.media.css }}{% endblock %}
-{% block js_media %}
-    {{ form.media.js }}
-{% endblock %}
+{% block form_attributes %}id="ticket-form"{% endblock %}
 
-{% block body %}
-    <form data-guard-draft id="ticket-form" method="post" class="card">
-        {% csrf_token %}
-        {% block guideline_message %}{% endblock %}
-        {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
-        {{ field_row(form.title, _('Ticket title')) }}
-        {% block issue_url %}{% endblock %}
-        {{ field_row(form.body, _('Issue description')) }}
-        <div class="editor-actions">
-            <a class="button btn-secondary" href="{% if problem %}{{ url('problem_detail', problem.code) }}{% else %}{{ url('ticket_list') }}{% endif %}">{{ _('Cancel') }}</a>
-            <button type="submit">{{ _('Create ticket') }}</button>
-        </div>
-    </form>
+{% block fields %}
+    {% block guideline_message %}{% endblock %}
+    {{ field_row(form.title, _('Ticket title')) }}
+    {% block issue_url %}{% endblock %}
+    {{ field_row(form.body, _('Issue description')) }}
 {% endblock %}

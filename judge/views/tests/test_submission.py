@@ -69,12 +69,25 @@ class SubmissionFlowTestCase(TestCase):
                                              HTTP_X_REQUESTED_WITH='XMLHttpRequest').content)
         ace, = page.xpath('//script[contains(@src, "/ace.js")]')
         self.assertIn('defer', ace.attrib)
+        self.assertFalse(page.xpath('//*[@id="ace_source"]/@data-exit-hint'))
+        self.assertIn('Shift + Esc', page.get_element_by_id('editor-help').text_content())
         self.assertTrue(page.xpath('//details[@class="solution-statement" and @data-open-when]/summary'))
         self.assertFalse(overlay.xpath('.//script | .//details[@class="solution-statement"]'))
         for doc in (page, overlay):
             field, = doc.xpath('.//textarea[@name="source"]')
             self.assertFalse(field.xpath('ancestor-or-self::*[@hidden or @disabled]'))
             self.assertTrue(doc.xpath('.//input[@type="file" and @name="submission_file"]'))
+
+    def test_solution_theme_is_independent_only_when_explicit(self):
+        self.enable_judge()
+        viewer = self.solver.profile
+        viewer.site_theme = 'light'
+        for choice, expected in [('auto', None), ('twilight', 'twilight')]:
+            with self.subTest(choice=choice):
+                viewer.ace_theme = choice
+                viewer.save(update_fields=['site_theme', 'ace_theme'])
+                widget, = fromstring(self.client.get(self.submit).content).xpath('//*[@id="ace_source"]')
+                self.assertEqual(widget.get('data-theme'), expected)
 
     def test_editor_templates_are_plain_text_and_scoped_to_the_current_account(self):
         self.enable_judge()

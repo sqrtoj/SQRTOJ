@@ -66,7 +66,8 @@ function setupSourceTools(form, download) {
     }
 
     function focusSource() {
-        if (editor) editor.focus();
+        // Ace's editor.focus() also retries on a timer, stealing focus after a quick Escape.
+        if (editor) editor.textInput.focus();
         else source.focus();
     }
 
@@ -236,7 +237,6 @@ function setupSolutionForm(form, useAce) {
     var templateStatus = form.querySelector('.source-template-status');
     var templateError = form.querySelector('.source-template-error');
     var initial = messages.bound === 'true' ? '' : source.value;
-    var sourceLabel = form.querySelector('.source-label');
     var previousAttributes = new Map();
     var undo = form.querySelector('.source-import');
     var previousFile = null;
@@ -455,7 +455,7 @@ function setupSolutionForm(form, useAce) {
         removeTemplateButton.addEventListener('click', function () { changeTemplate(true); });
         templateError.querySelector('button').addEventListener('click', function () {
             templateError.hidden = true;
-            editor.focus();
+            tools.focus();
             loadTemplate();
         });
         var input = editor.textInput.getElement();
@@ -463,7 +463,9 @@ function setupSolutionForm(form, useAce) {
         var toolbar = form.querySelector('.django-ace-toolbar');
         tools.attach(editor);
         input.addEventListener('keydown', function (event) {
-            if (event.key !== 'Escape' || event.defaultPrevented || toolbar.closest('.django-ace-editor-fullscreen')) return;
+            // Shift+Escape uses the widget's normal return to the toolbar.
+            if (event.key !== 'Escape' || event.shiftKey || event.isComposing || event.keyCode === 229 ||
+                    event.defaultPrevented || toolbar.closest('.django-ace-editor-fullscreen')) return;
             var next = form.querySelector('.submit-bar :is(select, button):enabled');
             if (!next) return;
             event.preventDefault();
@@ -471,7 +473,6 @@ function setupSolutionForm(form, useAce) {
             next.focus();
         });
         if (source.hasAttribute('aria-invalid')) input.setAttribute('aria-invalid', 'true');
-        input.setAttribute('aria-label', sourceLabel.textContent);
         input.setAttribute('aria-describedby', hint.id + (source.getAttribute('aria-describedby') ? ' ' + source.getAttribute('aria-describedby') : ''));
         if (previousAttributes.has(source)) {
             var previous = previousAttributes.get(source);
@@ -480,7 +481,6 @@ function setupSolutionForm(form, useAce) {
                 'aria-describedby': [hint.id, previous['aria-describedby']].filter(Boolean).join(' ')
             });
         }
-        sourceLabel.addEventListener('click', function () { editor.focus(); });
         editor.session.on('change', function () {
             ++revision;
             if (!templateError.hidden || templateStatus.textContent) {

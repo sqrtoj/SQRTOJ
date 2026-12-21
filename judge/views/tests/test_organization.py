@@ -3,6 +3,7 @@ from datetime import date
 from django.conf import settings
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from lxml.html import fromstring
 
 from judge.models import OrganizationMonthlyUsage, OrganizationRequest
 from judge.models.tests.util import create_blogpost, create_organization, create_user
@@ -33,6 +34,24 @@ class OrganizationJourneyTestCase(TestCase):
         self.assertRedirects(response, path)
         return entry, path
 
+    def test_rename_keeps_the_saved_destination_until_the_organization_is_valid(self):
+        self.client.force_login(self.owner)
+        url = reverse('edit_organization', args=[self.club.slug])
+        data = {'name': 'Study group', 'slug': 'study', 'admins': [self.owner.profile.pk]}
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context_data['form'].errors), ['about'])
+        doc = fromstring(response.content)
+        self.assertEqual(doc.xpath('//div[@class="editor-actions"]/a/@href'), [self.club.get_absolute_url()])
+        self.assertEqual(doc.xpath('//form[@data-unsaved]//input[@name="slug"]/@value'), ['study'])
+        self.assertIn(self.club.name, doc.xpath('string(//main//h1)'))
+        data['about'] = 'A study group'
+        saved = self.client.post(url, data)
+        self.club.refresh_from_db()
+        self.assertEqual(self.club.slug, 'study')
+        self.assertRedirects(saved, self.club.get_absolute_url(), fetch_redirect_response=False)
+        self.assertEqual(list(self.club.admins.all()), [self.owner.profile])
+
     def decide(self, entry, state, delete=False):
         self.client.force_login(self.owner)
         fields = {
@@ -42,6 +61,47 @@ class OrganizationJourneyTestCase(TestCase):
         if delete:
             fields['form-0-DELETE'] = 'on'
         return self.client.post(self.pending, fields, HTTP_ACCEPT_LANGUAGE='en')
+
+    @override_settings(VNOJ_ORGANIZATION_ADMIN_LIMIT=1)
+    def test_creation_limit_links_only_managed_organizations_at_and_above_the_limit(self):
+        creator = create_user('creator', user_permissions=['add_organization'])
+        self.client.force_login(creator)
+        path = reverse('organization_create')
+        self.assertEqual(self.client.get(path).status_code, 200)
+        for name in ('first', 'second'):
+            organization = create_organization(name, admins=['creator'])
+            page = self.client.get(path, HTTP_ACCEPT_LANGUAGE='en')
+            self.assertContains(page, '<h1 id="message-title">', count=1, status_code=403)
+            self.assertContains(page, 'limit of 1 organization.', status_code=403)
+            self.assertContains(page, 'href="%s"' % organization.get_absolute_url(), status_code=403)
+            self.assertNotContains(page, self.club.get_absolute_url(), status_code=403)
+            self.assertContains(page, 'href="%s"' % reverse('organization_list'), status_code=403)
+
+    @override_settings(VNOJ_ORGANIZATION_ADMIN_LIMIT=0)
+    def test_zero_limit_keeps_an_exit_without_an_empty_list(self):
+        self.client.force_login(create_user('creator', user_permissions=['add_organization']))
+        path = reverse('organization_create')
+        page = self.client.get(path, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertContains(page, 'Organization creation is disabled', status_code=403)
+        self.assertNotContains(page, 'Organizations you manage', status_code=403)
+        self.assertContains(page, 'href="%s"' % reverse('organization_list'), status_code=403)
+        self.client.force_login(create_user('exempt', user_permissions=['add_organization', 'spam_organization']))
+        self.assertEqual(self.client.get(path).status_code, 200)
+
+    def test_staff_edit_link_requires_access_to_this_organization(self):
+        staff = create_user('staff', is_staff=True, user_permissions=['change_organization'])
+        self.client.force_login(staff)
+        url = self.club.get_absolute_url()
+        change = reverse('admin:judge_organization_change', args=[self.club.pk])
+        self.assertNotContains(self.client.get(url), change)
+        self.club.admins.add(staff.profile)
+        self.assertContains(self.client.get(url), change)
+        self.assertEqual(self.client.get(change).status_code, 200)
+        staff.is_staff = False
+        staff.save(update_fields=['is_staff'])
+        public = self.client.get(url)
+        self.assertNotContains(public, change)
+        self.assertContains(public, reverse('edit_organization', args=[self.club.slug]))
 
     def test_navigation_and_direct_urls_have_the_same_visibility(self):
         article = create_blogpost('members', visible=True, organization=self.club)
@@ -61,12 +121,38 @@ class OrganizationJourneyTestCase(TestCase):
                     self.assertContains(page, 'href="%s"' % path, count=int(allowed))
                     self.assertEqual(self.client.get(path).status_code, 200 if allowed else 403)
 
+    def test_member_links_start_with_the_visible_count_and_identify_the_list(self):
+        club = self.club
+        club.refresh_from_db()
+        for path, label in ((reverse('organization_list'), 'Members · club'),
+                            (club.get_absolute_url(), 'Members')):
+            with self.subTest(path=path):
+                page = self.client.get(path, HTTP_ACCEPT_LANGUAGE='en')
+                self.assertContains(
+                    page, '<a href="%s">%s <span class="visually-hidden">%s</span></a>' %
+                    (club.get_users_url(), club.member_count, label), html=True,
+                )
+
+    def test_empty_lists_offer_a_return_to_this_organization_and_reset_in_scope(self):
+        self.client.force_login(self.member)
+        for section in ('problem', 'contest'):
+            with self.subTest(section=section):
+                url = reverse(section + '_list_organization', args=[self.club.slug])
+                empty = self.client.get(url, HTTP_ACCEPT_LANGUAGE='en')
+                self.assertContains(empty, 'This organization has no %ss yet.' % section, count=1)
+                self.assertContains(empty, 'Back to organization')
+                filtered = self.client.get(url, {'search': 'absent'}, HTTP_ACCEPT_LANGUAGE='en')
+                self.assertNotContains(filtered, 'This organization has no')
+                self.assertContains(filtered, 'Clear filters' if section == 'problem' else 'Reset')
+                self.assertContains(filtered, 'action="%s"' % url)
+
     def test_request_keeps_long_text_private_and_avoids_duplicates(self):
         reason = 'Long line\n' + 'a' * 400 + '<description>'
         self.assertRedirects(self.client.get(self.application), reverse('auth_login') + '?next=' + self.application)
         self.client.force_login(self.visitor)
         self.assertContains(self.client.post(self.application, {'reason': ' '}), 'aria-invalid="true"')
         entry, path = self.submit_request(reason)
+        self.assertEqual(str(entry), '@visitor · club')
         self.assertContains(self.client.get(path), 'a' * 400 + '&lt;description&gt;')
         self.assertContains(self.client.get(self.club.get_absolute_url()), path)
         self.assertRedirects(self.client.get(self.application), path)
@@ -90,6 +176,7 @@ class OrganizationJourneyTestCase(TestCase):
         self.assertContains(self.client.get(self.log), path)
         response = self.decide(entry, 'R')
         self.assertContains(response, 'review the current', status_code=200)
+        self.assertNotContains(response, 'data-unsaved')
         entry.refresh_from_db()
         self.assertEqual(entry.state, 'A')
         self.assertIn(self.visitor.profile, self.club)
@@ -98,7 +185,10 @@ class OrganizationJourneyTestCase(TestCase):
         entry, path = self.submit_request()
         self.club.slots = self.club.members.count()
         self.club.save(update_fields=['slots'])
-        self.assertContains(self.decide(entry, 'A'), 'cannot approve')
+        rejected = self.decide(entry, 'A')
+        self.assertContains(rejected, 'cannot approve')
+        self.assertContains(rejected, 'data-unsaved', count=1)
+        self.assertContains(rejected, 'data-confirm-delete=')
         self.assertNotIn(self.visitor.profile, self.club)
         self.assertRedirects(self.decide(entry, 'A', delete=True), self.pending)
         self.assertFalse(OrganizationRequest.objects.filter(pk=entry.pk).exists())

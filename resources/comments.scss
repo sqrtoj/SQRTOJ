@@ -108,18 +108,16 @@
     color: var(--color-text-muted);
     font-size: var(--text-sm);
     a { text-decoration: underline; }
-    > span { margin-right: auto; }
+    > button[type=submit] { margin-inline-start: auto; }
     @media (max-width: 600px) {
         > span { flex-basis: 100%; }
-        > button[type=submit] { margin-left: auto; }
     }
 }
-.comment-submit, .comment-submit-form, .comment-edit-form {
+.comment-submit, .comment-submit-form {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
 }
-.comment-edit-form { max-width: 52rem; margin-inline: auto; }
 .comment-feedback {
     color: var(--color-danger);
     font-size: var(--text-sm);
@@ -156,4 +154,11 @@
         [role=status]:empty { display: none; }
         &:has([data-retry]:not([hidden])) [role=status] { color: var(--color-danger); }
     }
+}
+
+.bulk-moderation {
+    margin-top: var(--section-gap);
+    font-size: var(--text-sm);
+    summary { width: fit-content; color: var(--color-text-secondary); }
+    p { max-width: 60ch; margin: var(--space-2) 0 var(--space-4); }
 }

@@ -51,13 +51,12 @@ a {
     padding: var(--space-3) var(--space-4);
 }
 
-// Respect users who prefer reduced motion: disable transitions/animations and
-// any hover-lift transforms introduced by the modern UI (a11y, NFR-1.3).
+// Even a tiny duration on all properties delays responsive layout by a frame.
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
+        transition: none !important;
         scroll-behavior: auto !important;
     }
 }
@@ -311,6 +310,13 @@ math {
     .message-body { margin: var(--space-4) 0 var(--space-5); }
     .message-text { white-space: pre-line; }
     .message-body a { text-decoration: underline; }
+    .message-body h2 { margin: var(--space-5) 0 var(--space-1); font-size: var(--text-md); }
+    .message-links {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        a { display: inline-flex; align-items: center; min-height: var(--target); max-width: 100%; }
+    }
     details { margin-top: var(--section-gap); }
     summary { min-height: var(--target); align-content: center; cursor: pointer; }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); }

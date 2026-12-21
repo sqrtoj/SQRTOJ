@@ -4,3 +4,8 @@
     {% set tab = 'problem-list' %}
     {% include "organization/tabs.html" %}
 {% endblock %}
+
+{% block empty_problems %}
+    <p>{{ _('This organization has no problems yet.') }}</p>
+    <a href="{{ organization.get_absolute_url() }}">{{ _('Back to organization') }}</a>
+{% endblock %}

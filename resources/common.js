@@ -62,14 +62,26 @@ $(function () {
 });
 
 // Run as soon as the summary is parsed, before the rest of the page can move.
-function setupResponsiveDisclosure(panel) {
+function setupResponsiveDisclosure(panel, options) {
     var layout = window.matchMedia(panel.dataset.openWhen);
     var summary = panel.querySelector('summary');
     function fit() {
+        if (options && options.pinned) {
+            var focused = panel.contains(document.activeElement);
+            summary.hidden = layout.matches;
+            panel.open = layout.matches;
+            if (focused) {
+                var link = panel.querySelector('a[aria-current]') || panel.querySelector('a');
+                (layout.matches ? link : summary).focus();
+            }
+            return;
+        }
         if (!layout.matches && panel.contains(document.activeElement) && document.activeElement !== summary) return;
         panel.open = layout.matches;
     }
-    summary.addEventListener('click', function () { layout.removeEventListener('change', fit); }, {once: true});
+    if (!options || !options.pinned) {
+        summary.addEventListener('click', function () { layout.removeEventListener('change', fit); }, {once: true});
+    }
     layout.addEventListener('change', fit);
     fit();
 }
@@ -175,6 +187,17 @@ $(function () {
         });
         document.addEventListener('click', function (event) { closeOutside(event.target); });
         document.addEventListener('focusin', function (event) { closeOutside(event.target); });
+        navigation.addEventListener('focusin', function (event) {
+            // Firefox can focus a partly visible action without scrolling its menu.
+            var menu = event.target.closest('#user-menu, #nav-more, #nav-list > li > ul');
+            if (!menu || menu.scrollHeight <= menu.clientHeight) return;
+            var top = menu.getBoundingClientRect().top + menu.clientTop;
+            var item = event.target.getBoundingClientRect();
+            if (item.top < top) menu.scrollTop += Math.floor(item.top - top);
+            else if (item.bottom > top + menu.clientHeight) {
+                menu.scrollTop += Math.ceil(item.bottom - top - menu.clientHeight);
+            }
+        });
         document.addEventListener('keydown', function (event) {
             if (event.key !== 'Escape' || !event.target.closest('#navigation, #user-links')) return;
             var panel = event.target.closest('ul.show-list');
@@ -214,8 +237,15 @@ $(function () {
             }
             else if (menuButton.hidden && focus === menuButton) navList.querySelector('a')?.focus();
         }
-        if (window.ResizeObserver) new ResizeObserver(fitNavigation).observe(pages);
-        else window.addEventListener('resize', fitNavigation);
+        if (window.ResizeObserver) {
+            var navObserver = new ResizeObserver(fitNavigation);
+            navObserver.observe(pages);
+            // This label stays in the bar and resizes with text-only zoom even when the bar does not.
+            var languageCode = navigation.querySelector('.language-code');
+            if (languageCode) navObserver.observe(languageCode);
+        } else {
+            window.addEventListener('resize', fitNavigation);
+        }
         fitNavigation();
         if (directoryFocused) (menuButton.hidden ? navList.querySelector('a') : menuButton)?.focus();
         document.fonts.ready.then(fitNavigation);
@@ -254,19 +284,24 @@ $(function () {
         var interrupted = document.createElement('p');
         interrupted.className = 'search-offline field-error';
         interrupted.setAttribute('role', 'status');
-        function protectSearch(event, form) {
+        function protectOffline(event, form) {
             if (!form || navigator.onLine || event.defaultPrevented) return;
             event.preventDefault();
             form.append(interrupted);
             interrupted.textContent = networkStatus.dataset.searchOffline;
         }
         document.addEventListener('submit', function (event) {
-            if (event.target.matches('form[role=search]:not(#user-search)')) protectSearch(event, event.target);
+            var form = event.target;
+            if (form.matches('form[role=search]:not(#user-search)') ||
+                (form.matches('.auth-form[data-guard-submit]') && !navigator.onLine &&
+                    networkStatus.getBoundingClientRect().bottom < 0)) {
+                protectOffline(event, form);
+            }
         });
         document.addEventListener('click', function (event) {
             if (navigator.onLine || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             var link = event.target.closest('form[role=search] a, .submission-toolbar .applied-filters a, [data-search-tab]');
-            if (link) protectSearch(event, link.closest('form') || document.querySelector('.submission-filters'));
+            if (link) protectOffline(event, link.closest('form') || document.querySelector('.submission-filters'));
         });
         function updateNetworkStatus() {
             networkStatus.hidden = navigator.onLine;
@@ -318,19 +353,46 @@ function trackDraft(form, snapshot) {
 function hasUnsentDraft() {
     if (document.querySelector('[data-guard-leave]:not([hidden])')) return true;
     return Array.from(document.querySelectorAll('form[data-guard-draft]:not([data-posting])')).some(function (form) {
-        return draftBaselines.has(form) && draftBaselines.get(form) !== draftSnapshot(form);
+        return form.hasAttribute('data-unsaved') ||
+            (draftBaselines.has(form) && draftBaselines.get(form) !== draftSnapshot(form));
     });
 }
 
+function focusFormError(alerts) {
+    var active = document.activeElement;
+    if (active !== document.body && !active?.matches(':target:is(h1, h2, h3, summary, section, form, fieldset)')) return;
+    var error = Array.from(alerts).find(function (alert) {
+        return alert.textContent.trim() && !alert.closest('[hidden], [inert], [aria-hidden=true]') &&
+            alert.getClientRects().length && getComputedStyle(alert).visibility === 'visible';
+    });
+    if (!error) return;
+    var form = error.closest('form');
+    // Enhanced controls inherit the error description from the hidden native field.
+    var fields = error.id ? form.querySelectorAll('[aria-invalid=true][aria-describedby]') : [];
+    for (var field of fields) {
+        if (!field.getAttribute('aria-describedby').split(/\s+/).includes(error.id)) continue;
+        var controls = field.querySelectorAll('input:not([type=hidden]):enabled, select:enabled, textarea:enabled');
+        for (var target of controls.length ? controls : [field]) {
+            if (target.closest('[inert], [aria-hidden=true]') || target.disabled || !target.getClientRects().length) continue;
+            target.focus();
+            if (document.activeElement !== target) continue;
+            // The editor caret may be in view while the correction is still offscreen.
+            var group = target.closest('.form-field, .auth-field');
+            if (group && group.clientHeight < window.innerHeight) group.scrollIntoView({block: 'nearest'});
+            return;
+        }
+    }
+    error.tabIndex = -1;
+    error.focus();
+}
+
 $(function () {
+    // Let the editor and picker ready handlers replace their controls first.
+    var alerts = document.querySelectorAll('form:is([data-guard-draft], .task-form) [role=alert]:not([hidden]):not(:empty)');
+    if (alerts.length) setTimeout(focusFormError, 0, alerts);
     var forms = document.querySelectorAll('form[data-guard-draft]');
     if (!forms.length) return;
     forms.forEach(function (form) { trackDraft(form); });
-    var error = document.querySelector('form[data-guard-draft] [role=alert]:not([hidden]):not(:empty)');
-    if (error) {
-        error.tabIndex = -1;
-        error.focus();
-    }
     window.addEventListener('beforeunload', function (event) {
         if (!hasUnsentDraft()) return;
         event.preventDefault();
@@ -439,19 +501,20 @@ $(function () {
         }
     });
 
-    // Bring the active tab into view on horizontally-scrollable tab strips so it
-    // isn't left offscreen on narrow viewports. Scroll the strip itself instead
-    // of the whole page to avoid unwanted vertical jumps.
-    $('.tabs > ul').each(function () {
-        var strip = this;
-        var active = $(strip).children('li.active')[0];
-        if (!active || strip.scrollWidth <= strip.clientWidth)
-            return;
-        if (active.offsetLeft >= strip.scrollLeft &&
-            active.offsetLeft + active.offsetWidth <= strip.scrollLeft + strip.clientWidth)
-            return;
-        var target = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
-        strip.scrollLeft = Math.max(0, target);
+    document.querySelectorAll('.section-tools').forEach(function (panel) {
+        function dismiss(event) {
+            if (!panel.contains(event.target)) panel.open = false;
+        }
+        panel.addEventListener('toggle', function () {
+            var listen = panel.open ? 'addEventListener' : 'removeEventListener';
+            document[listen]('click', dismiss);
+            document[listen]('focusin', dismiss);
+        });
+        panel.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape' || !panel.open) return;
+            panel.open = false;
+            panel.querySelector('summary').focus();
+        });
     });
 
     // Keep the footer copyright year current without a template rebuild.

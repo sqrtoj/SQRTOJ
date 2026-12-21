@@ -1,6 +1,7 @@
-{% extends "base.html" %}
-{% set page_styles = ['users'] %}
-{% from "form-fields.html" import field_row, hidden_fields %}
+{% extends "task-form.html" %}
+{% set cancel_url = object.get_absolute_url() %}
+{% set source_name = object.name %}
+{% set submit_label = _('Request membership') %}
 
 {% block js_media %}
     <script>
@@ -15,14 +16,6 @@
     </script>
 {% endblock %}
 
-{% block body %}
-    <form method="post" class="card editor-form editor-form-compact" data-guard-draft>
-        {% csrf_token %}
-        {{ hidden_fields(form) }}
-        {{ field_row(form.reason, _('Your reason for joining:')) }}
-        <div class="editor-actions">
-            <a class="button btn-secondary" href="{{ object.get_absolute_url() }}">{{ _('Cancel') }}</a>
-            <button type="submit">{{ _('Request membership') }}</button>
-        </div>
-    </form>
+{% block fields %}
+    {{ field_row(form.reason, _('Your reason for joining:')) }}
 {% endblock %}

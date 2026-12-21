@@ -1,12 +1,13 @@
 <form method="get" action="{{ url('tagproblem_list') }}" role="search" aria-label="{{ _('Problem search') }}" class="tag-search">
-    <div class="u-cluster">
+    <div class="tag-query">
         <label class="search-input">
             {{ icon('search') }}<span class="visually-hidden">{{ _('Search problems') }}</span>
-            <input type="search" name="search" value="{{ search_query or '' }}" placeholder="{{ _('Problem name or code') }}">
+            <input type="search" name="search" value="{{ search_query or '' }}" placeholder="{{ _('Name or code') }}">
         </label>
-        {% if groups %}
+        {% if groups or selected_tag %}
             <select name="tag_id" aria-label="{{ _('Tag') }}">
                 <option value="">{{ _('All tags') }}</option>
+                {% if missing_tag %}<option value="{{ selected_tag }}" selected>{{ selected_tag }}</option>{% endif %}
                 {% for group in groups %}
                     <optgroup label="{{ group.name }}">
                         {% for tag in group.tags.all() %}
@@ -19,12 +20,14 @@
         <button type="submit">{{ _('Search') }}</button>
         {% if tagproblems and filtering %}<a class="button btn-ghost" href="{{ url('tagproblem_list') }}">{{ _('Clear filters') }}</a>{% endif %}
         {% if tagproblems %}
-            <button type="submit" class="btn-ghost" formaction="{{ url('tagproblem_random') }}">{{ icon('shuffle', 18) }} {{ _('Random') }}</button>
+            <button type="submit" class="btn-ghost" formaction="{{ url('tagproblem_random') }}" title="{{ _('Random') }}">
+                {{ icon('shuffle', 18) }}<span>{{ _('Random') }}</span>
+            </button>
         {% endif %}
     </div>
     <fieldset class="u-cluster">
         <legend class="visually-hidden">{{ _('Online judges') }}</legend>
-        {% for id, full_name in judges %}
+        {% for id, full_name in judges.items() %}
             <label class="check-field">
                 <input type="checkbox" name="judge" value="{{ id }}"{% if id in selected_judges %} checked{% endif %}>
                 {{ full_name }}

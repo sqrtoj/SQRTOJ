@@ -5,7 +5,9 @@ from urllib.parse import urljoin
 
 from ansi2html import Ansi2HTMLConverter
 from django.contrib.auth.models import AbstractUser
-from django.urls import reverse
+from django.contrib.flatpages.models import FlatPage
+from django.contrib.redirects.models import Redirect
+from django.urls import Resolver404, resolve, reverse
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from lxml.html import Element
@@ -130,6 +132,18 @@ def reference(text):
     update_tree(texts, results, is_tail=False)
     update_tree(tails, results, is_tail=True)
     return tree
+
+
+@registry.function
+def has_guide(site, path):
+    """Only look up optional writing guides when their editor is rendered."""
+    try:
+        resolve(path)
+    except Resolver404:
+        pages = FlatPage.objects.filter(sites=site, url=path).exclude(content='').values('pk')
+        redirects = Redirect.objects.filter(site=site, old_path=path).exclude(new_path='').values('pk')
+        return pages.order_by().union(redirects.order_by()).exists()
+    return True
 
 
 @registry.filter

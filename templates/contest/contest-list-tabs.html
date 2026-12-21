@@ -1,20 +1,31 @@
 {% extends "tabs-base.html" %}
+{% from "ui-icons.html" import icon %}
 
-{% block post_tab_spacer %}
+{% block tab_actions %}
     {% if tab == 'calendar' %}
-        <div class="calendar-nav">
+        <nav class="calendar-nav" aria-label="{{ _('Contest calendar') }}">
             {% if prev_month %}
-                <a href="{{ url('contest_calendar', prev_month.year, prev_month.month) }}">&laquo; {{ _('Prev') }}</a>
+                <a href="{{ url('contest_calendar', prev_month.year, prev_month.month) }}" rel="prev"
+                   aria-label="{{ _('Previous month') }}" title="{{ _('Previous month') }}">
+                    {{ icon('back', 18) }} <span>{{ _('Previous month') }}</span>
+                </a>
             {% endif %}
             {% if not (curr_month.year == now.year and curr_month.month == now.month) %}
-                <a href="{{ url('contest_calendar', now.year, now.month) }}"> {{ _('Today') }}</a>
+                <a href="{{ url('contest_calendar', now.year, now.month) }}">{{ _('Today') }}</a>
             {% endif %}
             {% if next_month %}
-                <a href="{{ url('contest_calendar', next_month.year, next_month.month) }}">{{ _('Next') }} &raquo;</a>
+                <a href="{{ url('contest_calendar', next_month.year, next_month.month) }}" rel="next"
+                   aria-label="{{ _('Next month') }}" title="{{ _('Next month') }}">
+                    <span>{{ _('Next month') }}</span> {{ icon('arrow', 18) }}
+                </a>
             {% endif %}
-            {% if prev_month or next_month %}|{% endif %}
-            <a href="{{ url('contest_ical') }}">{{ _("Export") }}</a>
-        </div>
+            <div class="calendar-actions">
+                {% if hide_private_contests %}
+                    <a href="{{ request.path }}?hide_private_contests=false">{{ _('Include private contests') }}</a>
+                {% endif %}
+                <a href="{{ url('contest_ical') }}">{{ icon('download', 18) }} {{ _('Export calendar') }}</a>
+            </div>
+        </nav>
     {% endif %}
 {% endblock %}
 
@@ -24,7 +35,7 @@
     {% endif %}
     {{ make_tab('list', 'fa-list', url('contest_list'), _('List')) }}
     {{ make_tab('calendar', 'fa-calendar', url('contest_calendar', now.year, now.month), _('Calendar')) }}
-    {% if request.user.is_staff and (perms.judge.edit_all_contest or perms.judge.edit_own_contest) %}
+    {% if request.user.is_staff and perms.judge.edit_own_contest %}
         {{ make_tab('admin', 'fa-edit', url('admin:judge_contest_changelist'), _('Admin')) }}
     {% endif %}
 {% endblock %}

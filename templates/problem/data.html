@@ -68,6 +68,7 @@
 {% block body %}
     {% include "messages.html" %}
     <form id="problem-data" method="post" enctype="multipart/form-data" class="editor-form" data-guard-draft
+          {% if data_form.is_bound %}data-unsaved{% endif %}
           data-limit="{{ testcase_limit }}" data-soft-limit="{{ testcase_soft_limit }}"
           data-row-budget="{{ row_budget }}" data-max-forms="{{ cases_formset.absolute_max }}"
           {% if field_limit is not none %}data-field-limit="{{ field_limit }}"{% endif %}

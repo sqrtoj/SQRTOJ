@@ -3,7 +3,8 @@
 {% from "ui-icons.html" import icon %}
 
 {% block title_row %}
-    {% if request.user.is_authenticated and (request.profile.can_tag_problems or request.user.is_superuser) %}
+    {% if request.user.is_authenticated and (request.profile.can_tag_problems or
+                                            (request.user.is_staff and perms.judge.change_tagproblem)) %}
         {% set tab = 'list' %}
         {% include "tag/tag-list-tabs.html" %}
     {% else %}
@@ -40,11 +41,7 @@
                                 {% else %}<span>{{ _('No tags') }}</span>{% endfor %}
                             </div>
                         </td>
-                        <td>
-                            <a href="{{ problem.link }}" aria-label="{{ problem.judge or _('Online Judge') }} · {{ problem.name }}">
-                                {{ problem.judge or _('Online Judge') }} ↗
-                            </a>
-                        </td>
+                        <td>{% include "tag/source.html" %}</td>
                     </tr>
                 {% endfor %}
             </tbody>

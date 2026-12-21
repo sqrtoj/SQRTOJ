@@ -1,7 +1,7 @@
 {% load i18n admin_navigation %}
 {% if cl.search_fields %}
     <form id="changelist-search" method="get" role="search">
-        <label for="searchbar" class="staff-sr-only">{% trans "Search" %} · {{ cl.opts.verbose_name_plural }}</label>
+        <label for="searchbar" class="staff-sr-only">{% trans "Search" %} · {{ cl.opts|admin_model_label }}</label>
         <input type="search" name="{{ search_var }}" id="searchbar" placeholder="{% trans 'Search' %}…" value="{{ cl.query }}">
         {% for key, value in cl.params.items %}
             {% if key != search_var %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}

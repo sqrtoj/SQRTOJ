@@ -32,6 +32,18 @@ class ErrorPageTests(SimpleTestCase):
                 self.assertEqual(b'href="/submissions/"' in response.content, code == 500)
                 self.assertEqual(reverse('auth_login').encode() in response.content, code == 403)
 
+    def test_recovery_uses_the_site_default_or_the_signed_in_profile_without_context_processors(self):
+        with self.settings(DMOJ_DEFAULT_SITE_PALETTE='summer'):
+            response = error.error403(self.request)
+            self.assertContains(response, 'data-palette="summer" data-theme="auto"', status_code=403)
+        self.request.user = SimpleNamespace(is_authenticated=True, pk=42, is_superuser=False)
+        self.request.profile = SimpleNamespace(site_palette='summer', site_theme='light')
+        for code in (400, 403, 404, 500):
+            with self.subTest(code=code):
+                response = getattr(error, 'error%d' % code)(self.request)
+                self.assertContains(response, 'data-palette="summer" data-theme="light"', status_code=code)
+                self.assertContains(response, 'sqrtoj.density.42', status_code=code)
+
     def test_error_before_authentication_is_still_readable(self):
         del self.request.user
         self.assertContains(error.error400(self.request), 'HTTP 400', status_code=400)

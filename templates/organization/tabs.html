@@ -1,5 +1,7 @@
 {% extends "tabs-base.html" %}
 
+{% block tabs_class %} section-tabs{% endblock %}
+
 {% block tabs %}
     {% if request.organization is not defined %}
         {{ make_tab('home', 'fa-info-circle', organization.get_absolute_url(), _('Home')) }}

@@ -49,7 +49,8 @@ from judge.utils.pdfoid import PDF_RENDERING_ENABLED, render_statement_pdf
 from judge.utils.problems import hot_problems, statement_context, user_attempted_ids, user_completed_ids
 from judge.utils.strings import safe_float_or_none, safe_int_or_none
 from judge.utils.tickets import own_ticket_filter
-from judge.utils.views import QueryStringSortMixin, SingleObjectFormView, TitleMixin, add_file_response, generic_message
+from judge.utils.views import DraftUpdateView, QueryStringSortMixin, SingleObjectFormView, TitleMixin, \
+    add_file_response, generic_message
 from judge.views.widgets import pdf_statement_uploader, submission_uploader
 from judge.widgets import MartorWidget
 
@@ -732,9 +733,7 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
         form_data = getattr(form, 'cleaned_data', form.initial)
         if 'language' in form_data:
             form.fields['source'].widget.mode = form_data['language'].ace
-        # Auto follows the live site switch. Explicit editor themes remain independent.
-        theme = self.request.profile.ace_theme
-        form.fields['source'].widget.theme = None if theme == 'auto' else theme
+        form.fields['source'].widget.theme = self.request.profile.resolved_ace_theme
 
         return form
 
@@ -1103,7 +1102,7 @@ class ProblemUpdatePolygon(ProblemImportPolygon, ProblemMixin, SingleObjectMixin
         return super().dispatch(request, *args, **kwargs)
 
 
-class ProblemEdit(ProblemMixin, TitleMixin, UpdateView):
+class ProblemEdit(ProblemMixin, TitleMixin, DraftUpdateView):
     template_name = 'problem/editor.html'
     model = Problem
     form_class = ProblemEditForm
@@ -1214,7 +1213,7 @@ class ProblemEdit(ProblemMixin, TitleMixin, UpdateView):
                     problem_id = problem.id
                     transaction.on_commit(lambda: rescore_problem.delay(problem_id, publicity_changed))
 
-            return HttpResponseRedirect(reverse('problem_detail', args=[self.object.code]))
+            return HttpResponseRedirect(reverse('problem_detail', args=[problem.code]))
 
         return self.render_to_response(self.get_context_data(
             object=self.object,

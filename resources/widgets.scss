@@ -209,26 +209,59 @@ input[type=checkbox], input[type=radio] {
 
 .copy-clipboard {
     display: flex;
+    flex-flow: row-reverse wrap;
     align-items: flex-start;
-    gap: var(--space-2);
     margin-block: var(--space-4);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-surface-alt);
 
     > pre {
-        flex: 1;
+        // Move the actions above the sample before taking space from the text.
+        flex: 1 0 auto;
         min-width: 0;
+        max-width: 100%;
         margin: 0;
         padding: var(--space-3) var(--space-4);
         border: 0;
         background: transparent;
+        &:focus-visible { outline-offset: -3px; }
+    }
+    .sample-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        max-width: 100%;
+    }
+    &:has(> pre[tabindex], .sample-wrap[aria-pressed=true]) .sample-actions {
+        flex-basis: 100%;
+        justify-content: space-between;
+    }
+    button {
+        min-height: var(--target);
+        max-width: 100%;
+        padding-inline: var(--space-3);
+        overflow-wrap: anywhere;
+        font-size: var(--text-xs);
+        &:focus-visible { outline-offset: -3px; }
     }
     .btn-clipboard {
-        flex-shrink: 0;
-        min-height: var(--target);
-        padding-inline: var(--space-3);
-        font-size: var(--text-xs);
+        // Reserve the translated feedback width even when the idle label is shorter.
+        display: grid;
+        justify-items: end;
+        gap: 0;
+        .copy-label, &::before, &::after { grid-area: 1 / 1; }
+        &::before { content: attr(data-done); visibility: hidden; }
+        &::after { content: attr(data-failed); visibility: hidden; }
+    }
+    &:not(:has(> pre[tabindex])) .sample-wrap[aria-pressed=false]:not(:focus) { display: none; }
+    &:has(.sample-wrap[aria-pressed=true]) {
+        .sample-wrap { color: var(--color-text); background: var(--color-border); }
+        > pre {
+            flex-basis: 100%;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
     }
 }
 
@@ -252,17 +285,17 @@ button.copy-failed { color: var(--color-danger); }
 
     > ul {
         display: flex;
+        flex-wrap: wrap;
         align-items: stretch;
-        gap: var(--space-5);
-        overflow-x: auto;
+        gap: 0 var(--space-5);
         min-width: 0;
         max-width: 100%;
         margin: 0;
         padding: 0;
         list-style: none;
-        overscroll-behavior-inline: contain;
     }
 
+    .tab { min-width: 0; }
     .tab > a, .tab > span {
         min-width: var(--target);
         justify-content: center;
@@ -272,7 +305,7 @@ button.copy-failed { color: var(--color-danger); }
         min-height: var(--target);
         padding-inline: var(--space-1);
         color: var(--color-text-secondary);
-        white-space: nowrap;
+        overflow-wrap: anywhere;
         font: var(--weight-semibold) var(--text-md)/var(--leading-sm) var(--font-display);
         &:focus-visible { outline-offset: -3px; }
     }
@@ -286,7 +319,6 @@ button.copy-failed { color: var(--color-danger); }
 
 @media (max-width: 560px) {
     .tabs > ul {
-        flex-wrap: wrap;
         width: 100%;
         gap: 0 var(--space-4);
     }
@@ -296,6 +328,35 @@ button.copy-failed { color: var(--color-danger); }
             padding-inline: 0;
         }
         .tab-icon { display: none; }
+    }
+}
+
+// Balance whole destinations on crowded lists. Short lists keep their usual type and gaps.
+@media (max-width: 760px) {
+    .tabs > ul:has(> :nth-child(4)) {
+        display: block;
+        text-wrap: balance;
+        font-size: 0; // Only the explicit gaps between links count towards the line width.
+        --tab-gap: var(--space-3);
+        @media (max-width: 359px) {
+            &:has(> :nth-child(6)) { --tab-gap: var(--space-2); }
+        }
+        .tab {
+            display: inline-block;
+            vertical-align: top;
+            max-width: 100%;
+            text-wrap: wrap;
+            &:not(:last-child) {
+                max-width: calc(100% - var(--tab-gap));
+                margin-inline-end: var(--tab-gap);
+            }
+            > a, > span {
+                box-sizing: border-box;
+                max-width: 100%;
+                padding-inline: 0;
+                font-size: var(--text-sm);
+            }
+        }
     }
 }
 
@@ -591,49 +652,22 @@ details[open] > summary { color: var(--color-accent); }
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-5);
-    .editor-fields, .editor-record {
+    .editor-fields {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         align-items: start;
         gap: var(--space-5);
     }
-    .editor-record {
-        grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-        margin-block: var(--space-4);
-        border-top: 1px solid var(--color-border);
-        padding-top: var(--space-4);
-        .check-field { margin-top: calc(var(--space-5) + var(--space-1)); }
-    }
-    .contest-record { grid-template-columns: minmax(12rem, 2fr) repeat(3, minmax(0, 1fr)) auto; }
     .form-field-wide, [role=alert] { grid-column: 1 / -1; }
     summary { font-size: var(--text-md); font-weight: var(--weight-bold); min-height: var(--target); line-height: var(--target); }
-    @media (max-width: 960px) {
-        .contest-record { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        .contest-record > .form-field:first-of-type { grid-column: 1 / -1; }
-    }
     @media (max-width: 760px) {
-        .editor-fields, .editor-record { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-        .editor-record .check-field { margin-top: 0; }
+        .editor-fields { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
     }
 }
 
 .editor-form-compact { max-width: 52rem; margin-inline: auto; }
-.form-field select[multiple]:not(:has(option)):has(+ .user-batch) { display: none; }
-.user-batch {
-    summary { color: var(--color-accent); font-size: var(--text-sm); }
-    textarea { width: 100%; resize: vertical; }
-    .user-batch-fields { display: grid; gap: var(--space-2); }
-    [aria-busy=true] { cursor: progress; }
-}
-.user-matches {
-    font-size: var(--text-sm);
-    &:empty { display: none; }
-}
-.editor-form .editor-actions .btn-danger { margin-right: auto; }
+.editor-form .editor-actions .btn-danger[form] { margin-left: auto; }
 .editor-form h2 { margin: 0; }
-.editor-form .editor-record:has(input[name$="-DELETE"]:checked) {
-    background: var(--color-danger-bg);
-}
 
 .back-link {
     display: inline-flex;
@@ -706,26 +740,62 @@ details[open] > summary { color: var(--color-accent); }
     box-sizing: border-box;
     &::backdrop { background: color-mix(in srgb, var(--color-text), transparent 70%); }
 }
-.contest-tab-actions {
-    padding-bottom: var(--space-2);
-    &:not(:has(form)) { display: none; }
-}
-.tabs:has(.contest-tab-actions) {
+.section-tabs {
     gap: var(--space-2) var(--space-4);
-    align-items: flex-end;
-    h1 { flex: 1 1 100%; padding-bottom: 0; }
-    > ul:has(.contest-leave) { width: 100%; flex-wrap: wrap; gap: 0 var(--space-4); }
-    .contest-leave {
-        margin-left: auto;
-        button { color: var(--color-text-muted); padding-inline: var(--space-1); font-weight: var(--weight-medium); }
-        button:hover { color: var(--color-danger); background: var(--color-danger-bg); }
+    h1 { flex-basis: 100%; padding-bottom: 0; }
+    > ul { column-gap: var(--space-3); }
+    @media (max-width: 760px) {
+        column-gap: var(--space-2);
+        > ul { width: auto; flex: 1 1 auto; }
+        &:has(.contest-tab-actions) > ul { flex-basis: 100%; }
+        .tab > a, .tab > span { font-size: var(--text-sm); padding-inline: 0; }
     }
 }
 
-@media (max-width: 600px) {
-    .tabs:has(.contest-tab-actions) {
-        > ul { flex-wrap: wrap; }
-        .contest-tab-actions { margin-left: auto; padding-bottom: var(--space-1); }
+.section-tools {
+    position: relative;
+    margin-left: auto;
+    font-size: var(--text-sm);
+    summary { padding-inline: var(--space-2); }
+    > div {
+        position: absolute;
+        z-index: var(--z-dropdown);
+        right: 0;
+        width: min(16rem, 100vw - 2 * var(--gutter));
+        padding: var(--space-1);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+    }
+    a {
+        display: flex;
+        align-items: center;
+        min-height: var(--target);
+        padding-inline: var(--space-3);
+        color: var(--color-text);
+        font-weight: var(--weight-medium);
+        &:hover, &:focus-visible { background: var(--color-surface-alt); }
+        &:focus-visible { outline-offset: -3px; }
+        &.danger-link { color: var(--color-danger); }
+    }
+    &:has([aria-current]) summary, [aria-current] { color: var(--color-accent); }
+}
+
+.contest-tab-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-left: auto;
+    gap: var(--space-2) var(--space-4);
+    &:not(:has(form, details)) { display: none; }
+    .contest-leave button {
+        color: var(--color-text-secondary);
+        font-weight: var(--weight-medium);
+        &:hover { color: var(--color-danger); background: var(--color-danger-bg); }
+    }
+    @media (max-width: 760px) {
+        width: 100%;
+        &:has(form) { margin-top: var(--space-1); }
     }
 }
 

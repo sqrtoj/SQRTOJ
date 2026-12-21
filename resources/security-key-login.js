@@ -10,6 +10,7 @@
     let pending;
 
     function report(message, failed = false) {
+        feedback.setAttribute('role', 'status');
         feedback.classList.toggle('field-error', failed);
         feedback.textContent = message;
     }
@@ -85,8 +86,12 @@
         if (!response.value) stop(navigator.onLine ? '' : messages.offline, !navigator.onLine);
     });
     window.addEventListener('offline', () => stop(messages.offline, true));
+    window.addEventListener('online', () => {
+        if (feedback.textContent === messages.offline) report('');
+    });
     window.addEventListener('pagehide', () => stop());
     window.addEventListener('pageshow', event => { if (event.persisted) stop(); });
     document.getElementById('reload-webauthn').hidden = true;
     button.hidden = false;
+    if (feedback.getAttribute('role') === 'alert') button.focus();
 }());

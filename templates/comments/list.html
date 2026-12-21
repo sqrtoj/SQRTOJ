@@ -49,7 +49,9 @@
                 {% elif is_new_user %}
                     <p class="field-help">{{ interact_min_problem_count_msg }}</p>
                 {% else %}
-                    <form data-guard-draft class="comment-submit-form" method="post" data-code-warning="{{ _('This looks like source code. Post it as a comment?') }}"
+                    <form data-guard-draft class="comment-submit-form" method="post"
+                          {% if comment_form.is_bound and (comment_form.body.value() or '')|trim %}data-unsaved{% endif %}
+                          data-code-warning="{{ _('This looks like source code. Post it as a comment?') }}"
                           data-offline="{{ _('You are offline. Reconnect and try again.') }}">
                         {% csrf_token %}
                         {{ comment_form.parent }}
@@ -65,7 +67,9 @@
                             {{ comment_form.body }}
                         {% endif %}
                         <div class="comment-actions">
-                            <span>{{ (_('Please read the [guidelines][0] before commenting.') + '\n\n  [0]: /about/comment/')|markdown('blog', strip_paragraphs=True) }}</span>
+                            {% if has_guide(site, '/about/comment/') %}
+                                <span>{{ (_('Please read the [guidelines][0] before commenting.') + '\n\n  [0]: /about/comment/')|markdown('blog', strip_paragraphs=True) }}</span>
+                            {% endif %}
                             <button type="submit">{{ _('Post comment') }}</button>
                         </div>
                         <div class="comment-feedback" role="alert"></div>

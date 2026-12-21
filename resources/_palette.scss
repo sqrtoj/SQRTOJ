@@ -105,7 +105,7 @@ $announcement_red: $error;
     --shadow-2: 0 4px 16px #{rgba($ink, .10)};
     --shadow-3: 0 12px 32px #{rgba($ink, .16)};
 
-    --icon-filter: #{if($is_light_theme, none, invert(1) hue-rotate(180deg))};
+    --icon-filter: #{if($is_light_theme, invert(0), invert(1) hue-rotate(180deg))};
     @each $level, $tone in (0: $color_user_submission_activity0, 1: $color_user_submission_activity1,
         2: $color_user_submission_activity2, 3: $color_user_submission_activity3, 4: $color_user_submission_activity4) {
         --activity-#{$level}: #{$tone};

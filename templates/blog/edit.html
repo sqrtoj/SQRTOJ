@@ -1,35 +1,32 @@
-{% extends "base.html" %}
-{% from "form-fields.html" import field_row, hidden_fields with context %}
+{% extends "task-form.html" %}
+{% set wide = true %}
+{% set cancel_url = post.get_absolute_url() if edit else (organization.get_absolute_url() if organization else url('blog_post_list')) %}
+{% set submit_label = _('Update') if edit else _('Create') %}
 
-{% block js_media %}{{ form.media.js }}{% endblock %}
-{% block media %}{{ form.media.css }}{% endblock %}
-
-{% block body %}
+{% block before_form %}
     {% if delete %}
         <form action="{{ url('blog_post_delete', post.id, post.slug) }}" method="post" id="delete-post"
-              data-confirm="{{ _('Are you sure you want to delete this blog post?') }}">
+              data-guard-submit data-confirm="{{ _('Are you sure you want to delete this blog post?') }}">
             {% csrf_token %}
         </form>
     {% endif %}
-    <form method="post" class="card editor-form editor-form-compact" data-guard-draft>
-        {% csrf_token %}
-        {% if edit and request.user.is_staff %}
-            <a href="{{ url('admin:judge_blogpost_change', object.id) }}">{{ _('Edit blog post in admin panel for more options') }}</a>
-        {% elif not edit %}
-            <div class="field-help">
-                {{ (_('Please read the [guidelines][0] before creating a new blog post.') + '\n\n  [0]: /about/blog/')|markdown('blog', strip_paragraphs=True) }}
-            </div>
-        {% endif %}
-        <div class="editor-fields">
-            {{ hidden_fields(form) }}
-            {% for field in form.visible_fields() %}
-                {{ field_row(field, wide=field.name in ('title', 'content')) }}
-            {% endfor %}
+{% endblock %}
+
+{% block fields %}
+    {% if edit and request.user.is_staff %}
+        <a href="{{ url('admin:judge_blogpost_change', object.id) }}">{{ _('Edit in admin') }}</a>
+    {% elif not edit and has_guide(site, '/about/blog/') %}
+        <div class="field-help">
+            {{ (_('Please read the [guidelines][0] before creating a new blog post.') + '\n\n  [0]: /about/blog/')|markdown('blog', strip_paragraphs=True) }}
         </div>
-        <div class="editor-actions">
-            {% if delete %}<button type="submit" class="btn-danger" form="delete-post">{{ _('Delete') }}</button>{% endif %}
-            <a class="button btn-secondary" href="{{ post.get_absolute_url() if edit else (organization.get_absolute_url() if organization else url('blog_post_list')) }}">{{ _('Cancel') }}</a>
-            <button type="submit">{{ _('Update') if edit else _('Create') }}</button>
-        </div>
-    </form>
+    {% endif %}
+    <div class="editor-fields">
+        {% for field in form.visible_fields() %}
+            {{ field_row(field, wide=field.name in ('title', 'content')) }}
+        {% endfor %}
+    </div>
+{% endblock %}
+
+{% block other_actions %}
+    {% if delete %}<button type="submit" class="btn-danger" form="delete-post">{{ _('Delete') }}</button>{% endif %}
 {% endblock %}

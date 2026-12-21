@@ -1,4 +1,4 @@
-from adminsortable2.admin import SortableAdminBase, SortableInlineAdminMixin
+from adminsortable2.admin import SortableInlineAdminMixin
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -122,33 +122,37 @@ class ContestProblemInline(SortableInlineAdminMixin, admin.TabularInline):
     fields = (
         'problem', 'points', 'partial', 'is_pretested', 'max_submissions',
         'frozen_subtasks', 'output_prefix_override', 'order',
-        'rejudge_column', 'rescore_column',
     )
-    readonly_fields = ('rejudge_column', 'rescore_column')
+    readonly_fields = ('grading_actions', 'rescore_action')
     form = ContestProblemInlineForm
     extra = 0
 
     def get_fields(self, request, obj=None):
-        fields = list(super().get_fields(request, obj))
-        editable = show_contest_tools(request, obj)
-        if not editable or not can_rejudge(request.user):
-            fields.remove('rejudge_column')
-        if not editable:
-            fields.remove('rescore_column')
-        return fields
+        if not show_contest_tools(request, obj):
+            return self.fields
+        column = 'grading_actions' if can_rejudge(request.user) else 'rescore_action'
+        return self.fields + (column,)
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related('problem')
 
-    @admin.display(description=_('Rejudge'))
-    def rejudge_column(self, obj):
-        return contest_action(obj, 'admin:judge_contest_rejudge', _('Rejudge'), obj.problem.code if obj.pk else '',
-                              _('Rejudge eligible submissions for this problem in this contest?'))
+    @admin.display(description=_('Actions'))
+    def grading_actions(self, obj):
+        return self.rescore_action(obj, include_rejudge=True)
 
-    @admin.display(description=_('Rescore'))
-    def rescore_column(self, obj):
-        return contest_action(obj, 'admin:judge_contest_rescore', _('Rescore'), obj.problem.code if obj.pk else '',
-                              _('Recalculate scores from the saved test results for this problem?'))
+    @admin.display(description=_('Actions'))
+    def rescore_action(self, obj, *, include_rejudge=False):
+        if not obj.pk:
+            return ''
+        code = obj.problem.code
+        rejudge = ''
+        if include_rejudge:
+            rejudge = contest_action(obj, 'admin:judge_contest_rejudge', _('Rejudge'), code,
+                                     _('Rejudge eligible submissions for this problem in this contest?'))
+        rescore = contest_action(obj, 'admin:judge_contest_rescore', _('Rescore'), code,
+                                 _('Recalculate scores from the saved test results for this problem?'))
+        return format_html('<span class="problem-actions"><code>{}</code><span>{}{}</span></span>',
+                           code, rejudge, rescore)
 
 
 class ContestAnnouncementInlineForm(ModelForm):
@@ -215,7 +219,7 @@ class ContestForm(ModelForm):
         }
 
 
-class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
+class ContestAdmin(NoBatchDeleteMixin, VersionAdmin):
     fieldsets = (
         (None, {'fields': ('key', 'name', 'authors', 'curators', 'testers')}),
         (_('Settings'), {'fields': ('is_visible', 'use_clarifications', 'push_announcements', 'disallow_virtual',

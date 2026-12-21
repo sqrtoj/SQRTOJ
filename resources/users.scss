@@ -187,7 +187,20 @@ span.organization { font-size: var(--text-xs); }
     img { width: var(--space-8); }
 }
 
-.settings-jump.button { display: none; }
+.settings-jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+    margin-bottom: var(--heading-gap);
+    font-size: var(--text-sm);
+    a {
+        display: inline-flex;
+        align-items: center;
+        min-width: var(--target);
+        min-height: var(--target);
+        font-weight: var(--weight-semibold);
+    }
+}
 
 .profile-settings {
     display: grid;
@@ -195,21 +208,18 @@ span.organization { font-size: var(--text-xs); }
     grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
     gap: var(--section-gap) var(--space-7);
     font-size: var(--text-sm);
-    h2 { padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-rule); }
-    h3 { font: var(--weight-semibold) var(--text-lg)/var(--leading-lg) var(--font-display); }
+    h2 { margin: 0; font-size: var(--text-lg); }
+    h2:target { color: var(--color-accent); }
+    h3 { margin: var(--space-2) 0 0; font-size: var(--text-md); }
+    form > section + section { margin-top: var(--space-4); }
     aside > .button { align-self: flex-start; }
     form, aside, fieldset { min-width: 0; }
     .settings-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+    .settings-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
     .settings-save { align-self: flex-start; }
     fieldset { margin: 0; padding: 0; border: none; }
-    legend { font-weight: var(--weight-bold); }
-    .sortedm2m-container, .sortedm2m-container .selector-filter, ul.sortedm2m {
-        width: 100%;
-        max-width: 100%;
-        box-sizing: border-box;
-    }
-    ul.sortedm2m { max-height: 16rem; overflow-y: auto; }
-    .sortedm2m-container input[type=text] { width: 100%; }
+    fieldset > .field-error { margin-bottom: var(--space-3); }
+    legend { margin-bottom: var(--space-2); font-weight: var(--weight-bold); }
     label:has(input[type=checkbox]), .account-links a {
         display: flex;
         align-items: center;
@@ -221,7 +231,6 @@ span.organization { font-size: var(--text-xs); }
     .webauthn-delete { color: var(--color-danger); min-height: var(--target); }
     .key-row { justify-content: space-between; overflow-wrap: anywhere; }
     #key-list:not(:has(.key-row)) { display: none; }
-    #account { scroll-margin-top: calc(var(--nav-height) + var(--target)); }
     #key-form { min-width: 0; flex-wrap: wrap; }
     #key-form input { flex: 1 1 12rem; min-width: 0; }
     #key-refresh { align-self: flex-start; }
@@ -229,7 +238,6 @@ span.organization { font-size: var(--text-xs); }
 }
 
 @media (max-width: 920px) {
-    .settings-jump.button { display: inline-flex; margin-bottom: var(--space-3); }
     .profile-settings { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {

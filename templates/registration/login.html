@@ -16,7 +16,7 @@
                 </div>
             {% endif %}
             {% if not oauth_only %}
-                <form action="" method="post" class="auth-form">
+                <form action="" method="post" class="auth-form" data-guard-submit>
                     {% csrf_token %}
                     {{ auth_field(form.username, _('Username'), 'username') }}
                     {{ auth_field(form.password, _('Password'), 'current-password') }}

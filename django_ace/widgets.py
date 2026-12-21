@@ -13,13 +13,14 @@ from django.utils.translation import gettext as _
 
 class AceWidget(forms.Textarea):
     def __init__(self, mode=None, theme=None, wordwrap=False, width='100%', height='300px',
-                 no_ace_media=False, *args, **kwargs):
+                 no_ace_media=False, *args, show_exit_hint=True, **kwargs):
         self.mode = mode
         self.theme = theme
         self.wordwrap = wordwrap
         self.width = width
         self.height = height
         self.ace_media = not no_ace_media
+        self.show_exit_hint = show_exit_hint
         super(AceWidget, self).__init__(*args, **kwargs)
 
     @property
@@ -42,6 +43,8 @@ class AceWidget(forms.Textarea):
         }
         if self.mode:
             ace_attrs['data-mode'] = self.mode
+        if self.show_exit_hint:
+            ace_attrs['data-exit-hint'] = _('Esc, then Tab to leave the editor.')
         if self.theme:
             ace_attrs['data-theme'] = self.theme
         ace_attrs['data-default-light-theme'] = settings.ACE_DEFAULT_LIGHT_THEME

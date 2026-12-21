@@ -2,11 +2,13 @@ from types import SimpleNamespace
 
 import pyotp
 from django.contrib.auth.models import AnonymousUser
+from django.http import QueryDict
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils.translation import override
 from lxml.html import fromstring
 
+from judge.forms import ProfileForm
 from judge.models import WebAuthnCredential
 from judge.models.tests.util import create_organization, create_user
 from judge.social_auth import get_username_password, make_profile
@@ -108,11 +110,36 @@ class AccountFlowTestCase(TestCase):
     def test_two_factor_enrollment_renders_qr_and_associates_errors(self):
         self.client.force_login(create_user('enrollment'))
         url = reverse('enable_2fa')
-        self.assertContains(self.client.get(url), 'src="data:image/png;base64,')
+        page = self.client.get(url)
+        self.assertContains(page, 'src="data:image/png;base64,')
+        form, = fromstring(page.content).xpath('//form[@id="totp-enable-form" and @data-guard-submit]')
+        self.assertTrue(form.xpath('.//img[@width="256" and @height="256"]'))
+        self.assertTrue(form.xpath('.//input[@inputmode="numeric" and not(@autofocus)]'))
         response = self.client.post(url, {'totp_or_scratch_code': 'bad'})
-        self.assertContains(response, 'aria-describedby="verification-error"')
+        doc = fromstring(response.content)
+        self.assertTrue(doc.xpath('//input[@autofocus and @aria-describedby="verification-error"]'))
         self.assertContains(response, 'id="verification-error"')
         self.assertContains(response, 'href="%s"' % reverse('user_edit_profile'))
+
+    def test_sign_in_and_password_forms_guard_interrupted_submissions(self):
+        for action in ('auth_login', 'password_reset'):
+            page = self.client.get(reverse(action))
+            self.assertTrue(fromstring(page.content).xpath('//form[@class="auth-form" and @data-guard-submit]'))
+
+    def test_second_factor_choices_match_remaining_codes(self):
+        user = create_user('backup')
+        user.profile.is_webauthn_enabled = True
+        user.profile.save(update_fields=['is_webauthn_enabled'])
+        self.client.force_login(user)
+        url = reverse('login_2fa')
+        for codes, offered in [('[]', False), ('["example"]', True)]:
+            with self.subTest(codes=codes):
+                user.profile.scratch_codes = codes
+                user.profile.save(update_fields=['scratch_codes'])
+                doc = fromstring(self.client.get(url).content)
+                self.assertEqual(bool(doc.xpath('//input[@name="totp_or_scratch_code"]')), offered)
+                self.assertFalse(doc.xpath('//input[@name="totp_or_scratch_code" and @inputmode="numeric"]'))
+                self.assertTrue(doc.xpath('//button[@id="use-webauthn"]'))
 
     def test_two_factor_login_returns_to_requested_page(self):
         user = create_user('twofactor')
@@ -144,6 +171,13 @@ class AccountFlowTestCase(TestCase):
         self.assertTrue(form.xpath('.//input[@name="totp_or_scratch_code" and @autocomplete="one-time-code"]'))
         self.assertTrue(form.xpath('.//input[@name="webauthn_response" and not(@value)]'))
         self.assertTrue(form.xpath('.//*[@role="status"]'))
+        failed = self.client.post(reverse('login_2fa'), {'webauthn_response': 'invalid-test-response'})
+        doc = fromstring(failed.content)
+        self.assertTrue(doc.xpath('//*[@id="webauthn-feedback" and @role="alert"]'))
+        self.assertTrue(doc.xpath('//button[@id="use-webauthn" and @aria-describedby="webauthn-feedback"]'))
+        self.assertFalse(doc.xpath('//input[@name="totp_or_scratch_code" and @aria-invalid]'))
+        self.assertNotContains(failed, 'invalid-test-response')
+        self.assertFalse(self.client.session.get('2fa_passed'))
 
     def test_security_key_only_sign_in_has_a_recoverable_error_and_no_code_prompt(self):
         user = create_user('keyonly')
@@ -217,6 +251,7 @@ class SocialAccountTests(TestCase):
         data = {**self.settings, 'organizations': [team.pk]}
         invalid = self.profile({**data, 'timezone': 'Unknown/Zone'})
         self.assertContains(invalid, 'data-entered="Unknown/Zone"')
+        self.assertContains(invalid, 'data-unsaved', count=1)
         self.assertNotContains(invalid, 'data-detect')
         doc = fromstring(invalid.content)
         self.assertTrue(doc.xpath('//input[@name="organizations" and @value="%s" and @checked]' % team.pk))
@@ -224,8 +259,73 @@ class SocialAccountTests(TestCase):
         page = self.profile({**data, 'site_theme': 'unknown'})
         self.assertContains(page, 'value="Asia/Tokyo" selected')
         self.assertContains(page, 'aria-describedby="id_site_theme-error"')
+        unavailable = self.profile({**data, 'organizations': [hidden.pk]})
+        doc = fromstring(unavailable.content)
+        self.assertTrue(doc.xpath('//fieldset[@aria-describedby="organizations-error"]'))
+        self.assertTrue(doc.xpath('//input[@type="search" and @aria-describedby="organizations-error"]'))
+        self.assertTrue(doc.xpath('//*[@id="organizations-error" and @role="alert"]'))
+        self.assertTrue(doc.xpath('//*[@class="registration-choices" and @tabindex="-1"]//input[@type="checkbox"]'))
         self.assertIsNone(self.profile(data))
         self.assertEqual(list(self.reader.profile.organizations.all()), [team])
+
+
+class ProfileOrganizationTests(TestCase):
+    fixtures = ['language_all.json']
+
+    def setUp(self):
+        self.user = create_user('reader')
+        self.first = create_organization('first', is_open=True, is_unlisted=False)
+        self.second = create_organization('second', is_open=True, is_unlisted=False)
+        self.hidden = create_organization('private')
+        self.order = [str(self.second.pk), str(self.first.pk)]
+        self.client.force_login(self.user)
+        self.url = reverse('user_edit_profile')
+        self.fields = {
+            'language': self.user.profile.language_id, 'timezone': 'Asia/Tokyo', 'site_theme': 'dark',
+            'site_palette': 'summer', 'ace_theme': 'auto', 'organizations': self.order,
+        }
+
+    def test_picker_preserves_selection_order_on_save_and_error(self):
+        self.assertRedirects(self.client.post(self.url, self.fields), self.url)
+        self.assertEqual(list(self.user.profile.organizations.all()), [self.second, self.first])
+        saved = self.client.get(self.url)
+        rejected = self.client.post(self.url, {**self.fields, 'timezone': 'bad'})
+        self.assertNotContains(saved, 'data-unsaved')
+        self.assertContains(rejected, 'data-unsaved', count=1)
+        for page in (saved, rejected):
+            self.assertContains(page, 'organization-picker.js', count=1)
+            self.assertNotContains(page, 'sortedm2m/widget')
+            select = fromstring(page.content).xpath('//select[@name="organizations" and @multiple]')[0]
+            self.assertEqual(select.xpath('./option[@selected]/@value'), self.order)
+            self.assertNotIn(str(self.hidden.pk), select.xpath('./option/@value'))
+
+    def test_picker_accepts_legacy_values_and_keeps_membership_rules(self):
+        form = ProfileForm(instance=self.user.profile)
+        field = form.fields['organizations']
+        for query in ('organizations=' + ','.join(self.order), 'organizations=' + '&organizations='.join(self.order)):
+            data = field.widget.value_from_datadict(QueryDict(query), {}, 'organizations')
+            self.assertEqual(field.clean(data), [self.second, self.first])
+        self.assertEqual(field.widget.value_from_datadict(QueryDict(''), {}, 'organizations'), [])
+        page = self.client.post(self.url, {**self.fields, 'organizations': [self.hidden.pk]})
+        doc = fromstring(page.content)
+        self.assertTrue(doc.xpath('//select[@name="organizations" and @aria-describedby="organizations-error"]'))
+        self.assertTrue(doc.xpath('//*[@id="organizations-error" and @role="alert"]'))
+        self.assertContains(page, 'One of the organizations is unavailable.')
+        self.assertFalse(self.user.profile.organizations.exists())
+
+    @override_settings(DMOJ_USER_MAX_ORGANIZATION_COUNT=1)
+    def test_membership_errors_are_next_to_the_picker_and_keep_the_saved_memberships(self):
+        self.first.admins.add(self.user.profile)
+        self.user.profile.organizations.add(self.first)
+        for selection, message in [(self.order, 'more than 1 public organization'), ([], 'cannot leave')]:
+            with self.subTest(selection=selection):
+                page = self.client.post(self.url, {**self.fields, 'organizations': selection})
+                doc = fromstring(page.content)
+                error, = doc.xpath('//fieldset/legend/following-sibling::*[1][@id="organizations-error"]')
+                self.assertIn(message, error.text_content())
+                selected = doc.xpath('//select[@name="organizations"]/option[@selected]/@value')
+                self.assertEqual(selected, selection)
+                self.assertEqual(list(self.user.profile.organizations.all()), [self.first])
 
 
 @override_settings(WEBAUTHN_RP_ID='testserver', DMOJ_REQUIRE_STAFF_2FA=True)
@@ -259,7 +359,14 @@ class SecuritySettingsTests(TestCase):
         self.enable_key()
         second = WebAuthnCredential.objects.create(user=self.user.profile, name='Another', cred_id='second',
                                                    public_key='unused', counter=0)
-        self.assertContains(self.client.get(self.url), 'class="webauthn-delete', count=2)
+        for language in ('en', 'vi'):
+            page = self.client.get(self.url, HTTP_ACCEPT_LANGUAGE=language)
+            buttons = fromstring(page.content).xpath('//button[@data-delete-url]')
+            self.assertEqual(len(buttons), 2)
+            for button in buttons:
+                self.assertNotIn('aria-label', button.attrib)
+                self.assertTrue(button.text.strip())
+                self.assertEqual(button.find('span').text, button.getparent().find('span').text)
         page = self.client.post(reverse('webauthn_delete', args=[second.pk]), HTTP_ACCEPT='application/json')
         data = page.json()
         self.assertTrue(data['webauthn'])

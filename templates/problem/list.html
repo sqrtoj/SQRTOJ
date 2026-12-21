@@ -150,8 +150,10 @@
                 {% endif %}
                 <button type="submit" class="btn-secondary" form="filter-form" name="clear" formnovalidate>{{ _('Clear filters') }}</button>
             {% else %}
-                <p>{{ _('No problems available.') }}</p>
-                <a href="{{ url('contest_list') }}">{{ _('All contests') }}</a>
+                {% block empty_problems %}
+                    <p>{{ _('No problems available.') }}</p>
+                    <a href="{{ url('contest_list') }}">{{ _('All contests') }}</a>
+                {% endblock %}
             {% endif %}
         </div>
     {% endif %}

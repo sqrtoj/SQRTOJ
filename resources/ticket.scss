@@ -1,11 +1,3 @@
-#ticket-form {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    margin: 0 auto;
-    max-width: 52rem;
-    gap: var(--space-5);
-}
-
 .ticket-heading, .ticket-toolbar, #ticket-retry, #message-reload {
     display: flex;
     flex-wrap: wrap;

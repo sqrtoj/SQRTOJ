@@ -105,7 +105,7 @@
                 {{ form.judge }}{{ form.judge.errors }}
             </div>
             <p class="editor-help" id="editor-help" hidden>
-                {{ icon('keyboard') }} {{ _('Esc to leave the editor. Ctrl or Command + Enter to submit.') }}
+                {{ icon('keyboard') }} {{ _('Esc to go forward, Shift + Esc to go back. Ctrl or Command + Enter to submit.') }}
             </p>
             <button type="submit" {% if request.in_contest and submissions_left == 0 %}disabled{% endif %}>
                 {{ icon('send', 18) }} <span>{{ _('Submit solution') }}</span>

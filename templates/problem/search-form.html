@@ -12,7 +12,7 @@
     <div class="query-bar">
         <label class="search-input">
             {{ icon('search') }}<span class="visually-hidden">{{ _('Search problems') }}</span>
-            <input id="search" type="search" name="search" value="{{ search_query or '' }}" placeholder="{{ _('Problem name or code') }}"
+            <input id="search" type="search" name="search" value="{{ search_query or '' }}" placeholder="{{ _('Name or code') }}"
                    {% if search_error %}aria-invalid="true" aria-describedby="search-error"{% endif %}>
         </label>
         <button type="submit">{{ _('Search') }}</button>

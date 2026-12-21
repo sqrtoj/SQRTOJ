@@ -4,3 +4,8 @@
     {% set tab = 'suggest_list' %}
     {% include "problem/problem-list-tabs.html" %}
 {% endblock %}
+
+{% block empty_problems %}
+    <p>{{ _('No suggested problems yet.') }}</p>
+    <a href="{{ url('problem_list') }}">{{ _('All problems') }}</a>
+{% endblock %}

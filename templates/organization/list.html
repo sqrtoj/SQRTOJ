@@ -28,7 +28,11 @@
                             <tr>
                                 <td class="organization-name"><a href="{{ org.get_absolute_url() }}">{{ org.name }}</a></td>
                                 <td>{{ org.performance_points|floatformat(2) }}</td>
-                                <td><a href="{{ org.get_users_url() }}" aria-label="{{ org.name }} · {{ _('Members') }} ({{ org.member_count }})">{{ org.member_count }}</a></td>
+                                <td>
+                                    <a href="{{ org.get_users_url() }}">
+                                        {{ org.member_count }} <span class="visually-hidden">{{ _('Members') }} · {{ org.name }}</span>
+                                    </a>
+                                </td>
                             </tr>
                         {% endfor %}
                     </tbody>

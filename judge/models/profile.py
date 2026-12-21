@@ -287,14 +287,10 @@ class Profile(models.Model):
                 return True
         return False
 
-    @cached_property
+    @property
     def resolved_ace_theme(self):
-        if self.ace_theme != 'auto':
-            return self.ace_theme
-        if self.site_theme != 'auto':
-            return settings.DMOJ_THEME_DEFAULT_ACE_THEME.get(self.site_theme)
-        # This must be resolved client-side using prefers-color-scheme.
-        return None
+        # Auto follows the live site switch, including a per-device override.
+        return None if self.ace_theme == 'auto' else self.ace_theme
 
     @cached_property
     def registered_contest_ids(self):
@@ -517,6 +513,9 @@ class OrganizationRequest(models.Model):
         ('R', _('Rejected')),
     ))
     reason = models.TextField(verbose_name=_('reason'))
+
+    def __str__(self):
+        return f'@{self.user.username} · {self.organization.name}'
 
     class Meta:
         verbose_name = _('organization join request')

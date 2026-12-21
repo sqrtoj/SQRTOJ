@@ -18,7 +18,7 @@
              data-status-url="{{ url('task_status_ajax') }}?id={{ task_id }}" data-redirect="{{ redirect }}"
              data-session="{{ _('Your session may have expired. Refresh to continue.') }}"
              data-working="{{ _('Processing') }}" data-complete="{{ _('Completed!') }}" data-failed="{{ _('Failed!') }}">
-        {% if message %}<p>{{ message }}</p>{% endif %}
+        {% if active and message %}<p id="task-message">{{ message }}</p>{% endif %}
         <p id="task-stage" role="status">
             {% if active %}{{ task_status.stage or _('Processing') }}{% elif task_status.code == 'SUCCESS' %}{{ _('Completed!') }}{% else %}{{ _('Failed!') }}{% endif %}
         </p>
@@ -30,7 +30,7 @@
         <p id="task-error" class="field-error" role="alert"{% if not task_status.error %} hidden{% endif %}>{{ task_status.error or '' }}</p>
         <div class="u-cluster">
             {% if active %}<a class="button btn-secondary" id="task-refresh" href="{{ request.get_full_path() }}">{{ _('Refresh') }}</a>{% endif %}
-            <a class="button btn-ghost" href="{{ return_url }}">{{ _('Back') if redirect else _('Home') }}</a>
+            <a class="button btn-ghost" href="{{ return_url }}">{{ _('Home') if return_url == url('home') else _('Back') }}</a>
         </div>
     </section>
 {% endblock %}

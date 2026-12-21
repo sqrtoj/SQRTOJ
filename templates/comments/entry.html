@@ -60,7 +60,9 @@
                 <div>
                     <a class="button btn-ghost" href="{{ url('comment_edit', node.id) }}">{{ _('Edit') }}</a>
                     <button type="button" class="button btn-ghost" hidden data-votes="{{ url('comment_votes_ajax', node.id) }}" aria-haspopup="dialog">{{ _('Votes') }}</button>
-                    <a class="button btn-ghost" href="{{ url('admin:judge_comment_change', node.id) }}">{{ _('Admin') }}</a>
+                    {% if request.user.is_staff %}
+                        <a class="button btn-ghost" href="{{ url('admin:judge_comment_change', node.id) }}">{{ _('Admin') }}</a>
+                    {% endif %}
                     <button type="button" class="button btn-ghost" hidden data-hide="{{ url('comment_hide') }}"
                             data-confirm="{{ _('Hide this comment and all its replies?') }}"
                             data-draft="{{ _('This thread has an unsent reply. Post it or clear the draft before hiding the thread.') }}"

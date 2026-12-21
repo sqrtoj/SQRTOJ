@@ -4,7 +4,5 @@
 {% set submit_label = _('Create') %}
 
 {% block after_fields %}
-    <p class="field-help">{{ _('If no problem is created after 2 to 3 minutes, please open a ticket, or contact the admin for further information.') }}
-        <a href="{{ url('new_issue_ticket') }}">{{ _('Open a ticket') }}</a>
-    </p>
+    {% if form.errors %}<a class="back-link" href="{{ url('new_issue_ticket') }}">{{ _('Open a ticket') }}</a>{% endif %}
 {% endblock %}

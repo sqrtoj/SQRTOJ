@@ -1,97 +1,75 @@
-{% extends "base.html" %}
-{% set uses_select2 = true %}
-{% from "form-fields.html" import field_row, hidden_fields, repeated_fields with context %}
-
-{% block js_media %}
-{{ form.media.js }}
-
-{% include "editor-scripts.html" %}
-{% endblock %}
-
-{% block media %}
-{{ form.media.css }}
-{% endblock %}
+{% extends "editor-layout.html" %}
+{% set sections = {'time_limit': _('Limits and scoring'), 'statement_file': _('Files and categories'),
+                   'description': _('Problem statement'), 'testers': _('Access')} %}
+{% set cancel_url = url('problem_detail', object.code) if object else
+                    (url('problem_list_organization', organization.slug) if organization else url('problem_list')) %}
+{% set submit_label = _('Update') if object else _('Create') %}
 
 {% macro limit_row(row) %}
-    <div class="language-limit editor-record">
-        {{ hidden_fields(row) }}
-        {{ field_row(row.language, _('Language')) }}
-        {{ field_row(row.time_limit, _('Time limit (seconds)')) }}
-        {{ field_row(row.memory_limit, _('Memory limit (KiB)')) }}
-        {{ field_row(row.DELETE, _('Delete')) }}
-    </div>
+    {{ field_row(row.language, _('Language')) }}
+    {{ field_row(row.time_limit, _('Time limit (seconds)')) }}
+    {{ field_row(row.memory_limit, _('Memory limit (KiB)')) }}
 {% endmacro %}
 
-{% block body %}
+{% block extra_sections %}
+    <a href="#limit-heading">{{ _('Language limits') }}</a>
+    <a href="#editorial">{{ _('Editorial') }}</a>
+{% endblock %}
+
+{% block editor_links %}
     {% if request.user.is_staff or request.user.is_superuser or perms.judge.import_polygon_package %}
         <div class="editor-links">
             {% if request.user.is_staff %}
                 <a href="{{ url('admin:judge_problem_change', object.id) }}">{{ _('Admin') }}</a>
             {% endif %}
             {% if perms.judge.import_polygon_package %}
-                <a href="{{ url('problem_update_polygon', object.code) }}">{{ _('Update problem from Codeforces Polygon package') }}</a>
+                <a href="{{ url('problem_update_polygon', object.code) }}">{{ _('Update from Polygon') }}</a>
             {% endif %}
             {% if request.user.is_staff or request.user.is_superuser %}
                 <a href="{{ url('problem_translate', object.code, request.LANGUAGE_CODE) }}">{{ _('Translate problem') }}</a>
             {% endif %}
         </div>
     {% endif %}
-    <form data-guard-draft method="post" class="problem-editor editor-form" data-remove="{{ _('Remove') }}" enctype="multipart/form-data">
-        {% csrf_token %}
-        {% if form.errors or solution_formset.total_error_count() or lang_limit_formset.total_error_count() %}
-            <p class="field-error" role="alert">{{ _('Please correct the error below.') }}</p>
-        {% endif %}
-        {% block problem_fields %}
-        <div class="card editor-fields">
-            {{ hidden_fields(form) }}
-            {% for field in form.visible_fields() if field.name != 'additional_usernames' %}
-                {{ field_row(field, wide=field.name in ('description', 'testers')) }}
-            {% endfor %}
-        </div>
+{% endblock %}
 
-        {% endblock %}
-        <div id="statement-format" hidden data-url="{{ url('problem_ai_reformat', object.code) }}"
-             data-empty="{{ _('Description is empty.') }}" data-progress="{{ _('Formatting…') }}"
-             data-offline="{{ _('You are offline. Reconnect and try again.') }}"
-             data-failed="{{ _('Could not format the statement. Your draft is unchanged.') }}"
-             data-changed="{{ _('The statement changed while formatting. Your edits were kept.') }}"
-             data-same="{{ _('No formatting changes needed.') }}"
-             data-done="{{ _('Draft formatted. Review it before saving.') }}"
-             data-restored="{{ _('Original draft restored.') }}">
-            <button type="button" id="basic-format-btn" data-format="basic" title="{{ _('Basic Format') }}" aria-label="{{ _('Basic Format') }}">
-                <i class="fa fa-indent" aria-hidden="true"></i>
+{% block extra_fields %}
+    <div id="statement-format" hidden data-url="{{ url('problem_ai_reformat', object.code) }}"
+         data-empty="{{ _('Description is empty.') }}" data-progress="{{ _('Formatting…') }}"
+         data-offline="{{ _('You are offline. Reconnect and try again.') }}"
+         data-failed="{{ _('Could not format the statement. Your draft is unchanged.') }}"
+         data-changed="{{ _('The statement changed while formatting. Your edits were kept.') }}"
+         data-same="{{ _('No formatting changes needed.') }}"
+         data-done="{{ _('Draft formatted. Review it before saving.') }}"
+         data-restored="{{ _('Original draft restored.') }}">
+        <button type="button" id="basic-format-btn" data-format="basic" title="{{ _('Basic Format') }}" aria-label="{{ _('Basic Format') }}">
+            <i class="fa fa-indent" aria-hidden="true"></i>
+        </button>
+        {% if has_ai_reformat_api %}
+            <button type="button" id="ai-reformat-btn" data-format="ai" title="{{ _('AI Reformat') }}" aria-label="{{ _('AI Reformat') }}"
+                    data-consent="{{ _('Send the current statement to the configured AI service for formatting?') }}">
+                <i class="fa fa-magic" aria-hidden="true"></i>
             </button>
-            {% if has_ai_reformat_api %}
-                <button type="button" id="ai-reformat-btn" data-format="ai" title="{{ _('AI Reformat') }}" aria-label="{{ _('AI Reformat') }}"
-                        data-consent="{{ _('Send the current statement to the configured AI service for formatting?') }}">
-                    <i class="fa fa-magic" aria-hidden="true"></i>
-                </button>
-            {% endif %}
-            <span role="status"></span>
-            <button type="button" class="btn-ghost" data-cancel hidden>{{ _('Cancel') }}</button>
-            <button type="button" class="btn-ghost" data-undo hidden>{{ _('Undo formatting') }}</button>
-        </div>
-        <script src="{{ static('statement-format.js') }}" defer></script>
+        {% endif %}
+        <span role="status"></span>
+        <button type="button" class="btn-ghost" data-cancel hidden>{{ _('Cancel') }}</button>
+        <button type="button" class="btn-ghost" data-undo hidden>{{ _('Undo formatting') }}</button>
+    </div>
+    <script src="{{ static('statement-format.js') }}" defer></script>
 
-        <details class="card" id="language-limits"{% if lang_limit_formset.total_error_count() %} open{% endif %}>
-            <summary>{{ _('Language-specific resource limit') }}</summary>
-            {{ repeated_fields(lang_limit_formset, limit_row, 'add-limit', _('Add language')) }}
-        </details>
+    <details id="language-limits"{% if lang_limit_formset.total_error_count() %} open{% endif %}>
+        <summary id="limit-heading">{{ _('Language-specific resource limit') }}</summary>
+        {{ repeated_fields(lang_limit_formset, limit_row, 'language-limit', 'add-limit', _('Add language')) }}
+    </details>
 
-        <section class="card editor-fields">
-            <h2 class="form-field-wide" id="editorial">{{ _('Editorial') }}</h2>
-            {{ solution_formset.management_form }}
-            {% if solution_formset.non_form_errors() %}<div role="alert">{{ solution_formset.non_form_errors() }}</div>{% endif %}
-            {% for solution in solution_formset %}
-                {{ hidden_fields(solution) }}
-                {% for field in solution.visible_fields() %}
-                    {{ field_row(field, wide=field.name in ('authors', 'content')) }}
-                {% endfor %}
+    <section class="editor-fields">
+        <h2 class="form-field-wide" id="editorial" tabindex="-1">{{ _('Editorial') }}</h2>
+        {{ solution_formset.management_form }}
+        {% if solution_formset.non_form_errors() %}<div role="alert">{{ solution_formset.non_form_errors() }}</div>{% endif %}
+        {% for solution in solution_formset %}
+            {{ hidden_fields(solution) }}
+            {% for field in solution.visible_fields() %}
+                {{ field_row(field, wide=field.name in ('authors', 'content')) }}
             {% endfor %}
-        </section>
-        <div class="editor-actions">
-            <a class="button btn-secondary" href="{{ url('problem_detail', object.code) }}">{{ _('Cancel') }}</a>
-            <button type="submit">{{ _('Update') }}</button>
-        </div>
-    </form>
+        {% endfor %}
+    </section>
 {% endblock %}

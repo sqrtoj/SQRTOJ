@@ -1,3 +1,5 @@
+@use "ace-theme";
+
 .solution-title {
     display: flex;
     gap: var(--space-2) var(--space-4);
@@ -209,9 +211,7 @@
         &:has(+ .django-ace-widget.loading) { display: none; }
     }
     .django-ace-editor-fullscreen .django-ace-toolbar { flex-shrink: 0; max-height: 50dvh; overflow: auto; }
-    .ace_editor .ace_gutter { color: var(--color-text-muted); background: var(--color-surface-alt); }
-    .ace_editor .ace_gutter-active-line { color: var(--color-text); background: var(--color-accent-soft); }
-    .ace_editor .ace_marker-layer .ace_active-line { background: var(--color-accent-soft); }
+    .django-ace-widget:not([data-theme]) { @include ace-theme.automatic; }
     .django-ace-max_min { width: var(--target); height: var(--target); }
     .django-ace-widget.loading + textarea, .contest-source-editor {
         display: block;

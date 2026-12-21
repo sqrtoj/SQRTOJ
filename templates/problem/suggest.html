@@ -1,22 +1,17 @@
 {% extends "problem/editor.html" %}
+{% block extra_sections %}{% endblock %}
+{% block extra_fields %}{% endblock %}
 
-{% block body %}
-    {% if request.path == url('problem_suggest') or perms.judge.import_polygon_package %}
+{% block editor_links %}
+    {% set show_guide = request.path == url('problem_suggest') and has_guide(site, '/about/suggest_guide/') %}
+    {% if show_guide or perms.judge.import_polygon_package %}
         <div class="editor-links">
-            {% if request.path == url('problem_suggest') %}
+            {% if show_guide %}
                 <a href="/about/suggest_guide/">{{ _('How to suggest a problem') }}</a>
             {% endif %}
             {% if perms.judge.import_polygon_package %}
-                <a href="{{ url('problem_import_polygon') }}">{{ _('Import problem from Codeforces Polygon package') }}</a>
+                <a href="{{ url('problem_import_polygon') }}">{{ _('Import from Polygon') }}</a>
             {% endif %}
         </div>
     {% endif %}
-    <form data-guard-draft method="post" class="problem-editor editor-form" data-remove="{{ _('Remove') }}" enctype="multipart/form-data">
-        {% csrf_token %}
-        {{ self.problem_fields() }}
-        <div class="editor-actions">
-            <a href="{{ url('problem_list_organization', organization.slug) if organization else url('problem_list') }}" class="button btn-secondary">{{ _('Cancel') }}</a>
-            <button type="submit">{{ _('Create') }}</button>
-        </div>
-    </form>
 {% endblock %}

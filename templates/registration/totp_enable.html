@@ -2,10 +2,10 @@
 {% from "registration/fields.html" import verification_code %}
 
 {% block account_body %}
-    <form method="post" class="auth-form" id="totp-enable-form">
+    <form method="post" class="auth-form" id="totp-enable-form" data-guard-submit>
         {% csrf_token %}
         <p>{{ _('Scan this code with your authenticator app:') }}</p>
-        <img class="totp-qr-code" src="{{ qr_code }}" alt="{{ _('QR code') }}">
+        <img class="totp-qr-code" src="{{ qr_code }}" width="256" height="256" alt="{{ _('QR code') }}">
         <p>{{ _('Or enter this code manually:') }} <code class="totp-code">{{ totp_key }}</code></p>
         {% if scratch_codes %}
             <div class="scratch-codes">

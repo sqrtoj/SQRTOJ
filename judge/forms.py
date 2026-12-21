@@ -25,10 +25,11 @@ from django.utils.translation import gettext_lazy as _, ngettext_lazy
 
 from django_ace import AceWidget
 from judge.models import BlogPost, Contest, ContestAnnouncement, ContestProblem, Language, LanguageLimit, \
-    Organization, Problem, Profile, Solution, Submission, Tag, WebAuthnCredential
+    Organization, Problem, Profile, Solution, Submission, Tag, TagProblem, WebAuthnCredential
+from judge.utils.judge_api import APIError, OJAPI
 from judge.utils.subscription import newsletter_id
 from judge.utils.upload_security import validate_pdf_upload, validate_zip_upload
-from judge.widgets import HeavySelect2MultipleWidget, HeavySelect2Widget, MartorWidget, \
+from judge.widgets import HeavySelect2MultipleWidget, HeavySelect2Widget, MartorWidget, OrganizationPicker, \
     Select2MultipleWidget, Select2Widget
 
 TOTP_CODE_LENGTH = 6
@@ -63,6 +64,11 @@ two_factor_validators_by_length = {
 }
 
 
+ORGANIZATION_CHOICE_ERRORS = {
+    'invalid_choice': _('One of the organizations is unavailable. Check your selection and try again.'),
+}
+
+
 class ProfileForm(ModelForm):
     if newsletter_id is not None:
         newsletter = forms.BooleanField(label=_('Subscribe to contest updates'), initial=False, required=False)
@@ -72,7 +78,11 @@ class ProfileForm(ModelForm):
         model = Profile
         fields = ['about', 'display_badge', 'organizations', 'timezone', 'language', 'ace_theme',
                   'site_theme', 'site_palette', 'quick_submit_enabled']
-        widgets = {'about': MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('profile_preview')})}
+        widgets = {
+            'about': MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('profile_preview')}),
+            'organizations': OrganizationPicker(attrs={'aria-label': _('Affiliated organizations')}),
+        }
+        error_messages = {'organizations': ORGANIZATION_CHOICE_ERRORS}
 
         # Make sure that users cannot change their `about` in contest mode
         # because the user can put the solution in that profile
@@ -89,8 +99,8 @@ class ProfileForm(ModelForm):
                                   % settings.VNOJ_INTERACT_MIN_PROBLEM_COUNT)
         return self.cleaned_data['about']
 
-    def clean(self):
-        organizations = self.cleaned_data.get('organizations') or []
+    def clean_organizations(self):
+        organizations = self.cleaned_data['organizations']
         max_orgs = settings.DMOJ_USER_MAX_ORGANIZATION_COUNT
 
         if sum(org.is_open for org in organizations) > max_orgs:
@@ -98,7 +108,7 @@ class ProfileForm(ModelForm):
                                                 'You may not be part of more than {count} public organizations.',
                                                 max_orgs).format(count=max_orgs))
 
-        if self.instance.pk and 'organizations' in self.fields:
+        if self.instance.pk:
             selected_org_ids = {org.id for org in organizations}
             left_admin_orgs = list(
                 self.instance.admin_of.filter(
@@ -111,7 +121,7 @@ class ProfileForm(ModelForm):
                     % ', '.join(org.name for org in left_admin_orgs),
                 )
 
-        return self.cleaned_data
+        return organizations
 
     def __init__(self, *args, **kwargs):
         user = kwargs.pop('user', None)
@@ -252,9 +262,12 @@ class ProblemEditForm(UserListForm):
 
     def __init__(self, *args, **kwargs):
         super(ProblemEditForm, self).__init__(*args, **kwargs)
-        self.fields['statement_file'].help_text = _('Maximum file size is %s.') % filesizeformat(
-            settings.PDF_STATEMENT_MAX_FILE_SIZE,
-        )
+        limit = _('Maximum file size is %s.') % filesizeformat(settings.PDF_STATEMENT_MAX_FILE_SIZE)
+        self.fields['statement_file'].help_text = limit
+        if self.files.get('statement_file'):
+            self.fields['statement_file'].help_text = format_lazy(
+                '{} {}', _('Changes were not saved. Choose any new files again before saving.'), limit,
+            )
 
         # Only allow to public/private problem in organization
         if self.org_pk is None:
@@ -308,7 +321,13 @@ class ProblemEditForm(UserListForm):
                 attrs={'style': 'width: 100%'},
             ),
         }
+        labels = {
+            'time_limit': _('Time limit (seconds)'),
+            'memory_limit': _('Memory limit (KiB)'),
+        }
         help_texts = {
+            'time_limit': _('Fractional seconds are allowed, e.g. 1.5.'),
+            'memory_limit': _('For 256 MiB, enter 262144.'),
             'is_public': _(
                 'If public, all members in organization can view it. <strong>Set it as private '
                 'if you want to use it in a contest, otherwise, users can see the problem '
@@ -316,9 +335,7 @@ class ProblemEditForm(UserListForm):
             'code': _('Problem code, e.g: voi19_post'),
             'name': _('The full name of the problem, '
                       'as shown in the problem list. For example: VOI19 - A cong B'),
-            'points': _('Points awarded for problem completion. From 0 to 2. '
-                        'You can approximate: 0.5 is as hard as Problem 1 of VOI; 1 = Problem 2 of VOI; '
-                        '1.5 = Problem 3 of VOI.'),
+            'points': _('Points for a full solution.'),
         }
         error_messages = {
             'code': {
@@ -416,7 +433,10 @@ class ContestDownloadDataForm(DownloadDataForm):
 
 
 class ProblemSubmitForm(ModelForm):
-    source = CharField(max_length=1048576, required=False, widget=AceWidget(theme='twilight', no_ace_media=True))
+    source = CharField(
+        max_length=1048576, required=False,
+        widget=AceWidget(theme='twilight', no_ace_media=True, show_exit_hint=False),
+    )
     submission_file = forms.FileField(
         label=_('Source file'),
         required=False,
@@ -486,26 +506,37 @@ class ProblemSubmitForm(ModelForm):
 
 
 class TagProblemCreateForm(Form):
-    problem_url = forms.URLField(max_length=200,
-                                 label=_('Problem URL'),
-                                 help_text=_('Full URL to the problem, '
-                                             'e.g. https://oj.vnoi.info/problem/post'),
-                                 widget=forms.TextInput(attrs={'style': 'width:100%'}))
+    problem_url = forms.URLField(
+        max_length=TagProblem._meta.get_field('link').max_length, label=_('Problem URL'),
+        widget=forms.URLInput(attrs={'autocapitalize': 'none', 'spellcheck': 'false'}),
+    )
 
-    def __init__(self, problem_url=None, *args, **kwargs):
-        super(TagProblemCreateForm, self).__init__(*args, **kwargs)
+    def __init__(self, *args, problem_url=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['problem_url'].help_text = format_lazy(
+            _('Supported judges: {judges}'), judges=', '.join(name for code, name in settings.OJ_LIST),
+        )
         if problem_url is not None:
-            self.fields['problem_url'].required = True
             self.fields['problem_url'].initial = problem_url
+
+    def clean_problem_url(self):
+        url = self.cleaned_data['problem_url']
+        try:
+            data = OJAPI.get_problem_data(url)
+            self.problem_code = TagProblem._meta.get_field('code').clean(data['codename'], None)
+            self.judge = data['judge']
+        except (APIError, ValidationError):
+            raise ValidationError(_('Enter a problem link from a supported judge.'))
+        return url
 
 
 class TagProblemAssignForm(Form):
-    def get_choices():
-        return list(map(attrgetter('code', 'name'), Tag.objects.all()))
-
-    tags = MultipleChoiceField(
-        required=True,
-        choices=get_choices,
+    tags = forms.ModelMultipleChoiceField(
+        queryset=Tag.objects.order_by('pk'), to_field_name='code',
+        error_messages={
+            'required': _('Select at least one new tag.'),
+            'invalid_choice': _('A tag is no longer available. Check your selection and try again.'),
+        },
     )
 
 
@@ -576,7 +607,7 @@ class CustomAuthenticationForm(AuthenticationForm, SocialAuthMixin):
 
 
 class UserBanForm(Form):
-    ban_reason = CharField()
+    ban_reason = CharField(label=_('Ban reason'), widget=forms.Textarea(attrs={'rows': 3}))
 
 
 class NoAutoCompleteCharField(forms.CharField):
@@ -595,6 +626,10 @@ class TOTPForm(Form):
         self.profile = kwargs.pop('profile')
         super().__init__(*args, **kwargs)
 
+    @property
+    def has_scratch_codes(self):
+        return bool(_parse_scratch_codes(self.profile.scratch_codes))
+
     def clean(self):
         totp_or_scratch_code = self.cleaned_data.get('totp_or_scratch_code') or ''
         try:
@@ -610,6 +645,8 @@ class TOTPEnableForm(TOTPForm):
     def __init__(self, *args, **kwargs):
         self.totp_key = kwargs.pop('totp_key')
         super().__init__(*args, **kwargs)
+        # The first visit starts at the QR code, above the verification field.
+        self.fields['totp_or_scratch_code'].widget.attrs.update(autofocus=self.is_bound, inputmode='numeric')
 
     def clean(self):
         totp_validate = two_factor_validators_by_length[TOTP_CODE_LENGTH]
@@ -683,7 +720,7 @@ class TwoFactorLoginForm(TOTPForm):
             else:
                 raise ValidationError(_('Invalid scratch code.'))
         else:
-            raise ValidationError(_('Must specify either totp_or_scratch_code or webauthn_response.'))
+            raise ValidationError(_('Enter a verification code.'))
 
 
 class ProblemCloneForm(Form):
@@ -758,14 +795,17 @@ class ProposeContestProblemFormSet(
         if any(self.errors):
             # Don't bother validating the formset unless each form is valid on its own
             return
-        orders = []
-        for form in self.forms:
+        orders = {}
+        for row, form in enumerate(self.forms, start=1):
             if self.can_delete and self._should_delete_form(form):
                 continue
             order = form.cleaned_data.get('order')
-            if order is not None and order in orders:
-                raise ValidationError(_('Problems must have distinct order.'))
-            orders.append(order)
+            if order is None:
+                continue
+            if order in orders:
+                form.add_error('order', _('Same as row %(row)d.') % {'row': orders[order]})
+            else:
+                orders[order] = row
 
 
 class BlogPostForm(ModelForm):
@@ -812,9 +852,10 @@ class ContestForm(UserListForm):
         has_long_perm = self.user and self.user.has_perm('judge.long_contest_duration')
         if end_time and start_time and \
            (end_time - start_time) > timedelta(days=settings.VNOJ_CONTEST_DURATION_LIMIT) and not has_long_perm:
-            raise forms.ValidationError(_('Contest duration cannot be longer than %d days')
-                                        % settings.VNOJ_CONTEST_DURATION_LIMIT,
-                                        'contest_duration_too_long')
+            self.add_error('end_time', ValidationError(
+                _('Contest duration cannot be longer than %d days') % settings.VNOJ_CONTEST_DURATION_LIMIT,
+                code='contest_duration_too_long',
+            ))
 
         is_org_private = self.org_pk is not None or (
             self.instance is not None and self.instance.pk and self.instance.is_organization_private
@@ -864,9 +905,20 @@ class ContestForm(UserListForm):
                 attrs={'style': 'width: 100%'},
             ),
         }
+        labels = {
+            'is_visible': _('Show contest'),
+            'use_clarifications': _('Use clarifications instead of comments'),
+            'show_short_display': _('Show contest rules on the contest page'),
+            'scoreboard_visibility': _('Standings during the contest'),
+        }
         help_texts = {
-            'end_time': _('Users are able to pratice contest problems even if the contest has ended, '
-                          "so don't set the contest time too high if you don't really need it."),
+            'is_visible': _('Access restrictions still apply to private contests.'),
+            'use_clarifications': '',
+            'hide_problem_tags': '',
+            'hide_problem_authors': '',
+            'show_short_display': '',
+            'scoreboard_visibility': '',
+            'format_name': '',
         }
         error_messages = {
             'key': {

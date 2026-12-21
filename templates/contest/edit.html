@@ -1,54 +1,33 @@
-{% extends "base.html" %}
-{% set uses_select2 = true %}
-{% from "form-fields.html" import field_row, hidden_fields, repeated_fields with context %}
-
-{% block js_media %}
-    {{ form.media.js }}
-    {% include "editor-scripts.html" %}
-{% endblock %}
-
-{% block media %}{{ form.media.css }}{% endblock %}
+{% extends "editor-layout.html" %}
+{% set sections = {'use_clarifications': _('Contest settings'), 'description': _('Description'),
+                   'is_private': _('Access')} %}
+{% set cancel_url = url('contest_view', contest.key) if contest else
+                    (url('contest_list_organization', organization.slug) if organization else url('contest_list')) %}
+{% set submit_label = _('Update') if contest else _('Create') %}
 
 {% macro problem_row(row) %}
-    <div class="editor-record contest-record">
-        {{ hidden_fields(row) }}
-        {{ field_row(row.problem, _('Problem')) }}
-        {{ field_row(row.points, _('Points')) }}
-        {{ field_row(row.order, _('Order in contest')) }}
-        {{ field_row(row.max_submissions, _('Max submission')) }}
-        {% if contest_problem_formset.can_delete %}{{ field_row(row.DELETE, _('Delete')) }}{% endif %}
-    </div>
+    {{ field_row(row.problem, _('Problem')) }}
+    {{ field_row(row.points, _('Points')) }}
+    {{ field_row(row.order, _('Order')) }}
+    {{ field_row(row.max_submissions, _('Submission limit'), shared_help='submission-limit-hint') }}
 {% endmacro %}
 
-{% block body %}
-    {% block edit_contest %}
-        {% if request.user.is_staff %}
-            <div class="editor-links">
-                <a href="{{ url('admin:judge_contest_change', contest.id) }}">{{ _('Edit contest in admin panel for more options') }}</a>
-            </div>
-        {% endif %}
-    {% endblock %}
-    <form method="post" class="editor-form" data-guard-draft data-remove="{{ _('Remove') }}">
-        {% csrf_token %}
-        <div class="card editor-fields">
-            {{ hidden_fields(form) }}
-            {% for field in form.visible_fields() if field.name != 'additional_usernames' %}
-                {{ field_row(field, wide=field.name in ('description', 'private_contestants')) }}
-            {% endfor %}
+{% block extra_sections %}
+    <a href="#editor-problems">{{ _('Problems') }}</a>
+{% endblock %}
+
+{% block editor_links %}
+    {% if contest and request.user.is_staff and perms.judge.edit_own_contest %}
+        <div class="editor-links">
+            <a href="{{ url('admin:judge_contest_change', contest.id) }}">{{ _('Edit in admin') }}</a>
         </div>
-        <section class="card">
-            <h2>{{ _('Problems') }}</h2>
-            {{ repeated_fields(contest_problem_formset, problem_row, 'add-contest-problem', _('Add problem')) }}
-        </section>
-        <div class="editor-actions">
-            {% if contest %}
-                <a href="{{ url('contest_view', contest.key) }}" class="button btn-secondary">{{ _('Cancel') }}</a>
-            {% elif organization %}
-                <a href="{{ url('contest_list_organization', organization.slug) }}" class="button btn-secondary">{{ _('Cancel') }}</a>
-            {% else %}
-                <a href="{{ url('contest_list') }}" class="button btn-secondary">{{ _('Cancel') }}</a>
-            {% endif %}
-            <button type="submit">{{ _('Update') if contest else _('Create') }}</button>
-        </div>
-    </form>
+    {% endif %}
+{% endblock %}
+
+{% block extra_fields %}
+    <section>
+        <h2 id="editor-problems" tabindex="-1">{{ _('Problems') }}</h2>
+        <p class="field-help" id="submission-limit-hint">{{ _('Leave the submission limit blank for unlimited attempts.') }}</p>
+        {{ repeated_fields(contest_problem_formset, problem_row, 'contest-record', 'add-contest-problem', _('Add problem')) }}
+    </section>
 {% endblock %}

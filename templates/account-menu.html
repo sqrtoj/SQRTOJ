@@ -5,16 +5,18 @@
         {% csrf_token %}
         <input type="hidden" name="next" value="{{ url('home') if private_page|default(false) else request.get_full_path() }}">
         <button type="submit" name="language" value="{{ 'en' if vietnamese else 'vi' }}"
-                aria-label="{{ _('Switch language to English') if vietnamese else _('Switch language to Vietnamese') }}">
-            {{ 'EN' if vietnamese else 'VI' }}
+                title="{{ _('Switch language to English') if vietnamese else _('Switch language to Vietnamese') }}">
+            <span class="language-code">{{ 'EN' if vietnamese else 'VI' }}</span>
+            <span class="visually-hidden">{{ _('Switch language to English') if vietnamese else _('Switch language to Vietnamese') }}</span>
         </button>
     </form>
     {% if request.user.is_authenticated %}
+        {% set account_name = request.user.first_name or request.profile.display_name or request.user.username %}
         <button id="user-menu-toggle" type="button" aria-controls="user-menu" aria-expanded="false"
-                aria-label="{{ _('Account menu') }}">
+                aria-label="{{ account_name }} · {{ _('Account menu') }}">
             {% if request.user.email %}<img src="{{ gravatar(request.profile, 64) }}" height="32" width="32" alt="">{% endif %}
-            <span class="nav-initial"{% if request.user.email %} hidden{% endif %} aria-hidden="true">{{ (request.user.first_name or request.profile.display_name or request.user.username)|first|upper }}</span>
-            <span class="nav-username {{ request.profile.css_class }}">{{ request.user.first_name or request.profile.display_name }}</span>
+            <span class="nav-initial" data-initial="{{ account_name|first|upper }}" aria-hidden="true"{% if request.user.email %} hidden{% endif %}></span>
+            <span class="nav-username {{ request.profile.css_class }}">{{ account_name }}</span>
             {{ icon('down', 16) }}
         </button>
         <ul id="user-menu">
@@ -35,7 +37,7 @@
             {% endif %}
             {% include "compact-toggle.html" %}
             <li><a href="{{ url('user_edit_profile') }}">{{ _('Settings') }}</a></li>
-            {% if request.user.is_staff or request.user.is_superuser %}
+            {% if request.user.is_staff %}
                 <li><a href="{{ url('admin:index') }}">{{ _('Admin') }}</a></li>
             {% endif %}
             {% if request.user.is_impersonate %}

@@ -79,7 +79,8 @@
                 </div>
             {% endif %}
             {% if not request.profile.mute %}
-                <form data-guard-draft method="post" id="ticket-reply" class="ticket-reply" tabindex="-1">
+                <form data-guard-draft method="post" id="ticket-reply" class="ticket-reply" tabindex="-1"
+                      {% if form.is_bound and (form.body.value() or '')|trim %}data-unsaved{% endif %}>
                     {% csrf_token %}
                     {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
                     {{ field_row(form.body, _('Reply')) }}

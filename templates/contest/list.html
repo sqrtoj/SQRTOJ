@@ -79,9 +79,9 @@
                 </span>
                 <span>
                     {% if contest.time_limit %}
-                        {{ _('%(time_limit)s window', time_limit=contest.time_limit|timedelta('localized-no-seconds')) }}
+                        {{ _('%(time_limit)s to solve after joining', time_limit=contest.time_limit|timedelta('localized-duration')) }}
                     {% else %}
-                        {{ _('%(duration)s long', duration=contest.contest_window_length|timedelta('localized-no-seconds')) }}
+                        {{ _('%(duration)s long', duration=contest.contest_window_length|timedelta('localized-duration')) }}
                     {% endif %}
                 </span>
             </div>
@@ -96,7 +96,7 @@
                 {% endif %}
                 {% if contest.is_rated %}<span>{{ _('rated') }}</span>{% endif %}
                 {% for tag in contest.tags.all() %}
-                    <a href="{{ url('contest_tag', tag.name) }}">#{{ tag.name }}</a>
+                    <a href="{{ tag.get_absolute_url() }}{% if organization %}?organization={{ organization.slug|urlencode }}{% endif %}">#{{ tag.name }}</a>
                 {% endfor %}
             </div>
         </div>
@@ -127,9 +127,12 @@
             {{ icon('search') }} <span class="visually-hidden">{{ _('Search contests') }}</span>
             <input type="search" name="search" value="{{ search_query }}" placeholder="{{ _('Contest name or code') }}">
         </label>
-        {% if tag_filter_options %}
+        {% if tag_filter_options or tag_filter %}
             <select name="tag" aria-label="{{ _('Filter by contest tag:') }}">
                 <option value="">{{ _('All contest tags') }}</option>
+                {% if missing_tag_filter %}
+                    <option value="{{ tag_filter }}" selected>{{ tag_filter }}</option>
+                {% endif %}
                 {% for tag in tag_filter_options %}
                     <option value="{{ tag.name }}"{% if tag_filter == tag.name %} selected{% endif %}>{{ tag.name }}</option>
                 {% endfor %}
@@ -143,8 +146,12 @@
             </label>
         {% endif %}
         {% if request.GET.get('order') %}<input type="hidden" name="order" value="{{ request.GET.order }}">{% endif %}
-        <button type="submit">{{ _('Search') }}</button>
-        {% if filtered %}<a class="button btn-secondary" href="{{ list_url }}{% if hide_private_contests %}?hide_private_contests=false{% endif %}">{{ _('Reset') }}</a>{% endif %}
+        <div class="contest-filter-actions">
+            <button type="submit">{{ _('Search') }}</button>
+            {% if filtered %}
+                <a class="button btn-secondary" href="{{ list_url }}{% if hide_private_contests %}?hide_private_contests=false{% endif %}">{{ _('Reset') }}</a>
+            {% endif %}
+        </div>
     </form>
     {% for section, heading, events in [
         ('active', _('Active contests'), active_participations),
@@ -155,12 +162,18 @@
         {% if events %}
             <section class="contest-group contest-group--{{ section }}" aria-labelledby="{{ section }}-contests">
                 <div class="contest-section-head">
-                    <h2 id="{{ section }}-contests">{{ heading }}</h2>
+                    <h2 id="{{ section }}-contests"{% if section == 'past' %} tabindex="-1"{% endif %}>{{ heading }}</h2>
                     {% if section == 'past' %}
                         <div class="contest-sort">
                             {{ _('Sort by') }}
                             {% for key, label in [('start_time', _('Date')), ('name', _('Contest')), ('user_count', _('Users'))] %}
-                                <a href="{{ sort_links[key] }}#past-contests">{{ label }}{{ sort_order[key] }}</a>
+                                <a href="{{ sort_links[key] }}#past-contests"{% if sort_order[key] %} aria-current="true"{% endif %}>
+                                    {{ label }}
+                                    {% if sort_order[key] %}
+                                        <span aria-hidden="true">{{ sort_order[key] }}</span>
+                                        <span class="visually-hidden">{{ _('Descending') if order.startswith('-') else _('Ascending') }}</span>
+                                    {% endif %}
+                                </a>
                             {% endfor %}
                         </div>
                     {% endif %}
@@ -172,12 +185,20 @@
                     {% endfor %}
                 </ul>
             </section>
-        {% elif section == 'future' and not filtered %}
-            <p>{{ _('There are no scheduled contests at this time.') }}</p>
         {% endif %}
     {% endfor %}
     {% if not active_participations and not current_contests and not future_contests and not past_contests %}
-        <p class="card" role="status">{{ _('No matching contests.') if filtered else _('There are no past contests.') }}</p>
+        <div class="empty-state">
+            {% if filtered %}
+                <p role="status">{{ _('No matching contests.') }}</p>
+            {% elif organization %}
+                <p>{{ _('This organization has no contests yet.') }}</p>
+                <a href="{{ organization.get_absolute_url() }}">{{ _('Back to organization') }}</a>
+            {% else %}
+                <p>{{ _('There are no scheduled contests at this time.') }}</p>
+                <a href="{{ url('problem_list') }}">{{ _('Problems') }}</a>
+            {% endif %}
+        </div>
     {% endif %}
     {% if page_obj and page_obj.has_other_pages() %}
         <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>

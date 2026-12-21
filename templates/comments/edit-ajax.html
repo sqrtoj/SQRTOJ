@@ -1,10 +1,11 @@
 {% from "form-fields.html" import field_row %}
-<form data-guard-draft id="comment-edit" class="card comment-edit-form" method="post" action="{{ request.path }}">
+<form data-guard-draft{% if form.is_bound %} data-unsaved{% endif %} id="comment-edit" class="editor-form task-form task-wide"
+      method="post" action="{{ request.path }}">
     {% csrf_token %}
     {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
     {{ field_row(form.body, _('Comment body')) }}
     <div class="editor-actions">
-        <a href="{{ comment.get_absolute_url() }}" class="button btn-secondary">{{ _('Cancel') }}</a>
         <button type="submit">{{ _('Save') }}</button>
+        <a href="{{ comment.get_absolute_url() }}" class="button btn-ghost">{{ _('Cancel') }}</a>
     </div>
 </form>

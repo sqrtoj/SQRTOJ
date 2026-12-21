@@ -74,12 +74,30 @@ class SubmissionResultFilter(admin.SimpleListFilter):
             return queryset.filter(result=self.value())
 
 
+class SubmissionTestCaseForm(ModelForm):
+    class Meta:
+        labels = {
+            'status': _('Result'), 'time': _('Execution time (s)'), 'memory': _('Memory (KiB)'), 'points': _('Points'),
+        }
+
+
 class SubmissionTestCaseInline(admin.TabularInline):
-    fields = ('case', 'batch', 'status', 'time', 'memory', 'points', 'total')
-    readonly_fields = ('case', 'batch', 'total')
+    form = SubmissionTestCaseForm
+    verbose_name_plural = _('Test cases')
+    template = 'admin/existing_inline.html'
+    empty_message = _('No test results available.')
+    fields = ('case_number', 'status', 'time', 'memory', 'points', 'total')
+    readonly_fields = ('case_number', 'total')
     model = SubmissionTestCase
     can_delete = False
     max_num = 0
+
+    @admin.display(description=_('Case'))
+    def case_number(self, obj):
+        if obj.batch is None:
+            return f'#{obj.case}'
+        batch = gettext('Batch %(number)d') % {'number': obj.batch}
+        return format_html('#{} <small>{}</small>', obj.case, batch)
 
 
 class ContestSubmissionInline(admin.StackedInline):
@@ -95,24 +113,26 @@ class ContestSubmissionInline(admin.StackedInline):
         label = None
         if submission:
             if db_field.name == 'participation':
-                kwargs['queryset'] = ContestParticipation.objects.filter(user=submission.user,
-                                                                         contest__problems=submission.problem) \
-                    .only('id', 'contest__name', 'virtual')
+                kwargs['queryset'] = ContestParticipation.objects.filter(
+                    user=submission.user, contest__problems=submission.problem,
+                ).select_related('contest').only('id', 'contest__key', 'contest__name', 'virtual')
 
                 def _label(obj):
+                    key = obj.contest.key
                     if obj.spectate:
-                        return gettext('%s (spectating)') % obj.contest.name
-                    if obj.virtual:
-                        return gettext('%s (virtual %d)') % (obj.contest.name, obj.virtual)
-                    return obj.contest.name
+                        key = gettext('%s (spectating)') % key
+                    elif obj.virtual:
+                        key = gettext('%s (virtual %d)') % (key, obj.virtual)
+                    return key if obj.contest.key == obj.contest.name else f'{key} · {obj.contest.name}'
                 label = _label
             elif db_field.name == 'problem':
-                kwargs['queryset'] = ContestProblem.objects.filter(problem=submission.problem) \
-                    .only('id', 'problem__name', 'contest__name')
+                kwargs['queryset'] = ContestProblem.objects.filter(
+                    problem=submission.problem,
+                ).select_related('contest').only('id', 'contest__key')
 
                 def _label(obj):
                     return pgettext('contest problem', '%(problem)s in %(contest)s') % {
-                        'problem': obj.problem.name, 'contest': obj.contest.name,
+                        'problem': submission.problem.code, 'contest': obj.contest.key,
                     }
                 label = _label
         field = super(ContestSubmissionInline, self).formfield_for_dbfield(db_field, **kwargs)

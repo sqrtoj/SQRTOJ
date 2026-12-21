@@ -5,8 +5,78 @@ from django.urls import reverse
 from lxml.html import fromstring
 from reversion import revisions
 
-from judge.models import Comment, CommentLock, CommentVote
+from judge.models import Comment, CommentLock, CommentVote, Profile
 from judge.models.tests.util import create_problem, create_user
+
+
+@override_settings(VNOJ_CP_COMMENT=2)
+class StaffCommentActionsTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.staff = create_user('moderator', is_staff=True, user_permissions=['change_comment'])
+        cls.writer = create_user('writer').profile
+        cls.reader = create_user('reader').profile
+        cls.path = reverse('admin:judge_comment_changelist')
+        with patch('judge.signals.on_new_comment.delay'):
+            cls.comments = [
+                Comment.objects.create(author=author, page='p:sample', body='Comment', score=score, hidden=hidden)
+                for author, score, hidden in (
+                    (cls.writer, 2, False), (cls.writer, 3, False), (cls.reader, 4, False),
+                    (cls.reader, 7, True), (cls.writer, 1, False),
+                )
+            ]
+        cls.writer.calculate_contribution_points()
+        cls.reader.calculate_contribution_points()
+
+    def setUp(self):
+        self.client.force_login(self.staff)
+
+    def moderate(self, action, selected, query=''):
+        return self.client.post(self.path + query, {
+            'action': action, '_selected_action': [comment.pk for comment in selected], 'index': '0',
+        }, follow=True)
+
+    def assert_contributions(self, writer, reader):
+        self.writer.refresh_from_db()
+        self.reader.refresh_from_db()
+        self.assertEqual((self.writer.contribution_points, self.reader.contribution_points), (writer, reader))
+
+    def test_visibility_actions_recount_each_affected_author_and_only_changed_rows(self):
+        selected = self.comments[:4]
+        page = self.moderate('hide_comment', selected, '?hidden__exact=0')
+        self.assertContains(page, '3 comments successfully hidden.')
+        self.assert_contributions(2, 0)
+        self.assertEqual(list(Comment.objects.filter(hidden=False)), self.comments[4:])
+        with patch.object(Profile, 'calculate_contribution_points') as recalculate:
+            page = self.moderate('hide_comment', selected)
+            self.assertContains(page, '0 comments successfully hidden.')
+            recalculate.assert_not_called()
+        page = self.moderate('unhide_comment', self.comments[:3], '?hidden__exact=1')
+        self.assertContains(page, '3 comments successfully unhidden.')
+        self.assert_contributions(12, 8)
+        self.assertEqual(list(Comment.objects.filter(hidden=True)), [self.comments[3]])
+
+    def test_failed_recount_keeps_visibility_and_scores_unchanged(self):
+        recount = Profile.calculate_contribution_points
+
+        def fail_second(profile):
+            if profile.pk == self.reader.pk:
+                raise RuntimeError('Recount failed')
+            return recount(profile)
+
+        with patch.object(Profile, 'calculate_contribution_points', fail_second):
+            with self.assertRaisesMessage(RuntimeError, 'Recount failed'):
+                self.moderate('hide_comment', self.comments[:3])
+        self.assertEqual(list(Comment.objects.filter(hidden=True)), [self.comments[3]])
+        self.assert_contributions(12, 8)
+
+    def test_view_permission_does_not_grant_bulk_moderation(self):
+        self.client.force_login(create_user('observer', is_staff=True, user_permissions=['view_comment']))
+        listing = self.client.get(self.path)
+        for action in ['hide_comment', 'unhide_comment']:
+            self.assertNotContains(listing, 'value="%s"' % action)
+            self.moderate(action, self.comments)
+        self.assertEqual(list(Comment.objects.filter(hidden=True)), [self.comments[3]])
 
 
 @override_settings(VNOJ_INTERACT_MIN_PROBLEM_COUNT=0)
@@ -24,6 +94,56 @@ class CommentJourneyTestCase(TestCase):
         with patch('judge.signals.on_new_comment.delay'), revisions.create_revision():
             cls.comment = Comment.objects.create(author=cls.author.profile, page='p:sample', body='First version')
         cls.edit_url = reverse('comment_edit', args=[cls.comment.pk])
+
+    def test_member_history_keeps_the_handle_and_only_offers_permitted_actions(self):
+        self.author.profile.username_display_override = 'Writing team'
+        self.author.profile.save(update_fields=['username_display_override'])
+        blog = reverse('user_blog', args=[self.author.username])
+        public = fromstring(self.client.get(blog).content)
+        self.assertEqual(public.xpath('string(//main//h1)'), 'Writing team (@author)')
+        self.assertFalse(public.xpath('//details[@class="section-tools"]'))
+        self.assertEqual(self.client.get(self.history_url).status_code, 403)
+        reader = create_user('viewer', user_permissions=['view_all_user_comment', 'change_profile'])
+        self.client.force_login(reader)
+        history = fromstring(self.client.get(self.history_url).content)
+        self.assertEqual(history.xpath('string(//main//h1)'), 'Writing team (@author)')
+        self.assertFalse(history.xpath('//details[@class="bulk-moderation" or @class="section-tools"]'))
+        self.assertEqual(self.client.post(self.history_url).status_code, 403)
+        self.client.force_login(self.moderator)
+        page = fromstring(self.client.get(self.history_url).content)
+        control, = page.xpath('//ul[@class="comments"]/following-sibling::details[@class="bulk-moderation"]')
+        self.assertNotIn('open', control.attrib)
+        self.assertTrue(control.xpath('.//form[@action=$url and @data-guard-submit and contains(@data-confirm, '
+                                      '"author")]//button[@type="submit"]', url=self.history_url))
+
+    def test_ban_and_unban_disclose_the_target_and_allow_cancellation(self):
+        ban = reverse('user_ban', args=[self.author.username])
+        unban = reverse('user_unban', args=[self.author.username])
+        profile = self.author.profile.get_absolute_url()
+        self.client.force_login(self.reader)
+        self.assertEqual(self.client.get(ban).status_code, 403)
+        self.assertEqual(self.client.get(unban).status_code, 403)
+        staff = create_user('staff', is_staff=True, user_permissions=['ban_user', 'change_profile'])
+        self.client.force_login(staff)
+        page = fromstring(self.client.get(profile).content)
+        menu, = page.xpath('//details[@class="section-tools"]')
+        self.assertTrue(menu.xpath('.//a[@href=$path]', path=ban))
+        edit_profile = reverse('admin:judge_profile_change', args=[self.author.profile.pk])
+        self.assertTrue(menu.xpath('.//a[@href=$path]', path=edit_profile))
+        self.assertFalse(menu.xpath('.//a[@href=$path]', path=reverse('admin:auth_user_change', args=[self.author.pk])))
+        invalid = self.client.post(ban, {'ban_reason': ' '})
+        self.assertContains(invalid, 'aria-invalid="true"')
+        self.assertContains(invalid, 'Ban author?')
+        self.assertContains(invalid, 'href="%s"' % profile)
+        self.assertRedirects(self.client.post(ban, {'ban_reason': 'Repeated spam'}), profile,
+                             fetch_redirect_response=False)
+        form = fromstring(self.client.get(unban).content)
+        self.assertIn('Repeated spam', form.text_content())
+        self.assertTrue(form.xpath('//form[contains(@data-confirm, "Unban author?")]//a[@href=$path]', path=profile))
+        self.assertFalse(form.xpath('//textarea[@name="ban_reason"]'))
+        self.assertRedirects(self.client.post(unban), profile, fetch_redirect_response=False)
+        self.author.refresh_from_db()
+        self.assertTrue(self.author.is_active)
 
     def test_guest_can_read_but_editor_and_vote_controls_are_absent(self):
         page = self.client.get(self.url)
@@ -113,7 +233,11 @@ class CommentJourneyTestCase(TestCase):
         self.client.force_login(self.reader)
         response = self.client.post(self.url, {'body': ' ', 'parent': self.comment.pk})
         self.assertContains(response, 'aria-describedby="comment-errors"')
+        self.assertNotContains(response, 'data-unsaved')
         self.assertEqual(response.context_data['comment_form'].data['parent'], str(self.comment.pk))
+        rejected = self.client.post(self.url, {'body': 'A reply' + 'x' * 8192, 'parent': self.comment.pk})
+        self.assertContains(rejected, 'data-unsaved', count=1)
+        self.assertContains(rejected, 'A reply')
         self.assertFalse(self.comment.get_children().exists())
 
     @patch('judge.comments.LockModel')

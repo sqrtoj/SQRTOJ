@@ -18,10 +18,10 @@ build_style() {
   npx sass --style=compressed --no-source-map resources:sass_processed
   # Page styles consume the active theme's CSS variables and contain no asset paths.
   if [ "$1" = default ]; then
-    npx postcss sass_processed/attempt.css sass_processed/auth.css sass_processed/blog.css \
-      sass_processed/contest.css sass_processed/problem.css sass_processed/problem-data.css \
+    npx postcss sass_processed/attempt.css sass_processed/authoring.css sass_processed/auth.css sass_processed/blog.css \
+      sass_processed/contest.css sass_processed/organization-picker.css sass_processed/problem.css sass_processed/problem-data.css \
       sass_processed/ranking.css sass_processed/solution.css sass_processed/source-diff.css \
-      sass_processed/status.css sass_processed/submission.css sass_processed/ticket.css \
+      sass_processed/staff-datetime.css sass_processed/status.css sass_processed/submission.css sass_processed/ticket.css \
       sass_processed/users.css --no-map --use autoprefixer -d resources/pages
   fi
   if [ "$1" = default ] || [ "$1" = summer-default ]; then

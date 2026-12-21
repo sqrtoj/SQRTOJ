@@ -9,23 +9,25 @@ from reversion.admin import VersionAdmin
 from django_ace import AceWidget
 from judge.models import Profile, WebAuthnCredential
 from judge.utils.views import NoBatchDeleteMixin
-from judge.widgets import AdminMartorWidget, AdminSelect2MultipleWidget, AdminSelect2Widget
+from judge.widgets import AdminMartorWidget, AdminSelect2MultipleWidget, AdminSelect2Widget, OrganizationPicker
 
 
 class ProfileForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super(ProfileForm, self).__init__(*args, **kwargs)
-        self.fields['display_badge'].queryset = self.instance.badges.all()
-        self.fields['display_badge'].required = False
-        if 'current_contest' in self.base_fields:
-            # form.fields['current_contest'] does not exist when the user has only view permission on the model.
+        if 'display_badge' in self.fields:
+            self.fields['display_badge'].queryset = self.instance.badges.all()
+            self.fields['display_badge'].required = False
+        if 'current_contest' in self.fields:
             self.fields['current_contest'].queryset = self.instance.contest_history.select_related('contest') \
                 .only('contest__name', 'user_id', 'virtual')
             self.fields['current_contest'].label_from_instance = \
                 lambda obj: '%s v%d' % (obj.contest.name, obj.virtual) if obj.virtual else obj.contest.name
 
     class Meta:
+        labels = {'vnoj_points': _('VNOJ points'), 'ban_reason': _('Ban reason')}
         widgets = {
+            'organizations': OrganizationPicker,
             'timezone': AdminSelect2Widget,
             'language': AdminSelect2Widget,
             'ace_theme': AdminSelect2Widget,
@@ -51,6 +53,8 @@ class TimezoneFilter(admin.SimpleListFilter):
 
 class WebAuthnInline(admin.TabularInline):
     model = WebAuthnCredential
+    template = 'admin/existing_inline.html'
+    empty_message = _('No security keys registered.')
     readonly_fields = ('cred_id', 'public_key', 'counter')
     extra = 0
 
@@ -59,10 +63,6 @@ class WebAuthnInline(admin.TabularInline):
 
 
 class ProfileAdmin(NoBatchDeleteMixin, VersionAdmin):
-    fields = ('user', 'display_rank', 'badges', 'display_badge', 'about', 'organizations', 'vnoj_points', 'timezone',
-              'language', 'ace_theme', 'math_engine', 'last_access', 'ip', 'mute', 'is_unlisted', 'allow_tagging',
-              'quick_submit_enabled', 'notes', 'username_display_override', 'ban_reason', 'is_totp_enabled',
-              'ip_auth', 'user_script', 'current_contest')
     readonly_fields = ('user',)
     list_display = ('admin_user_admin', 'email', 'is_totp_enabled', 'timezone_full',
                     'date_joined', 'last_access', 'ip', 'show_public')
@@ -89,14 +89,18 @@ class ProfileAdmin(NoBatchDeleteMixin, VersionAdmin):
     def get_queryset(self, request):
         return super(ProfileAdmin, self).get_queryset(request).select_related('user')
 
-    def get_fields(self, request, obj=None):
+    def get_fieldsets(self, request, obj=None):
+        security = ('is_totp_enabled',)
         if request.user.has_perm('judge.totp'):
-            fields = list(self.fields)
-            fields.insert(fields.index('is_totp_enabled') + 1, 'totp_key')
-            fields.insert(fields.index('totp_key') + 1, 'scratch_codes')
-            return tuple(fields)
-        else:
-            return self.fields
+            security += ('totp_key', 'scratch_codes')
+        return (
+            (_('Public profile'), {'fields': ('user', 'username_display_override', 'display_rank', 'badges',
+                                              'display_badge', 'about', 'organizations', 'vnoj_points')}),
+            (_('Preferences'), {'fields': ('timezone', 'language', 'ace_theme', 'math_engine', 'quick_submit_enabled',
+                                           'user_script')}),
+            (_('Moderation'), {'fields': ('mute', 'is_unlisted', 'allow_tagging', 'notes', 'ban_reason')}),
+            (_('Account'), {'fields': ('current_contest', 'last_access', 'ip', 'ip_auth') + security}),
+        )
 
     def get_readonly_fields(self, request, obj=None):
         fields = self.readonly_fields

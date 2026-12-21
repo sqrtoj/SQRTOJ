@@ -1,25 +1,18 @@
-{% extends "base.html" %}
+{% extends "task-form.html" %}
 {% set uses_select2 = true %}
-{% from "form-fields.html" import field_row, hidden_fields with context %}
+{% set wide = true %}
+{% set cancel_url = object.get_absolute_url() if object else url('organization_list') %}
+{% set submit_label = _('Update') if object else _('Create') %}
 
 {% block js_media %}
-    {{ form.media.js }}
+    {{ super() }}
     {% include "editor-scripts.html" %}
 {% endblock %}
-{% block media %}{{ form.media.css }}{% endblock %}
 
-{% block body %}
-    <form method="post" class="card editor-form editor-form-compact" data-guard-draft data-remove="{{ _('Remove') }}">
-        {% csrf_token %}
-        <div class="editor-fields">
-            {{ hidden_fields(form) }}
-            {% for field in form.visible_fields() %}
-                {{ field_row(field, wide=field.name not in ('name', 'slug')) }}
-            {% endfor %}
-        </div>
-        <div class="editor-actions">
-            <a href="{{ object.get_absolute_url() if object else url('organization_list') }}" class="button btn-secondary">{{ _('Cancel') }}</a>
-            <button type="submit">{{ _('Update') if object else _('Create') }}</button>
-        </div>
-    </form>
+{% block fields %}
+    <div class="editor-fields">
+        {% for field in form.visible_fields() %}
+            {{ field_row(field, wide=field.name not in ('name', 'slug')) }}
+        {% endfor %}
+    </div>
 {% endblock %}

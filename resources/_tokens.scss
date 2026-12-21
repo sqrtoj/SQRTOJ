@@ -92,7 +92,7 @@
         --gutter: var(--space-4);
         --section-gap: var(--space-5);
         --card-pad: var(--space-4);
-        --nav-height: 56px;
+        --nav-height: max(56px, 2.5rem);
     }
 }
 

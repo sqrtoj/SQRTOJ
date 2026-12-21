@@ -45,6 +45,9 @@
                     {% if actions_on_top or actions_on_bottom %}{% admin_actions %}{% endif %}
                 {% endif %}
                 {% if not cl.formset %}{% pagination cl %}{% endif %}
+                {% if cl.result_count %}
+                    {% include "admin/column_scroll.html" with table_id="result_list" only %}
+                {% endif %}
             </div>
             {% block result_list %}{% result_list cl %}{% endblock %}
             {% if cl.multi_page or cl.formset %}{% pagination cl %}{% endif %}

@@ -262,7 +262,7 @@
                 </span>
                 <div class="pi-value judges-value">
                     {% if available_judges %}
-                        {% if perms.judge.change_judge %}
+                        {% if request.user.is_staff and perms.judge.change_judge %}
                             {% for judge in available_judges %}
                                 <a href="{{ url('admin:judge_judge_change', judge.id) }}">{{ judge.name }}</a>
                                 {%- if not loop.last %}, {% endif %}

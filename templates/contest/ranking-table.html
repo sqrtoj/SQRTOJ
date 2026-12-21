@@ -23,7 +23,7 @@
                     {{ icon('rejudge' if disqualified else 'ban', 18) }}
                 </button>
             </form>
-            {% if perms.judge.change_contestparticipation %}
+            {% if request.user.is_staff and perms.judge.change_contestparticipation %}
                 <a href="{{ url('admin:judge_contestparticipation_change', user.participation.id) }}" title="{{ _('Admin') }}" class="edit-participation button btn-ghost" aria-label="{{ _('Admin') }} {{ user.display_name }}">
                     {{ icon('settings', 18) }}
                 </a>

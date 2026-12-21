@@ -40,6 +40,7 @@
     function buildReply(container, trigger, id) {
         var name = 'reply-' + id;
         var form = template.cloneNode(true);
+        form.removeAttribute('data-unsaved');
         form.querySelectorAll('.field-error').forEach(function (error) { error.remove(); });
         nameReplyFields(form, name, id);
         form.elements.parent.value = id;
@@ -206,8 +207,7 @@
         if (empty) empty.hidden = count > 0;
         var link = document.querySelector('.post-comments[href="#comments"]');
         if (!link) return;
-        link.setAttribute('aria-label', link.dataset.label + ' (' + count + ')');
-        link.querySelectorAll('[data-count]').forEach(function (node) { node.textContent = count; });
+        link.querySelector('[data-count]').textContent = count;
     }
 
     function removeThread(item) {
@@ -255,6 +255,7 @@
             }
             if (forms.includes(composer)) {
                 composer.elements.parent.value = '';
+                composer.removeAttribute('data-unsaved');
                 var title = document.querySelector('#new-comment h3[data-new]');
                 if (title) title.textContent = title.dataset.new;
                 trackDraft(composer);

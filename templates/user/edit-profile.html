@@ -9,18 +9,6 @@
 {% block js_media %}
     {{ form.media.js }}
     <script src="{{ static('registration.js') }}" defer></script>
-    <script>
-        $(function () {
-            // Alert when leaving an org
-            $('.sortedm2m input').click(function () {
-                if (!$(this).is(':checked')) {
-                    return confirm({{ _('Are you sure you want to leave this organization?')|htmltojs }} + '\n' +
-                                   {{ _('You will have to rejoin to show up on the organization leaderboard.')|htmltojs }}
-                            );
-                }
-            });
-        });
-    </script>
     {% if HAS_WEBAUTHN or profile.is_totp_enabled or profile.is_webauthn_enabled %}
         {% include "copy-code.html" %}
     {% endif %}
@@ -60,19 +48,25 @@
     {% for message in messages %}
         <p class="alert alert-info" role="status">{{ message }}</p>
     {% endfor %}
-    <a class="settings-jump button btn-ghost" href="#account">{{ _('Account') }} {{ icon('down', 18) }}</a>
+    {% set public_fields = form_user.first_name or form.about or form.display_badge or form.organizations %}
+    <nav class="settings-jump" aria-label="{{ _('Go to section') }}">
+        <a href="#preferences">{{ _('Preferences') }}</a>
+        {% if public_fields %}<a href="#public-profile">{{ _('Public profile') }}</a>{% endif %}
+        <a href="#account">{{ _('Account') }}</a>
+        <a href="#settings-save">{{ _('Save') }}</a>
+    </nav>
     <div class="profile-settings">
-        <form data-guard-draft id="edit-form" method="post" class="u-stack">
+        <form data-guard-draft{% if form.is_bound %} data-unsaved{% endif %} id="edit-form" method="post" class="u-stack">
             {% csrf_token %}
             {% if form.non_field_errors() or form_user.non_field_errors() %}
                 <div role="alert" class="alert alert-danger">{{ form.non_field_errors() }}{{ form_user.non_field_errors() }}</div>
             {% endif %}
             <section class="u-stack">
-                <h2>{{ _('Preferences') }}</h2>
+                <h2 id="preferences" tabindex="-1">{{ _('Preferences') }}</h2>
                 <div class="settings-fields">
                     {{ auth_field(form.site_theme, _('Site theme')) }}
                     {{ auth_field(form.site_palette, _('Color palette')) }}
-                    {{ auth_field(form.language, _('Default language')) }}
+                    {{ auth_field(form.language, _('Default programming language')) }}
                     {{ auth_field(form.ace_theme, _('Editor theme')) }}
                     <div class="timezone-picker"{% if form.timezone.errors %} data-entered="{{ form.timezone.value() or '' }}"{% endif %}>
                         {{ auth_field(form.timezone, _('Time zone')) }}
@@ -80,27 +74,33 @@
                     </div>
                     {% if has_math_config %}{{ auth_field(form.math_engine, _('Math engine')) }}{% endif %}
                 </div>
-                <div>
+                <div class="settings-options">
                     <label>{{ form.quick_submit_enabled }} {{ _('Enable quick submit') }}</label>
                     {% if form.newsletter %}<label>{{ form.newsletter }} {{ _('Notify me about upcoming contests') }}</label>{% endif %}
                     <label>{{ form.test_site }} {{ form.test_site.label }}</label>
                 </div>
             </section>
-            {% if form_user.first_name or form.about or form.display_badge or form.organizations %}
+            {% if public_fields %}
                 <section class="u-stack">
-                    <h2>{{ _('Public profile') }}</h2>
+                    <h2 id="public-profile" tabindex="-1">{{ _('Public profile') }}</h2>
                     {% if form_user.first_name %}{{ auth_field(form_user.first_name, _('Full name'), 'name') }}{% endif %}
                     {% if form.display_badge %}{{ auth_field(form.display_badge, _('Display badge')) }}{% endif %}
                     {% if form.about %}{{ auth_field(form.about, _('Self-description')) }}{% endif %}
                     {% if form.organizations %}
-                        <fieldset>
+                        <fieldset data-leave-confirm="{{ _('Are you sure you want to leave this organization?') }}&#10;{{ _('You will have to rejoin to show up on the organization leaderboard.') }}"
+                                  {% if form.organizations.errors %}aria-describedby="organizations-error" aria-invalid="true"{% endif %}>
                             <legend>{{ _('Affiliated organizations') }}</legend>
-                            {{ form.organizations }}{{ form.organizations.errors }}
+                            {% if form.organizations.errors %}
+                                <div class="field-error" role="alert" id="organizations-error">{{ form.organizations.errors }}</div>
+                                {{ form.organizations.as_widget(attrs={'aria-invalid': 'true', 'aria-describedby': 'organizations-error'}) }}
+                            {% else %}
+                                {{ form.organizations }}
+                            {% endif %}
                         </fieldset>
                     {% endif %}
                 </section>
             {% endif %}
-            <button class="settings-save" type="submit">{{ _('Update profile') }}</button>
+            <button class="settings-save" type="submit" id="settings-save">{{ _('Update profile') }}</button>
         </form>
 
         <aside class="u-stack" aria-labelledby="account">

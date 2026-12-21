@@ -56,6 +56,6 @@
                 </section>
             {% endfor %}
         {% endfor %}
-        {% if not listed.any %}<p class="empty-state card">{{ _('No contests this month.') }}</p>{% endif %}
     </div>
+    {% if not listed.any %}<p class="empty-state">{{ _('No contests this month.') }}</p>{% endif %}
 {% endblock %}

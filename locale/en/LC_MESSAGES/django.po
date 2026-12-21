@@ -739,10 +739,10 @@ msgstr ""
 msgid "%(duration)s long"
 msgstr ""
 
-#: judge/custom_translations.py:32 templates/contest/list.html:147
-#: templates/organization/home.html:155
+#: judge/custom_translations.py:34 templates/contest/list.html:82
+#: templates/contest/contest.html:72 templates/organization/home.html:113
 #, python-format
-msgid "%(time_limit)s window"
+msgid "%(time_limit)s to solve after joining"
 msgstr ""
 
 #: judge/forms.py:37
@@ -994,8 +994,23 @@ msgstr ""
 msgid "No such problem."
 msgstr ""
 
-#: judge/forms.py:680
-msgid "Problems must have distinct order."
+#: judge/forms.py
+#, python-format
+msgid "Same as row %(row)d."
+msgstr ""
+
+#: judge/custom_translations.py
+msgid "Enter a whole number."
+msgstr ""
+
+#: judge/custom_translations.py
+#, python-format
+msgid "Ensure this value is greater than or equal to %(limit_value)s."
+msgstr ""
+
+#: judge/custom_translations.py
+#, python-format
+msgid "Ensure this value is less than or equal to %(limit_value)s."
 msgstr ""
 
 #: judge/forms.py:732
@@ -1008,10 +1023,40 @@ msgstr ""
 msgid "Contest id must starts with `%s`"
 msgstr ""
 
-#: judge/forms.py:776
-msgid ""
-"Users are able to pratice contest problems even if the contest has ended, so "
-"don't set the contest time too high if you don't really need it."
+#: judge/forms.py
+msgid "Show contest"
+msgstr ""
+
+#: judge/forms.py
+msgid "Access restrictions still apply to private contests."
+msgstr ""
+
+#: judge/forms.py
+msgid "Use clarifications instead of comments"
+msgstr ""
+
+#: judge/forms.py
+msgid "Show contest rules on the contest page"
+msgstr ""
+
+#: judge/forms.py
+msgid "Standings during the contest"
+msgstr ""
+
+#: judge/models/contest.py
+msgid "End time must be later than start time."
+msgstr ""
+
+#: judge/models/contest.py
+msgid "Registration must end after it starts."
+msgstr ""
+
+#: judge/models/contest.py
+msgid "Registration must open before the contest starts."
+msgstr ""
+
+#: judge/models/contest.py
+msgid "Registration must close before the contest ends."
 msgstr ""
 
 #: judge/jinja2/datetime.py:29 templates/blog/content.html:57
@@ -4755,16 +4800,16 @@ msgid "You are not allowed to tag problem."
 msgstr ""
 
 #: judge/views/tag.py:57
-msgid "Tag problem list"
+msgid "Problems by tag"
 msgstr ""
 
 #: judge/views/tag.py:142 templates/tag/tag-list-tabs.html:5
-msgid "Create new tag problem"
+msgid "Add a problem by URL"
 msgstr ""
 
 #: judge/views/tag.py:198 judge/views/tag.py:206
 #, python-format
-msgid "Assign new tags for %s"
+msgid "Add tags to %s"
 msgstr ""
 
 #: judge/views/tag.py:222
@@ -5700,6 +5745,10 @@ msgstr ""
 msgid "Hide private contests"
 msgstr ""
 
+#: templates/contest/contest-list-tabs.html
+msgid "Include private contests"
+msgstr ""
+
 #: templates/contest/contest-list-tabs.html:29
 msgid "Add new contest"
 msgstr ""
@@ -5813,11 +5862,6 @@ msgstr ""
 
 #: templates/contest/contest.html:73 templates/contest/contest.html:75
 msgid "F j, Y, G:i T"
-msgstr ""
-
-#: templates/contest/contest.html:77
-#, python-format
-msgid "%(time_limit)s window between %(start_time)s and %(end_time)s"
 msgstr ""
 
 #: templates/contest/contest.html:80
@@ -8079,7 +8123,7 @@ msgid "Problem name"
 msgstr ""
 
 #: templates/tag/problem.html:25
-msgid "Assign new tag"
+msgid "Add tags"
 msgstr ""
 
 #: templates/tag/problem.html:47
@@ -8485,6 +8529,64 @@ msgstr ""
 
 #: templates/widgets/select_all.html:8
 msgid "Check all"
+msgstr ""
+
+#: templates/contest/edit.html
+msgid "Leave the submission limit blank for unlimited attempts."
+msgstr ""
+
+#: templates/form-fields.html
+#, python-format
+msgid "Row %(number)s"
+msgstr ""
+
+#: templates/form-fields.html
+msgid "Remove row"
+msgstr ""
+
+#: templates/form-fields.html
+msgid "Undo removal"
+msgstr ""
+
+#: judge/forms.py
+msgid "One of the organizations is unavailable. Check your selection and try again."
+msgstr ""
+
+#: judge/forms.py
+#, python-brace-format
+msgid "Supported judges: {judges}"
+msgstr ""
+
+#: judge/forms.py
+msgid "Select at least one new tag."
+msgstr ""
+
+#: judge/forms.py
+msgid "A tag is no longer available. Check your selection and try again."
+msgstr ""
+
+#: judge/views/tag.py
+msgid "Enter a problem link from a supported judge."
+msgstr ""
+
+#: judge/views/tag.py
+msgid "Could not reach the judge. Try again later."
+msgstr ""
+
+#: judge/views/tag.py
+msgid "Problem not found. Check the link and try again."
+msgstr ""
+
+#: judge/views/tag.py
+msgid "The problem title is too long to import."
+msgstr ""
+
+#: templates/contest/tag-ajax.html
+msgid "View contests with this tag"
+msgstr ""
+
+#: templates/tag/problem.html
+msgid "Added by"
 msgstr ""
 
 #~ msgid "Contribution points:"

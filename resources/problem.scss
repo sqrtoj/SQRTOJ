@@ -1,21 +1,42 @@
 .tag-search {
     margin-bottom: var(--space-3);
-    .search-input { flex: 1 1 18rem; min-width: 0; }
-    select { flex: 0 1 18rem; min-width: 0; max-width: 100%; }
-    fieldset, .u-cluster { min-width: 0; }
+    .tag-query {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+    }
+    .search-input, select, fieldset { min-width: 0; }
+    .search-input { flex: 1 1 12rem; }
+    select { max-width: 18rem; }
     fieldset { margin: var(--space-2) 0 0; padding: 0; border: 0; }
-    @media (max-width: 640px) {
-        .search-input, select { flex-basis: 100%; }
+    @media (max-width: 900px) {
+        select { max-width: 100%; flex: 1 1 9rem; }
+        .tag-query:has(select) .search-input { flex-basis: 100%; }
+        .tag-query > :is(button, .button) { padding-inline: var(--space-2); }
+        .tag-query:has(a) select { flex-basis: 100%; }
     }
 }
 
 .tag-search fieldset, .tag-choices .u-cluster { gap: 0 var(--space-5); }
 .tag-choices { min-width: 0; padding: 0; margin: 0; border: none; }
 .tag-choices legend { font-weight: var(--weight-bold); }
+.tag-choices .check-field:has(:disabled) {
+    color: var(--color-text-muted);
+    &, input { cursor: default; }
+}
+.tag-source {
+    gap: var(--space-1);
+    overflow-wrap: anywhere;
+    span { flex-shrink: 0; }
+}
 
 .tag-results, .tag-assignees {
+    table-layout: fixed;
     td, th { text-align: left; overflow-wrap: anywhere; }
     tbody th { background-color: inherit; }
+    tbody tr:last-child th { border-bottom: none; }
+    tbody :is(td, th) { padding-block: var(--space-1); }
     tbody a {
         display: inline-flex;
         align-items: center;
@@ -26,24 +47,39 @@
     tbody th a { flex-wrap: wrap; gap: 0 var(--space-2); font-size: var(--text-base); color: var(--color-text); }
     code { font-size: var(--text-xs); color: var(--color-text-muted); }
     a[aria-current] { text-decoration: underline; text-underline-offset: var(--space-1); }
-    .u-cluster { gap: 0 var(--space-4); }
+    .u-cluster { min-height: var(--target); gap: 0 var(--space-4); }
     @media (max-width: 640px) {
         th, td { padding: var(--space-1); }
     }
+}
+
+.tag-assignees thead th:last-child { width: 40%; }
+
+@media (min-width: 641px) {
+    .tag-results thead {
+        th:first-child { width: 42%; }
+        th:last-child { box-sizing: border-box; width: 28%; }
+    }
+}
+
+@media (min-width: 901px) {
+    // Firefox ignores mixed length/percentage min() widths in fixed table layout.
+    .tag-results thead th:last-child { width: 11rem; }
 }
 
 @media (max-width: 640px) {
     .tag-results {
         thead { position: absolute; clip-path: inset(50%); height: 1px; width: 1px; overflow: hidden; }
         tbody { display: block; }
-        tr {
+        tbody tr {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(var(--target), max-content);
-            border-bottom: 1px solid var(--color-border);
+            grid-template-columns: minmax(0, 1fr) minmax(var(--target), auto);
+            align-items: start;
+            + tr { border-top: 1px solid var(--color-border); }
         }
         td, th { border: 0; }
-        td:first-of-type { grid-column: 1 / -1; grid-row: 2; }
-        td:last-child { grid-area: 1 / 2; max-width: 7rem; }
+        th { grid-column: 1 / -1; }
+        td:last-child { max-width: min(10rem, 44vw); text-align: right; }
     }
 }
 
@@ -206,6 +242,13 @@
 }
 
 @media (max-width: 520px) {
+    .tag-query:not(:has(a)) [formaction] span, #filter-form .query-bar [name=random] span {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
     #filter-form {
         .query-bar { flex-wrap: nowrap; }
         .query-bar button { padding-inline: var(--space-2); }
@@ -213,7 +256,6 @@
         .query-bar [name=random] {
             padding-inline: 0;
             color: var(--color-text-secondary);
-            span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
         }
         .problem-filters > summary { gap: var(--space-1); max-width: calc(100% - 6rem); }
         .query-bar input[type=search] { padding-left: var(--space-3); }

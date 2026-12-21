@@ -1,0 +1,113 @@
+.editor-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: start;
+    .editor-actions { justify-content: flex-start; }
+    .editor-form { gap: var(--section-gap); }
+    .form-field > .field-help { max-width: 65ch; }
+    h2, #limit-heading { font-size: var(--text-lg); line-height: var(--leading-lg); }
+    .form-field + h2 { margin-top: var(--space-3); }
+    h2:focus, summary:focus-visible { color: var(--color-accent); }
+    @media (min-width: 1000px) {
+        grid-template-columns: 13rem minmax(0, 1fr);
+        gap: var(--section-gap);
+    }
+}
+
+.editor-index {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    summary { color: var(--color-text); }
+    nav, .editor-links { display: grid; gap: 0; }
+    .editor-links { margin-block: var(--space-3) 0; }
+    a {
+        display: flex;
+        align-items: center;
+        min-height: var(--target);
+        padding-inline: var(--space-2);
+        font-weight: var(--weight-semibold);
+        &:hover { background: var(--color-surface-alt); }
+        &:focus-visible { outline-offset: -3px; }
+    }
+    nav a { color: inherit; }
+    nav a[aria-current] { box-shadow: inset 3px 0 var(--color-accent); color: var(--color-accent); }
+    @media (min-width: 1000px) {
+        position: sticky;
+        --editor-offset: var(--nav-height);
+        .in-contest & { --editor-offset: calc(var(--nav-height) + var(--target)); }
+        top: calc(var(--editor-offset) + var(--space-4));
+        max-height: calc(100vh - var(--editor-offset) - var(--space-6));
+        overflow-y: auto;
+    }
+    @media (max-width: 999px) {
+        nav, .editor-links { grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); }
+    }
+}
+
+[data-formset] {
+    container-type: inline-size;
+    :is([data-remove-record], [data-undo-record], [data-add-record]) { min-height: var(--target); }
+    [data-undo-record] { margin-right: var(--space-2); }
+}
+.editor-record {
+    --record-action-width: 7rem;
+    display: grid;
+    align-items: start;
+    gap: var(--space-2) var(--space-4);
+    grid-template-columns: repeat(3, minmax(0, 1fr)) var(--record-action-width);
+    margin-block: var(--space-4);
+    border-top: 1px solid var(--color-border);
+    padding-top: var(--space-4);
+    [data-remove-record] { padding-inline: var(--space-2); }
+    .check-field { justify-content: center; }
+    &:has(input[name$="-DELETE"]:checked) { background: var(--color-danger-bg); }
+    @supports (grid-template-rows: subgrid) {
+        > .form-field, > [data-remove-record] { grid-row: span 2; align-self: end; }
+        > .form-field:not(:has(.check-field)) {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-rows: subgrid;
+            align-self: stretch;
+            > label { align-self: end; }
+            &:has([role=alert]) { grid-row: span 3; }
+        }
+    }
+}
+.contest-record {
+    grid-template-columns: minmax(12rem, 2.25fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.5fr) var(--record-action-width);
+}
+@container (max-width: 41rem) {
+    .editor-record {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: var(--space-3);
+        > .form-field:has(> select) { grid-column: 1 / -1; }
+        > :is([data-remove-record], .form-field:has(.check-field)) {
+            grid-column: 1 / -1;
+            grid-row: auto;
+            justify-self: start;
+        }
+        input[type=number] { padding-inline: var(--space-2); }
+    }
+    .contest-record { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.5fr); }
+}
+@container (max-width: 17rem) {
+    .editor-record { grid-template-columns: minmax(0, 1fr); }
+}
+@supports not (container-type: inline-size) {
+    @media (max-width: 760px) {
+        .editor-record { grid-template-columns: minmax(0, 1fr); }
+    }
+}
+
+.form-field select[multiple]:not(:has(option)):has(+ .user-batch) { display: none; }
+.user-batch {
+    summary { color: var(--color-accent); font-size: var(--text-sm); }
+    textarea { width: 100%; resize: vertical; }
+    .user-batch-fields { display: grid; gap: var(--space-2); }
+    [aria-busy=true] { cursor: progress; }
+}
+.user-matches {
+    font-size: var(--text-sm);
+    &:empty { display: none; }
+}

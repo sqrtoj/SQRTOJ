@@ -26,11 +26,19 @@ class ProblemForm(ModelForm):
             if field_name in self.fields:
                 self.fields[field_name].widget.can_add_related = False
         self.fields['change_message'].widget.attrs.update({
-            'placeholder': gettext('Describe the changes you made (optional)'),
+            'placeholder': gettext('Optional'),
         })
 
     class Meta:
-        labels = {'suggester': _('Suggested by')}
+        labels = {
+            'suggester': _('Suggested by'),
+            'license': _('License'),
+            'allow_view_feedback': _('Show checker feedback'),
+        }
+        help_texts = {
+            'partial': _('With partial scoring off, judging stops at the first failed test.'),
+            'allow_view_feedback': '',
+        }
         widgets = {
             'authors': AdminHeavySelect2MultipleWidget(data_view='profile_select2', attrs={'style': 'width: 100%'}),
             'curators': AdminHeavySelect2MultipleWidget(data_view='profile_select2', attrs={'style': 'width: 100%'}),
@@ -62,6 +70,7 @@ class ProblemCreatorListFilter(admin.SimpleListFilter):
 
 class LanguageLimitInlineForm(ModelForm):
     class Meta:
+        labels = {'time_limit': _('Time limit (seconds)'), 'memory_limit': _('Memory limit (KiB)')}
         widgets = {'language': AdminSelect2Widget}
 
 
@@ -142,7 +151,7 @@ class ProblemAdmin(NoBatchDeleteMixin, VersionAdmin):
         )}),
         (_('Social Media'), {'classes': ('collapse',), 'fields': ('og_image', 'summary')}),
         (_('Taxonomy'), {'fields': ('types', 'group')}),
-        (_('Points'), {'fields': (('points', 'partial'), 'short_circuit')}),
+        (_('Points'), {'fields': (('points', 'partial'),)}),
         (_('Limits'), {'fields': ('time_limit', 'memory_limit')}),
         (_('Language'), {'fields': ('allowed_languages',)}),
         (_('Banned users'), {'fields': ('banned_users',)}),
@@ -248,7 +257,7 @@ class ProblemAdmin(NoBatchDeleteMixin, VersionAdmin):
 
     def formfield_for_manytomany(self, db_field, request=None, **kwargs):
         if db_field.name == 'allowed_languages':
-            kwargs['widget'] = CheckboxSelectMultipleWithSelectAll()
+            kwargs['widget'] = CheckboxSelectMultipleWithSelectAll(group_label=db_field.verbose_name)
         return super(ProblemAdmin, self).formfield_for_manytomany(db_field, request, **kwargs)
 
     def get_form(self, *args, **kwargs):

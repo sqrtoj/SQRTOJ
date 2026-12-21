@@ -29,6 +29,7 @@
             count.textContent = bar.value + ' / ' + bar.max;
         }
         if (finished) {
+            document.getElementById('task-message')?.remove();
             if (document.activeElement === refresh) refresh.nextElementSibling.focus();
             refresh.hidden = true;
             error.textContent = status.error || '';

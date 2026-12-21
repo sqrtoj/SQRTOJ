@@ -30,7 +30,7 @@ from django.utils.translation import gettext as _, gettext_lazy
 from django.views.decorators.cache import never_cache
 from django.views.generic import FormView, ListView, TemplateView, View
 from django.views.generic.detail import DetailView, SingleObjectMixin
-from django.views.generic.edit import CreateView, UpdateView
+from django.views.generic.edit import CreateView
 from django.views.generic.list import BaseListView
 from icalendar import Calendar as ICalendar, Event
 from reversion import revisions
@@ -47,11 +47,12 @@ from judge.utils.celery import redirect_to_task_status
 from judge.utils.cms import parse_csv_ranking
 from judge.utils.file_cache import export_filename
 from judge.utils.opengraph import generate_opengraph
+from judge.utils.organization import organization_access
 from judge.utils.problems import _get_result_data, user_attempted_ids, user_completed_ids
 from judge.utils.ranker import ranker
 from judge.utils.resolver import InvalidStandings, build_resolver_payload, build_resolver_standings, supports_resolver
-from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin, SingleObjectFormView, TitleMixin, \
-    export_response, generic_message
+from judge.utils.views import DiggPaginatorMixin, DraftUpdateView, QueryStringSortMixin, SingleObjectFormView, \
+    TitleMixin, export_response, generic_message
 from judge.views.exports import PrepareDataMixin
 
 __all__ = ['CombinedContestRankingView', 'ContestList', 'ContestDetail', 'ContestRanking', 'ContestJoin',
@@ -72,19 +73,17 @@ def _find_contest(request, key, private_check=True):
 
 
 class ContestListMixin(object):
-    hide_private_contests = False
+    @cached_property
+    def hide_private_contests(self):
+        key = 'hide_private_contests'
+        if key in self.request.GET:
+            self.request.session[key] = self.request.GET[key].lower() == 'true'
+        return self.request.session.get(key, False)
 
     def get_queryset(self):
-        if self.hide_private_contests is not None:
-            if 'hide_private_contests' in self.request.GET:
-                self.hide_private_contests = self.request.session['hide_private_contests'] \
-                                           = self.request.GET.get('hide_private_contests').lower() == 'true'
-            else:
-                self.hide_private_contests = self.request.session.get('hide_private_contests', False)
-
         queryset = Contest.get_visible_contests(self.request.user)
         if self.hide_private_contests:
-            queryset = queryset.filter(is_organization_private=False)
+            queryset = queryset.filter(is_private=False, is_organization_private=False)
 
         return queryset
 
@@ -104,6 +103,14 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
     default_desc = frozenset(('name', 'user_count'))
     default_sort = '-start_time'
 
+    def get(self, request, *args, **kwargs):
+        # A page in the legacy path would override every subsequent ?page= link.
+        if 'page' in kwargs:
+            query = request.GET.copy()
+            query['page'] = kwargs['page']
+            return HttpResponseRedirect('%s?%s#past-contests' % (reverse('contest_list'), query.urlencode()))
+        return super().get(request, *args, **kwargs)
+
     @cached_property
     def _now(self):
         return timezone.now()
@@ -111,8 +118,12 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
     def _get_queryset(self):
         return super().get_queryset().prefetch_related('tags', 'organizations', 'authors', 'curators', 'testers')
 
+    @cached_property
+    def _visible_contests(self):
+        return self._get_queryset()
+
     def _get_filtered_queryset(self):
-        query_set = self._get_queryset()
+        query_set = self._visible_contests
         self.tag_filter = ' '.join(self.request.GET.getlist('tag')).strip()
         if self.tag_filter:
             query_set = query_set.filter(tags__name=self.tag_filter)
@@ -162,18 +173,16 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
         context['future_contests'] = future
         context['finished_contests'] = finished
         context['now'] = timezone.localtime(self._now)
-        context['first_page_href'] = '.'
-        context['page_suffix'] = '#past-contests'
+        context['order'] = self.order
         context['search_query'] = self.search_query
         context['tag_filter'] = self.tag_filter
-        visible_for_tags = Contest.get_visible_contests(self.request.user)
-        if self.hide_private_contests:
-            visible_for_tags = visible_for_tags.filter(is_organization_private=False)
-        context['tag_filter_options'] = ContestTag.objects.filter(
-            contests__in=visible_for_tags,
-        ).distinct().order_by('name')
+        tags = ContestTag.objects.filter(contests__in=self._visible_contests).only('name').distinct().order_by('name')
+        context['tag_filter_options'] = tags
+        context['missing_tag_filter'] = bool(self.tag_filter) and not any(tag.name == self.tag_filter for tag in tags)
         context.update(self.get_sort_context())
         context.update(self.get_sort_paginate_context())
+        context['page_suffix'] = '#past-contests'
+        context['first_page_href'] += context['page_suffix']
         return context
 
 
@@ -532,31 +541,43 @@ class ContestAccessDenied(Exception):
 
 
 class ContestAccessCodeForm(forms.Form):
-    access_code = forms.CharField(max_length=255)
-
-    def __init__(self, *args, **kwargs):
-        super(ContestAccessCodeForm, self).__init__(*args, **kwargs)
-        self.fields['access_code'].widget.attrs.update({'autocomplete': 'off'})
+    access_code = forms.CharField(label=gettext_lazy('Access code'), max_length=255,
+                                  widget=forms.TextInput(attrs={'autocomplete': 'off', 'spellcheck': 'false'}))
 
 
-class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
+class ContestAccessCodeView(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
         if not self.object.access_code:
             return HttpResponseRedirect(reverse('contest_view', args=(self.object.key,)))
-        return self.ask_for_access_code()
+        return self.ask_for_access_code(ContestAccessCodeForm())
 
     def post(self, request, *args, **kwargs):
         self.object = self.get_object()
         try:
-            return self.register_contest(request)
+            return self.participate(request)
         except ContestAccessDenied:
-            if request.POST.get('access_code'):
-                return self.ask_for_access_code(ContestAccessCodeForm(request.POST))
-            else:
+            if 'access_code' not in request.POST:
                 return HttpResponseRedirect(request.path)
+            form = ContestAccessCodeForm(request.POST)
+            if form.is_valid():
+                code = form.cleaned_data['access_code']
+                if constant_time_compare(code, self.object.access_code):
+                    return self.participate(request, code)
+                form.add_error('access_code', _('Invalid access code.'))
+            return self.ask_for_access_code(form)
 
-    def register_contest(self, request, access_code=None):
+    def ask_for_access_code(self, form):
+        return render(self.request, 'contest/access_code.html', {
+            'form': form, 'contest': self.object, 'submit_label': self.submit_label,
+            'title': _('Enter access code for "%s"') % self.object.name,
+        })
+
+
+class ContestRegister(ContestAccessCodeView):
+    submit_label = gettext_lazy('Register')
+
+    def participate(self, request, access_code=None):
         contest = self.object
         profile = request.profile
 
@@ -606,40 +627,11 @@ class ContestRegister(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View)
         contest.update_user_count()
         return HttpResponseRedirect(reverse('contest_view', args=(contest.key,)))
 
-    def ask_for_access_code(self, form=None):
-        contest = self.object
-        wrong_code = False
-        if form:
-            if form.is_valid():
-                if constant_time_compare(form.cleaned_data['access_code'], contest.access_code):
-                    return self.register_contest(self.request, form.cleaned_data['access_code'])
-                wrong_code = True
-        else:
-            form = ContestAccessCodeForm()
-        return render(self.request, 'contest/access_code.html', {
-            'form': form, 'wrong_code': wrong_code,
-            'title': _('Enter access code for "%s"') % contest.name,
-        })
 
+class ContestJoin(ContestAccessCodeView):
+    submit_label = gettext_lazy('Join contest')
 
-class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
-    def get(self, request, *args, **kwargs):
-        self.object = self.get_object()
-        if not self.object.access_code:
-            return HttpResponseRedirect(reverse('contest_view', args=(self.object.key,)))
-        return self.ask_for_access_code()
-
-    def post(self, request, *args, **kwargs):
-        self.object = self.get_object()
-        try:
-            return self.join_contest(request)
-        except ContestAccessDenied:
-            if request.POST.get('access_code'):
-                return self.ask_for_access_code(ContestAccessCodeForm(request.POST))
-            else:
-                return HttpResponseRedirect(request.path)
-
-    def join_contest(self, request, access_code=None):
+    def participate(self, request, access_code=None):
         contest = self.object
 
         if not contest.can_join and not (self.is_editor or self.is_tester):
@@ -735,21 +727,6 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
         contest._updating_stats_only = True
         contest.update_user_count()
         return HttpResponseRedirect(reverse('contest_view', args=(contest.key,)))
-
-    def ask_for_access_code(self, form=None):
-        contest = self.object
-        wrong_code = False
-        if form:
-            if form.is_valid():
-                if constant_time_compare(form.cleaned_data['access_code'], contest.access_code):
-                    return self.join_contest(self.request, form.cleaned_data['access_code'])
-                wrong_code = True
-        else:
-            form = ContestAccessCodeForm()
-        return render(self.request, 'contest/access_code.html', {
-            'form': form, 'wrong_code': wrong_code,
-            'title': _('Enter access code for "%s"') % contest.name,
-        })
 
 
 class ContestLeave(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
@@ -1607,6 +1584,18 @@ class ContestTagDetailAjax(DetailView):
     context_object_name = 'tag'
     template_name = 'contest/tag-ajax.html'
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        organization = getattr(self.request, 'organization', None)
+        slug = self.request.GET.get('organization')
+        if slug and not organization:
+            organization = Organization.objects.filter(slug=slug).first()
+        if organization and organization_access(self.request.user, organization)['contests']:
+            context['list_url'] = reverse('contest_list_organization', args=[organization.slug])
+        else:
+            context['list_url'] = reverse('contest_list')
+        return context
+
 
 class ContestTagDetail(TitleMixin, ContestTagDetailAjax):
     template_name = 'contest/tag.html'
@@ -1676,7 +1665,7 @@ class CreateContest(PermissionRequiredMixin, TitleMixin, CreateView):
             return generic_message(request, _('Permission denied'), e, status=403)
 
 
-class EditContest(ContestMixin, LoginRequiredMixin, TitleMixin, UpdateView):
+class EditContest(ContestMixin, LoginRequiredMixin, TitleMixin, DraftUpdateView):
     template_name = 'contest/edit.html'
     model = Contest
     form_class = ContestForm
@@ -1731,7 +1720,7 @@ class EditContest(ContestMixin, LoginRequiredMixin, TitleMixin, UpdateView):
             )
             needs_rescore = any(field in form.changed_data for field in scoring_fields) or form_set.has_changed()
             with revisions.create_revision(atomic=True):
-                form.save()
+                self.object = form.save()
                 problems = form_set.save(commit=False)
 
                 for problem in form_set.deleted_objects:

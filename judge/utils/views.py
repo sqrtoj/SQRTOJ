@@ -1,8 +1,9 @@
 import os
+from copy import copy
 
 from django.http import FileResponse, HttpResponse, StreamingHttpResponse
 from django.shortcuts import render
-from django.views.generic import FormView
+from django.views.generic import FormView, UpdateView
 from django.views.generic.detail import SingleObjectMixin
 
 from judge.utils.diggpaginator import DiggPaginator
@@ -146,6 +147,17 @@ class QueryStringSortMixin(object):
 def short_circuit_middleware(view):
     view.short_circuit_middleware = True
     return view
+
+
+class DraftUpdateView(UpdateView):
+    """Keep links and headings on the saved object until a rename succeeds."""
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        # ModelForm validation writes to its instance even if a later field or inline is invalid.
+        if 'data' in kwargs:
+            kwargs['instance'] = copy(self.object)
+        return kwargs
 
 
 class SingleObjectFormView(SingleObjectMixin, FormView):

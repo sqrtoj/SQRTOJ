@@ -1,52 +1,5 @@
 @import "vars";
 
-#judge-versions {
-    .version {
-        font-family: var(--font-mono);
-        small { display: block; font: var(--text-sm)/var(--leading-base) var(--font-ui); }
-    }
-
-    .version-blank {
-        background: var(--color-surface-alt);
-    }
-
-    .version-latest {
-        background: var(--color-success-bg);
-        color: var(--color-success-fg);
-    }
-
-    .version-outdated {
-        background: var(--color-danger-bg);
-        color: var(--color-danger-fg);
-    }
-
-    thead th {
-        position: sticky;
-        top: 0;
-        z-index: 2;
-    }
-
-    // Keep the language-name column visible while the judge columns scroll
-    // horizontally inside .h-scrollable-table.
-    th:first-child {
-        position: sticky;
-        left: 0;
-        z-index: 1;
-        background: var(--color-surface-alt);
-        color: var(--color-text);
-        text-align: left;
-        padding-left: var(--space-3);
-        box-shadow: none;
-    }
-
-    thead th:first-child {
-        z-index: 3;
-        background: var(--color-navbar);
-        color: var(--color-text-inverse);
-        box-shadow: inset 0 -2px 0 var(--color-accent);
-    }
-}
-
 .django-as-table {
     text-align: left;
 

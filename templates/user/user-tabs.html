@@ -1,33 +1,40 @@
 {% extends "tabs-base.html" %}
+{% block tabs_class %} section-tabs{% endblock %}
 
 {% block tabs %}
-    {{ make_tab('about', 'fa-info-circle', url('user_page', user.user.username), _('About')) }}
+    {{ make_tab('about', 'fa-info-circle', url('user_page', user.username), _('About')) }}
     {% if not request.official_contest_mode %}
-        {{ make_tab('blogs', 'fa-rss', url('user_blog', user.user.username), _('Blogs')) }}
+        {{ make_tab('blogs', 'fa-rss', url('user_blog', user.username), _('Blogs')) }}
     {% endif %}
     {% if request.user.has_perm('judge.view_all_user_comment') %}
-        {{ make_tab('comments', 'fa-comments', url('user_comment', user.user.username), _('Comments')) }}
-    {% endif %}
-    {% if request.user.is_superuser and user.user != request.user and not user.user.is_superuser %}
-        {{ make_tab('impersonate', 'fa-eye', url('impersonate-start', user.user.id), _('Impersonate')) }}
-    {% endif %}
-    {% if user.can_be_banned_by(request.user) %}
-        {% if user.is_banned %}
-            {{ make_tab('unban', 'fa-life-ring', url('user_unban', user.user.username), _('Unban this user')) }}
-        {% else %}
-            {{ make_tab('ban', 'fa-ban', url('user_ban', user.user.username), _('Ban this user')) }}
-        {% endif %}
-    {% endif %}
-    {% if perms.auth.change_user %}
-        {{ make_tab('admin', 'fa-edit', url('admin:auth_user_change', user.user.id), _('Admin User')) }}
-    {% endif %}
-    {% if perms.judge.change_profile %}
-        {{ make_tab('admin_profile', 'fa-edit', url('admin:judge_profile_change', user.id), _('Admin Profile')) }}
+        {{ make_tab('comments', 'fa-comments', url('user_comment', user.username), _('Comments')) }}
     {% endif %}
     {% if user.user == request.user %}
         {{ make_tab('edit', 'fa-edit', url('user_edit_profile'), _('Edit profile')) }}
+        {% if not request.official_contest_mode %}
+            {{ make_tab('create', 'fa-plus', url('blog_post_new'), _('New post')) }}
+        {% endif %}
     {% endif %}
-    {% if user.user == request.user and not request.official_contest_mode %}
-        {{ make_tab('create', 'fa-plus', url('blog_post_new'), _('New post')) }}
-    {% endif %}
+{% endblock %}
+
+{% block tab_actions %}
+    {% set links %}
+        {% if request.user.is_staff and perms.auth.change_user %}
+            <a href="{{ url('admin:auth_user_change', user.user.id) }}">{{ _('Admin User') }}</a>
+        {% endif %}
+        {% if request.user.is_staff and perms.judge.change_profile %}
+            <a href="{{ url('admin:judge_profile_change', user.id) }}">{{ _('Admin Profile') }}</a>
+        {% endif %}
+        {% if request.user.is_superuser and user.user != request.user and not user.user.is_superuser %}
+            <a href="{{ url('impersonate-start', user.user.id) }}">{{ _('Impersonate') }}</a>
+        {% endif %}
+        {% if user.can_be_banned_by(request.user) %}
+            {% if user.is_banned %}
+                <a href="{{ url('user_unban', user.username) }}">{{ _('Unban this user') }}</a>
+            {% else %}
+                <a class="danger-link" href="{{ url('user_ban', user.username) }}">{{ _('Ban this user') }}</a>
+            {% endif %}
+        {% endif %}
+    {% endset %}
+    {{ manage_links(links) }}
 {% endblock %}

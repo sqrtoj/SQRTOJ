@@ -12,6 +12,7 @@
     {% if formset.non_form_errors() %}<div role="alert">{{ formset.non_form_errors() }}</div>{% endif %}
     {% if formset.forms %}
         <form method="post" class="u-stack editor-form-compact" data-guard-draft
+              {% if formset.is_bound %}data-unsaved{% endif %}
               data-confirm-delete="{{ _('Permanently delete the selected requests?') }}">
             {% csrf_token %}
             {{ formset.management_form }}

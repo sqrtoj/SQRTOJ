@@ -15,7 +15,7 @@ from registration.backends.default.views import (ActivationView as OldActivation
 from registration.forms import RegistrationForm
 from sortedm2m.forms import SortedMultipleChoiceField
 
-from judge.forms import SocialAuthMixin
+from judge.forms import ORGANIZATION_CHOICE_ERRORS, SocialAuthMixin
 from judge.models import Language, Organization, Profile, TIMEZONE
 from judge.utils.recaptcha import ReCaptchaField, ReCaptchaWidget
 from judge.utils.subscription import Subscription, newsletter_id
@@ -36,7 +36,7 @@ class CustomRegistrationForm(RegistrationForm):
     organizations = SortedMultipleChoiceField(
         queryset=Organization.objects.filter(is_open=True, is_unlisted=False),
         label=_('Organizations'), required=False,
-        widget=forms.CheckboxSelectMultiple,
+        widget=forms.CheckboxSelectMultiple, error_messages=ORGANIZATION_CHOICE_ERRORS,
     )
 
     if newsletter_id is not None:

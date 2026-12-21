@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% set page_styles = ['blog'] %}
 
+{% block title %}{{ user.username }} · {{ super() }}{% endblock %}
+
 {% block js_media %}
     {% include "blog/media-js.html" %}
 {% endblock %}

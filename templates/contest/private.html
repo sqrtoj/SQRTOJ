@@ -1,20 +1,26 @@
 {% extends "base.html" %}
 
-{% block body %}
-    {% if error.is_private %}
-        <p><i>{{ _('This contest is private to specific users.') }}</i></p>
-    {% endif %}
+{% block title_row %}
+    <header class="task-heading"><h1>{{ title }}</h1></header>
+{% endblock %}
 
-    {% if error.is_organization_private %}
+{% block body %}
+    <div class="task-form u-stack">
         {% if error.is_private %}
-            <p>{{ _('Additionally, only the following organizations may access this contest:') }}</p>
-        {% else %}
-            <p>{{ _('Only the following organizations may access this contest:') }}</p>
+            <p>{{ _('This contest is private to specific users.') }}</p>
         {% endif %}
-        <ul>
-            {% for org in error.orgs %}
-                <li><a href="{{ org.get_absolute_url() }}">{{ org.name }}</a></li>
-            {% endfor %}
-        </ul>
-    {% endif %}
+        {% if error.is_organization_private %}
+            {% if error.is_private %}
+                <p>{{ _('Additionally, only the following organizations may access this contest:') }}</p>
+            {% else %}
+                <p>{{ _('Only the following organizations may access this contest:') }}</p>
+            {% endif %}
+            <ul>
+                {% for org in error.orgs %}
+                    <li><a href="{{ org.get_absolute_url() }}">{{ org.name }}</a></li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        <div><a class="button btn-secondary" href="{{ url('contest_list') }}">{{ _('All contests') }}</a></div>
+    </div>
 {% endblock %}

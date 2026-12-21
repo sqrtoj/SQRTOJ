@@ -1,0 +1,121 @@
+// Django supplies the calendar, clock and all date formatting.
+.staff .datetimeshortcuts {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+
+    a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: var(--target);
+        min-width: var(--target);
+        border-radius: var(--radius-sm);
+        &:is(:hover, :focus-visible, [aria-expanded=true]) { background: var(--color-accent-soft); }
+        &:active { background: var(--color-surface-hover); }
+    }
+    :is(.date-icon, .clock-icon) { filter: brightness(0) var(--icon-filter); }
+}
+
+.staff :is(.calendarbox, .clockbox) {
+    z-index: var(--z-overlay);
+    margin: 0;
+    width: 21rem;
+    max-width: calc(100vw - var(--space-4));
+    max-height: calc(100vh - var(--space-4));
+    overflow: auto;
+    overscroll-behavior: contain;
+    box-shadow: var(--shadow-2);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+
+    h2, caption {
+        background: var(--color-surface-alt);
+        color: inherit;
+        font-size: var(--text-base);
+        font-weight: var(--weight-semibold);
+        line-height: var(--target);
+    }
+    a {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: var(--target);
+        padding: 0;
+        font-size: var(--text-sm);
+        font-weight: var(--weight-medium);
+        text-decoration: none;
+        color: var(--color-text);
+        &:is(:hover, :focus-visible) {
+            color: var(--color-link-hover);
+            background: var(--color-accent-soft);
+        }
+        &:active { background: var(--color-surface-alt); }
+        &:focus-visible { outline-offset: -3px; }
+    }
+    .calendar-cancel {
+        padding: 0;
+        background: var(--color-surface-alt);
+        a { color: var(--color-text-secondary); }
+    }
+    &.clockbox { width: 13rem; }
+}
+
+.staff .calendarbox {
+    .calendar table { table-layout: fixed; background: var(--color-surface); }
+    caption {
+        padding: 0 var(--target);
+        &::first-letter { text-transform: uppercase; }
+    }
+    th {
+        color: var(--color-text-muted);
+        font-size: var(--text-xs);
+        padding: var(--space-1) 0;
+        white-space: nowrap;
+    }
+    td { border: 0; }
+    td.nonday { background: none; }
+    td.today a { text-decoration: underline; text-underline-offset: .2em; }
+    td.selected a {
+        background: var(--color-accent);
+        color: var(--color-accent-contrast);
+        border-radius: var(--radius-sm);
+        &:hover { background: var(--color-accent-hover); }
+        &:focus-visible { outline-color: currentColor; outline-offset: -5px; }
+    }
+    .calendar-shortcuts {
+        display: flex;
+        align-items: center;
+        padding: 0;
+        color: var(--color-text-muted);
+        line-height: var(--leading-sm);
+        a { flex: 1; color: var(--color-link); }
+    }
+    :is(.calendarnav-previous, .calendarnav-next) {
+        top: 0;
+        width: var(--target);
+        height: var(--target);
+        background-image: none;
+        text-indent: 0;
+        font-size: 0;
+        &::after {
+            content: "";
+            width: var(--space-2);
+            height: var(--space-2);
+            border: solid currentColor;
+            border-width: 0 2px 2px 0;
+            transform: rotate(-45deg);
+        }
+    }
+    .calendarnav-previous {
+        left: 0;
+        &::after { transform: rotate(135deg); }
+    }
+    .calendarnav-next { right: 0; }
+}

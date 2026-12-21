@@ -91,17 +91,9 @@ button {
 
 @media (max-width: 600px) {
     .form-area,
-    .pane,
-    .sortedm2m-container,
-    .sortedm2m-container p.selector-filter,
-    ul.sortedm2m {
+    .pane {
         width: 100% !important;
         max-width: 100%;
-        box-sizing: border-box;
-    }
-
-    .sortedm2m-container p.selector-filter input {
-        width: calc(100% - 2.5rem) !important;
         box-sizing: border-box;
     }
 

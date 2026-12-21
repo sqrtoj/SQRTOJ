@@ -5,7 +5,7 @@
         {% if license.link %}
             <a class="button btn-secondary" href="{{ license.link }}" rel="noopener noreferrer">{{ _('Visit source') }}</a>
         {% endif %}
-        {% if perms.judge.change_license %}
+        {% if request.user.is_staff and perms.judge.change_license %}
             <a class="button btn-ghost" href="{{ url('admin:judge_license_change', license.id) }}">{{ _('Edit') }}</a>
         {% endif %}
     </div>

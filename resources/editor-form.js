@@ -7,22 +7,72 @@
         var maximum = form.elements[prefix + '-MAX_NUM_FORMS'];
         var template = group.querySelector('template');
         var add = group.querySelector('[data-add-record]');
+        var undo = group.querySelector('[data-undo-record]');
+        var records = group.getElementsByClassName('editor-record');
+        var nextId = Number(total.value);
+        var removed;
+
+        function updateRows(start) {
+            total.value = records.length;
+            add.disabled = undo.disabled = records.length >= Number(maximum.value);
+            // Django needs contiguous names. Labels, help text and Select2 keep stable IDs.
+            for (let index = start; index < records.length; ++index) {
+                var row = records[index];
+                row.setAttribute('aria-label', group.dataset.rowLabel.replace('%(number)s', index + 1));
+                row.querySelectorAll('[name]').forEach(function (field) {
+                    field.name = field.name.replace(/-\d+-/, '-' + index + '-');
+                });
+            }
+        }
+
+        function focusRow(record) {
+            (record.querySelector('.select2-selection') || record.querySelector('select')).focus();
+        }
+
+        function removeRow(record) {
+            if (removed) {
+                var previous = removed.row.querySelector('select.select2-hidden-accessible');
+                if (previous) $(previous).select2('destroy');
+            }
+            removed = {row: record, index: Array.prototype.indexOf.call(records, record)};
+            record.replaceWith(undo);
+            undo.hidden = false;
+            updateRows(removed.index);
+            undo.focus();
+        }
+
+        undo.addEventListener('click', function () {
+            if (!removed || undo.disabled) return;
+            undo.replaceWith(removed.row);
+            updateRows(removed.index);
+            focusRow(removed.row);
+            removed = null;
+        });
+
         add.hidden = false;
-        add.disabled = Number(total.value) >= Number(maximum.value);
+        // A pending caret scroll from a distant field can run after a row button gets focus.
+        group.addEventListener('focusin', function (event) {
+            var button = event.target;
+            if (!button.matches('button')) return;
+            requestAnimationFrame(function () {
+                if (document.activeElement === button) button.scrollIntoView({block: 'nearest'});
+            });
+        });
+        updateRows(records.length);
         add.addEventListener('click', function () {
             if (add.disabled) return;
-            add.insertAdjacentHTML('beforebegin', template.innerHTML.replace(/__prefix__/g, total.value));
+            add.insertAdjacentHTML('beforebegin', template.innerHTML.replace(/__prefix__/g, nextId++));
             var record = add.previousElementSibling;
-            total.value = Number(total.value) + 1;
-            add.disabled = Number(total.value) >= Number(maximum.value);
+            updateRows(records.length - 1);
+            record.querySelector('[data-remove-record]').addEventListener('click', function () {
+                removeRow(record);
+            });
             var select = record.querySelector('select');
             if (select.matches('.django-select2') && $.fn.djangoSelect2) {
                 $(select).djangoSelect2({dropdownAutoWidth: true});
                 labelSelectFields(record);
-                record.querySelector('.select2-selection').focus();
-            } else {
-                select.focus();
             }
+            focusRow(record);
         });
         var details = group.closest('details');
         if (details) group.addEventListener('invalid', function () { details.open = true; }, true);
@@ -226,9 +276,96 @@
         add.parentElement.hidden = false;
     }
 
+    function setupIndex(index, form) {
+        var links = Array.from(index.querySelectorAll('nav a'));
+        var targets = links.map(function (link) { return document.getElementById(link.hash.slice(1)); });
+        var summary = index.querySelector('summary');
+        var layout = window.matchMedia(index.dataset.openWhen);
+        var current;
+        var frame;
+
+        function mark(link) {
+            if (!link || link === current) return;
+            if (current) current.removeAttribute('aria-current');
+            link.setAttribute('aria-current', 'location');
+            current = link;
+        }
+
+        function visit(link, navigating) {
+            if (!link) return;
+            var target = targets[links.indexOf(link)];
+            if (target.matches('summary')) target.parentElement.open = true;
+            mark(link);
+            // Back and Forward can restore the old scroll position without moving keyboard focus.
+            if (navigating || document.activeElement === document.body) target.focus({preventScroll: true});
+            // Editor startup and opening the language limits can move the heading.
+            requestAnimationFrame(function () {
+                if (target === document.activeElement && link.hash === location.hash) target.scrollIntoView();
+            });
+        }
+
+        function followHash(event) {
+            visit(links.find(function (link) { return link.hash === location.hash; }), Boolean(event));
+        }
+
+        function focusedSection(edge) {
+            var active = document.activeElement;
+            if (!form.contains(active)) return;
+            var atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+            if (!atEnd && targets.includes(active)) return;
+            // A focused field can be several headings below the reading edge on a tall screen.
+            var bounds = active.getBoundingClientRect();
+            if (bounds.bottom <= edge || bounds.top >= window.innerHeight) return;
+            for (var i = targets.length - 1; i >= 0; --i) {
+                var before = targets[i].compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING;
+                if (targets[i] === active || before) {
+                    return links[i];
+                }
+            }
+        }
+
+        // Track the heading at the reading edge without creating history entries while scrolling.
+        function followScroll() {
+            frame = null;
+            if (!layout.matches) return;
+            var edge = index.getBoundingClientRect().top + 1;
+            var focused = focusedSection(edge);
+            if (focused) return mark(focused);
+            for (var i = targets.length - 1; i >= 0; i--) {
+                if (targets[i].getBoundingClientRect().top <= edge) return mark(links[i]);
+            }
+            mark(links[0]);
+        }
+
+        function scheduleUpdate() {
+            if (layout.matches && !frame) frame = requestAnimationFrame(followScroll);
+        }
+
+        if (!form.hasAttribute('data-unsaved')) followHash();
+        scheduleUpdate();
+        form.addEventListener('focusin', scheduleUpdate);
+        window.addEventListener('hashchange', followHash);
+        window.addEventListener('scroll', scheduleUpdate, {passive: true});
+        window.addEventListener('resize', scheduleUpdate);
+        index.addEventListener('keydown', function (event) {
+            if (layout.matches || !index.open || event.key !== 'Escape') return;
+            index.open = false;
+            summary.focus();
+        });
+        index.addEventListener('click', function (event) {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            var link = event.target.closest('a[href^="#"]');
+            if (!link) return;
+            if (!layout.matches) index.open = false;
+            if (link.hash === location.hash) visit(link);
+        });
+    }
+
     $(function () {
         var form = document.querySelector('.editor-form');
         if (!form) return;
+        var index = document.querySelector('.editor-index');
+        if (index) setupIndex(index, form);
         labelSelectFields(form);
         form.querySelectorAll('[data-formset]').forEach(function (group) { setupFormset(form, group); });
         form.querySelectorAll('#id_testers, #id_private_contestants').forEach(function (field) {

@@ -88,8 +88,16 @@
     .table {
         font-variant-numeric: tabular-nums;
         td, th { text-align: right; }
-        th:first-child { text-align: left; min-width: 9rem; }
-        tbody th { background: transparent; color: var(--color-text); }
+        th:not(:first-child), td { white-space: nowrap; }
+        th:first-child {
+            position: sticky;
+            left: 0;
+            text-align: left;
+            min-width: 9rem;
+            max-width: min(24rem, 36vw);
+            background: var(--color-canvas);
+        }
+        tbody th { color: var(--color-text); }
     }
     .acceptance { justify-content: end; }
     .h-scrollable-table:focus-visible { outline-offset: 2px; }
@@ -116,9 +124,48 @@
     font-weight: var(--weight-bold);
 }
 
+.tabs:has(.calendar-nav) h1 { text-wrap: balance; }
+
+.calendar-nav {
+    flex: 1 0 100%;
+    font-size: var(--text-sm);
+    a { gap: var(--space-2); }
+    .calendar-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2) var(--space-4);
+        margin-inline-start: auto;
+        max-width: 100%;
+        @media (max-width: 760px) {
+            &:has(a + a) { flex: 1 0 max-content; justify-content: space-between; }
+        }
+        @media (max-width: 360px) {
+            gap: var(--space-2);
+            a + a .ui-icon { display: none; }
+        }
+    }
+    @media (max-width: 600px) {
+        gap: var(--space-1);
+        &:has(> a + a) [rel] {
+            border-radius: var(--radius-md);
+            background: var(--color-surface-alt);
+            &:hover { background: var(--color-surface-hover); }
+            span { display: none; }
+        }
+    }
+}
+
 .contest-filter-bar {
     margin-bottom: var(--heading-gap);
-    .search-input { flex: 1 1 17rem; }
+    .search-input { flex: 1 1 15rem; }
+    select { min-width: 0; }
+    .contest-filter-actions {
+        display: flex;
+        gap: var(--space-2);
+        flex: none;
+        max-width: 100%;
+        flex-wrap: wrap;
+    }
     .private-filter {
         display: inline-flex;
         align-items: center;
@@ -126,6 +173,23 @@
         gap: var(--space-2);
         font-size: var(--text-sm);
         cursor: pointer;
+        margin-inline-end: auto;
+    }
+    @media (max-width: 960px) {
+        gap: var(--space-2);
+        select { flex: 1 1 14rem; }
+        &:has(select) .search-input { flex-basis: 100%; }
+    }
+    @media (max-width: 680px) {
+        &:has(.private-filter, select, .btn-secondary) .search-input, select { flex-basis: 100%; }
+        .contest-filter-actions > * { padding-inline: var(--space-2); }
+    }
+    @media (max-width: 380px) {
+        &:not(:has(.private-filter, select, .btn-secondary)) {
+            .search-input { flex-basis: 12.5rem; }
+            .search-input .ui-icon { display: none; }
+            input[type=search] { padding-left: var(--space-3); }
+        }
     }
 }
 
@@ -329,11 +393,7 @@ body:has(#quick-submit[open]) { overflow: hidden; }
     }
 }
 @media (max-width: 600px) {
-    .contest-filter-bar {
-        gap: var(--space-2);
-        .search-input, select { flex: 1 1 100%; }
-        .private-filter { margin-right: auto; }
-    }
+    .contest-sort { gap: var(--space-2); }
     .contest-row {
         grid-template-columns: auto minmax(0, 1fr);
         align-items: start;

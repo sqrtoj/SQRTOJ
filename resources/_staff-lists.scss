@@ -117,6 +117,22 @@
     .this-page { font-weight: var(--weight-bold); }
 }
 #changelist-form > .paginator { margin-top: var(--space-3); }
+.column-scroll {
+    margin-left: auto;
+    display: flex;
+    gap: var(--space-1);
+    button {
+        padding: 0;
+        font-size: var(--text-lg);
+        background: transparent;
+        color: var(--color-accent);
+        border: 0;
+        &[aria-disabled=true] { color: var(--color-text-muted); }
+        &[aria-disabled=true]:not(:focus-visible) { opacity: .55; }
+        &:hover:not([aria-disabled=true]) { background: var(--color-accent-soft); }
+    }
+}
+
 .results, .table-scroll, .tabular.inline-related {
     max-width: 100%;
     overflow-x: auto;
@@ -124,7 +140,7 @@
     scroll-padding-inline: var(--space-2);
     &:focus-visible { outline-offset: -3px; }
 }
-:is(#result_list, .table-scroll table, .tabular table, #change-history, #recoverlist) {
+:is(#result_list, .table-scroll table, #change-history, #recoverlist), .tabular table {
     width: 100%;
     border-spacing: 0;
     font-size: var(--text-sm);
@@ -188,6 +204,21 @@
         .sort-links { justify-content: flex-end; }
     }
     .field-problem_name { min-width: 16ch; }
+    :is(.model-problemgroup, .model-problemtype) & {
+        :is(th, td):not(.action-checkbox-column, .action-checkbox) { padding-inline: var(--space-2); }
+        .field-title, .field-identifier { overflow-wrap: anywhere; }
+    }
+    .field-first_name, .field-last_name { min-width: 9rem; }
+    :is(.model-ticket, .model-blogpost, .model-flatpage) & .field-title {
+        min-width: clamp(12rem, 55vw, 20rem);
+        max-width: 36rem;
+        overflow-wrap: anywhere;
+    }
+    :is(.model-ticket, .model-blogpost, .model-profile, .model-contest) & .nowrap {
+        min-width: 9rem;
+        font-variant-numeric: tabular-nums;
+    }
+    .model-ticket & .field-related_record { min-width: 9rem; }
     .field-show_public { white-space: nowrap; }
     :is(.model-problem, .model-contest) & .field-name { min-width: 13rem; }
     .rejudge-button {
@@ -275,10 +306,9 @@
         thead {
             display: block;
             overflow-x: auto;
-            scroll-snap-type: x proximity;
             scroll-padding-left: var(--target);
             tr { display: flex; align-items: center; width: max-content; min-width: 100%; }
-            th { display: flex; align-items: center; scroll-snap-align: start; }
+            th { display: flex; align-items: center; }
             .action-checkbox-column { position: sticky; left: 0; z-index: 1; }
             .action-checkbox-column label { width: 100%; }
             .column-judge_column { display: none; }
@@ -345,6 +375,11 @@
         > span { grid-column: 1 / -1; }
     }
     .actions + .paginator:not(:has(a, input, .this-page)) { display: none; }
+    .actions:has(.column-scroll:not([hidden])) {
+        row-gap: 0;
+        .action-counter { grid-column: 1; }
+        .column-scroll { grid-column: 2; grid-row: 2; }
+    }
     .list-controls:has(.actions) { margin-top: var(--space-3); }
     .object-tools :is(.historylink, .viewsitelink, .recoverlink) { padding-inline: 0; margin-right: var(--space-2); }
 }

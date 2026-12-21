@@ -5,6 +5,8 @@ with [23 — Practice and contest experience](23-practice-and-contests.md).
 Follow [24 — UX review cycles](24-ux-review-cycles.md) for the active work,
 acceptance criteria and findings from each follow-up audit.
 The staff workspace has its own [administration journey and checks](25-administration.md).
+See [Review 23](26-secondary-screens.md) for the cross-page appearance audit,
+journeys and acceptance criteria for secondary screens.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

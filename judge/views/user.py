@@ -67,6 +67,9 @@ class CustomUserMixin(object):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['user'] = self.user
+        context['content_title'] = self.user.display_name
+        if self.user.display_name != self.user.username:
+            context['content_title'] += f' (@{self.user.username})'
         return context
 
     def dispatch(self, request, *args, **kwargs):

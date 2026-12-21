@@ -6,7 +6,7 @@
 {% endblock %}
 
 {% block account_body %}
-    <form class="auth-form" method="post" data-guard-draft>
+    <form class="auth-form" method="post" data-guard-draft{% if form.is_bound %} data-unsaved{% endif %}>
         {% csrf_token %}
         {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
         {% include "registration/preferences.html" %}

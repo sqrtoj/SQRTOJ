@@ -402,7 +402,7 @@ TEMPLATES = [
         'APP_DIRS': False,
         'OPTIONS': {
             'match_extension': ('.html', '.txt'),
-            'match_regex': '^(?!admin/)',
+            'match_regex': '^(?!admin/|reversion/)',
             'context_processors': [
                 'django.template.context_processors.media',
                 'django.template.context_processors.tz',
