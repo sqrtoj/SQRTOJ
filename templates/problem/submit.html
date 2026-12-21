@@ -9,7 +9,7 @@
 {% block title_row %}
     <div class="solution-title">
         <h1>
-            <a href="{{ url('problem_detail', problem.code) }}" title="{{ _('Back to problem') }}">
+            <a href="{{ url('problem_detail', problem.code) }}{{ statement_query }}" title="{{ _('Back to problem') }}">
                 {{ icon('back', 20) }} {{ problem_name or problem.translated_name(request.LANGUAGE_CODE) }}
             </a>
         </h1>

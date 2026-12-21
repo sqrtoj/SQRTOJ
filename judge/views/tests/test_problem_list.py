@@ -33,9 +33,9 @@ class PracticeFilterTestCase(TestCase):
         self.assertEqual(query['type'], [str(self.arrays.pk), str(self.graphs.pk)])
         self.assertNotIn('filter_form', query)
         result = self.client.get(response.url)
-        self.assertContains(result, 'href="/problem/range1"')
-        self.assertNotContains(result, 'href="/problem/range2"')
-        self.assertNotContains(result, 'href="/problem/other"')
+        link, = fromstring(result.content).xpath('//td[@class="problem-name"]/a/@href')
+        self.assertEqual(urlparse(link).path, '/problem/range1')
+        self.assertEqual(parse_qs(urlparse(link).query), {**query, 'list': ['1']})
         self.assertEqual(result.context_data['point_start'], 0)
         self.assertTrue(self.client.get(self.url + '?order=code').context_data['show_types'])
 
@@ -120,8 +120,9 @@ class PracticeFilterTestCase(TestCase):
         ])
         self.assertContains(response, 'Unavailable type #99999')
         valid = self.client.get(self.url, {'type': ['bad', self.arrays.pk]})
-        self.assertContains(valid, 'href="/problem/range1"')
-        self.assertNotContains(valid, 'href="/problem/range2"')
+        self.assertEqual(fromstring(valid.content).xpath('//td[@class="problem-name"]/a/@href'), [
+            '/problem/range1?list=1&type=%s' % self.arrays.pk,
+        ])
 
     def test_random_does_not_drop_search_or_points(self):
         response = self.client.post(self.url, {
@@ -140,6 +141,8 @@ class PracticeFilterTestCase(TestCase):
         self.assertNotContains(response, 'database details', status_code=400)
         self.assertEqual(response.context_data['selected_types'], [self.arrays.pk])
         self.assertEqual(response.context_data['point_start'], 8)
+        second = self.client.get(self.url, {**filters, 'page': 2})
+        self.assertContains(second, 'aria-describedby="search-error"', status_code=400)
         response = self.client.get(reverse('problem_random'), filters)
         self.assertEqual(urlparse(response.url).path, self.url)
         self.assertEqual(parse_qs(urlparse(response.url).query)['search'], ['range +'])
@@ -182,7 +185,7 @@ class PracticeFilterTestCase(TestCase):
         self.assertEqual(visible(), {'range2', 'other'})
         self.assertEqual(visible(progress='solved'), {'range1'})
         post.update(progress='attempted', random='')
-        self.assertRedirects(self.client.post(self.url, post, follow=True), '/problem/range2')
+        self.assertRedirects(self.client.post(self.url, post, follow=True), '/problem/range2?list=1&progress=attempted')
         self.assertEqual(visible(), all_public)
 
     def test_empty_results_have_one_visible_reset(self):

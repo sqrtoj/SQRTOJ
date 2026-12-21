@@ -115,7 +115,7 @@
             {% endif %}
         </div>
     </details>
-    <span class="problem-results">{{ _('Problems') }} ({{ paginator.count }})</span>
+    <span class="problem-results"><span>{{ _('Problems') }} (<span id="problem-count">{{ paginator.count }}</span>)</span></span>
     {% if advanced_count or (search_query and (problems or search_error or selected_progress or saved)) %}
         <div class="applied-filters" role="group" aria-label="{{ _('Applied filters') }}">
             {% if search_query and (advanced_count or selected_progress or saved) %}

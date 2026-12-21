@@ -19,6 +19,110 @@
     &:hover, &[aria-current] { color: var(--color-accent); }
 }
 
+.problem-navigation {
+    container: problem-nav / inline-size;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    margin-bottom: var(--space-2);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    a, button {
+        display: inline-flex;
+        box-sizing: border-box;
+        align-items: center;
+        justify-content: center;
+        min-height: var(--target);
+        min-width: var(--target);
+        max-width: 100%;
+        gap: var(--space-2);
+        color: var(--color-text-secondary);
+        font-weight: var(--weight-semibold);
+        &:hover { color: var(--color-accent); }
+        &:active { color: var(--color-accent-pressed); }
+    }
+    .problem-return {
+        flex: 1 1 0;
+        max-width: fit-content;
+        margin-right: auto;
+        justify-content: flex-start;
+        overflow-wrap: anywhere;
+    }
+    .problem-neighbours {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: var(--space-1);
+        max-width: calc(100% - var(--target) - 10rem);
+        a { padding-inline: var(--space-2); border-radius: var(--radius-sm); }
+        a:hover { background-color: var(--color-accent-soft); text-decoration: none; }
+        .fa { font-size: var(--text-lg); }
+        code { overflow-wrap: anywhere; font: var(--text-xs)/var(--leading-base) var(--font-mono); }
+    }
+    .problem-position { flex: none; padding-inline: var(--space-1); }
+    .problem-position strong { color: var(--color-text); }
+    button { padding: 0; }
+    // Keep feedback out of the flex row so the next action stays under the pointer.
+    #problem-copy-status {
+        position: fixed;
+        z-index: var(--z-toast);
+        inset: auto var(--gutter) var(--space-5);
+        margin-inline: auto;
+        width: fit-content;
+        max-width: calc(100% - 2 * var(--gutter));
+        box-sizing: border-box;
+        overflow-wrap: anywhere;
+        pointer-events: none;
+        color: var(--color-text);
+        background: var(--color-surface);
+        border-radius: var(--radius-md);
+        &:not(:empty) {
+            padding: var(--space-2) var(--space-3);
+            border: 1px solid var(--color-border-strong);
+        }
+    }
+    .copy-failed + #problem-copy-status { color: var(--color-danger); }
+    @container problem-nav (max-width: 48rem) {
+        .problem-neighbours { column-gap: 0; max-width: calc(100% - var(--target) - 5rem); }
+        .problem-neighbours code { display: none; }
+        .problem-position { flex: 0 1 auto; overflow-wrap: anywhere; }
+    }
+    @container problem-nav (width < 18rem) {
+        .problem-return { flex-basis: 100%; max-width: 100%; }
+        .problem-neighbours { max-width: calc(100% - var(--target) - var(--space-1)); }
+        button { margin-left: auto; }
+    }
+    @media print { display: none; }
+}
+
+.problem-list-change, .problem-removed {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+}
+
+#problem-table {
+    // Reserve the original metadata's height so a wrapped code cannot move Undo.
+    .saved-meta {
+        display: grid;
+        align-items: center;
+        max-width: 100%;
+        > span { grid-area: 1 / 1; }
+        .problem-meta:has(+ .problem-removed:not([hidden])) { visibility: hidden; }
+        .problem-removed { font: var(--weight-regular) var(--text-xs)/var(--leading-sm) var(--font-ui); }
+    }
+    td.problem-name a:target {
+        color: var(--color-accent);
+        scroll-margin-top: var(--space-3);
+    }
+    tr:has(.problem-name a:target) {
+        background-color: var(--color-accent-soft);
+        box-shadow: inset var(--space-1) 0 var(--color-accent);
+    }
+}
+
 // The filled bookmark is the selected state in Font Awesome.
 .saved-link[aria-current] .fa-bookmark-o::before,
 .bookmark[aria-pressed=true] .fa-bookmark-o::before { content: "\f02e"; }

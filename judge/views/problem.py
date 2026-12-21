@@ -43,10 +43,10 @@ from judge.models import ContestParticipation, ContestSubmission, Judge, Languag
 from judge.tasks import on_new_problem, rescore_problem
 from judge.template_context import misc_config
 from judge.utils.codeforces_polygon import ImportPolygonError, PolygonImporter
-from judge.utils.diggpaginator import DiggPaginator
 from judge.utils.opengraph import generate_opengraph
 from judge.utils.pdfoid import PDF_RENDERING_ENABLED, render_statement_pdf
 from judge.utils.practice import PracticeHistory, attempt_summary, practice_attempts
+from judge.utils.problem_navigation import ProblemNavigation, ProblemPaginator, problem_row_code
 from judge.utils.problems import hot_problems, statement_context, user_attempted_ids, user_completed_ids
 from judge.utils.strings import safe_float_or_none, safe_int_or_none
 from judge.utils.tickets import own_ticket_filter
@@ -71,9 +71,12 @@ def get_contest_submission_count(problem, profile, virtual):
                   .filter(problem__problem=problem, participation__virtual=virtual).count()
 
 
+def catalogue_mode(request):
+    return not request.in_contest and not request.official_contest_mode and not hasattr(request, 'organization')
+
+
 def personal_practice(request):
-    return (request.user.is_authenticated and not request.in_contest and
-            not request.official_contest_mode and not hasattr(request, 'organization'))
+    return request.user.is_authenticated and catalogue_mode(request)
 
 
 @require_POST
@@ -100,7 +103,7 @@ def problem_bookmark(request):
 
     anchor = '#bookmark-' + problem.code
     if request.POST.get('origin') == 'statement':
-        return HttpResponseRedirect(problem.get_absolute_url() + anchor)
+        return HttpResponseRedirect(problem.get_absolute_url() + statement_query(request) + anchor)
     query = request.GET
     if not save and query.get('saved') == '1':
         anchor = '#filter-form'
@@ -131,8 +134,14 @@ class ProblemMixin(object):
 
     def no_such_problem(self):
         code = self.kwargs.get(self.slug_url_kwarg, None)
+        recovery = None
+        catalogue = statement_catalogue(self.request)
+        if catalogue and code:
+            navigation = catalogue.navigation
+            recovery = (navigation.list_url(catalogue.position, code), navigation.label)
         return generic_message(self.request, _('No such problem'),
-                               _('Could not find a problem with the code "%s".') % code, status=404)
+                               _('Could not find a problem with the code "%s".') % code,
+                               status=404, recovery_link=recovery)
 
     def get(self, request, *args, **kwargs):
         try:
@@ -262,6 +271,8 @@ class ProblemDetail(ProblemMixin, SolvedProblemMixin, CommentedDetailView):
             banned = not user.is_superuser and self.object.banned_users.filter(pk=self.profile.pk).exists()
             context['submission_banned'] = banned
             context['attempt'] = attempt_summary(self.profile, self.object, can_resume=not banned)
+        if not contest_problem:
+            context['navigation'] = problem_navigation(self.request, self.object)
         context['contest_problem'] = contest_problem
         if contest_problem:
             clarifications = list(
@@ -390,31 +401,9 @@ class ProblemPdfView(ProblemMixin, SingleObjectMixin, View):
         return response
 
 
-class ProblemPaginator(DiggPaginator):
-    def __init__(self, queryset, per_page, *, saved, recent=None, **kwargs):
-        self.saved = saved
-        self.queryset = queryset if recent is not None else None
-        if recent is not None:
-            # Rank only IDs. A CASE for every tried task makes both SQL size and sort cost grow quickly.
-            rank = {pk: index for index, pk in enumerate(recent)}
-            ids = queryset.order_by('pk').values_list('pk', flat=True)
-            queryset = sorted(ids, key=lambda pk: rank.get(pk, len(rank)))
-        super().__init__(queryset, per_page, **kwargs)
+class ProblemCatalogue(QueryStringSortMixin, SolvedProblemMixin):
+    """The same visibility, preferences and ordering for lists and contextual problem links."""
 
-    def page(self, number):
-        # A bookmark can disappear while a later page is open in another tab.
-        page = super().page(min(number, self.num_pages) if self.saved else number)
-        if self.queryset is not None:
-            problems = self.queryset.in_bulk(page.object_list)
-            page.object_list = [problems[pk] for pk in page.object_list if pk in problems]
-        return page
-
-
-class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView):
-    model = Problem
-    title = gettext_lazy('Problem list')
-    context_object_name = 'problems'
-    template_name = 'problem/list.html'
     paginate_by = 50
     sql_sort = frozenset(('points', 'ac_rate', 'user_count', 'code', 'date'))
     manual_sort = frozenset(('name', 'group', 'solved', 'type', 'editorial', 'last_attempt'))
@@ -422,9 +411,6 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
     default_desc = frozenset(('points', 'ac_rate', 'user_count', 'last_attempt'))
     default_sort = '-date'
     preferences = ('hide_solved', 'show_types', 'has_public_editorial', 'full_text')
-
-    def get_title(self):
-        return _('Saved problems') if self.saved else super().get_title()
 
     def get_default_sort_order(self, request):
         return '-last_attempt' if self.practice and self.progress == 'attempted' else self.default_sort
@@ -485,14 +471,8 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
                 ).order_by(('-' if self.order.startswith('-') else '') + 'first_type', 'id')
         return ProblemPaginator(
             queryset, per_page, body=6, padding=2, orphans=orphans, count=count,
-            saved=self.saved, recent=recent, allow_empty_first_page=allow_empty_first_page, **kwargs,
+            saved=self.saved, recent=recent, focus=self.focus, allow_empty_first_page=allow_empty_first_page, **kwargs,
         )
-
-    @cached_property
-    def profile(self):
-        if not self.request.user.is_authenticated:
-            return None
-        return self.request.profile
 
     @staticmethod
     def apply_full_text(queryset, query):
@@ -540,15 +520,14 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
             queryset = queryset.filter(group__id=self.category)
         if self.selected_types:
             queryset = queryset.filter(types__in=self.selected_types)
-        if 'search' in self.request.GET:
-            self.search_query = query = ' '.join(self.request.GET.getlist('search')).strip()
-            if query:
-                if settings.ENABLE_FTS and self.full_text:
-                    queryset = self.apply_full_text(queryset, query)
-                else:
-                    queryset = queryset.filter(
-                        Q(code__icontains=query) | Q(name__icontains=query) | Q(source__icontains=query) |
-                        Q(translations__name__icontains=query, translations__language=self.request.LANGUAGE_CODE))
+        if self.search_query:
+            query = self.search_query
+            if self.full_text:
+                queryset = self.apply_full_text(queryset, query)
+            else:
+                queryset = queryset.filter(
+                    Q(code__icontains=query) | Q(name__icontains=query) | Q(source__icontains=query) |
+                    Q(translations__name__icontains=query, translations__language=self.request.LANGUAGE_CODE))
         if self.point_start is not None:
             queryset = queryset.filter(points__gte=self.point_start)
         if self.point_end is not None:
@@ -558,23 +537,134 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
     def get_queryset(self):
         return self.get_normal_queryset()
 
+    def GET_with_session(self, request, key):
+        if not set(request.GET) - {'order', 'page'}:
+            return request.session.get(key, False)
+        return request.GET.get(key, None) == '1'
+
+    def setup_problem_list(self, request):
+        self.request = request
+        self._history = None
+        self.catalogue = catalogue_mode(request) and not self.in_contest and request.resolver_match.url_name in (
+            'problem_list', 'problem_random', 'problem_detail', 'problem_submit', 'problem_bookmark',
+        )
+        self.practice = self.catalogue and request.user.is_authenticated
+        focus = request.GET.getlist('at')
+        self.focus = problem_row_code(focus[0]) if self.catalogue and len(focus) == 1 else None
+        self.saved = self.practice and request.GET.get('saved') == '1'
+        progress = request.GET.get('progress')
+        self.progress = progress if (self.profile and not self.in_contest and
+                                     progress in ('solved', 'attempted')) else None
+        self.hide_solved = (self.profile is not None and not self.progress and
+                            self.GET_with_session(request, 'hide_solved'))
+        self.show_types = self.GET_with_session(request, 'show_types')
+        self.full_text = settings.ENABLE_FTS and self.GET_with_session(request, 'full_text')
+        self.has_public_editorial = not self.in_contest and self.GET_with_session(request, 'has_public_editorial')
+
+        self.search_query = ' '.join(request.GET.getlist('search')).strip() or None
+
+        self.all_sorts = set(self.all_sorts)
+        if not self.practice:
+            self.all_sorts.discard('last_attempt')
+        if not request.user.is_authenticated:
+            self.all_sorts.discard('solved')
+        if self.in_contest:
+            self.all_sorts.discard('editorial')
+        if not self.show_types:
+            self.all_sorts.discard('type')
+
+        self.category = safe_int_or_none(request.GET.get('category'))
+        type_ids = map(safe_int_or_none, request.GET.getlist('type'))
+        self.selected_types = list(dict.fromkeys(key for key in type_ids if key is not None))
+
+        self.point_start = safe_float_or_none(request.GET.get('point_start'))
+        self.point_end = safe_float_or_none(request.GET.get('point_end'))
+        self.invalid_range = (self.point_start is not None and self.point_end is not None and
+                              self.point_start > self.point_end)
+
+    def invalid_full_text_query(self, error):
+        return settings.ENABLE_FTS and self.full_text and self.search_query and error.args[0] == 1064
+
+    @cached_property
+    def navigation(self):
+        # Make inherited preferences explicit, so a search in a second tab cannot replace them.
+        query = QueryDict(mutable=True)
+        if self.saved:
+            query['saved'] = '1'
+        if self.search_query:
+            query['search'] = self.search_query
+        if self.progress:
+            query['progress'] = self.progress
+        for key in self.preferences:
+            if getattr(self, key):
+                query[key] = '1'
+        if self.category is not None:
+            query['category'] = str(self.category)
+        if self.selected_types:
+            query.setlist('type', list(map(str, self.selected_types)))
+        for key in ('point_start', 'point_end'):
+            value = getattr(self, key)
+            if value is not None:
+                query[key] = str(value).removesuffix('.0')
+        if self.order != self.get_default_sort_order(self.request) or self.request.GET.get('order') == self.order:
+            query['order'] = self.order
+        return ProblemNavigation(query, self.paginate_by)
+
+
+def statement_catalogue(request):
+    positions = request.GET.getlist('list')
+    if len(positions) != 1 or not re.fullmatch('[1-9][0-9]{0,8}', positions[0]) or not catalogue_mode(request):
+        return None
+    if not request.user.is_authenticated and (
+        request.GET.get('saved') == '1' or request.GET.get('hide_solved') == '1' or request.GET.get('progress') or
+        request.GET.get('order', '').removeprefix('-') in ('solved', 'last_attempt')
+    ):
+        return None
+    catalogue = ProblemCatalogue()
+    catalogue.setup_problem_list(request)
+    if not catalogue.catalogue:
+        return None
+    catalogue.order = catalogue.get_sort_order(request)
+    catalogue.position = int(positions[0])
+    return catalogue
+
+
+def statement_query(request):
+    catalogue = statement_catalogue(request)
+    if catalogue:
+        return catalogue.navigation.statement_query(catalogue.position)
+    return ''
+
+
+def problem_navigation(request, problem):
+    catalogue = statement_catalogue(request)
+    if not catalogue:
+        return None
+    try:
+        paginator = catalogue.get_paginator(catalogue.get_queryset(), catalogue.paginate_by)
+        return catalogue.navigation.for_problem(paginator, problem.code, catalogue.position)
+    except ProgrammingError as error:
+        if not catalogue.invalid_full_text_query(error):
+            raise
+        return None
+
+
+class ProblemList(ProblemCatalogue, TitleMixin, ListView):
+    model = Problem
+    title = gettext_lazy('Problem list')
+    context_object_name = 'problems'
+    template_name = 'problem/list.html'
+    transient_params = ('at',)
+
+    def get_title(self):
+        return _('Saved problems') if self.saved else super().get_title()
+
     def get_hot_problems(self):
         return hot_problems(timedelta(days=1), settings.DMOJ_PROBLEM_HOT_PROBLEM_COUNT)
 
     def saved_filter_url(self):
-        query = self.request.GET.copy()
-        query.pop('page', None)
-        if self.saved:
-            query.pop('saved')
-            # An explicit catalogue link must not resurrect unrelated session filters.
-            if not set(query) - {'order'} and any(self.request.session.get(key) for key in self.preferences):
-                query['saved'] = '0'
-        else:
-            query['saved'] = '1'
-            for key in self.preferences:
-                if getattr(self, key):
-                    query[key] = '1'
-        return self.request.path + ('?' + query.urlencode() if query else '')
+        query = self.navigation.page_query(1, saved=not self.saved)
+        return self.request.path + '?' + query.urlencode()
 
     def practice_context(self, problems):
         page_ids = {problem.pk for problem in problems}
@@ -610,6 +700,13 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
         context['search_query'] = self.search_query
         context['practice'] = self.practice
         context['saved'] = self.saved
+        page_query = None
+        if self.catalogue:
+            page = context['page_obj']
+            page_query = self.navigation.page_query(page.number)
+            context['navigation'] = self.navigation
+            context['first_position'] = page.start_index()
+            context['bookmark_query'] = '?' + page_query.urlencode()
         if self.practice:
             context.update(self.practice_context(context['problems']))
         else:
@@ -627,50 +724,9 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
                    self.point_start is not None or self.point_end is not None)
         context['filter_count'] = sum(map(bool, filters)) + len(self.selected_types)
         context['filter_active'] = bool(context['filter_count'])
-        context.update(self.get_sort_context())
-        context.update(self.get_sort_paginate_context())
+        context.update(self.get_sort_context(query=page_query))
+        context.update(self.get_sort_paginate_context(query=page_query))
         return context
-
-    def GET_with_session(self, request, key):
-        if not set(request.GET) - {'order', 'page'}:
-            return request.session.get(key, False)
-        return request.GET.get(key, None) == '1'
-
-    def setup_problem_list(self, request):
-        self._history = None
-        self.practice = (personal_practice(request) and
-                         request.resolver_match.url_name in ('problem_list', 'problem_random'))
-        self.saved = self.practice and request.GET.get('saved') == '1'
-        progress = request.GET.get('progress')
-        self.progress = progress if (self.profile and not self.in_contest and
-                                     progress in ('solved', 'attempted')) else None
-        self.hide_solved = (self.profile is not None and not self.progress and
-                            self.GET_with_session(request, 'hide_solved'))
-        self.show_types = self.GET_with_session(request, 'show_types')
-        self.full_text = settings.ENABLE_FTS and self.GET_with_session(request, 'full_text')
-        self.has_public_editorial = not self.in_contest and self.GET_with_session(request, 'has_public_editorial')
-
-        self.search_query = None
-
-        # This actually copies into the instance dictionary...
-        self.all_sorts = set(self.all_sorts)
-        if not self.practice:
-            self.all_sorts.discard('last_attempt')
-        if not request.user.is_authenticated:
-            self.all_sorts.discard('solved')
-        if self.in_contest:
-            self.all_sorts.discard('editorial')
-        if not self.show_types:
-            self.all_sorts.discard('type')
-
-        self.category = safe_int_or_none(request.GET.get('category'))
-        type_ids = map(safe_int_or_none, request.GET.getlist('type'))
-        self.selected_types = list(dict.fromkeys(key for key in type_ids if key is not None))
-
-        self.point_start = safe_float_or_none(request.GET.get('point_start'))
-        self.point_end = safe_float_or_none(request.GET.get('point_end'))
-        self.invalid_range = (self.point_start is not None and self.point_end is not None and
-                              self.point_start > self.point_end)
 
     def get(self, request, *args, **kwargs):
         self.setup_problem_list(request)
@@ -682,11 +738,11 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
         except ProgrammingError as error:
             if not self.invalid_full_text_query(error):
                 raise
+            # Invalid searches have no pages or row to recover. Show the editable filters even for old links.
+            self.kwargs[self.page_kwarg] = 1
+            self.focus = None
             self.object_list = Problem.objects.none()
             return self.render_to_response(self.get_context_data(search_error=True), status=400)
-
-    def invalid_full_text_query(self, error):
-        return settings.ENABLE_FTS and self.full_text and self.search_query and error.args[0] == 1064
 
     @staticmethod
     def remove_filter(query, choice):
@@ -712,15 +768,15 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
         path = request.path
         if 'filter_form' in request.POST:
             query = QueryDict(mutable=True)
+            if (request.POST.get('saved') == '1' and personal_practice(request) and
+                    request.resolver_match.url_name == 'problem_list'):
+                query['saved'] = '1'
             if 'clear' not in request.POST:
                 for key in self.preferences + ('search', 'category', 'type', 'point_start', 'point_end', 'order'):
                     values = [value for value in request.POST.getlist(key) if value]
                     if values:
                         query.setlist(key, values)
                 progress = request.POST.get('progress', request.POST.get('current_progress'))
-                if (request.POST.get('saved') == '1' and personal_practice(request) and
-                        request.resolver_match.url_name == 'problem_list'):
-                    query['saved'] = '1'
                 if progress == 'unsolved':
                     query['hide_solved'] = '1'
                 elif progress in ('solved', 'attempted'):
@@ -770,16 +826,22 @@ class RandomProblem(ProblemList):
             return self.get_random_contest_problem()
 
         try:
-            queryset = self.get_normal_queryset()
-            count = queryset.count()
+            self.order = self.get_sort_order(request)
+            paginator = self.get_paginator(self.get_normal_queryset(), self.paginate_by)
+            if paginator.count:
+                index = randrange(paginator.count)
+                codes = paginator.codes(index, index + 1)
+                if codes and codes[0]:
+                    url = reverse('problem_detail', args=[codes[0]])
+                    if self.catalogue:
+                        url += self.navigation.statement_query(index + 1)
+                    return HttpResponseRedirect(url)
         except ProgrammingError as error:
             if not self.invalid_full_text_query(error):
                 raise
-            count = 0
-        if not count:
-            query = request.GET.urlencode()
-            return HttpResponseRedirect(reverse('problem_list') + ('?' + query if query else ''))
-        return HttpResponseRedirect(queryset[randrange(count)].get_absolute_url())
+        # A failed draw has no page or previous row. Return only to the effective search.
+        query = self.navigation.page_query(1) if self.catalogue else request.GET
+        return HttpResponseRedirect(reverse('problem_list') + ('?' + query.urlencode() if query else ''))
 
     def get_random_contest_problem(self):
         problem_codes = list(self.contest.contest_problems.values_list('problem__code', flat=True))
@@ -992,6 +1054,7 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        context['statement_query'] = statement_query(self.request)
         context['no_judges'] = not context['form'].fields['language'].queryset
         context['submission_limit'] = self.contest_problem and self.contest_problem.max_submissions
         context['submissions_left'] = self.remaining_submission_count

@@ -1,4 +1,4 @@
-{% set primary = none %}
+{% set primary = recovery_link or none %}
 {% if show_login or (code == 403 and not request.user.is_authenticated) %}
     {% set primary = (url('auth_login'), _('Log in')) %}
 {% elif code == 500 %}

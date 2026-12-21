@@ -80,12 +80,17 @@
 {% block body %}
     {% block before_table %}{% endblock %}
     {% include "problem/search-form.html" %}
-    {% if practice and problems %}{{ bookmark_form(request, 'list') }}{% endif %}
+    {% if page_obj.missing_problem %}
+        <p class="problem-list-change" id="problem-row-{{ page_obj.missing_problem }}" tabindex="-1">
+            {{ _('This problem is no longer in the list.') }}
+        </p>
+    {% endif %}
+    {% if practice and problems %}{{ bookmark_form(request, 'list', bookmark_query) }}{% endif %}
     {% if page_obj.has_other_pages() %}
         <div class="top-pagination-bar">{% include "list-pages.html" %}</div>
     {% endif %}
     {% if problems %}
-        <table id="problem-table" class="table"{% if practice %} data-practice{% endif %} role="table"
+        <table id="problem-table" class="table"{% if practice %} data-practice{% endif %}{% if saved %} data-saved{% endif %} role="table"
                aria-label="{{ _('Saved problems') if saved else _('Problems') }}">
             <thead>
                 <tr>
@@ -125,8 +130,11 @@
                             </td>
                         {% endif %}
                         <td class="problem-name">
-                            <a href="{{ url('problem_detail', problem.code) }}">
+                            {% set href = navigation.statement_url(problem.code, first_position + loop.index0)
+                                          if navigation else url('problem_detail', problem.code) %}
+                            <a id="problem-row-{{ problem.code }}" href="{{ href }}">
                                 {{ problem.i18n_name or problem.name }}
+                                {% if saved %}<span class="saved-meta">{% endif %}
                                 <span class="problem-meta">
                                     {% if latest and solved and latest.display_outcome != 'AC' %}
                                         <span class="previously-solved">{{ icon('check', 16) }} {{ _('Solved') }}</span>
@@ -140,6 +148,10 @@
                                         </span>
                                     {% endif %}
                                 </span>
+                                {% if saved %}
+                                    <span class="problem-removed" hidden>{{ _('Problem removed.') }}</span>
+                                </span>
+                                {% endif %}
                             </a>
                             {% if show_types %}<span class="mobile-types">{{ problem.types_list|join(', ') }}</span>{% endif %}
                         </td>
@@ -184,7 +196,6 @@
             {% elif filter_active or search_query %}
                 {% if saved %}
                     <p>{{ _('No saved problems match these filters.') }}</p>
-                    <a class="button btn-secondary" href="{{ url('problem_list') }}?saved=1">{{ _('All saved problems') }}</a>
                 {% elif progress == 'attempted' and filter_count == 1 and not search_query %}
                     <p>{{ _('No unfinished problems.') }}</p>
                 {% elif progress == 'solved' and filter_count == 1 and not search_query %}
@@ -192,7 +203,9 @@
                 {% else %}
                     <p>{{ _('No problems match your filters.') }}</p>
                 {% endif %}
-                <button type="submit" class="btn-secondary" form="filter-form" name="clear" formnovalidate>{{ _('Clear filters') }}</button>
+                <button type="submit" class="btn-secondary" form="filter-form" name="clear" formnovalidate>
+                    {{ _('All saved problems') if saved else _('Clear filters') }}
+                </button>
             {% else %}
                 {% block empty_problems %}
                     <p>{{ _('No problems available.') }}</p>

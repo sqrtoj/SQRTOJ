@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dmoj\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 21:41+0000\n"
+"POT-Creation-Date: 2026-12-21 23:39+0000\n"
 "PO-Revision-Date: 2020-08-23 18:59\n"
 "Last-Translator: \n"
 "Language-Team: Vietnamese\n"
@@ -248,8 +248,9 @@ msgstr "Liên kết bảng xếp hạng"
 #: judge/admin/submission.py:161 judge/forms.py:763
 #: judge/views/problem_manage.py:95 templates/contest/contest.html:236
 #: templates/contest/edit.html:9 templates/contest/moss.html:17
-#: templates/contest/stats.html:72 templates/problem/list.html:94
-#: templates/submission/list.html:224 templates/tag/list.html:25
+#: templates/contest/stats.html:72 templates/problem/list.html:99
+#: templates/problem/navigation.html:12 templates/submission/list.html:224
+#: templates/tag/list.html:25
 msgid "Problem"
 msgstr "Bài tập"
 
@@ -618,7 +619,7 @@ msgstr "Phân loại"
 #: templates/contest/resolver.html:97 templates/organization/home.html:28
 #: templates/organization/home.html:77 templates/organization/list.html:19
 #: templates/problem/data.html:56 templates/problem/data.html:151
-#: templates/problem/list.html:98 templates/problem/search-form.html:132
+#: templates/problem/list.html:103 templates/problem/search-form.html:132
 #: templates/submission/status-testcases.html:181
 #: templates/user/base-users-table.html:28 templates/user/user-base.html:51
 msgid "Points"
@@ -747,7 +748,7 @@ msgstr "Khả năng"
 #: judge/admin/submission.py:41 judge/admin/ticket.py:14
 #: judge/views/status.py:26 judge/views/submission.py:606
 #: templates/base.html:278 templates/contest/contest.html:234
-#: templates/problem/list.html:92 templates/submission/list.html:78
+#: templates/problem/list.html:97 templates/submission/list.html:78
 #: templates/ticket/list.html:79
 msgid "Status"
 msgstr "Trạng thái"
@@ -908,7 +909,7 @@ msgstr "Dữ liệu thẻ"
 msgid "Name"
 msgstr "Tên"
 
-#: judge/admin/taxon.py:14 templates/problem/list.html:94
+#: judge/admin/taxon.py:14 templates/problem/list.html:99
 #: templates/problem/submission-diff.html:35
 #: templates/status/language-list.html:16 templates/submission/list.html:219
 #: templates/ticket/list.html:80
@@ -1119,9 +1120,9 @@ msgstr "Giải đầu tiên"
 #: templates/contest/contest-all-problems.html:61
 #: templates/contest/contest.html:260 templates/contest/ranking.html:26
 #: templates/contest/resolver.html:45 templates/contest/resolver.html:106
-#: templates/organization/home.html:78 templates/problem/list.html:118
-#: templates/problem/list.html:119 templates/problem/list.html:132
-#: templates/problem/problem.html:33 templates/problem/problem.html:49
+#: templates/organization/home.html:78 templates/problem/list.html:123
+#: templates/problem/list.html:124 templates/problem/list.html:140
+#: templates/problem/problem.html:35 templates/problem/problem.html:51
 #: templates/problem/search-form.html:35 templates/user/users-table.html:21
 msgid "Solved"
 msgstr "Đã giải"
@@ -1348,8 +1349,8 @@ msgstr "Ngăn cách tên đăng nhập bằng dấu phẩy, khoảng trắng ho�
 
 #: judge/forms.py:231 judge/views/blog.py:377 judge/views/blog.py:415
 #: judge/views/contests.py:382 judge/views/contests.py:1569
-#: judge/views/contests.py:1789 judge/views/problem.py:1426
-#: judge/views/problem.py:1429
+#: judge/views/contests.py:1789 judge/views/problem.py:1489
+#: judge/views/problem.py:1492
 msgid "Permission denied"
 msgstr "Từ chối quyền"
 
@@ -1465,7 +1466,7 @@ msgid "Tutorial language"
 msgstr "Ngôn ngữ lời giải"
 
 #: judge/forms.py:365 judge/utils/codeforces_polygon.py:321
-#: judge/views/problem.py:1222 templates/problem/import-polygon.html:53
+#: judge/views/problem.py:1285 templates/problem/import-polygon.html:53
 msgid "Not valid Polygon package"
 msgstr "Gói Polygon không hợp lệ"
 
@@ -2958,7 +2959,7 @@ msgid "Edit problems with full markup"
 msgstr "Chỉnh sửa bài tập với đầy đủ định dạng"
 
 #: judge/models/problem.py:658 templates/problem/clone.html:5
-#: templates/problem/problem.html:228
+#: templates/problem/problem.html:230
 msgid "Clone problem"
 msgstr "Nhân bản bài"
 
@@ -4789,8 +4790,8 @@ msgstr "Tạo blog mới"
 
 #: judge/views/blog.py:363 judge/views/contests.py:1776
 #: judge/views/organization.py:481 judge/views/organization.py:810
-#: judge/views/organization.py:834 judge/views/problem.py:1111
-#: judge/views/problem.py:1155 judge/views/tag.py:169
+#: judge/views/organization.py:834 judge/views/problem.py:1174
+#: judge/views/problem.py:1218 judge/views/tag.py:169
 msgid "Created on site"
 msgstr "Tạo trên trang web"
 
@@ -4809,7 +4810,7 @@ msgstr "Cập nhật blog"
 
 #: judge/views/blog.py:409 judge/views/comment.py:140
 #: judge/views/contests.py:1853 judge/views/organization.py:534
-#: judge/views/problem.py:1354
+#: judge/views/problem.py:1417
 msgid "Edited from site"
 msgstr "Chỉnh sửa từ trang web"
 
@@ -5128,7 +5129,7 @@ msgstr "Không tìm thấy trang"
 msgid "This page may have moved or may no longer be available."
 msgstr "Trang này có thể đã đổi địa chỉ hoặc không còn tồn tại."
 
-#: judge/views/error.py:57 judge/views/problem.py:1012
+#: judge/views/error.py:57 judge/views/problem.py:1075
 #: judge/views/submission.py:185
 msgid "Access denied"
 msgstr "Truy cập bị từ chối"
@@ -5324,65 +5325,66 @@ msgstr "Thành viên mà bạn muốn loại là admin của tổ chức: %s."
 msgid "%s · Organization cost"
 msgstr "%s · Chi phí sử dụng tổ chức"
 
-#: judge/views/problem.py:134 judge/views/tag.py:46
+#: judge/views/problem.py:142 judge/views/tag.py:46
 msgid "No such problem"
 msgstr "Không có bài"
 
-#: judge/views/problem.py:135 judge/views/tag.py:47
+#: judge/views/problem.py:143 judge/views/tag.py:47
 #, python-format
 msgid "Could not find a problem with the code \"%s\"."
 msgstr "Không thể tìm thấy bài với mã đề \"%s\"."
 
-#: judge/views/problem.py:175 judge/views/problem.py:178
+#: judge/views/problem.py:184 judge/views/problem.py:187
 #, python-brace-format
 msgid "Editorial for {0}"
 msgstr "Hướng dẫn giải của {0}"
 
-#: judge/views/problem.py:199
+#: judge/views/problem.py:208
 msgid "No such editorial"
 msgstr "Không có lời giải"
 
-#: judge/views/problem.py:200
+#: judge/views/problem.py:209
 #, python-format
 msgid "Could not find an editorial with the code \"%s\"."
 msgstr "Không thể tìm thấy lời giải của bài tập \"%s\"."
 
-#: judge/views/problem.py:415 templates/problem/list.html:17
+#: judge/utils/problem_navigation.py:91 judge/views/problem.py:654
+#: templates/problem/list.html:17
 msgid "Problem list"
 msgstr "Danh sách bài"
 
-#: judge/views/problem.py:427 templates/account-menu.html:28
-#: templates/problem/list.html:89 templates/problem/saved-link.html:3
+#: judge/views/problem.py:660 templates/account-menu.html:28
+#: templates/problem/list.html:94 templates/problem/saved-link.html:3
 msgid "Saved problems"
 msgstr "Bài đã lưu"
 
-#: judge/views/problem.py:602
+#: judge/views/problem.py:692
 msgid "Unavailable category"
 msgstr "Nhóm không còn tồn tại"
 
-#: judge/views/problem.py:608
+#: judge/views/problem.py:698
 #, python-format
 msgid "Unavailable type #%s"
 msgstr "Dạng bài #%s không còn tồn tại"
 
-#: judge/views/problem.py:742
+#: judge/views/problem.py:798
 msgid "Suggested problem list"
 msgstr "Danh sách các bài được đề xuất"
 
-#: judge/views/problem.py:840 judge/views/problem.py:848
+#: judge/views/problem.py:902 judge/views/problem.py:910
 #, python-format
 msgid "Submit to %s"
 msgstr "Nộp bài %s"
 
-#: judge/views/problem.py:897
+#: judge/views/problem.py:959
 msgid "You submitted too many submissions."
 msgstr "Bạn đã nộp bài quá nhiều lần."
 
-#: judge/views/problem.py:901
+#: judge/views/problem.py:963
 msgid "Banned from submitting"
 msgstr "Không thể nộp bài"
 
-#: judge/views/problem.py:902
+#: judge/views/problem.py:964
 msgid ""
 "You have been declared persona non grata for this problem. You are "
 "permanently barred from submitting to this problem."
@@ -5390,16 +5392,16 @@ msgstr ""
 "Bạn đã được coi là cá nhân không tính điểm cho đề này. Bạn không thể nộp bài"
 " này."
 
-#: judge/views/problem.py:906 judge/views/problem.py:949
+#: judge/views/problem.py:968 judge/views/problem.py:1011
 #: templates/problem/solution-form.html:31
 msgid "You have exceeded the submission limit for this problem."
 msgstr "Bạn đã vượt quá giới hạn lần nộp của bài này."
 
-#: judge/views/problem.py:928
+#: judge/views/problem.py:990
 msgid "No credit"
 msgstr "Hết lượt chấm"
 
-#: judge/views/problem.py:930
+#: judge/views/problem.py:992
 #, python-format
 msgid ""
 "The organization %s has no credit left to execute this submission. Ask the "
@@ -5408,91 +5410,91 @@ msgstr ""
 "Tổ chức %s đã hết giờ chấm bài để thực thi bài nộp này. Hãy liên hệ tổ chức "
 "để mua thêm giờ chấm."
 
-#: judge/views/problem.py:1012
+#: judge/views/problem.py:1075
 msgid "You are not allowed to submit to this problem."
 msgstr "Bạn không có quyền nộp bài này."
 
-#: judge/views/problem.py:1037
+#: judge/views/problem.py:1100
 msgid "Clone Problem"
 msgstr "Nhân bản bài tập"
 
-#: judge/views/problem.py:1069
+#: judge/views/problem.py:1132
 #, python-format
 msgid "Cloned problem from %s"
 msgstr "Nhân bản từ bài %s"
 
-#: judge/views/problem.py:1092 judge/views/problem.py:1095
+#: judge/views/problem.py:1155 judge/views/problem.py:1158
 msgid "Creating new problem"
 msgstr "Tạo bài tập mới"
 
-#: judge/views/problem.py:1141 judge/views/problem.py:1144
+#: judge/views/problem.py:1204 judge/views/problem.py:1207
 msgid "Suggesting new problem"
 msgstr "Đề xuất bài tập"
 
-#: judge/views/problem.py:1163
+#: judge/views/problem.py:1226
 msgid "Import problem from Codeforces Polygon package"
 msgstr "Nhập bài tập từ gói Codeforces Polygon"
 
-#: judge/views/problem.py:1232
+#: judge/views/problem.py:1295
 msgid "Update problem from Codeforces Polygon package"
 msgstr "Cập nhật bài tập từ gói Codeforces Polygon"
 
-#: judge/views/problem.py:1256
+#: judge/views/problem.py:1319
 #, python-brace-format
 msgid "Editing problem {0}"
 msgstr "Sửa đề bài {0}"
 
-#: judge/views/problem.py:1259
+#: judge/views/problem.py:1322
 #, python-format
 msgid "Editing problem %s"
 msgstr "Sửa đề bài %s"
 
-#: judge/views/problem.py:1374
+#: judge/views/problem.py:1437
 msgid "Can't edit problem"
 msgstr "Không thể sửa bài"
 
-#: judge/views/problem.py:1375 judge/views/problem.py:1714
-#: judge/views/problem.py:1753
+#: judge/views/problem.py:1438 judge/views/problem.py:1777
+#: judge/views/problem.py:1816
 msgid "You are not allowed to edit this problem."
 msgstr "Bạn không có quyền chỉnh sửa bài tập này."
 
-#: judge/views/problem.py:1393
+#: judge/views/problem.py:1456
 #, python-brace-format
 msgid "Translating problem {0}"
 msgstr "Đang dịch đề bài {0}"
 
-#: judge/views/problem.py:1427
+#: judge/views/problem.py:1490
 msgid "You are not allowed to translate this problem."
 msgstr "Bạn không có quyền dịch bài này."
 
-#: judge/views/problem.py:1430 judge/views/problem.py:1716
-#: judge/views/problem.py:1755
+#: judge/views/problem.py:1493 judge/views/problem.py:1779
+#: judge/views/problem.py:1818
 msgid "You are not allowed to edit full markup problems."
 msgstr "Bạn không có quyền chỉnh sửa bài dùng toàn bộ cú pháp đánh dấu."
 
-#: judge/views/problem.py:1711 judge/views/problem.py:1750
+#: judge/views/problem.py:1774 judge/views/problem.py:1813
 msgid "Problem not found."
 msgstr "Không tìm thấy đề bài."
 
-#: judge/views/problem.py:1722 judge/views/problem.py:1762
+#: judge/views/problem.py:1785 judge/views/problem.py:1825
 msgid "Invalid request body."
 msgstr "Nội dung yêu cầu không hợp lệ."
 
-#: judge/views/problem.py:1725 judge/views/problem.py:1765
+#: judge/views/problem.py:1788 judge/views/problem.py:1828
 #: templates/problem/editor.html:37
 msgid "Description is empty."
 msgstr "Mô tả bị trống."
 
-#: judge/views/problem.py:1733
+#: judge/views/problem.py:1796
 msgid "Reformatted description"
 msgstr "Đã định dạng lại đề bài"
 
-#: judge/views/problem.py:1737 judge/views/problem.py:1774
+#: judge/views/problem.py:1800 judge/views/problem.py:1837
 #, python-format
 msgid "Error during formatting: %s"
 msgstr "Lỗi trong quá trình định dạng: %s"
 
-#: judge/views/problem.py:1788
+#: judge/views/problem.py:1851
 msgid ""
 "AI API is not configured. Please set AI_REFORMAT_PROVIDER and "
 "AI_REFORMAT_API_KEY in local_settings.py."
@@ -5500,76 +5502,76 @@ msgstr ""
 "Chưa cấu hình API AI. Hãy đặt AI_REFORMAT_PROVIDER và AI_REFORMAT_API_KEY "
 "trong local_settings.py."
 
-#: judge/views/problem.py:1799
+#: judge/views/problem.py:1862
 msgid ""
 "You are doing this too quickly. Please wait a few seconds and try again."
 msgstr "Bạn thao tác quá nhanh. Vui lòng chờ vài giây rồi thử lại."
 
-#: judge/views/problem.py:1833
+#: judge/views/problem.py:1896
 msgid "AI_REFORMAT_API_URL is not configured."
 msgstr "Chưa cấu hình AI_REFORMAT_API_URL."
 
-#: judge/views/problem.py:1835
+#: judge/views/problem.py:1898
 msgid "AI_REFORMAT_MODEL is not configured."
 msgstr "Chưa cấu hình AI_REFORMAT_MODEL."
 
-#: judge/views/problem.py:1838
+#: judge/views/problem.py:1901
 #, python-format
 msgid "Unknown AI provider: %s"
 msgstr "Không nhận diện được nhà cung cấp AI: %s"
 
-#: judge/views/problem.py:1855
+#: judge/views/problem.py:1918
 msgid "AI is temporarily rate-limited. Used smart regex formatter instead."
 msgstr ""
 "AI tạm thời bị giới hạn số yêu cầu. Đề bài đã được định dạng bằng biểu thức "
 "chính quy."
 
-#: judge/views/problem.py:1863
+#: judge/views/problem.py:1926
 msgid "Cannot connect to AI API. Please check network configuration."
 msgstr "Không thể kết nối tới API AI. Vui lòng kiểm tra cấu hình mạng."
 
-#: judge/views/problem.py:1867
+#: judge/views/problem.py:1930
 msgid "AI API request timed out. Please try again."
 msgstr "Yêu cầu tới API AI đã hết thời gian chờ. Vui lòng thử lại."
 
-#: judge/views/problem.py:1870
+#: judge/views/problem.py:1933
 #, python-format
 msgid "Error calling AI API: %s"
 msgstr "Lỗi khi gọi API AI: %s"
 
-#: judge/views/problem.py:1912
+#: judge/views/problem.py:1975
 msgid "Gemini API rate limit exceeded. Please wait a moment and try again."
 msgstr ""
 "Đã vượt giới hạn yêu cầu tới API Gemini. Vui lòng đợi một lát rồi thử lại."
 
-#: judge/views/problem.py:1931
+#: judge/views/problem.py:1994
 #, python-format
 msgid "Gemini API error (status %d): %s"
 msgstr "Lỗi API Gemini (mã %d): %s"
 
-#: judge/views/problem.py:1938
+#: judge/views/problem.py:2001
 msgid "Gemini API returned no results."
 msgstr "API Gemini không trả về kết quả nào."
 
-#: judge/views/problem.py:1943
+#: judge/views/problem.py:2006
 msgid "Gemini API returned empty result."
 msgstr "API Gemini trả về kết quả trống."
 
-#: judge/views/problem.py:1971
+#: judge/views/problem.py:2034
 msgid "AI API rate limit exceeded. Please wait a moment and try again."
 msgstr ""
 "Đã vượt giới hạn yêu cầu tới API AI. Vui lòng đợi một lát rồi thử lại."
 
-#: judge/views/problem.py:1979
+#: judge/views/problem.py:2042
 #, python-format
 msgid "AI API error (status %d): %s"
 msgstr "Lỗi API AI (mã %d): %s"
 
-#: judge/views/problem.py:1986
+#: judge/views/problem.py:2049
 msgid "AI API returned no results."
 msgstr "API AI không trả về kết quả nào."
 
-#: judge/views/problem.py:1990
+#: judge/views/problem.py:2053
 msgid "AI API returned empty result."
 msgstr "API AI trả về kết quả trống."
 
@@ -5812,8 +5814,8 @@ msgstr "Người dùng thông thường không thể xem mã nguồn này."
 msgid "Comparing submission %(first)s with %(second)s"
 msgstr "So sánh bài nộp %(first)s và %(second)s"
 
-#: judge/views/submission.py:418 templates/problem/problem.html:186
-#: templates/problem/problem.html:195
+#: judge/views/submission.py:418 templates/problem/problem.html:188
+#: templates/problem/problem.html:197
 msgid "All submissions"
 msgstr "Danh sách bài nộp"
 
@@ -5939,7 +5941,7 @@ msgstr "Chấm lại tất cả"
 
 #: judge/views/submission_rejudge.py:72
 #: templates/problem/manage_submission.html:84
-#: templates/problem/problem.html:222
+#: templates/problem/problem.html:224
 #: templates/problem/submission-diff.html:20
 msgid "Manage submissions"
 msgstr "Quản lý bài nộp"
@@ -6274,7 +6276,7 @@ msgstr "Hướng dẫn Markdown"
 #: martor/templates/martor/guide.html:3 templates/base.html:240
 #: templates/comments/list.html:34 templates/contest/quick-submit.html:10
 #: templates/contest/ranking-controls.html:70
-#: templates/problem/problem.html:320 templates/problem/source-search.html:17
+#: templates/problem/problem.html:322 templates/problem/source-search.html:17
 #: templates/problem/source-search.html:18 templates/source-reader.html:39
 #: templates/submission/global-verdict-toast.html:4
 #: templates/submission/global-verdict-toast.html:5
@@ -6486,8 +6488,8 @@ msgstr "Hồ sơ"
 #: templates/contest/contest-all-problems.html:62
 #: templates/contest/contest.html:217 templates/contest/quick-submit.html:17
 #: templates/home.html:23 templates/problem/editorial.html:51
-#: templates/problem/list.html:119 templates/problem/problem.html:31
-#: templates/problem/problem.html:184 templates/problem/problem.html:192
+#: templates/problem/list.html:124 templates/problem/problem.html:33
+#: templates/problem/problem.html:186 templates/problem/problem.html:194
 #: templates/problem/solution-form.html:33
 #: templates/problem/solution-form.html:50
 msgid "My submissions"
@@ -6629,7 +6631,6 @@ msgstr "Hãy sửa các lỗi bên dưới."
 
 #: templates/admin/change_list.html:34
 #: templates/admin/judge/submission/search_form.html:31
-#: templates/problem/list.html:195
 #: templates/problem/manage_submission.html:107
 #: templates/problem/search-form.html:114
 #: templates/problem/search-form.html:149 templates/submission/list.html:175
@@ -7119,7 +7120,7 @@ msgstr "Lịch thi"
 msgid "Sticky"
 msgstr "Đã ghim"
 
-#: templates/blog/blog-post.html:8 templates/problem/list.html:134
+#: templates/blog/blog-post.html:8 templates/problem/list.html:142
 msgid "Private"
 msgstr "Riêng tư"
 
@@ -7217,7 +7218,7 @@ msgid "New tickets"
 msgstr "Báo cáo mới"
 
 #: templates/blog/schedule.html:5 templates/contest/private.html:24
-#: templates/problem/list.html:199
+#: templates/problem/list.html:212
 msgid "All contests"
 msgstr "Tất cả kỳ thi"
 
@@ -7320,11 +7321,11 @@ msgstr "Không thể ẩn bình luận."
 msgid "Hide"
 msgstr "Ẩn"
 
-#: templates/comments/list.html:7 templates/problem/problem.html:343
+#: templates/comments/list.html:7 templates/problem/problem.html:345
 msgid "Request clarification"
 msgstr "Gửi thắc mắc"
 
-#: templates/comments/list.html:7 templates/problem/problem.html:345
+#: templates/comments/list.html:7 templates/problem/problem.html:347
 #: templates/tag/problem.html:35
 msgid "Report an issue"
 msgstr "Báo cáo vấn đề"
@@ -7423,7 +7424,7 @@ msgstr "Phạt"
 #: templates/contest/contest-all-problems.html:31
 #: templates/contest/contest-all-problems.html:73
 #: templates/contest/contest-tabs.html:8 templates/contest/contest.html:312
-#: templates/problem/list.html:183 templates/problem/suggest-list.html:10
+#: templates/problem/list.html:195 templates/problem/suggest-list.html:10
 #: templates/recovery-actions.html:15
 msgid "All problems"
 msgstr "Tất cả bài tập"
@@ -7441,12 +7442,12 @@ msgid "Submit"
 msgstr "Nộp bài"
 
 #: templates/contest/contest-all-problems.html:57
-#: templates/problem/problem.html:131
+#: templates/problem/problem.html:133
 msgid "Points:"
 msgstr "Điểm:"
 
 #: templates/contest/contest-all-problems.html:78
-#: templates/contest/contest.html:315 templates/problem/list.html:198
+#: templates/contest/contest.html:315 templates/problem/list.html:211
 #: templates/tag/list.html:58
 msgid "No problems available."
 msgstr "Chưa có bài tập."
@@ -7750,7 +7751,7 @@ msgstr "Giới hạn bộ nhớ"
 msgid "Editorials"
 msgstr "Lời giải"
 
-#: templates/contest/contest.html:264 templates/problem/list.html:123
+#: templates/contest/contest.html:264 templates/problem/list.html:128
 #: templates/problem/search-form.html:35
 #: templates/problem/search-form.html:125
 msgid "Unsolved"
@@ -7761,8 +7762,8 @@ msgid "Problem unavailable"
 msgstr "Bài tập không khả dụng"
 
 #: templates/contest/contest.html:288 templates/problem/editor.html:16
-#: templates/problem/editor.html:65 templates/problem/list.html:101
-#: templates/problem/list.html:164
+#: templates/problem/editor.html:65 templates/problem/list.html:106
+#: templates/problem/list.html:176
 msgid "Editorial"
 msgstr "Lời giải"
 
@@ -8022,12 +8023,12 @@ msgid "Solved in this contest"
 msgstr "Đã giải trong kỳ thi"
 
 #: templates/contest/problem-progress.html:23
-#: templates/problem/problem.html:141 templates/problem/solution-form.html:83
+#: templates/problem/problem.html:143 templates/problem/solution-form.html:83
 msgid "Time limit:"
 msgstr "Giới hạn thời gian:"
 
 #: templates/contest/problem-progress.html:24
-#: templates/problem/problem.html:150 templates/problem/solution-form.html:84
+#: templates/problem/problem.html:152 templates/problem/solution-form.html:84
 msgid "Memory limit:"
 msgstr "Giới hạn bộ nhớ:"
 
@@ -8250,7 +8251,7 @@ msgid "Problem Status Distribution"
 msgstr "Phân phối theo trạng thái"
 
 #: templates/contest/stats.html:73 templates/contest/stats.html:117
-#: templates/problem/list.html:99
+#: templates/problem/list.html:104
 #, python-format
 msgid "%% AC"
 msgstr "%% AC"
@@ -8968,7 +8969,7 @@ msgstr "Giới hạn theo ngôn ngữ"
 msgid "Add language"
 msgstr "Thêm ngôn ngữ"
 
-#: templates/problem/editorial.html:16 templates/problem/problem.html:241
+#: templates/problem/editorial.html:16 templates/problem/problem.html:243
 msgid "Author:"
 msgid_plural "Authors:"
 msgstr[0] "Tác giả:"
@@ -8989,21 +8990,21 @@ msgstr ""
 "Nộp một lời giải chính thức trước khi tự giải là một hành động có thể bị "
 "ban."
 
-#: templates/problem/editorial.html:41 templates/problem/problem.html:14
-#: templates/problem/problem.html:100 templates/problem/solution-form.html:131
+#: templates/problem/editorial.html:41 templates/problem/problem.html:15
+#: templates/problem/problem.html:102 templates/problem/solution-form.html:131
 msgid "Submit solution"
 msgstr "Nộp bài"
 
-#: templates/problem/editorial.html:43 templates/problem/problem.html:14
+#: templates/problem/editorial.html:43 templates/problem/problem.html:15
 msgid "Log in to submit"
 msgstr "Đăng nhập để nộp"
 
-#: templates/problem/editorial.html:46 templates/problem/problem.html:104
+#: templates/problem/editorial.html:46 templates/problem/problem.html:106
 #: templates/problem/solution-form.html:37
 msgid "No judge is available for this problem."
 msgstr "Hiện chưa có máy chấm cho bài này."
 
-#: templates/problem/editorial.html:47 templates/problem/problem.html:105
+#: templates/problem/editorial.html:47 templates/problem/problem.html:107
 #: templates/problem/solution-form.html:43
 msgid "Judge status"
 msgstr "Trạng thái máy chấm"
@@ -9030,6 +9031,10 @@ msgstr ""
 msgid "Reading package…"
 msgstr "Đang đọc gói bài…"
 
+#: templates/problem/list.html:85 templates/problem/navigation.html:17
+msgid "This problem is no longer in the list."
+msgstr "Bài này không còn trong danh sách."
+
 #: templates/problem/import-polygon.html:51
 msgid "Package read. Check your settings before importing."
 msgstr "Đã đọc gói bài. Kiểm tra các tùy chọn trước khi nhập."
@@ -9040,58 +9045,58 @@ msgid ""
 "packages."
 msgstr "Không thể xem trước. Nếu gói có nhiều ngôn ngữ, hãy chọn thủ công."
 
-#: templates/problem/list.html:96 templates/problem/search-form.html:54
+#: templates/problem/list.html:101 templates/problem/search-form.html:54
 msgid "Category"
 msgstr "Nhóm"
 
-#: templates/problem/list.html:97
+#: templates/problem/list.html:102
 msgid "Types"
 msgstr "Dạng"
 
-#: templates/problem/list.html:100
+#: templates/problem/list.html:105
 msgid "Solved by"
 msgstr "Đã giải"
 
-#: templates/problem/list.html:102 templates/problem/practice.html:6
+#: templates/problem/list.html:107 templates/problem/practice.html:6
 #: templates/problem/practice.html:26
 msgid "Save problem"
 msgstr "Lưu bài"
 
-#: templates/problem/list.html:138
+#: templates/problem/list.html:146
 msgid "pts"
 msgstr "điểm"
 
-#: templates/problem/list.html:159 templates/problem/problem.html:187
-#: templates/problem/problem.html:196
+#: templates/problem/list.html:171 templates/problem/problem.html:189
+#: templates/problem/problem.html:198
 msgid "Best submissions"
 msgstr "Bài nộp tốt nhất"
 
-#: templates/problem/list.html:182
+#: templates/problem/list.html:194
 msgid ""
 "No saved problems yet. Use the bookmark next to a problem to save it here."
 msgstr "Bạn chưa lưu bài nào. Nhấn biểu tượng đánh dấu cạnh tên bài để lưu."
 
-#: templates/problem/list.html:186
+#: templates/problem/list.html:198
 msgid "No saved problems match these filters."
 msgstr "Không có bài đã lưu nào khớp với bộ lọc."
 
-#: templates/problem/list.html:187
+#: templates/problem/list.html:207
 msgid "All saved problems"
 msgstr "Tất cả bài đã lưu"
 
-#: templates/problem/list.html:189
+#: templates/problem/list.html:200
 msgid "No unfinished problems."
 msgstr "Bạn không có bài nào đang làm dở."
 
-#: templates/problem/list.html:191
+#: templates/problem/list.html:202
 msgid "No solved problems yet."
 msgstr "Bạn chưa giải xong bài nào."
 
-#: templates/problem/list.html:193
+#: templates/problem/list.html:204
 msgid "No problems match your filters."
 msgstr "Không có bài tập nào khớp với bộ lọc."
 
-#: templates/problem/list.html:209
+#: templates/problem/list.html:222
 msgid "Hot problems"
 msgstr "Những bài tập nổi bật"
 
@@ -9148,10 +9153,34 @@ msgstr "Dùng kết quả test đã có của đề này. Các bộ lọc không
 msgid "Confirm rescore"
 msgstr "Xác nhận tính lại điểm"
 
+#: judge/utils/problem_navigation.py:90
+msgid "Search results"
+msgstr "Kết quả tìm kiếm"
+
+#: templates/problem/navigation.html:1
+msgid "Problem navigation"
+msgstr "Chuyển bài"
+
+#: templates/problem/navigation.html:6
+msgid "Previous problem"
+msgstr "Bài trước"
+
 #: templates/problem/manage_submission.html:145
 #: templates/problem/submission-diff.html:16
 msgid "Could not find any submissions."
 msgstr "Không tìm thấy bài nộp nào."
+
+#: templates/problem/navigation.html:15
+msgid "Removed"
+msgstr "Đã bỏ lưu"
+
+#: templates/problem/navigation.html:21
+msgid "Next problem"
+msgstr "Bài tiếp theo"
+
+#: templates/problem/navigation.html:27
+msgid "Copy problem link"
+msgstr "Sao chép liên kết đề bài"
 
 #: templates/problem/practice.html:6 templates/problem/practice.html:25
 msgid "Remove from saved problems"
@@ -9165,7 +9194,7 @@ msgstr "Hoàn tác"
 msgid "Problem saved."
 msgstr "Đã lưu bài."
 
-#: templates/problem/practice.html:8
+#: templates/problem/list.html:152 templates/problem/practice.html:8
 msgid "Problem removed."
 msgstr "Đã bỏ lưu bài."
 
@@ -9195,7 +9224,7 @@ msgstr "Tải đề bài"
 msgid "Statement"
 msgstr "Đề bài"
 
-#: templates/problem/problem-detail.html:6 templates/problem/problem.html:91
+#: templates/problem/problem-detail.html:6 templates/problem/problem.html:93
 msgid "Open statement"
 msgstr "Mở đề bài"
 
@@ -9207,136 +9236,136 @@ msgstr "Không tìm thấy tệp PDF của đề bài. Vui lòng liên hệ tác
 msgid "Suggest"
 msgstr "Đề xuất"
 
-#: templates/problem/problem.html:34
+#: templates/problem/problem.html:36
 #, python-format
 msgid "%(counter)s attempt"
 msgid_plural "%(counter)s attempts"
 msgstr[0] "%(counter)s lần nộp"
 
-#: templates/problem/problem.html:42
+#: templates/problem/problem.html:44
 #: templates/submission/submission-list-tabs.html:18
 msgid "Best"
 msgstr "Tốt nhất"
 
-#: templates/problem/problem.html:71 templates/problem/problem.html:76
+#: templates/problem/problem.html:73 templates/problem/problem.html:78
 msgid "View as PDF"
 msgstr "Xem dạng PDF"
 
-#: templates/problem/problem.html:80
+#: templates/problem/problem.html:82
 msgid "Printable problem statement"
 msgstr "Bản in đề bài"
 
-#: templates/problem/problem.html:80 templates/problem/problem.html:81
+#: templates/problem/problem.html:82 templates/problem/problem.html:83
 #: templates/problem/raw.html:17
 msgid "Print"
 msgstr "In"
 
-#: templates/problem/problem.html:88 templates/problem/raw.html:24
+#: templates/problem/problem.html:90 templates/problem/raw.html:24
 msgid "Preparing the statement for printing…"
 msgstr "Đang chuẩn bị bản in…"
 
-#: templates/problem/problem.html:90
+#: templates/problem/problem.html:92
 msgid "The printable statement could not be loaded."
 msgstr "Không tải được bản in đề bài."
 
-#: templates/problem/problem.html:98
+#: templates/problem/problem.html:100
 msgid "You cannot submit solutions to this problem."
 msgstr "Bạn không có quyền nộp lời giải cho bài này."
 
-#: templates/problem/problem.html:101
+#: templates/problem/problem.html:103
 msgid "0 submissions left"
 msgstr "Còn 0 lần nộp"
 
-#: templates/problem/problem.html:111 templates/problem/problem.html:112
+#: templates/problem/problem.html:113 templates/problem/problem.html:114
 msgid "Continue editing"
 msgstr "Viết tiếp"
 
-#: templates/problem/problem.html:114
+#: templates/problem/problem.html:116
 msgid "New solution"
 msgstr "Viết từ đầu"
 
-#: templates/problem/problem.html:121
+#: templates/problem/problem.html:123
 #, python-format
 msgid "%(counter)s submission left"
 msgid_plural "%(counter)s submissions left"
 msgstr[0] "Còn %(counter)s lần nộp"
 
-#: templates/problem/problem.html:134 templates/problem/problem.html:136
+#: templates/problem/problem.html:136 templates/problem/problem.html:138
 msgid "(partial)"
 msgstr "(OI)"
 
-#: templates/problem/problem.html:160 templates/problem/problem.html:169
+#: templates/problem/problem.html:162 templates/problem/problem.html:171
 #: templates/submission/status-testcases.html:207
 msgid "Input:"
 msgstr "Đầu vào:"
 
-#: templates/problem/problem.html:164 templates/problem/problem.html:173
+#: templates/problem/problem.html:166 templates/problem/problem.html:175
 msgid "Output:"
 msgstr "Đầu ra:"
 
-#: templates/problem/problem.html:179
+#: templates/problem/problem.html:181
 msgid "Submissions and resources"
 msgstr "Bài nộp và tài liệu"
 
-#: templates/problem/problem.html:199
+#: templates/problem/problem.html:201
 msgid "Read editorial"
 msgstr "Đọc lời giải"
 
-#: templates/problem/problem.html:204
+#: templates/problem/problem.html:206
 msgid "Manage tickets"
 msgstr "Quản lý báo cáo"
 
-#: templates/problem/problem.html:208
+#: templates/problem/problem.html:210
 msgid "Edit problem"
 msgstr "Sửa đề bài"
 
-#: templates/problem/problem.html:210
+#: templates/problem/problem.html:212
 msgid "Edit test data"
 msgstr "Sửa đổi test"
 
-#: templates/problem/problem.html:214
+#: templates/problem/problem.html:216
 msgid "My tickets"
 msgstr "Các báo cáo của tôi"
 
-#: templates/problem/problem.html:234
+#: templates/problem/problem.html:236
 msgid "Problem details"
 msgstr "Thông tin bài tập"
 
-#: templates/problem/problem.html:252
+#: templates/problem/problem.html:254
 msgid "Suggester:"
 msgstr "Người đăng:"
 
-#: templates/problem/problem.html:263
+#: templates/problem/problem.html:265
 msgid "Problem source:"
 msgstr "Nguồn bài:"
 
-#: templates/problem/problem.html:270 templates/problem/search-form.html:99
+#: templates/problem/problem.html:272 templates/problem/search-form.html:99
 msgid "Problem types"
 msgstr "Dạng bài"
 
-#: templates/problem/problem.html:276
+#: templates/problem/problem.html:278
 msgid "Allowed languages"
 msgstr "Ngôn ngữ cho phép"
 
-#: templates/problem/problem.html:282
+#: templates/problem/problem.html:284
 #, python-format
 msgid "No %(lang)s judge online"
 msgstr "Không có máy chấm %(lang)s đang online"
 
-#: templates/problem/problem.html:292
+#: templates/problem/problem.html:294
 msgid "Judge:"
 msgid_plural "Judges:"
 msgstr[0] "Máy chấm:"
 
-#: templates/problem/problem.html:309
+#: templates/problem/problem.html:311
 msgid "none available"
 msgstr "Không có máy chấm nào"
 
-#: templates/problem/problem.html:321
+#: templates/problem/problem.html:323
 msgid "This problem is only a suggestion!"
 msgstr "Bài tập này đang được đề xuất!"
 
-#: templates/problem/problem.html:323
+#: templates/problem/problem.html:325
 msgid ""
 "This problem cannot be accessed by normal users until it is approved by an "
 "admin or staff. Please make sure that all the data for this problem is "
@@ -9345,11 +9374,11 @@ msgstr ""
 "Người dùng chưa thể truy cập bài tập này đến khi nó được thông qua bởi "
 "admin. Hãy đảm bảo các dữ liệu của đề bài này là chính xác."
 
-#: templates/problem/problem.html:339
+#: templates/problem/problem.html:341
 msgid "Clarifications"
 msgstr "Làm rõ"
 
-#: templates/problem/problem.html:360
+#: templates/problem/problem.html:362
 msgid "No clarifications have been made at this time."
 msgstr "Chưa có làm rõ nào được đưa ra ở thời điểm này."
 
@@ -9382,7 +9411,7 @@ msgstr "Dữ liệu vào mẫu"
 msgid "Sample output"
 msgstr "Kết quả mẫu"
 
-#: templates/problem/saved-link.html:4
+#: judge/utils/problem_navigation.py:88 templates/problem/saved-link.html:4
 msgid "Saved"
 msgstr "Đã lưu"
 

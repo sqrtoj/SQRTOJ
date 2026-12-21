@@ -37,6 +37,8 @@ copying judge feedback and recovering an interrupted result.
 in the source reader and correcting code in a resubmission.
 [Review 38](41-contest-statistics.md) covers comparing problems and languages
 and opening the submissions behind a contest statistic.
+[Review 39](42-problem-navigation.md) covers following a filtered list through
+statements, saved problems and the solution editor.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

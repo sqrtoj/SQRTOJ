@@ -23,6 +23,27 @@
         error.textContent = message;
     }
 
+    function updateSavedList(button, saved) {
+        var table = button.closest('#problem-table[data-saved]');
+        if (table) {
+            // Leave the row in place so Undo stays under the same pointer and keyboard focus.
+            var count = document.getElementById('problem-count');
+            count.textContent = String(Number(count.textContent) + (saved ? 1 : -1));
+            button.closest('tr').querySelector('.problem-removed').hidden = saved;
+            return;
+        }
+        var navigation = document.querySelector('.problem-navigation[data-saved]');
+        if (!navigation) return;
+        var position = navigation.querySelector('.problem-position');
+        if (position) {
+            position.hidden = !saved;
+            navigation.querySelector('.problem-removed').hidden = saved;
+        } else {
+            // Saving alone does not prove that the other filters match again.
+            navigation.querySelector('.problem-list-change').textContent = saved ? messages.saved : messages.removed;
+        }
+    }
+
     function confirmChange(button, saved) {
         var undo = button.querySelector('.bookmark-undo');
         if (undo) undo.remove();
@@ -36,6 +57,7 @@
         button.setAttribute('aria-pressed', String(saved));
         button.setAttribute('aria-label', (saved ? messages.save : messages.undo) + ' · ' + button.value);
         status.textContent = button.value + ' · ' + (saved ? messages.saved : messages.removed + ' ' + messages.undo);
+        updateSavedList(button, saved);
     }
 
     form.addEventListener('submit', async function (event) {

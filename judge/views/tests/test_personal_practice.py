@@ -15,7 +15,7 @@ from judge.models import Contest, Judge, Language, ProblemBookmark, Submission, 
 from judge.models.tests.util import create_contest, create_contest_participation, create_contest_problem, \
     create_organization, create_problem, create_problem_type, create_user
 from judge.utils.practice import PracticeHistory, practice_attempts
-from judge.views.problem import ProblemList
+from judge.views.problem import ProblemCatalogue
 
 
 class PersonalPracticeTests(TestCase):
@@ -122,6 +122,8 @@ class PersonalPracticeTests(TestCase):
             self.assertNotContains(page, 'bookmark-form')
             self.assertNotContains(page, 'href="%s"' % self.saved)
             self.assertNotContains(page, 'class="attempt-count')
+        self.assertNotContains(self.client.get(self.index, **headers), '?list=')
+        self.assertNotContains(self.client.get(self.statement + '?list=1', **headers), 'class="problem-navigation"')
         request = {'owner': self.profile.pk, 'save': self.first.code}
         self.assertEqual(self.client.post(self.bookmark, request, **headers).status_code, 403)
         self.assertFalse(ProblemBookmark.objects.exists())
@@ -144,7 +146,7 @@ class PersonalPracticeTests(TestCase):
         create_organization('school')
         self.assert_practice_hidden(HTTP_HOST='school.test')
 
-    @patch.object(ProblemList, 'paginate_by', 1)
+    @patch.object(ProblemCatalogue, 'paginate_by', 1)
     def test_no_script_returns_only_to_local_pages_and_recovers_empty_last_page(self):
         data = {'owner': self.profile.pk, 'save': 'range1', 'origin': 'statement', 'next': '//example.test/'}
         self.assertEqual(self.client.post(self.bookmark, data).url, self.statement + '#bookmark-range1')
@@ -173,6 +175,18 @@ class PersonalPracticeTests(TestCase):
         query = parse_qs(urlparse(page.context_data['saved_filter_url']).query)
         self.assertEqual(query, {'order': ['-points'], 'saved': ['1'], 'show_types': ['1'], 'hide_solved': ['1']})
 
+    def test_leaving_saved_uses_the_rendered_preferences_even_after_another_tab_changes_them(self):
+        self.change(save='range1')
+        self.attempt(result='AC', case_points=100)
+        saved = self.client.get(self.saved + '&order=code')
+        back = saved.context_data['saved_filter_url']
+        self.client.post(self.index, {'filter_form': '1', 'progress': 'unsolved', 'show_types': '1'})
+        catalogue = self.client.get(back)
+        self.assertContains(catalogue, 'id="problem-row-range1"')
+        self.assertEqual(catalogue.context_data['order'], 'code')
+        self.assertFalse(catalogue.context_data['show_types'])
+        self.assertTrue(self.client.session['hide_solved'])
+
     def test_saved_filters_do_not_overwrite_or_restore_unrelated_catalogue_preferences(self):
         self.change(save='range1')
         self.attempt(result='AC', case_points=100)
@@ -195,7 +209,7 @@ class PersonalPracticeTests(TestCase):
         all_link = empty.xpath('//div[contains(@class, "problem-empty")]/a/@href')[0]
         self.assertContains(self.client.get(all_link), 'id="bookmark-range1"')
 
-    @patch.object(ProblemList, 'paginate_by', 1)
+    @patch.object(ProblemCatalogue, 'paginate_by', 1)
     def test_no_script_removal_retains_the_same_page_when_it_still_exists(self):
         third = create_problem('range3', is_public=True)
         for problem in (self.first, self.second, third):
@@ -209,6 +223,7 @@ class PersonalPracticeTests(TestCase):
     def test_saved_composes_with_filters_and_random_without_sticking_in_the_session(self):
         self.change(save='range1')
         self.attempt()
+        self.client.post(self.index, {'filter_form': '1', 'show_types': '1', 'progress': 'unsolved'})
         form = {'filter_form': '1', 'progress': 'attempted', 'search': 'range', 'saved': '1',
                 'order': 'points', 'point_start': '10', 'type': self.topic.pk}
         page = self.client.post(self.index, form, follow=True)
@@ -223,8 +238,16 @@ class PersonalPracticeTests(TestCase):
                          {key: [str(value)] for key, value in form.items() if key not in ('filter_form', 'search')})
         response = self.client.post(self.index, {**form, 'random': ''}, follow=True)
         self.assertEqual(response.request['PATH_INFO'], self.statement)
+        self.assertEqual(parse_qs(response.request['QUERY_STRING']), {
+            'list': ['1'], **{key: [str(value)] for key, value in form.items() if key != 'filter_form'},
+        })
         self.assertEqual(self.client.get(self.random + '?saved=1&search=range2').url, self.saved + '&search=range2')
-        self.assertEqual(self.client.post(self.index, {**form, 'clear': ''}).url, self.index)
+        cleared = self.client.post(self.index, {**form, 'clear': ''}, follow=True)
+        self.assertRedirects(cleared, self.saved)
+        self.assertEqual(list(cleared.context_data['problems']), [self.first])
+        self.assertFalse(cleared.context_data['filter_active'])
+        self.assertTrue(self.client.session['hide_solved'])
+        self.assertTrue(self.client.session['show_types'])
 
     def test_saved_heading_and_return_link_keep_the_search(self):
         page = fromstring(self.client.get(self.saved + '&search=range').content)
@@ -234,6 +257,87 @@ class PersonalPracticeTests(TestCase):
         self.assertIn('Problem list', link.text_content())
         self.assertEqual(link.get('href'), self.index + '?search=range')
         self.assertIsNone(link.get('aria-current'))
+
+    @patch.object(ProblemCatalogue, 'paginate_by', 1)
+    def test_bookmark_fallback_recovers_the_saved_list_after_removal_and_undo(self):
+        self.change(save=self.first.code)
+        self.change(save=self.second.code)
+        page = self.client.get(self.saved + '&page=2&order=code')
+        href = fromstring(page.content).get_element_by_id('problem-row-range2').get('href')
+        statement = self.client.get(href)
+        nav = statement.context_data['navigation']
+        self.assertEqual((nav['position'], nav['count']), (2, 2))
+        self.assertIn('page=2', nav['back'])
+        action = fromstring(statement.content).get_element_by_id('bookmark-form').get('action')
+        data = {'origin': 'statement', 'owner': self.profile.pk}
+        result = self.client.post(action, {**data, 'remove': self.second.code})
+        self.assertEqual(result.url, href + '#bookmark-range2')
+        removed = self.client.get(result.url)
+        self.assertContains(removed, 'This problem is no longer in the list.')
+        self.assertNotContains(removed, 'class="problem-position"')
+        back = self.client.get(removed.context_data['navigation']['back'])
+        self.assertTrue(back.context_data['saved'])
+        self.assertEqual(back.context_data['page_obj'].number, 1)
+        self.assertEqual(list(back.context_data['problems']), [self.first])
+        self.assertNotIn('page=', back.context_data['sort_links']['code'])
+        action = fromstring(removed.content).get_element_by_id('bookmark-form').get('action')
+        restored = self.client.post(action, {**data, 'save': self.second.code}, follow=True)
+        self.assertEqual(restored.context_data['navigation'], nav)
+
+    def test_saved_and_private_neighbours_are_rebuilt_for_the_current_viewer(self):
+        for problem in (self.first, self.second):
+            self.change(save=problem.code)
+        path = self.statement + '?list=1&order=code&saved=1'
+        self.assertEqual(self.client.get(path).context_data['navigation']['following_code'], self.second.code)
+        catalogue = self.statement + '?list=2&order=code'
+        self.assertEqual(self.client.get(catalogue).context_data['navigation']['previous_code'], self.private.code)
+        self.client.force_login(self.other)
+        nav = self.client.get(path).context_data['navigation']
+        self.assertEqual((nav['count'], nav['position'], nav['following']), (0, None, None))
+        self.assertNotContains(self.client.get(catalogue), '/problem/private')
+        self.assertEqual(self.client.get(self.private.get_absolute_url() + '?list=1').status_code, 404)
+        self.client.logout()
+        self.assertNotContains(self.client.get(path), 'class="problem-navigation"')
+
+    def test_guest_login_and_editor_use_the_same_local_statement(self):
+        self.client.logout()
+        query = '?list=1&search=range&order=code'
+        statement = self.statement + query
+        guest = fromstring(self.client.get(statement + '&next=//example.test').content)
+        login, = guest.xpath('//a[contains(@class,"statement-submit")]/@href')
+        self.assertEqual(urlparse(login).path, reverse('auth_login'))
+        editor = reverse('problem_submit', args=[self.first.code]) + query
+        self.assertEqual(parse_qs(urlparse(login).query), {'next': [editor]})
+        self.client.force_login(self.solver)
+        attempt = self.attempt(source='int main() {}')
+        resume = reverse('problem_submit', args=[self.first.code, attempt.pk]) + query
+        links = fromstring(self.client.get(statement).content).xpath('//main//a/@href')
+        self.assertIn(editor, links)
+        self.assertIn(resume, links)
+        for url in (editor, resume):
+            page = fromstring(self.client.get(url).content)
+            self.assertEqual(page.xpath('//div[@class="solution-title"]//a/@href')[0], statement)
+        self.judge.online = False
+        self.judge.save(update_fields=['online'])
+        page = fromstring(self.client.get(editor).content)
+        self.assertIn(statement, page.xpath('//form[@id="problem_submit"]//a/@href'))
+        self.assertEqual(Submission.objects.count(), 1)
+
+    def test_attempt_order_follows_new_results_and_drops_a_completed_problem(self):
+        self.attempt(self.second)
+        self.attempt(self.first)
+        path = self.statement + '?list=1&progress=attempted'
+        nav = self.client.get(path).context_data['navigation']
+        self.assertEqual(nav['following'], self.second.get_absolute_url() + '?list=2&progress=attempted')
+        self.attempt(self.second)
+        moved = self.client.get(path).context_data['navigation']
+        self.assertEqual((moved['position'], moved['previous_code'], moved['following']), (2, self.second.code, None))
+        self.attempt(result='AC', case_points=100)
+        missing = self.client.get(path).context_data['navigation']
+        self.assertIsNone(missing['position'])
+        back = self.client.get(missing['back'])
+        self.assertContains(back, 'This problem is no longer in the list.')
+        self.assertEqual(list(back.context_data['problems']), [self.second])
 
     def test_staff_saved_tab_is_the_only_current_tab(self):
         self.solver.is_superuser = self.solver.is_staff = True
@@ -274,7 +378,7 @@ class PersonalPracticeTests(TestCase):
         self.assertEqual(self.client.get(self.index).context_data['order'], '-date')
         self.assertEqual(self.client.get(self.second.get_absolute_url()).context_data['attempt']['best'], later)
 
-    @patch.object(ProblemList, 'paginate_by', 2)
+    @patch.object(ProblemCatalogue, 'paginate_by', 2)
     def test_recent_order_uses_one_history_for_sort_progress_and_page_reports(self):
         third = create_problem('range3', is_public=True)
         self.assertEqual(self.codes(order='-last_attempt', search='range'), ['range1', 'range2'])

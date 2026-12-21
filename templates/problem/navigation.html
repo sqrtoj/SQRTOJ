@@ -1,0 +1,31 @@
+<nav class="problem-navigation" aria-label="{{ _('Problem navigation') }}"{% if navigation.saved %} data-saved{% endif %}>
+    <a class="problem-return" href="{{ navigation.back }}">{{ icon('back', 16) }} {{ navigation.label }}</a>
+    <div class="problem-neighbours">
+        {% if navigation.previous %}
+            <a href="{{ navigation.previous }}" rel="prev" title="{{ navigation.previous_code }}"
+               aria-label="{{ _('Previous problem') }} · {{ navigation.previous_code }}">
+                <i class="fa fa-angle-left" aria-hidden="true"></i><code>{{ navigation.previous_code }}</code>
+            </a>
+        {% endif %}
+        {% if navigation.position %}
+            <span class="problem-position">
+                <span class="visually-hidden">{{ _('Problem') }} </span>
+                <strong>{{ navigation.position }}</strong> / {{ navigation.count }}
+            </span>
+            {% if navigation.saved %}<span class="problem-removed" hidden>{{ _('Removed') }}</span>{% endif %}
+        {% else %}
+            <span class="problem-list-change">{{ _('This problem is no longer in the list.') }}</span>
+        {% endif %}
+        {% if navigation.following %}
+            <a href="{{ navigation.following }}" rel="next" title="{{ navigation.following_code }}"
+               aria-label="{{ _('Next problem') }} · {{ navigation.following_code }}">
+                <code>{{ navigation.following_code }}</code><i class="fa fa-angle-right" aria-hidden="true"></i>
+            </a>
+        {% endif %}
+    </div>
+    <button class="btn-ghost" type="button" hidden data-copy-link="{{ url('problem_detail', problem.code) }}"
+            data-copy-status="problem-copy-status" title="{{ _('Copy problem link') }}" aria-label="{{ _('Copy problem link') }}">
+        {{ icon('link', 18) }}
+    </button>
+    <span id="problem-copy-status" role="status"></span>
+</nav>

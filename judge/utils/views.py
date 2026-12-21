@@ -15,11 +15,12 @@ class _StreamingFileResponse(StreamingHttpResponse):
     block_size = _FILE_STREAM_CHUNK_SIZE
 
 
-def generic_message(request, title, message, status=None):
+def generic_message(request, title, message, status=None, *, recovery_link=None):
     return render(request, 'generic-message.html', {
         'message': message,
         'title': title,
         'code': status,
+        'recovery_link': recovery_link,
     }, status=status)
 
 
@@ -64,8 +65,8 @@ def add_file_response(request, response, url_path, file_path, file_object=None):
     return response
 
 
-def paginate_query_context(request, *, exclude=()):
-    query = request.GET.copy()
+def paginate_query_context(request, *, exclude=(), query=None):
+    query = (request.GET if query is None else query).copy()
     for key in ('page', *exclude):
         query.pop(key, None)
     query = query.urlencode()
@@ -129,8 +130,8 @@ class QueryStringSortMixin(object):
         self.order = self.get_sort_order(request)
         return super(QueryStringSortMixin, self).get(request, *args, **kwargs)
 
-    def get_sort_context(self):
-        query = self.request.GET.copy()
+    def get_sort_context(self, *, query=None):
+        query = (self.request.GET if query is None else query).copy()
         for key in ('order', *self.transient_params):
             query.pop(key, None)
         query = query.urlencode()
@@ -144,8 +145,8 @@ class QueryStringSortMixin(object):
         order[current] = 'descending' if self.order.startswith('-') else 'ascending'
         return {'sort_links': links, 'sort_order': order}
 
-    def get_sort_paginate_context(self):
-        return paginate_query_context(self.request, exclude=self.transient_params)
+    def get_sort_paginate_context(self, *, query=None):
+        return paginate_query_context(self.request, exclude=self.transient_params, query=query)
 
 
 def short_circuit_middleware(view):

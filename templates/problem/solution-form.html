@@ -31,7 +31,7 @@
         <p role="status">{{ _('You have exceeded the submission limit for this problem.') }}</p>
         <div class="u-cluster">
             <a class="button" href="{{ url('user_submissions', problem.code, request.user.username) }}">{{ _('My submissions') }}</a>
-            <a class="button btn-secondary" href="{{ url('problem_detail', problem.code) }}">{{ _('Back to problem') }}</a>
+            <a class="button btn-secondary" href="{{ url('problem_detail', problem.code) }}{{ statement_query }}">{{ _('Back to problem') }}</a>
         </div>
     {% elif no_judges %}
         <p role="status">{{ _('No judge is available for this problem.') }}</p>
@@ -41,7 +41,7 @@
         {% endif %}
         <div class="u-cluster">
             <a class="button" href="{{ url('status_all') }}">{{ _('Judge status') }}</a>
-            <a class="button btn-secondary" href="{{ url('problem_detail', problem.code) }}">{{ _('Back to problem') }}</a>
+            <a class="button btn-secondary" href="{{ url('problem_detail', problem.code) }}{{ statement_query }}">{{ _('Back to problem') }}</a>
         </div>
     {% else %}
         {% if form.non_field_errors() %}

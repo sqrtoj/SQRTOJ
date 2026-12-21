@@ -7,7 +7,8 @@
 {% set browser_print = not pdf_only and not has_pdf_render %}
 {% set at_limit = contest_problem and submission_limit is not none and not submissions_left %}
 {% set available = not submission_banned and not at_limit and problem.usable_languages.exists() %}
-{% set submit_url = url('problem_submit', problem.code) %}
+{% set list_query = navigation.query if navigation else '' %}
+{% set submit_url = url('problem_submit', problem.code) ~ list_query %}
 {% if not request.user.is_authenticated %}
     {% set submit_url = url('auth_login') ~ '?next=' ~ submit_url|urlencode %}
 {% endif %}
@@ -20,6 +21,7 @@
 {% endblock %}
 
 {% block title_row %}
+    {% if navigation %}{% include "problem/navigation.html" %}{% endif %}
     <div class="problem-title">
         <div class="problem-identity">
             <h1>{{ title }}</h1>
@@ -83,7 +85,7 @@
             {% endif %}
         </div>
     </div>
-    {% if practice %}{{ bookmark_form(request, 'statement') }}{% endif %}
+    {% if practice %}{{ bookmark_form(request, 'statement', list_query) }}{% endif %}
     {% if browser_print %}
         <p id="print-progress" role="status" hidden>{{ _('Preparing the statement for printing…') }}</p>
         <p id="print-error" role="alert" hidden>
@@ -107,7 +109,7 @@
     {% else %}
         {% if attempt and attempt.resume %}
             <div class="statement-actions">
-                <a href="{{ url('problem_submit', problem.code, attempt.resume) }}" class="button resume-solution"
+                <a href="{{ url('problem_submit', problem.code, attempt.resume) }}{{ list_query }}" class="button resume-solution"
                    title="{{ _('Continue editing') }} #{{ attempt.resume }}">
                     {{ _('Continue editing') }} <span>#{{ attempt.resume }}</span>
                 </a>

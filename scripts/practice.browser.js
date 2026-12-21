@@ -6,6 +6,56 @@ import { chromium, firefox } from "playwright";
 const resource = (name) => readFileSync(new URL(`../resources/${name}`, import.meta.url), "utf8");
 
 for (const engine of [chromium, firefox]) {
+  test(`problem navigation keeps the share button stable and the link clean in ${engine.name()}`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const url = "http://practice.test/problem/sq51";
+    await page.route("**/*", (route) => {
+      if (route.request().resourceType() !== "document") return route.abort();
+      return route.fulfill({ contentType: "text/html; charset=utf-8", body: `<!doctype html><html lang="vi">
+        <style>${resource("style.css")}${resource("pages/problem.css")}</style>
+        <main id="content"><nav class="problem-navigation">
+          <a class="problem-return" href="/problems/">← Kết quả tìm kiếm</a>
+          <div class="problem-neighbours">
+            <a rel="prev" href="/problem/sq50">‹<code>${"a".repeat(32)}</code></a>
+            <span class="problem-position"><strong>51</strong> / 55</span>
+            <a rel="next" href="/problem/sq52"><code>${"b".repeat(32)}</code>›</a>
+          </div>
+          <button hidden data-copy-link="/problem/sq51" data-copy-status="problem-copy-status">↗</button>
+          <span role="status" id="problem-copy-status"></span>
+        </nav><h1>Truy vấn tổng đoạn</h1></main>
+        <script data-done="Đã sao chép!" data-failed="Không sao chép được">${resource("copy-code.js")}</script>
+      </html>` });
+    });
+    await page.goto(url + "?list=51&search=private&order=code");
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", { value: { async writeText(text) {
+        if (window.denied) throw new Error("denied");
+        window.copied = text;
+      } } });
+      document.execCommand = () => false;
+    });
+    const layout = () => page.locator("nav a, nav button, h1").evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().toJSON()));
+    for (const [width, size] of [[320, 100], [390, 100], [390, 200], [820, 100], [1440, 100]]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate((scale) => { document.documentElement.style.fontSize = scale + "%"; }, size);
+      const initial = await layout();
+      assert.equal(initial[1].y, initial[2].y);
+      for (const control of initial.slice(0, 4)) {
+        assert(control.width >= 44 && control.height >= 44 && control.x >= 0 && control.right <= width);
+      }
+      for (const denied of [false, true]) {
+        await page.evaluate((value) => { window.denied = value; }, denied);
+        await page.locator("nav button").press("Enter");
+        assert.equal(await page.getByRole("status").innerText(), denied ? "Không sao chép được" : "Đã sao chép!");
+        assert.equal(await page.evaluate(() => window.copied), url);
+        assert.deepEqual(await layout(), initial);
+      }
+    }
+  });
+
   test(`problem filters and results fit enlarged type in ${engine.name()}`, async (t) => {
     const browser = await engine.launch();
     t.after(() => browser.close());

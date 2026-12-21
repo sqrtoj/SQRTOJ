@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 21:41+0000\n"
+"POT-Creation-Date: 2026-12-21 23:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -250,8 +250,9 @@ msgstr ""
 #: judge/admin/submission.py:161 judge/forms.py:763
 #: judge/views/problem_manage.py:95 templates/contest/contest.html:236
 #: templates/contest/edit.html:9 templates/contest/moss.html:17
-#: templates/contest/stats.html:72 templates/problem/list.html:94
-#: templates/submission/list.html:224 templates/tag/list.html:25
+#: templates/contest/stats.html:72 templates/problem/list.html:99
+#: templates/problem/navigation.html:12 templates/submission/list.html:224
+#: templates/tag/list.html:25
 msgid "Problem"
 msgstr ""
 
@@ -626,7 +627,7 @@ msgstr ""
 #: templates/contest/resolver.html:97 templates/organization/home.html:28
 #: templates/organization/home.html:77 templates/organization/list.html:19
 #: templates/problem/data.html:56 templates/problem/data.html:151
-#: templates/problem/list.html:98 templates/problem/search-form.html:132
+#: templates/problem/list.html:103 templates/problem/search-form.html:132
 #: templates/submission/status-testcases.html:181
 #: templates/user/base-users-table.html:28 templates/user/user-base.html:51
 msgid "Points"
@@ -759,7 +760,7 @@ msgstr ""
 #: judge/admin/submission.py:41 judge/admin/ticket.py:14
 #: judge/views/status.py:26 judge/views/submission.py:606
 #: templates/base.html:278 templates/contest/contest.html:234
-#: templates/problem/list.html:92 templates/submission/list.html:78
+#: templates/problem/list.html:97 templates/submission/list.html:78
 #: templates/ticket/list.html:79
 msgid "Status"
 msgstr ""
@@ -920,7 +921,7 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
-#: judge/admin/taxon.py:14 templates/problem/list.html:94
+#: judge/admin/taxon.py:14 templates/problem/list.html:99
 #: templates/problem/submission-diff.html:35
 #: templates/status/language-list.html:16 templates/submission/list.html:219
 #: templates/ticket/list.html:80
@@ -1116,9 +1117,9 @@ msgstr ""
 #: templates/contest/contest-all-problems.html:61
 #: templates/contest/contest.html:260 templates/contest/ranking.html:26
 #: templates/contest/resolver.html:45 templates/contest/resolver.html:106
-#: templates/organization/home.html:78 templates/problem/list.html:118
-#: templates/problem/list.html:119 templates/problem/list.html:132
-#: templates/problem/problem.html:33 templates/problem/problem.html:49
+#: templates/organization/home.html:78 templates/problem/list.html:123
+#: templates/problem/list.html:124 templates/problem/list.html:140
+#: templates/problem/problem.html:35 templates/problem/problem.html:51
 #: templates/problem/search-form.html:35 templates/user/users-table.html:21
 msgid "Solved"
 msgstr ""
@@ -1336,8 +1337,8 @@ msgstr ""
 
 #: judge/forms.py:231 judge/views/blog.py:377 judge/views/blog.py:415
 #: judge/views/contests.py:382 judge/views/contests.py:1569
-#: judge/views/contests.py:1789 judge/views/problem.py:1426
-#: judge/views/problem.py:1429
+#: judge/views/contests.py:1789 judge/views/problem.py:1489
+#: judge/views/problem.py:1492
 msgid "Permission denied"
 msgstr ""
 
@@ -1444,7 +1445,7 @@ msgid "Tutorial language"
 msgstr ""
 
 #: judge/forms.py:365 judge/utils/codeforces_polygon.py:321
-#: judge/views/problem.py:1222 templates/problem/import-polygon.html:53
+#: judge/views/problem.py:1285 templates/problem/import-polygon.html:53
 msgid "Not valid Polygon package"
 msgstr ""
 
@@ -2908,7 +2909,7 @@ msgid "Edit problems with full markup"
 msgstr ""
 
 #: judge/models/problem.py:658 templates/problem/clone.html:5
-#: templates/problem/problem.html:228
+#: templates/problem/problem.html:230
 msgid "Clone problem"
 msgstr ""
 
@@ -4726,8 +4727,8 @@ msgstr ""
 
 #: judge/views/blog.py:363 judge/views/contests.py:1776
 #: judge/views/organization.py:481 judge/views/organization.py:810
-#: judge/views/organization.py:834 judge/views/problem.py:1111
-#: judge/views/problem.py:1155 judge/views/tag.py:169
+#: judge/views/organization.py:834 judge/views/problem.py:1174
+#: judge/views/problem.py:1218 judge/views/tag.py:169
 msgid "Created on site"
 msgstr ""
 
@@ -4744,7 +4745,7 @@ msgstr ""
 
 #: judge/views/blog.py:409 judge/views/comment.py:140
 #: judge/views/contests.py:1853 judge/views/organization.py:534
-#: judge/views/problem.py:1354
+#: judge/views/problem.py:1417
 msgid "Edited from site"
 msgstr ""
 
@@ -5059,7 +5060,7 @@ msgstr ""
 msgid "This page may have moved or may no longer be available."
 msgstr ""
 
-#: judge/views/error.py:57 judge/views/problem.py:1012
+#: judge/views/error.py:57 judge/views/problem.py:1075
 #: judge/views/submission.py:185
 msgid "Access denied"
 msgstr ""
@@ -5258,242 +5259,243 @@ msgstr ""
 msgid "%s · Organization cost"
 msgstr ""
 
-#: judge/views/problem.py:134 judge/views/tag.py:46
+#: judge/views/problem.py:142 judge/views/tag.py:46
 msgid "No such problem"
 msgstr ""
 
-#: judge/views/problem.py:135 judge/views/tag.py:47
+#: judge/views/problem.py:143 judge/views/tag.py:47
 #, python-format
 msgid "Could not find a problem with the code \"%s\"."
 msgstr ""
 
-#: judge/views/problem.py:175 judge/views/problem.py:178
+#: judge/views/problem.py:184 judge/views/problem.py:187
 #, python-brace-format
 msgid "Editorial for {0}"
 msgstr ""
 
-#: judge/views/problem.py:199
+#: judge/views/problem.py:208
 msgid "No such editorial"
 msgstr ""
 
-#: judge/views/problem.py:200
+#: judge/views/problem.py:209
 #, python-format
 msgid "Could not find an editorial with the code \"%s\"."
 msgstr ""
 
-#: judge/views/problem.py:415 templates/problem/list.html:17
+#: judge/utils/problem_navigation.py:91 judge/views/problem.py:654
+#: templates/problem/list.html:17
 msgid "Problem list"
 msgstr ""
 
-#: judge/views/problem.py:427 templates/account-menu.html:28
-#: templates/problem/list.html:89 templates/problem/saved-link.html:3
+#: judge/views/problem.py:660 templates/account-menu.html:28
+#: templates/problem/list.html:94 templates/problem/saved-link.html:3
 msgid "Saved problems"
 msgstr ""
 
-#: judge/views/problem.py:602
+#: judge/views/problem.py:692
 msgid "Unavailable category"
 msgstr ""
 
-#: judge/views/problem.py:608
+#: judge/views/problem.py:698
 #, python-format
 msgid "Unavailable type #%s"
 msgstr ""
 
-#: judge/views/problem.py:742
+#: judge/views/problem.py:798
 msgid "Suggested problem list"
 msgstr ""
 
-#: judge/views/problem.py:840 judge/views/problem.py:848
+#: judge/views/problem.py:902 judge/views/problem.py:910
 #, python-format
 msgid "Submit to %s"
 msgstr ""
 
-#: judge/views/problem.py:897
+#: judge/views/problem.py:959
 msgid "You submitted too many submissions."
 msgstr ""
 
-#: judge/views/problem.py:901
+#: judge/views/problem.py:963
 msgid "Banned from submitting"
 msgstr ""
 
-#: judge/views/problem.py:902
+#: judge/views/problem.py:964
 msgid ""
 "You have been declared persona non grata for this problem. You are "
 "permanently barred from submitting to this problem."
 msgstr ""
 
-#: judge/views/problem.py:906 judge/views/problem.py:949
+#: judge/views/problem.py:968 judge/views/problem.py:1011
 #: templates/problem/solution-form.html:31
 msgid "You have exceeded the submission limit for this problem."
 msgstr ""
 
-#: judge/views/problem.py:928
+#: judge/views/problem.py:990
 msgid "No credit"
 msgstr ""
 
-#: judge/views/problem.py:930
+#: judge/views/problem.py:992
 #, python-format
 msgid ""
 "The organization %s has no credit left to execute this submission. Ask the "
 "organization to buy more credit."
 msgstr ""
 
-#: judge/views/problem.py:1012
+#: judge/views/problem.py:1075
 msgid "You are not allowed to submit to this problem."
 msgstr ""
 
-#: judge/views/problem.py:1037
+#: judge/views/problem.py:1100
 msgid "Clone Problem"
 msgstr ""
 
-#: judge/views/problem.py:1069
+#: judge/views/problem.py:1132
 #, python-format
 msgid "Cloned problem from %s"
 msgstr ""
 
-#: judge/views/problem.py:1092 judge/views/problem.py:1095
+#: judge/views/problem.py:1155 judge/views/problem.py:1158
 msgid "Creating new problem"
 msgstr ""
 
-#: judge/views/problem.py:1141 judge/views/problem.py:1144
+#: judge/views/problem.py:1204 judge/views/problem.py:1207
 msgid "Suggesting new problem"
 msgstr ""
 
-#: judge/views/problem.py:1163
+#: judge/views/problem.py:1226
 msgid "Import problem from Codeforces Polygon package"
 msgstr ""
 
-#: judge/views/problem.py:1232
+#: judge/views/problem.py:1295
 msgid "Update problem from Codeforces Polygon package"
 msgstr ""
 
-#: judge/views/problem.py:1256
+#: judge/views/problem.py:1319
 #, python-brace-format
 msgid "Editing problem {0}"
 msgstr ""
 
-#: judge/views/problem.py:1259
+#: judge/views/problem.py:1322
 #, python-format
 msgid "Editing problem %s"
 msgstr ""
 
-#: judge/views/problem.py:1374
+#: judge/views/problem.py:1437
 msgid "Can't edit problem"
 msgstr ""
 
-#: judge/views/problem.py:1375 judge/views/problem.py:1714
-#: judge/views/problem.py:1753
+#: judge/views/problem.py:1438 judge/views/problem.py:1777
+#: judge/views/problem.py:1816
 msgid "You are not allowed to edit this problem."
 msgstr ""
 
-#: judge/views/problem.py:1393
+#: judge/views/problem.py:1456
 #, python-brace-format
 msgid "Translating problem {0}"
 msgstr ""
 
-#: judge/views/problem.py:1427
+#: judge/views/problem.py:1490
 msgid "You are not allowed to translate this problem."
 msgstr ""
 
-#: judge/views/problem.py:1430 judge/views/problem.py:1716
-#: judge/views/problem.py:1755
+#: judge/views/problem.py:1493 judge/views/problem.py:1779
+#: judge/views/problem.py:1818
 msgid "You are not allowed to edit full markup problems."
 msgstr ""
 
-#: judge/views/problem.py:1711 judge/views/problem.py:1750
+#: judge/views/problem.py:1774 judge/views/problem.py:1813
 msgid "Problem not found."
 msgstr ""
 
-#: judge/views/problem.py:1722 judge/views/problem.py:1762
+#: judge/views/problem.py:1785 judge/views/problem.py:1825
 msgid "Invalid request body."
 msgstr ""
 
-#: judge/views/problem.py:1725 judge/views/problem.py:1765
+#: judge/views/problem.py:1788 judge/views/problem.py:1828
 #: templates/problem/editor.html:37
 msgid "Description is empty."
 msgstr ""
 
-#: judge/views/problem.py:1733
+#: judge/views/problem.py:1796
 msgid "Reformatted description"
 msgstr ""
 
-#: judge/views/problem.py:1737 judge/views/problem.py:1774
+#: judge/views/problem.py:1800 judge/views/problem.py:1837
 #, python-format
 msgid "Error during formatting: %s"
 msgstr ""
 
-#: judge/views/problem.py:1788
+#: judge/views/problem.py:1851
 msgid ""
 "AI API is not configured. Please set AI_REFORMAT_PROVIDER and "
 "AI_REFORMAT_API_KEY in local_settings.py."
 msgstr ""
 
-#: judge/views/problem.py:1799
+#: judge/views/problem.py:1862
 msgid ""
 "You are doing this too quickly. Please wait a few seconds and try again."
 msgstr ""
 
-#: judge/views/problem.py:1833
+#: judge/views/problem.py:1896
 msgid "AI_REFORMAT_API_URL is not configured."
 msgstr ""
 
-#: judge/views/problem.py:1835
+#: judge/views/problem.py:1898
 msgid "AI_REFORMAT_MODEL is not configured."
 msgstr ""
 
-#: judge/views/problem.py:1838
+#: judge/views/problem.py:1901
 #, python-format
 msgid "Unknown AI provider: %s"
 msgstr ""
 
-#: judge/views/problem.py:1855
+#: judge/views/problem.py:1918
 msgid "AI is temporarily rate-limited. Used smart regex formatter instead."
 msgstr ""
 
-#: judge/views/problem.py:1863
+#: judge/views/problem.py:1926
 msgid "Cannot connect to AI API. Please check network configuration."
 msgstr ""
 
-#: judge/views/problem.py:1867
+#: judge/views/problem.py:1930
 msgid "AI API request timed out. Please try again."
 msgstr ""
 
-#: judge/views/problem.py:1870
+#: judge/views/problem.py:1933
 #, python-format
 msgid "Error calling AI API: %s"
 msgstr ""
 
-#: judge/views/problem.py:1912
+#: judge/views/problem.py:1975
 msgid "Gemini API rate limit exceeded. Please wait a moment and try again."
 msgstr ""
 
-#: judge/views/problem.py:1931
+#: judge/views/problem.py:1994
 #, python-format
 msgid "Gemini API error (status %d): %s"
 msgstr ""
 
-#: judge/views/problem.py:1938
+#: judge/views/problem.py:2001
 msgid "Gemini API returned no results."
 msgstr ""
 
-#: judge/views/problem.py:1943
+#: judge/views/problem.py:2006
 msgid "Gemini API returned empty result."
 msgstr ""
 
-#: judge/views/problem.py:1971
+#: judge/views/problem.py:2034
 msgid "AI API rate limit exceeded. Please wait a moment and try again."
 msgstr ""
 
-#: judge/views/problem.py:1979
+#: judge/views/problem.py:2042
 #, python-format
 msgid "AI API error (status %d): %s"
 msgstr ""
 
-#: judge/views/problem.py:1986
+#: judge/views/problem.py:2049
 msgid "AI API returned no results."
 msgstr ""
 
-#: judge/views/problem.py:1990
+#: judge/views/problem.py:2053
 msgid "AI API returned empty result."
 msgstr ""
 
@@ -5730,8 +5732,8 @@ msgstr ""
 msgid "Comparing submission %(first)s with %(second)s"
 msgstr ""
 
-#: judge/views/submission.py:418 templates/problem/problem.html:186
-#: templates/problem/problem.html:195
+#: judge/views/submission.py:418 templates/problem/problem.html:188
+#: templates/problem/problem.html:197
 msgid "All submissions"
 msgstr ""
 
@@ -5856,7 +5858,7 @@ msgstr ""
 
 #: judge/views/submission_rejudge.py:72
 #: templates/problem/manage_submission.html:84
-#: templates/problem/problem.html:222
+#: templates/problem/problem.html:224
 #: templates/problem/submission-diff.html:20
 msgid "Manage submissions"
 msgstr ""
@@ -6189,7 +6191,7 @@ msgstr ""
 #: martor/templates/martor/guide.html:3 templates/base.html:240
 #: templates/comments/list.html:34 templates/contest/quick-submit.html:10
 #: templates/contest/ranking-controls.html:70
-#: templates/problem/problem.html:320 templates/problem/source-search.html:17
+#: templates/problem/problem.html:322 templates/problem/source-search.html:17
 #: templates/problem/source-search.html:18 templates/source-reader.html:39
 #: templates/submission/global-verdict-toast.html:4
 #: templates/submission/global-verdict-toast.html:5
@@ -6398,8 +6400,8 @@ msgstr ""
 #: templates/contest/contest-all-problems.html:62
 #: templates/contest/contest.html:217 templates/contest/quick-submit.html:17
 #: templates/home.html:23 templates/problem/editorial.html:51
-#: templates/problem/list.html:119 templates/problem/problem.html:31
-#: templates/problem/problem.html:184 templates/problem/problem.html:192
+#: templates/problem/list.html:124 templates/problem/problem.html:33
+#: templates/problem/problem.html:186 templates/problem/problem.html:194
 #: templates/problem/solution-form.html:33
 #: templates/problem/solution-form.html:50
 msgid "My submissions"
@@ -6539,7 +6541,6 @@ msgstr ""
 
 #: templates/admin/change_list.html:34
 #: templates/admin/judge/submission/search_form.html:31
-#: templates/problem/list.html:195
 #: templates/problem/manage_submission.html:107
 #: templates/problem/search-form.html:114
 #: templates/problem/search-form.html:149 templates/submission/list.html:175
@@ -7024,7 +7025,7 @@ msgstr ""
 msgid "Sticky"
 msgstr ""
 
-#: templates/blog/blog-post.html:8 templates/problem/list.html:134
+#: templates/blog/blog-post.html:8 templates/problem/list.html:142
 msgid "Private"
 msgstr ""
 
@@ -7122,7 +7123,7 @@ msgid "New tickets"
 msgstr ""
 
 #: templates/blog/schedule.html:5 templates/contest/private.html:24
-#: templates/problem/list.html:199
+#: templates/problem/list.html:212
 msgid "All contests"
 msgstr ""
 
@@ -7223,11 +7224,11 @@ msgstr ""
 msgid "Hide"
 msgstr ""
 
-#: templates/comments/list.html:7 templates/problem/problem.html:343
+#: templates/comments/list.html:7 templates/problem/problem.html:345
 msgid "Request clarification"
 msgstr ""
 
-#: templates/comments/list.html:7 templates/problem/problem.html:345
+#: templates/comments/list.html:7 templates/problem/problem.html:347
 #: templates/tag/problem.html:35
 msgid "Report an issue"
 msgstr ""
@@ -7325,7 +7326,7 @@ msgstr ""
 #: templates/contest/contest-all-problems.html:31
 #: templates/contest/contest-all-problems.html:73
 #: templates/contest/contest-tabs.html:8 templates/contest/contest.html:312
-#: templates/problem/list.html:183 templates/problem/suggest-list.html:10
+#: templates/problem/list.html:195 templates/problem/suggest-list.html:10
 #: templates/recovery-actions.html:15
 msgid "All problems"
 msgstr ""
@@ -7343,12 +7344,12 @@ msgid "Submit"
 msgstr ""
 
 #: templates/contest/contest-all-problems.html:57
-#: templates/problem/problem.html:131
+#: templates/problem/problem.html:133
 msgid "Points:"
 msgstr ""
 
 #: templates/contest/contest-all-problems.html:78
-#: templates/contest/contest.html:315 templates/problem/list.html:198
+#: templates/contest/contest.html:315 templates/problem/list.html:211
 #: templates/tag/list.html:58
 msgid "No problems available."
 msgstr ""
@@ -7630,7 +7631,7 @@ msgstr ""
 msgid "Editorials"
 msgstr ""
 
-#: templates/contest/contest.html:264 templates/problem/list.html:123
+#: templates/contest/contest.html:264 templates/problem/list.html:128
 #: templates/problem/search-form.html:35
 #: templates/problem/search-form.html:125
 msgid "Unsolved"
@@ -7641,8 +7642,8 @@ msgid "Problem unavailable"
 msgstr ""
 
 #: templates/contest/contest.html:288 templates/problem/editor.html:16
-#: templates/problem/editor.html:65 templates/problem/list.html:101
-#: templates/problem/list.html:164
+#: templates/problem/editor.html:65 templates/problem/list.html:106
+#: templates/problem/list.html:176
 msgid "Editorial"
 msgstr ""
 
@@ -7900,12 +7901,12 @@ msgid "Solved in this contest"
 msgstr ""
 
 #: templates/contest/problem-progress.html:23
-#: templates/problem/problem.html:141 templates/problem/solution-form.html:83
+#: templates/problem/problem.html:143 templates/problem/solution-form.html:83
 msgid "Time limit:"
 msgstr ""
 
 #: templates/contest/problem-progress.html:24
-#: templates/problem/problem.html:150 templates/problem/solution-form.html:84
+#: templates/problem/problem.html:152 templates/problem/solution-form.html:84
 msgid "Memory limit:"
 msgstr ""
 
@@ -8125,7 +8126,7 @@ msgid "Problem Status Distribution"
 msgstr ""
 
 #: templates/contest/stats.html:73 templates/contest/stats.html:117
-#: templates/problem/list.html:99
+#: templates/problem/list.html:104
 #, python-format
 msgid "%% AC"
 msgstr ""
@@ -8839,7 +8840,7 @@ msgstr ""
 msgid "Add language"
 msgstr ""
 
-#: templates/problem/editorial.html:16 templates/problem/problem.html:241
+#: templates/problem/editorial.html:16 templates/problem/problem.html:243
 msgid "Author:"
 msgid_plural "Authors:"
 msgstr[0] ""
@@ -8857,21 +8858,21 @@ msgid ""
 "bannable offence."
 msgstr ""
 
-#: templates/problem/editorial.html:41 templates/problem/problem.html:14
-#: templates/problem/problem.html:100 templates/problem/solution-form.html:131
+#: templates/problem/editorial.html:41 templates/problem/problem.html:15
+#: templates/problem/problem.html:102 templates/problem/solution-form.html:131
 msgid "Submit solution"
 msgstr ""
 
-#: templates/problem/editorial.html:43 templates/problem/problem.html:14
+#: templates/problem/editorial.html:43 templates/problem/problem.html:15
 msgid "Log in to submit"
 msgstr ""
 
-#: templates/problem/editorial.html:46 templates/problem/problem.html:104
+#: templates/problem/editorial.html:46 templates/problem/problem.html:106
 #: templates/problem/solution-form.html:37
 msgid "No judge is available for this problem."
 msgstr ""
 
-#: templates/problem/editorial.html:47 templates/problem/problem.html:105
+#: templates/problem/editorial.html:47 templates/problem/problem.html:107
 #: templates/problem/solution-form.html:43
 msgid "Judge status"
 msgstr ""
@@ -8896,6 +8897,10 @@ msgstr ""
 msgid "Reading package…"
 msgstr ""
 
+#: templates/problem/list.html:85 templates/problem/navigation.html:17
+msgid "This problem is no longer in the list."
+msgstr ""
+
 #: templates/problem/import-polygon.html:51
 msgid "Package read. Check your settings before importing."
 msgstr ""
@@ -8906,58 +8911,58 @@ msgid ""
 "packages."
 msgstr ""
 
-#: templates/problem/list.html:96 templates/problem/search-form.html:54
+#: templates/problem/list.html:101 templates/problem/search-form.html:54
 msgid "Category"
 msgstr ""
 
-#: templates/problem/list.html:97
+#: templates/problem/list.html:102
 msgid "Types"
 msgstr ""
 
-#: templates/problem/list.html:100
+#: templates/problem/list.html:105
 msgid "Solved by"
 msgstr ""
 
-#: templates/problem/list.html:102 templates/problem/practice.html:6
+#: templates/problem/list.html:107 templates/problem/practice.html:6
 #: templates/problem/practice.html:26
 msgid "Save problem"
 msgstr ""
 
-#: templates/problem/list.html:138
+#: templates/problem/list.html:146
 msgid "pts"
 msgstr ""
 
-#: templates/problem/list.html:159 templates/problem/problem.html:187
-#: templates/problem/problem.html:196
+#: templates/problem/list.html:171 templates/problem/problem.html:189
+#: templates/problem/problem.html:198
 msgid "Best submissions"
 msgstr ""
 
-#: templates/problem/list.html:182
+#: templates/problem/list.html:194
 msgid ""
 "No saved problems yet. Use the bookmark next to a problem to save it here."
 msgstr ""
 
-#: templates/problem/list.html:186
+#: templates/problem/list.html:198
 msgid "No saved problems match these filters."
 msgstr ""
 
-#: templates/problem/list.html:187
+#: templates/problem/list.html:207
 msgid "All saved problems"
 msgstr ""
 
-#: templates/problem/list.html:189
+#: templates/problem/list.html:200
 msgid "No unfinished problems."
 msgstr ""
 
-#: templates/problem/list.html:191
+#: templates/problem/list.html:202
 msgid "No solved problems yet."
 msgstr ""
 
-#: templates/problem/list.html:193
+#: templates/problem/list.html:204
 msgid "No problems match your filters."
 msgstr ""
 
-#: templates/problem/list.html:209
+#: templates/problem/list.html:222
 msgid "Hot problems"
 msgstr ""
 
@@ -9014,9 +9019,33 @@ msgstr ""
 msgid "Confirm rescore"
 msgstr ""
 
+#: judge/utils/problem_navigation.py:90
+msgid "Search results"
+msgstr ""
+
+#: templates/problem/navigation.html:1
+msgid "Problem navigation"
+msgstr ""
+
+#: templates/problem/navigation.html:6
+msgid "Previous problem"
+msgstr ""
+
 #: templates/problem/manage_submission.html:145
 #: templates/problem/submission-diff.html:16
 msgid "Could not find any submissions."
+msgstr ""
+
+#: templates/problem/navigation.html:15
+msgid "Removed"
+msgstr ""
+
+#: templates/problem/navigation.html:21
+msgid "Next problem"
+msgstr ""
+
+#: templates/problem/navigation.html:27
+msgid "Copy problem link"
 msgstr ""
 
 #: templates/problem/practice.html:6 templates/problem/practice.html:25
@@ -9031,7 +9060,7 @@ msgstr ""
 msgid "Problem saved."
 msgstr ""
 
-#: templates/problem/practice.html:8
+#: templates/problem/list.html:152 templates/problem/practice.html:8
 msgid "Problem removed."
 msgstr ""
 
@@ -9061,7 +9090,7 @@ msgstr ""
 msgid "Statement"
 msgstr ""
 
-#: templates/problem/problem-detail.html:6 templates/problem/problem.html:91
+#: templates/problem/problem-detail.html:6 templates/problem/problem.html:93
 msgid "Open statement"
 msgstr ""
 
@@ -9073,150 +9102,150 @@ msgstr ""
 msgid "Suggest"
 msgstr ""
 
-#: templates/problem/problem.html:34
+#: templates/problem/problem.html:36
 #, python-format
 msgid "%(counter)s attempt"
 msgid_plural "%(counter)s attempts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: templates/problem/problem.html:42
+#: templates/problem/problem.html:44
 #: templates/submission/submission-list-tabs.html:18
 msgid "Best"
 msgstr ""
 
-#: templates/problem/problem.html:71 templates/problem/problem.html:76
+#: templates/problem/problem.html:73 templates/problem/problem.html:78
 msgid "View as PDF"
 msgstr ""
 
-#: templates/problem/problem.html:80
+#: templates/problem/problem.html:82
 msgid "Printable problem statement"
 msgstr ""
 
-#: templates/problem/problem.html:80 templates/problem/problem.html:81
+#: templates/problem/problem.html:82 templates/problem/problem.html:83
 #: templates/problem/raw.html:17
 msgid "Print"
 msgstr ""
 
-#: templates/problem/problem.html:88 templates/problem/raw.html:24
+#: templates/problem/problem.html:90 templates/problem/raw.html:24
 msgid "Preparing the statement for printing…"
 msgstr ""
 
-#: templates/problem/problem.html:90
+#: templates/problem/problem.html:92
 msgid "The printable statement could not be loaded."
 msgstr ""
 
-#: templates/problem/problem.html:98
+#: templates/problem/problem.html:100
 msgid "You cannot submit solutions to this problem."
 msgstr ""
 
-#: templates/problem/problem.html:101
+#: templates/problem/problem.html:103
 msgid "0 submissions left"
 msgstr ""
 
-#: templates/problem/problem.html:111 templates/problem/problem.html:112
+#: templates/problem/problem.html:113 templates/problem/problem.html:114
 msgid "Continue editing"
 msgstr ""
 
-#: templates/problem/problem.html:114
+#: templates/problem/problem.html:116
 msgid "New solution"
 msgstr ""
 
-#: templates/problem/problem.html:121
+#: templates/problem/problem.html:123
 #, python-format
 msgid "%(counter)s submission left"
 msgid_plural "%(counter)s submissions left"
 msgstr[0] ""
 msgstr[1] ""
 
-#: templates/problem/problem.html:134 templates/problem/problem.html:136
+#: templates/problem/problem.html:136 templates/problem/problem.html:138
 msgid "(partial)"
 msgstr ""
 
-#: templates/problem/problem.html:160 templates/problem/problem.html:169
+#: templates/problem/problem.html:162 templates/problem/problem.html:171
 #: templates/submission/status-testcases.html:207
 msgid "Input:"
 msgstr ""
 
-#: templates/problem/problem.html:164 templates/problem/problem.html:173
+#: templates/problem/problem.html:166 templates/problem/problem.html:175
 msgid "Output:"
 msgstr ""
 
-#: templates/problem/problem.html:179
+#: templates/problem/problem.html:181
 msgid "Submissions and resources"
 msgstr ""
 
-#: templates/problem/problem.html:199
+#: templates/problem/problem.html:201
 msgid "Read editorial"
 msgstr ""
 
-#: templates/problem/problem.html:204
+#: templates/problem/problem.html:206
 msgid "Manage tickets"
 msgstr ""
 
-#: templates/problem/problem.html:208
+#: templates/problem/problem.html:210
 msgid "Edit problem"
 msgstr ""
 
-#: templates/problem/problem.html:210
+#: templates/problem/problem.html:212
 msgid "Edit test data"
 msgstr ""
 
-#: templates/problem/problem.html:214
+#: templates/problem/problem.html:216
 msgid "My tickets"
 msgstr ""
 
-#: templates/problem/problem.html:234
+#: templates/problem/problem.html:236
 msgid "Problem details"
 msgstr ""
 
-#: templates/problem/problem.html:252
+#: templates/problem/problem.html:254
 msgid "Suggester:"
 msgstr ""
 
-#: templates/problem/problem.html:263
+#: templates/problem/problem.html:265
 msgid "Problem source:"
 msgstr ""
 
-#: templates/problem/problem.html:270 templates/problem/search-form.html:99
+#: templates/problem/problem.html:272 templates/problem/search-form.html:99
 msgid "Problem types"
 msgstr ""
 
-#: templates/problem/problem.html:276
+#: templates/problem/problem.html:278
 msgid "Allowed languages"
 msgstr ""
 
-#: templates/problem/problem.html:282
+#: templates/problem/problem.html:284
 #, python-format
 msgid "No %(lang)s judge online"
 msgstr ""
 
-#: templates/problem/problem.html:292
+#: templates/problem/problem.html:294
 msgid "Judge:"
 msgid_plural "Judges:"
 msgstr[0] ""
 msgstr[1] ""
 
-#: templates/problem/problem.html:309
+#: templates/problem/problem.html:311
 msgid "none available"
 msgstr ""
 
-#: templates/problem/problem.html:321
+#: templates/problem/problem.html:323
 msgid "This problem is only a suggestion!"
 msgstr ""
 
-#: templates/problem/problem.html:323
+#: templates/problem/problem.html:325
 msgid ""
 "This problem cannot be accessed by normal users until it is approved by an "
 "admin or staff. Please make sure that all the data for this problem is "
 "correct."
 msgstr ""
 
-#: templates/problem/problem.html:339
+#: templates/problem/problem.html:341
 msgid "Clarifications"
 msgstr ""
 
-#: templates/problem/problem.html:360
+#: templates/problem/problem.html:362
 msgid "No clarifications have been made at this time."
 msgstr ""
 
@@ -9248,7 +9277,7 @@ msgstr ""
 msgid "Sample output"
 msgstr ""
 
-#: templates/problem/saved-link.html:4
+#: judge/utils/problem_navigation.py:88 templates/problem/saved-link.html:4
 msgid "Saved"
 msgstr ""
 
