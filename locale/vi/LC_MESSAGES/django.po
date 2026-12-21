@@ -12196,3 +12196,43 @@ msgstr "Chọn ngày"
 #: templates/user/user-about.html
 msgid "Show more days"
 msgstr "Xem thêm ngày"
+
+#: templates/contest/contest-tabs.html
+msgid "More sections"
+msgstr "Thêm"
+
+#: templates/user/base-users.html
+msgid "Find a member"
+msgstr "Tìm thành viên"
+
+#: templates/user/base-users-table.html
+msgid "Name and organization"
+msgstr "Họ tên và tổ chức"
+
+#: templates/organization/list.html
+msgid "Joined"
+msgstr "Đã tham gia"
+
+#: templates/organization/list.html
+msgid "Open enrollment"
+msgstr "Tham gia tự do"
+
+#: templates/organization/list.html
+msgid "Approval required"
+msgstr "Cần xét duyệt"
+
+#: templates/organization/list.html
+msgid "Awaiting approval"
+msgstr "Đang chờ duyệt"
+
+#: templates/organization/list.html
+msgid "Other organizations"
+msgstr "Tổ chức khác"
+
+#: templates/organization/home.html
+msgid "No public members yet."
+msgstr "Chưa có thành viên nào hiển thị công khai."
+
+#: templates/organization/home.html
+msgid "Browse organizations"
+msgstr "Xem các tổ chức"

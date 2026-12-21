@@ -1,36 +1,54 @@
 {% extends "tabs-base.html" %}
 
-{% block tabs_class %} section-tabs{% endblock %}
+{% block tabs_class %} section-tabs round-nav{% endblock %}
 
 {% block tabs %}
     {{ make_tab('detail', 'fa-info-circle', url('contest_view', contest.key), _('Info')) }}
     {% if tab == 'all' %}
         {{ make_tab('all', 'fa-list', url('contest_all_problems', contest.key), _('All problems')) }}
     {% endif %}
-    {% if contest.start_time <= now or perms.judge.see_private_contest %}
-        {% if contest.can_see_own_scoreboard(request.user) %}
+    {% set started = contest.start_time <= now or perms.judge.see_private_contest %}
+    {% set show_ranking = started and contest.can_see_own_scoreboard(request.user) %}
+    {% if started %}
+        {% if show_ranking %}
             {{ make_tab('ranking', 'fa-bar-chart', url('contest_ranking', contest.key), _('Rankings')) }}
         {% else %}
             {{ make_tab('ranking', 'fa-bar-chart', None, _('Hidden Rankings')) }}
         {% endif %}
         {{ make_tab('submissions', 'fa-bar-chart', url('contest_all_submissions', contest.key), _('Submissions')) }}
-        {% if contest.csv_ranking and contest.can_see_own_scoreboard(request.user) %}
-            {{ make_tab('official_ranking', 'fa-bar-chart', url('contest_official_ranking', contest.key), _('Official Rankings')) }}
-        {% endif %}
+    {% endif %}
+    {% set reports = [] %}
+    {% if show_ranking and contest.csv_ranking %}
+        {% set _added = reports.append(('official_ranking', url('contest_official_ranking', contest.key), _('Official Rankings'))) %}
     {% endif %}
     {% if contest.can_see_full_submission_list(request.user) %}
-        {{ make_tab('stats', 'fa-pie-chart', url('contest_stats', contest.key), _('Statistics')) }}
+        {% set _added = reports.append(('stats', url('contest_stats', contest.key), _('Statistics'))) %}
     {% endif %}
-    {% if can_access_resolver and (contest.start_time <= now or perms.judge.see_private_contest) %}
+    {% if can_access_resolver and started %}
         {% set resolver_url = url('contest_resolver', contest.key) %}
         {% if request.GET.get('code') %}
             {% set resolver_url = resolver_url ~ '?code=' ~ request.GET.get('code')|urlencode %}
         {% endif %}
-        {{ make_tab('resolver', 'fa-play-circle', resolver_url, _('Resolver')) }}
+        {% set _added = reports.append(('resolver', resolver_url, _('Resolver'))) %}
+    {% endif %}
+    {% if reports|length == 1 %}
+        {{ make_tab(reports[0][0], '', reports[0][1], reports[0][2]) }}
+    {% elif reports %}
+        <li class="tab round-reports">
+            <details class="section-tools" data-open-when="(min-width: 62rem)">
+                <summary>{{ reports|selectattr('0', 'equalto', tab)|map(attribute='2')|first|default(_('More sections')) }}</summary>
+                <div>
+                    {% for key, href, label in reports %}
+                        <a href="{{ href }}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
+                    {% endfor %}
+                </div>
+                <script>setupResponsiveDisclosure(document.currentScript.parentElement, {pinned: true});</script>
+            </details>
+        </li>
     {% endif %}
 {% endblock %}
 
-{% block tab_actions %}
+{% block post_tab_spacer %}
     <div class="contest-tab-actions">
     {% if request.user.is_authenticated %}
         {% if is_in_contest and (contest.can_join or contest.require_registration or is_editor or is_tester) %}

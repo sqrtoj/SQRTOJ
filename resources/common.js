@@ -502,8 +502,9 @@ $(function () {
     });
 
     document.querySelectorAll('.section-tools').forEach(function (panel) {
+        var summary = panel.querySelector('summary');
         function dismiss(event) {
-            if (!panel.contains(event.target)) panel.open = false;
+            if (!summary.hidden && !panel.contains(event.target)) panel.open = false;
         }
         panel.addEventListener('toggle', function () {
             var listen = panel.open ? 'addEventListener' : 'removeEventListener';
@@ -511,9 +512,9 @@ $(function () {
             document[listen]('focusin', dismiss);
         });
         panel.addEventListener('keydown', function (event) {
-            if (event.key !== 'Escape' || !panel.open) return;
+            if (event.key !== 'Escape' || !panel.open || summary.hidden) return;
             panel.open = false;
-            panel.querySelector('summary').focus();
+            summary.focus();
         });
     });
 

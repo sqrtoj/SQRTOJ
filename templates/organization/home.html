@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "ui-icons.html" import icon %}
 {% set page_styles = ['blog', 'users'] %}
 
 {% block js_media %}
@@ -51,7 +52,7 @@
                         <a class="button" href="{{ url('request_organization', organization.slug) }}">{{ _('Request membership') }}</a>
                     {% endif %}
                 </div>
-                {% if organization.about %}
+                {% if organization.about|trim %}
                     <h2>{{ _('About') }}</h2>
                     <div class="content-description">
                         {% cache 3600 'organization_html' organization.id MATH_ENGINE LANGUAGE_CODE %}
@@ -60,6 +61,41 @@
                     </div>
                 {% endif %}
             </section>
+            {% if member_sample is defined %}
+                <section class="home-panel member-sample" aria-labelledby="member-sample-title">
+                    <header class="panel-heading">
+                        <h2 id="member-sample-title">{{ _('Members') }}</h2>
+                        {% if member_sample %}
+                            <a href="{{ organization.get_users_url() }}">{{ _('View all') }} {{ icon('arrow', 16) }}</a>
+                        {% endif %}
+                    </header>
+                    {% if member_sample %}
+                        <table class="table" aria-labelledby="member-sample-title">
+                            <thead>
+                                <tr>
+                                    <th scope="col">{{ _('Username') }}</th>
+                                    <th scope="col">{{ _('Points') }}</th>
+                                    <th scope="col">{{ _('Solved') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for profile in member_sample %}
+                                    <tr>
+                                        <td>{{ link_user(profile) }}</td>
+                                        <td>{{ profile.performance_points|floatformat(2) }}</td>
+                                        <td>{{ profile.problem_count }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    {% else %}
+                        <p>{{ _('No public members yet.') }}</p>
+                        {% if request.organization is not defined %}
+                            <a class="button btn-secondary" href="{{ url('organization_list') }}">{{ _('Browse organizations') }}</a>
+                        {% endif %}
+                    {% endif %}
+                </section>
+            {% endif %}
             {% if posts %}
                 <section class="home-panel">
                     <header class="panel-heading"><h2>{{ _('News') }}</h2></header>

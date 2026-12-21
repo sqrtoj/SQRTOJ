@@ -210,3 +210,87 @@ class RankingDisplayTestCase(TestCase):
         response = self.client.get(url, {'order': '-name'})
         self.assertEqual(list(response.context_data['organizations']), [blue, amber])
         self.assertEqual(list(response.context_data['my_organizations']), [hidden])
+
+
+class OrganizationRankingTestCase(TestCase):
+    fixtures = ['language_all.json']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.outsider = create_user('elsewhere')
+        cls.hidden = create_user('hidden')
+        cls.hidden.profile.is_unlisted = True
+        cls.hidden.profile.save(update_fields=['is_unlisted'])
+        cls.owner = create_user('manager')
+        cls.member = create_user('Runner')
+        cls.member.profile.username_display_override = 'Run & learn'
+        cls.member.profile.save(update_fields=['username_display_override'])
+        cls.club = create_organization('club', admins=['manager'])
+        cls.club.members.add(cls.member.profile, cls.hidden.profile)
+        cls.roster = cls.club.get_users_url()
+        cls.find = reverse('organization_member_find', args=[cls.club.slug])
+        cls.suggest = reverse('organization_member_suggestions', args=[cls.club.slug])
+
+    def test_only_members_and_managers_can_search_the_roster(self):
+        for user in (None, self.outsider):
+            if user:
+                self.client.force_login(user)
+            page = self.client.get(self.roster)
+            self.assertContains(page, 'id="user-Runner"')
+            self.assertNotContains(page, 'id="user-hidden"')
+            self.assertNotContains(page, 'id="user-search"')
+            for endpoint in (self.find, self.suggest):
+                self.assertEqual(self.client.get(endpoint, {'term': 'Runner', 'handle': 'Runner'}).status_code, 403)
+        staff = create_user('staff', user_permissions=['edit_all_organization'])
+        for user in (self.owner, self.member, staff):
+            self.client.force_login(user)
+            page = self.client.get(self.roster)
+            self.assertContains(page, 'data-url="%s"' % self.suggest)
+            self.assertContains(page, 'action="%s"' % self.find)
+            self.assertNotContains(page, reverse('user_search_select2_ajax'))
+            self.assertContains(page, 'class="my-rank"', count=int(user != staff))
+            self.assertContains(page, 'class="kick-form"', count=int(user != self.member))
+            if user != self.member:
+                self.assertContains(page, 'method="post" class="kick-form"')
+                self.assertContains(page, 'data-confirm=')
+            response = self.client.get(self.suggest, {'term': ' RuN '})
+            self.assertEqual(response.json()['results'], [{'id': 'Runner', 'text': 'Run & learn'}])
+
+    def test_search_cannot_return_outside_or_unlisted_profiles(self):
+        self.client.force_login(self.owner)
+        for handle in ('', 'hidden', 'elsewhere', '<other>'):
+            self.assertEqual(self.client.get(self.suggest, {'term': handle}).json(), {'results': []})
+            result = self.client.get(self.find, {'handle': handle, 'order': 'rating'})
+            self.assertTrue(result.url.startswith(self.roster + '?order=rating&missing='))
+            self.assertTrue(result.url.endswith('#search-handle'))
+            doc = fromstring(self.client.get(result.url).content)
+            self.assertEqual(doc.get_element_by_id('search-handle').get('value'), handle)
+            self.assertEqual(doc.get_element_by_id('search-handle').get('aria-invalid'), 'true')
+            self.assertEqual(doc.xpath('//form[@id="user-search"]/@action'), [self.find])
+        self.client.force_login(self.hidden)
+        self.assertNotContains(self.client.get(self.roster), 'class="my-rank"')
+        self.club.members.remove(self.hidden.profile)
+        self.assertEqual(self.client.get(self.suggest, {'term': 'Run'}).status_code, 403)
+
+    @patch('judge.views.organization.OrganizationUsers.paginate_by', 2)
+    def test_scoped_sort_includes_only_listed_members_in_ties_and_page_numbers(self):
+        third = create_user('third')
+        rated = create_user('rated')
+        rated.profile.rating = 2100
+        rated.profile.save(update_fields=['rating'])
+        self.club.members.add(third.profile, rated.profile)
+        self.client.force_login(third)
+        doc = fromstring(self.client.get(self.roster, {'order': 'rating'}).content)
+        self.assertEqual(doc.xpath('//a[@class="my-rank"]/@href'), [self.find + '?handle=third&order=rating'])
+        result = self.client.get(self.find, {'handle': ' THIRD ', 'order': 'rating'})
+        self.assertEqual(result.url, self.roster + '?order=rating&page=2#user-third')
+        doc = fromstring(self.client.get(result.url, HTTP_ACCEPT_LANGUAGE='en').content)
+        self.assertEqual(doc.xpath('//td[@class="rank-cell"]/text()'), ['1', '4'])
+        self.assertEqual(doc.xpath('//a[@class="my-rank"]/@href'), ['#user-third'])
+        self.assertEqual(doc.xpath('//a[@aria-label="Previous page"]/@href'), [self.roster + '?order=rating'] * 2)
+        result = self.client.get(self.find, {'handle': 'runner', 'order': '-rating'})
+        self.assertEqual(result.url, self.roster + '?order=-rating&page=2#user-Runner')
+        doc = fromstring(self.client.get(result.url).content)
+        self.assertEqual(doc.xpath('//td[@class="rank-cell"]/text()'), ['2', '2'])
+        invalid = self.client.get(self.find, {'handle': 'Runner', 'order': '--rating'})
+        self.assertEqual(invalid.url, self.roster + '#user-Runner')

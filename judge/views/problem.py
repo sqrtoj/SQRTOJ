@@ -149,6 +149,7 @@ class ProblemSolution(SolvedProblemMixin, ProblemMixin, TitleMixin, CommentedDet
             raise Http404()
         context['solution'] = solution
         context['has_solved_problem'] = self.object.id in self.get_completed_problems()
+        context['has_submissions'] = self.object.id in self.get_attempted_problems()
         return context
 
     def get_comment_page(self):
@@ -847,15 +848,16 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['langs'] = Language.objects.all()
         context['no_judges'] = not context['form'].fields['language'].queryset
         context['submission_limit'] = self.contest_problem and self.contest_problem.max_submissions
         context['submissions_left'] = self.remaining_submission_count
         context['ACE_URL'] = settings.ACE_URL
         context['default_lang'] = self.default_language
         context['is_resubmission'] = self.old_submission is not None
-        if not self.is_overlay and not context['no_judges']:
-            context.update(self.get_statement_context())
+        if not context['no_judges'] and (context['submissions_left'] != 0 or context['form'].is_bound):
+            context['language_limits'] = {limit.language_id: limit for limit in self.object.language_limits.all()}
+            if not self.is_overlay:
+                context.update(self.get_statement_context())
         return context
 
     def post(self, request, *args, **kwargs):

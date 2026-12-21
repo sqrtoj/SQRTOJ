@@ -13,8 +13,8 @@ from lxml.html import fromstring
 
 from judge.jinja2.reference import has_guide, indexed_article
 from judge.jinja2.statement import group_samples
-from judge.models import License, ProblemTranslation
-from judge.models.tests.util import create_problem, create_user
+from judge.models import Judge, Language, License, ProblemTranslation, Submission
+from judge.models.tests.util import create_problem, create_solution, create_user
 from judge.utils.pdfoid import render_statement_pdf
 
 
@@ -190,6 +190,43 @@ class ReadingPageTests(TestCase):
         translated.save()
         self.assertContains(self.client.get(url, HTTP_ACCEPT_LANGUAGE='vi'), '#examples-demo')
         self.assertFalse(statement().xpath('//*[@data-jump-samples]'))
+
+    def test_statement_and_print_include_the_same_precise_limits(self):
+        lang = Language.objects.get(key='CPP17')
+        self.problem.allowed_languages.add(lang)
+        self.problem.language_limits.create(language=lang, time_limit=1.0125, memory_limit=130560)
+        for name in ('problem_detail', 'problem_raw'):
+            page = self.client.get(reverse(name, args=['demo']), HTTP_ACCEPT_LANGUAGE='en')
+            doc = fromstring(page.content)
+            for value in ['1 s', '1.0125 s', '64 MB', '127.5 MB']:
+                self.assertIn(value, doc.text_content())
+            self.assertTrue(doc.xpath('//span[@title="130560 KiB"]'))
+
+    def test_editorial_actions_match_judge_availability_and_the_readers_own_history(self):
+        path = create_solution(self.problem, authors=[self.editor.username], content='Hint').get_absolute_url()
+        submit = reverse('problem_submit', args=['demo'])
+        history = reverse('user_submissions', args=['demo', self.editor.username])
+
+        def links():
+            doc = fromstring(self.client.get(path).content)
+            self.assertEqual(doc.xpath('//h1/a/@href'), [self.problem.get_absolute_url()])
+            self.assertEqual(len(doc.xpath('//article//a[@href=$url]', url=self.problem.get_absolute_url())), 0)
+            return doc.xpath('//footer[contains(@class, "editorial-actions")]/a/@href')
+
+        self.assertEqual(links(), [reverse('status_all')])
+        judge = Judge.objects.create(name='editorial', online=True)
+        lang = Language.objects.get(key='CPP17')
+        self.problem.allowed_languages.add(lang)
+        judge.problems.add(self.problem)
+        judge.runtimes.add(lang)
+        Submission.objects.create(user=self.editor.profile, problem=self.problem, language=lang)
+        self.assertEqual(links(), [reverse('auth_login') + '?next=' + submit])
+        self.client.force_login(create_user('newcomer'))
+        self.assertEqual(links(), [submit])
+        self.client.force_login(self.editor)
+        self.assertEqual(links(), [submit, history])
+        judge.runtimes.clear()
+        self.assertEqual(links(), [reverse('status_all'), history])
 
     def test_print_statement_uses_the_same_samples_and_source_as_problem(self):
         with patch('judge.views.problem.PDF_RENDERING_ENABLED', False):

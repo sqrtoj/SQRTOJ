@@ -1,6 +1,4 @@
 import os
-from operator import attrgetter
-from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -37,13 +35,12 @@ from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.local_dates import local_day_counts
 from judge.utils.problems import contest_completed_ids, user_completed_ids
 from judge.utils.pwned import PwnedPasswordsValidator
-from judge.utils.ranker import ranker
 from judge.utils.submission_visibility import visible_submission_list
 from judge.utils.subscription import Subscription
-from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin, SingleObjectFormView, TitleMixin, \
-    export_response, generic_message
+from judge.utils.views import DiggPaginatorMixin, SingleObjectFormView, TitleMixin, export_response, generic_message
 from judge.views.blog import PostListBase
 from judge.views.exports import PrepareDataMixin
+from judge.views.rankings import ProfileRankingMixin, find_in_ranking
 from .contests import ContestRanking
 
 __all__ = ['UserPage', 'UserAboutPage', 'UserCommentPage', 'UserDownloadData', 'UserPrepareData',
@@ -456,10 +453,8 @@ def generate_scratch_codes(request):
     return JsonResponse({'data': {'codes': codes}})
 
 
-class ProfileRanking(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ListView):
+class ProfileRanking(ProfileRankingMixin, TitleMixin, ListView):
     model = Profile
-    context_object_name = 'users'
-    paginate_by = 100
 
     def get_queryset(self):
         return (Profile.objects.filter(is_unlisted=False).order_by(self.order, 'id')
@@ -470,38 +465,6 @@ class ProfileRanking(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ListV
                 ))
                 .only('display_rank', 'rating', 'username_display_override', 'user__username', 'user__first_name',
                       'display_badge__mini', 'display_badge__name', *self.score_fields))
-
-    def rank_page(self, users, page):
-        field = self.order.lstrip('-')
-        offset = self.paginate_by * (page - 1)
-        # Only the first group can share its rank with people on an earlier page.
-        earlier_ties = 0
-        if offset and users:
-            first = users[0]
-            earlier_ties = Profile.objects.filter(
-                is_unlisted=False, pk__lt=first.pk, **{field: getattr(first, field)},
-            ).count()
-        for rank, profile in ranker(users, key=attrgetter(field), rank=offset):
-            yield (rank - earlier_ties if rank == offset + 1 else rank), profile
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        users = context['users']
-        context['users'] = self.rank_page(users, context['page_obj'].number)
-        context['rank_search'] = reverse(self.search_route)
-        context['rank_order'] = self.order if self.order != self.default_sort else ''
-        if self.request.user.is_authenticated and not self.request.profile.is_unlisted:
-            username = self.request.user.username
-            if any(user.id == self.request.profile.id for user in users):
-                context['my_rank_url'] = '#user-' + username
-            else:
-                query = {'handle': username}
-                if context['rank_order']:
-                    query['order'] = self.order
-                context['my_rank_url'] = context['rank_search'] + '?' + urlencode(query)
-        context.update(self.get_sort_context())
-        context.update(self.get_sort_paginate_context())
-        return context
 
 
 class UserList(InfinitePaginationMixin, ProfileRanking):
@@ -539,43 +502,13 @@ def users(request):
     return user_list_view(request)
 
 
-def _find_in_ranking(request, route, ranking):
-    username = request.GET.get('handle', '').strip()
-    base_url = reverse(route)
-    listed = Profile.objects.filter(is_unlisted=False)
-    user = listed.select_related('user').filter(user__username__iexact=username).first() if username else None
-    order = request.GET.get('order', '')
-    if order.removeprefix('-') not in ranking.all_sorts:
-        order = ranking.default_sort
-    query = {'order': order} if order != ranking.default_sort else {}
-    if user is None:
-        query['missing'] = username
-        return HttpResponseRedirect('%s?%s#search-handle' % (base_url, urlencode(query)))
-
-    # Match the table's database sort, including nullable ratings and ascending IDs on ties.
-    field = order.lstrip('-')
-    score = getattr(user, field)
-    descending = order.startswith('-')
-    if score is None:
-        before = Q(**{field + '__isnull': False}) if descending else Q(pk__in=[])
-    elif descending:
-        before = Q(**{field + '__gt': score})
-    else:
-        before = Q(**{field + '__lt': score}) | Q(**{field + '__isnull': True})
-    earlier_tie = Q(pk__lt=user.pk, **{field: score})
-    page = listed.filter(before | earlier_tie).count() // ranking.paginate_by + 1
-    if page > 1:
-        query['page'] = page
-    suffix = '?' + urlencode(query) if query else ''
-    return HttpResponseRedirect('%s%s#user-%s' % (base_url, suffix, user.user.username))
-
-
 def user_ranking_redirect(request):
-    return _find_in_ranking(request, 'user_list', UserList)
+    return find_in_ranking(request, reverse('user_list'), UserList, Profile.objects.filter(is_unlisted=False))
 
 
 def user_contributor_redirect(request):
-    return _find_in_ranking(request, 'contributors_list', ContribList)
+    profiles = Profile.objects.filter(is_unlisted=False)
+    return find_in_ranking(request, reverse('contributors_list'), ContribList, profiles)
 
 
 class UserLogoutView(TitleMixin, TemplateView):

@@ -12,17 +12,17 @@
 {% endblock %}
 
 {% block body %}
-    {% if (page_obj and page_obj.has_other_pages()) or not organization %}
+    {% set search_here = contest or ranking %}
+    {% if (page_obj and page_obj.has_other_pages()) or rank_search or search_here %}
         <div class="ranking-toolbar">
-            {% if not organization %}
-                {% set search_here = contest or ranking %}
-                {% set search_label = _('Find a participant') if search_here else _('Find user') %}
+            {% if rank_search or search_here %}
+                {% set search_label = _('Find a participant') if search_here else _('Find a member') if organization else _('Find user') %}
                 {% set missing = not search_here and 'missing' in request.GET %}
                 {% set handle = request.GET.get('missing' if missing else 'handle', '') %}
                 <form class="inline-search" id="user-search" role="search" aria-label="{{ search_label }}"
                       {% if search_here %}hidden data-local="true" data-missing="{{ _('No matching participant.') }}"
                       data-filtered="{{ _('This participant is hidden by the organization filter.') }}"
-                      {% else %}data-url="{{ url('user_search_select2_ajax') }}"
+                      {% else %}data-url="{{ rank_suggestions }}"
                       action="{{ rank_search }}"{% endif %}>
                     {% if rank_order %}<input type="hidden" name="order" value="{{ rank_order }}">{% endif %}
                     <label class="visually-hidden" for="search-handle">{{ search_label }}</label>
@@ -51,7 +51,7 @@
         </div>
     {% endif %}
 
-    <div class="users{% if rank_search %} member-list{% endif %}">
+    <div class="users{% if not search_here %} member-list{% endif %}">
         {% block before_users_table %}{% endblock %}
         <div class="h-scrollable-table" role="region" aria-label="{{ title }}" data-rankings tabindex="0">
             {% block users_table %}{% endblock %}

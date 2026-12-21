@@ -14,6 +14,23 @@ from judge.models.tests.util import (create_contest, create_contest_participatio
 
 @override_settings(DEFAULT_USER_TIME_ZONE='Asia/Ho_Chi_Minh')
 class ContestCalendarTestCase(TestCase):
+    def test_detail_shows_both_local_days_clock_precision_and_single_event_export(self):
+        start = datetime(2030, 1, 12, 16, tzinfo=timezone.utc)
+        for key, length in [('evening', timedelta(minutes=30)), ('overnight', timedelta(hours=2, seconds=5))]:
+            contest = create_contest(key, is_visible=True, start_time=start, end_time=start + length)
+            for locale in ('en', 'vi'):
+                doc = fromstring(self.client.get(contest.get_absolute_url(), HTTP_ACCEPT_LANGUAGE=locale).content)
+                first, last = doc.xpath('//span[@class="round-dates"]/time')
+                self.assertEqual(datetime.fromisoformat(first.get('datetime')), start)
+                self.assertEqual(datetime.fromisoformat(last.get('datetime')), start + length)
+                self.assertIn('2030', first.text_content())
+                self.assertEqual('2030' in last.text_content(), key == 'overnight')
+                self.assertIn('23:00', first.text_content())
+                self.assertIn('01:00:05' if key == 'overnight' else '23:30', last.text_content())
+                self.assertIn('+07', last.text_content())
+                self.assertEqual(doc.xpath('//a[@class="calendar-add"]/@href'),
+                                 [reverse('contest_ical') + '?contest=' + key])
+
     def test_local_midnight_ends_on_the_new_day(self):
         start = datetime(2025, 1, 12, 16, tzinfo=timezone.utc)
         create_contest('overnight', is_visible=True, start_time=start, end_time=start + timedelta(hours=1))
@@ -147,6 +164,8 @@ class ContestDiscoveryTests(TestCase):
         export = reverse('contest_ical')
         response = self.client.get(path, {'hide_private_contests': 'true'})
         self.assertEqual(self.client.get(export, {'contest': 'byinvite'}).status_code, 404)
+        detail = reverse('contest_view', args=['byinvite'])
+        self.assertNotContains(self.client.get(detail), 'class="calendar-add"')
         self.assertEqual([tag.name for tag in response.context_data['tag_filter_options']], ['public'])
         month = self.client.get(calendar)
         for page in (response, month, self.client.get(export)):
@@ -161,6 +180,7 @@ class ContestDiscoveryTests(TestCase):
             self.assertNotContains(page, 'unrelated')
             self.assertNotContains(page, 'Include private contests')
         self.assertContains(self.client.get(export, {'contest': 'byinvite'}), 'UID:contest-byinvite@')
+        self.assertContains(self.client.get(detail), 'href="%s?contest=byinvite"' % export)
 
     def test_past_contest_paging_keeps_filters_and_returns_to_the_same_heading(self):
         end = timezone.now() - timedelta(days=1)
@@ -255,6 +275,31 @@ class ContestProgressTests(TestCase):
             user=self.profile, problem=problem, language=Language.objects.first(), contest_object=contest,
             result='AC', status='D', case_points=100, case_total=100, points=100,
         )
+
+    def test_round_navigation_only_groups_permitted_reports_and_marks_the_current_one(self):
+        ranking = reverse('contest_ranking', args=['round'])
+        stats = reverse('contest_stats', args=['round'])
+        official = reverse('contest_official_ranking', args=['round'])
+        contest = Contest.objects.filter(pk=self.contest.pk)
+        contest.update(end_time=timezone.now() - timedelta(days=1))
+
+        def tabs(url):
+            doc = fromstring(self.client.get(url).content)
+            self.assertFalse(doc.xpath('//a[@class="calendar-add"]'))
+            return doc.xpath('//div[contains(@class, "round-nav")]/ul')[0]
+
+        base = tabs(self.url)
+        self.assertFalse(base.xpath('.//details'))
+        self.assertIn(stats, base.xpath('.//a/@href'))
+        contest.update(csv_ranking='name,score')
+        expanded = tabs(stats)
+        self.assertEqual(expanded.xpath('.//details//a/@href'), [official, stats])
+        self.assertEqual(expanded.xpath('.//a[@aria-current="page"]/@href'), [stats])
+        self.assertEqual(expanded.xpath('.//details/summary/text()'), ['Statistics'])
+        contest.update(scoreboard_visibility=Contest.SCOREBOARD_HIDDEN)
+        hidden = tabs(self.url)
+        self.assertFalse(hidden.xpath('.//details'))
+        self.assertFalse({official, ranking, stats}.intersection(hidden.xpath('.//a/@href')))
 
     def test_active_contest_ignores_previous_practice_and_uses_contest_links(self):
         self.accepted(self.public)

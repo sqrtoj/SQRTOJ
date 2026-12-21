@@ -22,6 +22,11 @@ def _measurement(value):
     return _format_decimal(value, precision)
 
 
+def time_limit_s(seconds):
+    # A limit is a constraint. Preserve its precision even below a millisecond.
+    return number_format(format(Decimal(str(seconds)).normalize(), 'f')) + ' s'
+
+
 def execution_time_ms(seconds):
     if seconds is None:
         return '—'
@@ -29,10 +34,12 @@ def execution_time_ms(seconds):
     return format_html('<span>{}<span class="metric-unit"> ms</span></span>', value)
 
 
-def memory_mb(kib):
+def memory_mb(kib, plain=False):
     if kib is None:
         return '—'
     # Use the same binary conversion as problem memory limits.
     value = _measurement(Decimal(str(kib)) / 1024)
+    if plain:
+        return value + ' MB'
     original = number_format(int(kib) if kib == int(kib) else kib)
     return format_html('<span title="{} KiB">{}<span class="metric-unit"> MB</span></span>', original, value)

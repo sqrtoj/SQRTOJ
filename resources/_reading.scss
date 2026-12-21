@@ -3,6 +3,17 @@
     overflow-wrap: anywhere;
 }
 
+.editorial {
+    .editor-links { color: var(--color-text-secondary); font-size: var(--text-sm); gap: 0 var(--space-4); }
+    .editor-links > span { margin-right: auto; }
+    .editorial-actions {
+        gap: var(--space-2) var(--space-3);
+        margin-block: var(--heading-gap) var(--section-gap);
+        font-size: var(--text-sm);
+        color: var(--color-text-secondary);
+    }
+}
+
 .contest-booklet {
     margin-inline: auto;
     article + article {

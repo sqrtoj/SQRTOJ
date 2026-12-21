@@ -400,6 +400,11 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
     def get_context_data(self, **kwargs):
         context = super(ContestDetail, self).get_context_data(**kwargs)
         context['can_view_all_problems'] = self.can_view_all_problems
+        private = self.object.is_private or self.object.is_organization_private
+        context['can_export_event'] = (
+            not self.object.ended and not (private and self.request.session.get('hide_private_contests')) and
+            Contest.get_visible_contests(self.request.user).filter(pk=self.object.pk).exists()
+        )
         context['contest_problems'] = Problem.objects.filter(contests__contest=self.object) \
             .order_by('contests__order').defer('description') \
             .annotate(has_public_editorial=Case(

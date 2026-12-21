@@ -1,6 +1,7 @@
 {% extends "common-content.html" %}
 {% set page_styles = ['contest', 'solution'] if is_in_contest else ['contest'] %}
 {% from "ui-icons.html" import icon %}
+{% from "contest/calendar-link.html" import calendar_link %}
 {% from "contest/problem-progress.html" import history, limits, progress with context %}
 
 {% block title_ruler %}{% endblock %}
@@ -63,21 +64,34 @@
             {%- endif -%}
         </span>
         {% endif %}
-        <a id="time" href="{{ clock_url }}" rel="noopener noreferrer">
-            {{ icon('calendar', 18) }} <span>
-            {% with start_time=contest.start_time|date(_("F j, Y, G:i T")) %}
-                {% if contest.time_limit %}
-                    {% set end_time=contest.end_time|date(_("F j, Y, G:i T")) %}
-                    {% set time_limit=contest.time_limit|timedelta('localized-duration') %}
-                    {{ bold(start_time) }} – {{ bold(end_time) }} ·
-                    {{ _('%(time_limit)s to solve after joining', time_limit=bold(time_limit)) }}
-                {% else %}
-                    {% set length=contest.contest_window_length|timedelta('localized-duration') %}
-                    {{ _('%(length)s long starting on %(start_time)s', start_time=bold(start_time), length=bold(length)) }}
-                {% endif %}
-            {% endwith %}
-            </span>
-        </a>
+        <div class="round-window">
+            {% set start, end = contest.start_time, contest.end_time %}
+            {% set clock_format = 'H:i:s' if start.second or end.second else 'H:i' %}
+            <a id="time" href="{{ clock_url }}" rel="noopener noreferrer">
+                {{ icon('calendar', 18) }}
+                <span>
+                    <span class="round-dates">
+                        <time datetime="{{ start.isoformat() }}">
+                            <span class="visually-hidden">{{ _('Starts') }}</span>
+                            {{ start|date('SHORT_DATE_FORMAT') }} <strong>{{ start|date(clock_format) }}</strong>
+                            {% if start|date('T') != end|date('T') %}{{ start|date('T') }}{% endif %}
+                        </time>
+                        <span aria-hidden="true">–</span>
+                        <time datetime="{{ end.isoformat() }}">
+                            <span class="visually-hidden">{{ _('Ends') }}</span>
+                            {% if start|date('Y-m-d') != end|date('Y-m-d') %}{{ end|date('SHORT_DATE_FORMAT') }}{% endif %}
+                            <strong>{{ end|date(clock_format) }}</strong> {{ end|date('T') }}
+                        </time>
+                    </span>
+                    {% if contest.time_limit %}
+                        {{ _('%(time_limit)s to solve after joining', time_limit=contest.time_limit|timedelta('localized-duration')) }}
+                    {% else %}
+                        {{ _('%(duration)s long', duration=contest.contest_window_length|timedelta('localized-duration')) }}
+                    {% endif %}
+                </span>
+            </a>
+            {% if can_export_event %}{{ calendar_link(contest) }}{% endif %}
+        </div>
         </div>
         {% if contest.show_short_display %}
             <details class="contest-rules"{% if not is_in_contest and not contest.ended %} open{% endif %}>
@@ -263,7 +277,7 @@
                             {% endif %}
                             <span class="contest-limits">{{ limits(problem) }}</span>
                         </td>
-                        <td class="contest-problem-limit">{{ problem.time_limit|floatformat(-3) }} s</td>
+                        <td class="contest-problem-limit">{{ problem.time_limit|time_limit_s }}</td>
                         <td class="contest-problem-limit">{{ problem.memory_limit|memory_mb }}</td>
                         {% if not is_ICPC_format %}
                             <td class="contest-problem-points">{{ problem.points|floatformat(-2) }}</td>

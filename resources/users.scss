@@ -26,6 +26,9 @@ span.organization { font-size: var(--text-xs); }
             button[type=submit] span { display: none; }
         }
     }
+    @media (max-width: 22rem) {
+        &:has(.my-rank) .inline-search { flex-basis: 100%; }
+    }
     #search-handle { scroll-margin-top: calc(var(--nav-height) + var(--space-4)); }
     nav { margin-left: auto; }
 }
@@ -45,25 +48,80 @@ span.organization { font-size: var(--text-xs); }
     th[aria-sort] { color: var(--color-accent); }
 }
 
-.organization-table {
-    th, td { padding-block: var(--space-1); }
-    th:first-child { text-align: left; }
-    th:not(:first-child), td:not(:first-child) { width: 14%; white-space: nowrap; }
+.organization-index {
+    container: directory / inline-size;
+    h2 { font-size: var(--text-lg); margin-bottom: var(--space-3); }
+    .inline-search {
+        width: min(100%, 32rem);
+        flex-wrap: wrap;
+        input { flex-basis: 10rem; }
+    }
+    @container directory (width < 30rem) {
+        button[type=submit] { padding: 0; min-width: var(--target); }
+        button[type=submit] span { display: none; }
+        .btn-ghost { padding-inline: var(--space-1); }
+    }
+}
+
+.organization-table, .member-sample .table {
+    th:first-child, td:first-child { text-align: left; }
+    td { padding-block: var(--space-1); }
+    td:not(:first-child), th:not(:first-child) { width: 14%; }
     td a {
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        max-width: 100%;
         min-width: var(--target);
         min-height: var(--target);
+        &:focus-visible { outline-offset: -3px; }
     }
-    .organization-name a { font-weight: var(--weight-bold); color: var(--color-text); }
-    @media (max-width: 700px) {
-        th, td { font-size: var(--text-xs); padding-inline: var(--space-2); }
-        th:last-child a { white-space: nowrap; }
+    td:first-child a { font-weight: var(--weight-bold); }
+    th, td { overflow-wrap: anywhere; }
+    [data-compact] & td { padding-block: 0; }
+    @media (max-width: 44rem) {
+        th, td { font-size: var(--text-xs); padding-inline: var(--space-1); }
+        td:not(:first-child), th:not(:first-child) { width: 22%; }
     }
 }
 
-.organization-index h2 { font-size: var(--text-lg); margin-bottom: var(--space-3); }
+.organization-table {
+    .organization-name a {
+        display: flex;
+        justify-content: space-between;
+        gap: 0 var(--space-4);
+        color: var(--color-text);
+        small {
+            flex: 0 0 10rem;
+            font-size: var(--text-xs);
+            font-weight: var(--weight-medium);
+            color: var(--color-text-secondary);
+        }
+        &:hover span { color: var(--color-accent); text-decoration: underline; }
+    }
+    @container directory (width < 40rem) {
+        .organization-name a {
+            flex-direction: column;
+            align-items: start;
+            justify-content: center;
+            small { flex-basis: auto; }
+        }
+        th:last-child, td:last-child { width: 5.5rem; }
+    }
+    @container directory (width < 17rem) {
+        table-layout: fixed;
+        th:last-child, td:last-child { width: 32%; }
+        th a { max-width: 100%; }
+    }
+}
+
+.member-sample {
+    .panel-heading { margin-bottom: var(--space-2); }
+    .table { table-layout: fixed; }
+    td:nth-child(2) { font-weight: var(--weight-bold); }
+    th { padding-block: var(--space-2); }
+    .user-link:hover { text-decoration: underline; }
+}
 
 .users-table {
     th.rank, td.rank-cell { width: var(--space-8); white-space: nowrap; }
@@ -82,13 +140,12 @@ span.organization { font-size: var(--text-xs); }
         font-size: var(--text-base);
         font-weight: var(--weight-bold);
     }
-    .personal-info, .personal-info a, .compact-solved {
+    .personal-info, .personal-info a {
         color: var(--color-text-secondary);
         font-weight: var(--weight-regular);
         font-size: var(--text-xs);
         font-style: normal;
     }
-    .compact-solved { display: none; }
     .personal-info em { font-style: normal; }
     .user-name-left .user a, .user-name-right .personal-info a {
         display: inline-flex !important;
@@ -107,39 +164,106 @@ span.organization { font-size: var(--text-xs); }
     .user-points { font-weight: var(--weight-bold); }
 }
 
-.users-table:not(#ranking-table, #combined-ranking-table) {
-    .user-name { padding-block: var(--space-1); }
-    [data-compact] & td { padding-block: 0; height: var(--target); }
-    @media (max-width: 700px) {
-        th, td { padding-inline: var(--space-1); font-size: var(--text-xs); }
-        th.rank, td.rank-cell { width: var(--target); }
-        .points, .user-points, .rating-column { width: 1%; padding-inline: var(--space-2); }
-        .user-name-left { font-size: var(--text-sm); }
-        .user-name-right { text-align: left; margin: 0; flex-basis: 100%; }
-        .personal-info a { text-decoration: underline; text-underline-offset: .18em; }
-        .rating-cell svg { display: none; }
-        .compact-solved { display: block; }
-        .problems, .user-problems { display: none; }
-    }
+.member-list {
+    container: members / inline-size;
 }
 
 .member-list .users-table {
-    .user-name-wrapper { justify-content: flex-start; gap: 0 var(--space-5); }
-    .user-name-right {
-        text-align: left;
-        margin: 0;
-        min-width: 0;
+    th.member-details, td.member-details { text-align: left; }
+    .rank-symbol { display: none; }
+    :where(.user-name, .member-details, .member-actions) {
+        padding-block: var(--space-1);
         overflow-wrap: anywhere;
     }
-    .user-name-left { max-width: 100%; overflow-wrap: anywhere; }
-    .personal-info:empty, .personal-info em:empty { display: none; }
-    .personal-info a:hover { color: var(--color-accent); text-decoration: underline; }
+    td.user-name { font-size: var(--text-base); font-weight: var(--weight-bold); }
+    .user-name a, .member-details a {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--target);
+        min-width: var(--target);
+        max-width: 100%;
+        &:focus-visible { outline-offset: -3px; }
+        &:hover { text-decoration: underline; text-underline-offset: .18em; }
+    }
+    .member-details > div {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 var(--space-4);
+        color: var(--color-text-secondary);
+        a { color: inherit; text-decoration: underline; text-underline-offset: .18em; }
+        a:hover { color: var(--color-accent); }
+    }
+    :where(.member-actions) { width: 7rem; }
     tr:is(:target, .highlight) .rank-cell { color: var(--color-accent); box-shadow: inset 3px 0 currentColor; }
-    .rank-cell, .rating-cell, .user-points, .user-problems { font-variant-numeric: tabular-nums; }
-    @media (min-width: 701px) {
-        .user-name-left { flex: 0 1 18rem; }
-        .user-name-right { flex: 1 1 10rem; }
-        .personal-info, .personal-info a { font-size: var(--text-sm); }
+    [data-compact] & td { padding-block: 0; }
+    @container members (min-width: 42rem) {
+        .username { width: 20%; }
+        .member-details a:first-of-type { margin-inline-start: auto; }
+        th, td { padding-inline: var(--space-2); }
+        .rating-column, .points, .user-points, .problems, .user-problems { width: 9%; }
+    }
+    @container members (width < 42rem) {
+        &, thead, tbody { display: block; }
+        tr {
+            display: grid;
+            grid-template-columns: 2rem minmax(0, 1fr) 3.75rem 4.25rem 3.5rem;
+            align-items: center;
+            border-block-end: 1px solid var(--color-border);
+        }
+        &:not(:has(.rating-column)) tr {
+            grid-template-columns: 2rem minmax(0, 1fr) 6rem;
+        }
+        thead tr { border-color: var(--color-border-strong); }
+        tbody tr:last-child { border: none; }
+        tr[id]:not(:has(.member-details a)) { padding-block: var(--space-1); }
+        [data-compact] & tr[id]:not(:has(.member-details a)) { padding-block: 0; }
+        tr > :is(th, td) {
+            width: auto;
+            min-width: 0;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            padding: 0;
+            border: none;
+            font-size: var(--text-xs);
+        }
+        th a { max-width: 100%; }
+        td.user-name { font-size: var(--text-sm); }
+        td[colspan] { grid-column: 1 / -1; }
+        .rank-symbol { display: inline; }
+        th.member-details, th.member-actions, .rank span:first-child {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+        }
+        td.member-details {
+            grid-row: 2;
+            grid-column: 2 / -1;
+            > div { gap: 0 var(--space-3); }
+        }
+        tr:has(.member-actions) td.member-details { grid-column-end: -3; }
+        td.member-actions {
+            grid-row: 2;
+            grid-column: -3 / -1;
+            text-align: right;
+            color: var(--color-text-secondary);
+        }
+        .rating-cell svg { display: none; }
+    }
+    @container members (18rem <= width < 20rem) {
+        tr { grid-template-columns: 1.75rem minmax(0, 1fr) 3.5rem 3.375rem 3.125rem; }
+    }
+    @container members (width < 18rem) {
+        tr, &:not(:has(.rating-column)) tr {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            row-gap: var(--space-1);
+        }
+        th.username, td.user-name { grid-column: 2 / -1; }
+        tr:not(:has(.rating-column)) :is(.points, .user-points) { grid-column: 1 / -1; }
+        td.member-details, tr:has(.member-actions) td.member-details { grid-area: 3 / 1 / auto / -1; }
+        td.member-actions { grid-area: 4 / 1 / auto / -1; }
     }
 }
 

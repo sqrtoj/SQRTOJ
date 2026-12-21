@@ -80,6 +80,34 @@ class SubmissionFlowTestCase(TestCase):
             self.assertFalse(field.xpath('ancestor-or-self::*[@hidden or @disabled]'))
             self.assertTrue(doc.xpath('.//input[@type="file" and @name="submission_file"]'))
 
+    def test_editor_uses_each_runtimes_limits_across_quick_submit_and_form_errors(self):
+        self.enable_judge()
+        other = Language.objects.get(key='PY3')
+        self.problem.allowed_languages.add(other)
+        Judge.objects.get(name='fixture').runtimes.add(other)
+        self.problem.language_limits.create(language=other, time_limit=2.125, memory_limit=131584)
+        for lang, expected in [('vi', ('2,125 s', '128,5 MB')), ('en', ('2.125 s', '128.5 MB'))]:
+            headers = {'HTTP_ACCEPT_LANGUAGE': lang}
+            for page in (
+                self.client.get(self.submit, **headers),
+                self.client.get(self.submit, {'overlay': '1'}, HTTP_X_REQUESTED_WITH='XMLHttpRequest', **headers),
+                self.client.post(self.submit, {'language': other.pk, 'source': ''}, **headers),
+            ):
+                self.assertEqual(page.status_code, 200)
+                doc = fromstring(page.content)
+                options = {int(o.get('value')): o for o in doc.xpath('.//select[@name="language"]/option')}
+                self.assertEqual(set(options), {self.language.pk, other.pk})
+                default = options[self.language.pk]
+                self.assertEqual((default.get('data-time'), default.get('data-memory')), ('1 s', '64 MB'))
+                selected = options[other.pk]
+                self.assertEqual((selected.get('data-time'), selected.get('data-memory')), expected)
+                self.assertEqual(selected.get('data-kib'), '131584 KiB')
+                self.assertIn(expected[0], doc.xpath('.//noscript/details/dl')[0].text_content())
+                if page.context_data['form'].is_bound:
+                    self.assertIn('selected', selected.attrib)
+                    self.assertTrue(page.context_data['form'].errors)
+        self.assertEqual(Submission.objects.count(), 1)
+
     def test_solution_theme_is_independent_only_when_explicit(self):
         self.enable_judge()
         viewer = self.solver.profile

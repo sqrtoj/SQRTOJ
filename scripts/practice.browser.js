@@ -128,4 +128,54 @@ for (const engine of [chromium, firefox]) {
     assert.equal(await page.locator("textarea").inputValue(), "keep");
     assert.deepEqual(errors, []);
   });
+
+  test(`profiles keep visible sort links, school names and scores in ${engine.name()}`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ javaScriptEnabled: false });
+    await page.route("**/*", (route) => route.abort());
+    await page.setContent(`<!doctype html><style>${resource("style.css")}${resource("pages/users.css")}</style>
+      <main id="content-body">
+        <div class="member-list"><div class="h-scrollable-table" data-rankings>
+          <table class="users-table table">
+            <thead><tr role="row">
+              <th class="rank"><span>Rank</span><span class="rank-symbol" aria-hidden="true">#</span></th>
+              <th class="username">Thành viên</th><th class="member-details">Name and organization</th>
+              <th class="rating-column"><a href="#rating">Rating ▾</a></th>
+              <th class="points"><a href="#points">Điểm</a></th>
+              <th class="problems"><a href="#solved">Đã giải</a></th>
+            </tr></thead>
+            <tbody><tr role="row" id="user-solver">
+              <td class="rank-cell">12</td><td class="user-name"><a class="user-link" href="#profile">solver</a></td>
+              <td class="member-details"><div><span>Nguyễn Thị Phương Anh</span><a href="#team">Trường Chuyên BCC</a></div></td>
+              <td class="rating-column rating-cell">1920</td><td class="user-points">723.25</td>
+              <td class="user-problems">145</td>
+            </tr></tbody>
+          </table>
+        </div></div>
+      </main>`);
+    for (const width of [320, 390, 820, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const zoom of [100, 200]) {
+        await page.evaluate((size) => { document.documentElement.style.fontSize = size + "%"; }, zoom);
+        const table = page.locator(".users-table");
+        assert.equal(await table.getByRole("columnheader").count(), 6);
+        assert.equal(await table.getByRole("cell").count(), 6);
+        const links = await table.getByRole("link").all();
+        assert.equal(links.length, 5);
+        for (const link of links) {
+          const box = await link.boundingBox();
+          assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= width);
+        }
+        assert(await page.locator("[data-rankings]").evaluate((el) => el.scrollWidth <= el.clientWidth));
+        if (width === 390 && zoom === 100) {
+          const row = page.locator("tbody tr");
+          const name = await row.locator(".user-link").boundingBox();
+          const solved = await row.locator(".user-problems").boundingBox();
+          assert(solved.y >= name.y && solved.y + solved.height <= name.y + name.height);
+          assert((await row.boundingBox()).height < 110);
+        }
+      }
+    }
+  });
 }

@@ -352,9 +352,9 @@
 #banner { margin-bottom: var(--space-5); }
 .contest-countdown {
     display: flex;
-    gap: var(--space-4);
+    gap: var(--space-2) var(--space-5);
     align-items: center;
-    padding-block: var(--space-2) var(--space-4);
+    padding-bottom: var(--space-4);
     border-bottom: 1px solid var(--color-border);
     .ui-icon { color: var(--color-text-muted); flex: none; }
     .date {
@@ -363,7 +363,7 @@
         font-family: var(--font-display);
         font-size: var(--text-lg);
         font-weight: var(--weight-bold);
-        padding-block: var(--space-2);
+        overflow-wrap: anywhere;
     }
     .time-remaining {
         font: var(--weight-bold) var(--text-xl)/var(--leading-lg) var(--font-mono);
@@ -371,18 +371,33 @@
         color: var(--color-accent);
         white-space: nowrap;
     }
-    #time {
-        flex: 0 1 46%;
-        min-height: var(--target);
-        color: var(--color-text-secondary);
+    .round-window {
         display: flex;
-        gap: var(--space-4);
         align-items: center;
-        padding-left: var(--space-5);
-        border-left: 1px solid var(--color-border-strong);
-        &:only-child { flex-basis: 100%; border: none; padding-left: 0; font-size: var(--text-sm); }
+        gap: var(--space-2);
+        justify-content: space-between;
+        min-width: 0;
+        max-width: 60%;
+        &:only-child { width: 100%; max-width: none; }
     }
-    &:has(#time:only-child) { margin-top: calc(-1 * var(--space-4)); padding-block: 0 var(--space-2); }
+    .round-dates {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--space-2);
+        font-variant-numeric: tabular-nums;
+        color: var(--color-text);
+    }
+    #time {
+        min-width: 0;
+        min-height: var(--target);
+        color: var(--color-text-muted);
+        display: flex;
+        gap: var(--space-3);
+        font-size: var(--text-sm);
+        align-items: center;
+        overflow-wrap: anywhere;
+        &:hover .round-dates { color: var(--color-accent); }
+    }
 }
 .contest-rules {
     margin-top: var(--space-2);
@@ -492,9 +507,11 @@ body:has(#quick-submit[open]) { overflow: hidden; }
     }
     .contest-countdown {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         gap: var(--space-1);
-        padding-top: 0;
-        #time { padding: 0; border: none; gap: var(--space-2); font-size: var(--text-sm); }
+        padding-bottom: var(--space-3);
+        .round-window { max-width: none; }
+        #time { gap: var(--space-2); }
         .date { font-size: var(--text-md); }
         .time-remaining { font-size: var(--text-lg); white-space: normal; }
     }

@@ -747,7 +747,6 @@ details[open] > summary { color: var(--color-accent); }
     @media (max-width: 760px) {
         column-gap: var(--space-2);
         > ul { width: auto; flex: 1 1 auto; }
-        &:has(.contest-tab-actions) > ul { flex-basis: 100%; }
         .tab > a, .tab > span { font-size: var(--text-sm); padding-inline: 0; }
     }
 }
@@ -781,6 +780,57 @@ details[open] > summary { color: var(--color-accent); }
     &:has([aria-current]) summary, [aria-current] { color: var(--color-accent); }
 }
 
+.round-nav {
+    align-items: center;
+    row-gap: var(--space-1);
+    margin-bottom: var(--space-4);
+    h1 { flex: 1 1 14rem; overflow-wrap: anywhere; }
+    > ul {
+        position: relative;
+        flex-basis: 100%;
+        &:has(> :nth-child(4)) {
+            display: flex;
+            font-size: inherit;
+            .tab:not(:last-child) { margin-inline-end: 0; }
+        }
+    }
+    .round-reports {
+        .section-tools { position: static; }
+        summary { min-height: var(--target); padding-inline: var(--space-1); align-content: center; }
+        summary:not([hidden]) + div {
+            inset-inline-end: max(0px, 100% - 31rem);
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+        summary[hidden] + div {
+            position: static;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0 var(--space-3);
+            width: auto;
+            padding: 0;
+            border: 0;
+            background: none;
+            a {
+                padding-inline: var(--space-1);
+                font: var(--weight-semibold) var(--text-md)/var(--leading-sm) var(--font-display);
+                color: var(--color-text-secondary);
+                &:hover { text-decoration: none; color: var(--color-accent); }
+            }
+        }
+        summary[hidden] + div [aria-current], details:has([aria-current]) summary {
+            color: var(--color-accent);
+            box-shadow: inset 0 -3px var(--color-accent);
+        }
+    }
+    @media (max-width: 760px) {
+        h1 { flex-basis: 13rem; font-size: var(--text-xl); }
+        > ul { column-gap: var(--space-3); }
+        .round-reports summary { padding-inline: 0; }
+        margin-bottom: var(--space-3);
+    }
+}
+
 .contest-tab-actions {
     display: flex;
     flex-wrap: wrap;
@@ -793,10 +843,8 @@ details[open] > summary { color: var(--color-accent); }
         font-weight: var(--weight-medium);
         &:hover { color: var(--color-danger); background: var(--color-danger-bg); }
     }
-    @media (max-width: 760px) {
-        width: 100%;
-        &:has(form) { margin-top: var(--space-1); }
-    }
+    min-width: 0;
+    form { max-width: 100%; }
 }
 
 .submission-heading {

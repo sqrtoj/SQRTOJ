@@ -66,16 +66,36 @@
             <div class="solution-language">
                 <label for="id_language">{{ _('Language') }}</label>
                 <select id="id_language" name="language" required
-                        {% if form.language.errors %}aria-invalid="true" aria-describedby="language-error"{% endif %}>
+                        aria-describedby="runtime-details{% if form.language.errors %} language-error{% endif %}"
+                        {% if form.language.errors %}aria-invalid="true"{% endif %}>
                     {% for lang in form.fields.language.queryset %}
+                        {% set limit = language_limits.get(lang.id, problem) %}
                         <option value="{{ lang.id }}" data-info="{{ lang.info or runtime_versions(lang.runtime_versions()) }}"
+                                data-time="{{ limit.time_limit|time_limit_s }}" data-memory="{{ limit.memory_limit|memory_mb(plain=true) }}"
+                                data-kib="{{ limit.memory_limit }} KiB"
                                 data-ace="{{ lang.ace }}" data-fileonly="{{ lang.file_only }}"
                                 data-ext="{{ lang.extension }}" data-file-size="{{ lang.file_size_limit }}"
                                 {% if lang.id|string == form.language.value()|string %}selected{% endif %}>{{ lang.name }}</option>
                     {% endfor %}
                 </select>
-                <span class="runtime-version" role="status"></span>
+                <span id="runtime-details" class="runtime-details" role="status" aria-atomic="true" hidden>
+                    <span class="runtime-version"></span>
+                    <span title="{{ _('Time limit') }}">{{ icon('clock', 16) }}<span class="visually-hidden">{{ _('Time limit:') }}</span> <span data-time></span></span>
+                    <span>{{ icon('memory', 16) }}<span class="visually-hidden">{{ _('Memory limit:') }}</span> <span data-memory></span></span>
+                </span>
                 {% if form.language.errors %}<div id="language-error" role="alert">{{ form.language.errors }}</div>{% endif %}
+                <noscript>
+                    <details>
+                        <summary>{{ _('Language-specific resource limit') }}</summary>
+                        <dl>
+                            {% for lang in form.fields.language.queryset %}
+                                {% set limit = language_limits.get(lang.id, problem) %}
+                                <dt>{{ lang.name }}</dt>
+                                <dd>{{ limit.time_limit|time_limit_s }} · {{ limit.memory_limit|memory_mb }}</dd>
+                            {% endfor %}
+                        </dl>
+                    </details>
+                </noscript>
             </div>
             <label for="file_select" class="file-label button btn-secondary" hidden>
                 {{ icon('file', 18) }} {{ _('Load from file') }}

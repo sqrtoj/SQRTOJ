@@ -231,6 +231,7 @@ function setupSolutionForm(form, useAce) {
     var sourceEdited = false;
     var reader = null;
     var template = '';
+    var templateLanguage = null;
     var templateActions = form.querySelector('.source-templates');
     var saveTemplateButton = templateActions.querySelector('[data-save-template]');
     var removeTemplateButton = templateActions.querySelector('[data-remove-template]');
@@ -337,6 +338,8 @@ function setupSolutionForm(form, useAce) {
 
     function loadTemplate() {
         if (!editor || fileOnly() || reader || (source.value && source.value !== template)) return;
+        // Returning from a file-only language leaves the original buffer intact.
+        if (source.value && language.value === templateLanguage) return;
         if (source.value) setSource('');
         template = '';
         var current = ++revision;
@@ -347,6 +350,7 @@ function setupSolutionForm(form, useAce) {
             if (!relevant()) return;
             setSource(text);
             template = source.value;
+            templateLanguage = language.value;
         }
         function failed() {
             if (!relevant()) return;
@@ -381,6 +385,18 @@ function setupSolutionForm(form, useAce) {
         if (!preserveSource) loadTemplate();
     }
 
+    function showRuntime(selected) {
+        var details = form.querySelector('.runtime-details');
+        details.hidden = !selected;
+        if (!selected) return;
+        var values = selected.dataset;
+        details.querySelector('.runtime-version').textContent = values.info;
+        details.querySelector('[data-time]').textContent = values.time;
+        var memory = details.querySelector('[data-memory]');
+        memory.textContent = values.memory;
+        memory.title = values.kib;
+    }
+
     function syncMode(preserveSource) {
         cancelRead();
         ++revision;
@@ -397,7 +413,7 @@ function setupSolutionForm(form, useAce) {
         form.querySelector('.source-entry').hidden = file;
         undo.hidden = file || !previousFile;
         form.querySelector('.file-entry').hidden = !file;
-        form.querySelector('.runtime-version').textContent = selected ? selected.dataset.info : '';
+        showRuntime(selected);
         if (!selected) return;
         if (file) {
             upload.accept = '.' + selected.dataset.ext;

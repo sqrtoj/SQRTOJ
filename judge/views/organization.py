@@ -1,5 +1,4 @@
 from functools import cached_property
-from operator import attrgetter
 
 from django import forms
 from django.conf import settings
@@ -9,11 +8,11 @@ from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.db import transaction
-from django.db.models import FilteredRelation, Prefetch, Q
+from django.db.models import Exists, FilteredRelation, OuterRef, Q
 from django.db.models.expressions import F, Value
 from django.db.models.functions import Coalesce
 from django.forms import Form, modelformset_factory
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
@@ -30,14 +29,15 @@ from judge.models.profile import OrganizationMonthlyUsage
 from judge.tasks import on_new_problem
 from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.organization import organization_access
-from judge.utils.ranker import ranker
-from judge.utils.views import DiggPaginatorMixin, DraftUpdateView, QueryStringSortMixin, TitleMixin, generic_message
+from judge.utils.views import DraftUpdateView, QueryStringSortMixin, TitleMixin, generic_message
 from judge.views.blog import BlogPostCreate, PostListBase
 from judge.views.contests import ContestList, CreateContest
 from judge.views.problem import ProblemCreate, ProblemList
+from judge.views.rankings import ProfileRankingMixin, find_in_ranking
 from judge.views.submission import SubmissionsListBase
 
-__all__ = ['OrganizationList', 'OrganizationHome', 'OrganizationUsers', 'OrganizationMembershipChange',
+__all__ = ['OrganizationList', 'OrganizationHome', 'OrganizationUsers', 'OrganizationMemberLookup',
+           'OrganizationMembershipChange',
            'JoinOrganization', 'LeaveOrganization', 'EditOrganization', 'RequestJoinOrganization',
            'OrganizationRequestDetail', 'OrganizationRequestView', 'OrganizationRequestLog',
            'KickUserWidgetView']
@@ -161,53 +161,98 @@ class OrganizationList(QueryStringSortMixin, TitleMixin, ListView):
     default_desc = ('performance_points', 'member_count')
     default_sort = '-performance_points'
 
+    @cached_property
+    def search(self):
+        return self.request.GET.get('search', '').strip()
+
+    def matching_organizations(self, organizations):
+        if hasattr(self.request, 'organization'):
+            organizations = organizations.filter(pk=self.request.organization.pk)
+        if self.search:
+            organizations = organizations.filter(
+                Q(name__icontains=self.search) | Q(short_name__icontains=self.search) | Q(slug__icontains=self.search),
+            )
+        return (organizations.order_by(self.order, 'id')
+                .only('name', 'slug', 'short_name', 'is_open', 'performance_points', 'member_count'))
+
+    @cached_property
+    def memberships(self):
+        if not self.request.user.is_authenticated:
+            return []
+        return list(self.matching_organizations(self.request.profile.organizations.all()))
+
     def get_queryset(self):
-        return Organization.objects.filter(is_unlisted=False).order_by(self.order, 'id').defer('about')
+        organizations = self.matching_organizations(Organization.objects.filter(is_unlisted=False))
+        if not self.request.user.is_authenticated:
+            return organizations
+        pending = OrganizationRequest.objects.filter(
+            organization_id=OuterRef('pk'), user=self.request.profile, state='P',
+        )
+        return (organizations.exclude(pk__in=[org.pk for org in self.memberships])
+                .annotate(has_pending_request=Exists(pending)))
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context.update(self.get_sort_context())
-        if self.request.user.is_authenticated:
-            context['my_organizations'] = self.request.profile.organizations.order_by(self.order, 'id').defer('about')
+        context['my_organizations'] = self.memberships
+        context['search'] = self.search
+        context['order'] = self.order if self.order != self.default_sort else ''
         return context
 
 
-class OrganizationUsers(QueryStringSortMixin, DiggPaginatorMixin, BaseOrganizationListView):
+def listed_members(organization):
+    return organization.members.filter(is_unlisted=False)
+
+
+class OrganizationUsers(ProfileRankingMixin, BaseOrganizationListView):
     template_name = 'organization/users.html'
     all_sorts = frozenset(('points', 'problem_count', 'rating', 'performance_points'))
     default_desc = all_sorts
     default_sort = '-performance_points'
-    paginate_by = 100
-    context_object_name = 'users'
 
     def get_queryset(self):
-        return self.object.members.filter(is_unlisted=False).order_by(self.order, 'id') \
-            .select_related('user', 'display_badge').defer('about', 'user_script', 'notes') \
-            .prefetch_related(Prefetch(
-                'organizations',
-                queryset=Organization.objects.filter(is_unlisted=False).only('name', 'id', 'slug'),
-            ))
+        return (listed_members(self.organization).order_by(self.order, 'id').select_related('user', 'display_badge')
+                .only('display_rank', 'rating', 'username_display_override', 'user__username', 'user__first_name',
+                      'display_badge__mini', 'display_badge__name', *self.all_sorts))
+
+    def get_search_links(self):
+        if not self.org_access['member'] and not self.can_edit_organization():
+            return None, None
+        args = [self.organization.slug]
+        return reverse('organization_member_find', args=args), reverse('organization_member_suggestions', args=args)
+
+    def show_my_rank(self):
+        return self.org_access['member'] and super().show_my_rank()
 
     def get_context_data(self, **kwargs):
-        context = super(OrganizationUsers, self).get_context_data(**kwargs)
-        if not self.is_in_organization_subdomain():
-            context['title'] = self.organization.name
-        else:
-            context['title'] = _('Members')
-        context['users'] = ranker(
-            context['users'],
-            key=attrgetter(self.order.lstrip('-')),
-            rank=self.paginate_by * (context['page_obj'].number - 1),
-        )
+        context = super().get_context_data(**kwargs)
+        context['title'] = _('Members') if self.is_in_organization_subdomain() else self.organization.name
         context['partial'] = True
         context['is_admin'] = self.can_edit_organization()
         if context['is_admin']:
             context['admin_ids'] = {admin.pk for admin in self.organization.admins_list}
-        context['kick_url'] = reverse('organization_user_kick', args=[self.object.slug])
-        context['first_page_href'] = '.'
-        context.update(self.get_sort_context())
-        context.update(self.get_sort_paginate_context())
+            context['kick_url'] = reverse('organization_user_kick', args=[self.organization.slug])
         return context
+
+
+class OrganizationMemberLookup(PublicOrganizationMixin, View):
+    suggestions = False
+
+    def get(self, request, *args, **kwargs):
+        if not self.organization.can_search_members(request.user):
+            raise PermissionDenied()
+        profiles = listed_members(self.organization)
+        if not self.suggestions:
+            return find_in_ranking(request, self.organization.get_users_url(), OrganizationUsers, profiles)
+
+        term = request.GET.get('term', '').strip()
+        if not term:
+            return JsonResponse({'results': []})
+        members = (profiles.filter(user__username__icontains=term).order_by('user__username')
+                   .values_list('user__username', 'username_display_override')[:20])
+        return JsonResponse({'results': [
+            {'id': username, 'text': alias or username} for username, alias in members
+        ]})
 
 
 class OrganizationMembershipChange(LoginRequiredMixin, PublicOrganizationMixin, SingleObjectMixin, View):
@@ -561,6 +606,13 @@ class OrganizationHome(TitleMixin, PublicOrganizationMixin, PostListBase):
         context['title'] = self.object.name
         context['can_edit'] = self.can_edit_organization()
         context['is_owner'] = self.request.user.is_authenticated and self.object.is_admin(self.request.profile)
+        if not self.organization.about.strip() and not context['posts']:
+            context['member_sample'] = (
+                listed_members(self.organization).order_by(OrganizationUsers.default_sort, 'id')
+                .select_related('user', 'display_badge')
+                .only('display_rank', 'rating', 'username_display_override', 'user__username',
+                      'display_badge__name', 'display_badge__mini', 'performance_points', 'problem_count')[:5]
+            )
 
         user = self.request.user
         if not self.object.is_open:

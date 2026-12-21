@@ -1,57 +1,62 @@
 {% extends "user/base-users-table.html" %}
 {% from "ui-icons.html" import icon %}
 
-{% block user_name_display scoped %}
-    {% if user.virtual > 0 %}
-    {{ link_user(user) }}<sup class="virtual-participation" title="{{ _("%(cnt)s virtual participation of this user", cnt=ordinal(user.virtual)) }}">[{{user.virtual}}]</sup>
-    {% else %}
-        {{ link_user(user) }}
-    {% endif %}
-{% endblock %}
+{% block identity_head %}{% endblock %}
 
-{% block admin_operations %}
-    {% if can_edit %}
-        <div class="contest-participation-operation">
-            {% set disqualified = user.participation.is_disqualified %}
-            {% set action = _('Un-Disqualify') if disqualified else _('Disqualify') %}
-            <form action="{{ url('contest_participation_disqualify', contest.key) }}" method="post"
-                  data-confirm="{{ _('Are you sure you want to un-disqualify this participation?') if disqualified else
-                                    _('Are you sure you want to disqualify this participation?') }} ({{ user.display_name }})">
-                {% csrf_token %}
-                <input type="hidden" name="participation" value="{{ user.participation.id }}">
-                <button type="submit" class="button btn-ghost" title="{{ action }}" aria-label="{{ action }} {{ user.display_name }}">
-                    {{ icon('rejudge' if disqualified else 'ban', 18) }}
-                </button>
-            </form>
-            {% if request.user.is_staff and perms.judge.change_contestparticipation %}
-                <a href="{{ url('admin:judge_contestparticipation_change', user.participation.id) }}" title="{{ _('Admin') }}" class="edit-participation button btn-ghost" aria-label="{{ _('Admin') }} {{ user.display_name }}">
-                    {{ icon('settings', 18) }}
-                </a>
-            {% endif %}
-        </div>
-    {% endif %}
-{% endblock %}
-
-{% block user_name_data %}
-    {% if not contest.ended %}
-        {% if not user.participation.ended %}
-            <div class="start-time active">
-                {% with abs=_('Started on {time}'), rel=_('Started {time}') %}
-                    {{ relative_time(user.participation.start, abs=abs, rel=rel) }}
-                {% endwith %}
+{% block identity scoped %}
+    <td class="user-name">
+        <div class="user-name-wrapper">
+            <div class="user-name-left">
+                {{ link_user(user) }}
+                {% if user.virtual > 0 %}
+                    <sup class="virtual-participation" title="{{ _("%(cnt)s virtual participation of this user", cnt=ordinal(user.virtual)) }}">[{{ user.virtual }}]</sup>
+                {% endif %}
+                {% if user.user.first_name %}
+                    <div class="personal-info"><span>{{ user.user.first_name }}</span></div>
+                {% endif %}
             </div>
-        {% else %}
-            <div class="start-time">{{ _('Participation ended.') }}</div>
-        {% endif %}
-    {% endif %}
-{% endblock %}
-
-{% block personal_info_data scoped %}
-    {% if user.organization %}
-        <span class="organization"><a href="{{ user.organization.get_absolute_url() }}">
-            {{- user.organization.short_name -}}
-        </a></span>
-    {% endif %}
+            <div class="user-name-right">
+                {% if not contest.ended %}
+                    {% if not user.participation.ended %}
+                        <div class="start-time active">
+                            {% with abs=_('Started on {time}'), rel=_('Started {time}') %}
+                                {{ relative_time(user.participation.start, abs=abs, rel=rel) }}
+                            {% endwith %}
+                        </div>
+                    {% else %}
+                        <div class="start-time">{{ _('Participation ended.') }}</div>
+                    {% endif %}
+                {% endif %}
+                {% if can_edit %}
+                    <div class="contest-participation-operation">
+                        {% set disqualified = user.participation.is_disqualified %}
+                        {% set action = _('Un-Disqualify') if disqualified else _('Disqualify') %}
+                        <form action="{{ url('contest_participation_disqualify', contest.key) }}" method="post"
+                              data-confirm="{{ _('Are you sure you want to un-disqualify this participation?') if disqualified else
+                                                _('Are you sure you want to disqualify this participation?') }} ({{ user.display_name }})">
+                            {% csrf_token %}
+                            <input type="hidden" name="participation" value="{{ user.participation.id }}">
+                            <button type="submit" class="button btn-ghost" title="{{ action }}" aria-label="{{ action }} {{ user.display_name }}">
+                                {{ icon('rejudge' if disqualified else 'ban', 18) }}
+                            </button>
+                        </form>
+                        {% if request.user.is_staff and perms.judge.change_contestparticipation %}
+                            <a href="{{ url('admin:judge_contestparticipation_change', user.participation.id) }}" title="{{ _('Admin') }}" class="edit-participation button btn-ghost" aria-label="{{ _('Admin') }} {{ user.display_name }}">
+                                {{ icon('settings', 18) }}
+                            </a>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                <div class="personal-info">
+                    {% if user.organization %}
+                        <span class="organization"><a href="{{ user.organization.get_absolute_url() }}">
+                            {{- user.organization.short_name -}}
+                        </a></span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </td>
 {% endblock %}
 
 {% block after_point_head %}

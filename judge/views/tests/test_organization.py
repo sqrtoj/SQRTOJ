@@ -34,6 +34,88 @@ class OrganizationJourneyTestCase(TestCase):
         self.assertRedirects(response, path)
         return entry, path
 
+    def test_directory_search_matches_names_short_names_and_slugs_and_keeps_the_sort(self):
+        organization = create_organization('Regional school', slug='annual-team', short_name='RSC',
+                                           is_unlisted=False, is_open=True, access_code='private')
+        url = reverse('organization_list')
+        for term in ('school', ' rSc ', 'annual'):
+            with self.subTest(term=term):
+                page = self.client.get(url, {'search': term, 'order': '-member_count'}, HTTP_ACCEPT_LANGUAGE='en')
+                self.assertEqual(list(page.context_data['organizations']), [organization])
+                self.assertNotContains(page, 'private')
+                doc = fromstring(page.content)
+                self.assertEqual(doc.get_element_by_id('organization-search').get('value'), term.strip())
+                self.assertEqual(doc.xpath('//form[.//input[@name="search"]]/input[@name="order"]/@value'),
+                                 ['-member_count'])
+                link, = doc.xpath('//table//th[1]/a/@href')
+                sorted_page = self.client.get(link)
+                self.assertEqual(sorted_page.context_data['search'], term.strip())
+                self.assertEqual(sorted_page.context_data['order'], 'name')
+                self.assertContains(page, 'Open enrollment')
+                self.assertContains(page, organization.get_users_url())
+                self.assertContains(page, 'href="%s?order=-member_count"' % url)
+        miss = self.client.get(url, {'search': '<unknown>'}, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertContains(miss, 'No matching organizations.')
+        self.assertNotContains(miss, '<unknown>')
+        self.assertContains(miss, 'Clear search')
+        self.assertNotContains(miss, 'class="organization-table table"')
+
+    def test_directory_separates_memberships_and_keeps_applications_private(self):
+        listing = reverse('organization_list')
+        self.member.profile.organizations.add(self.other)
+        self.client.force_login(self.member)
+        directory = self.client.get(listing, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertContains(directory, 'Joined', count=2)
+        self.assertNotContains(directory, 'No organizations here yet.')
+        self.assertNotContains(directory, 'All organizations')
+        self.assertContains(directory, 'href="%s"' % self.club.get_absolute_url(), count=1)
+        self.assertContains(directory, 'href="%s"' % self.other.get_absolute_url(), count=1)
+        mine = self.client.get(listing, {'search': 'other'}, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertContains(mine, 'Your organizations')
+        self.assertNotContains(mine, self.club.get_absolute_url())
+        self.assertNotContains(mine, 'No matching organizations.')
+        entry, detail = self.submit_request('Do not show this reason')
+        for user in (self.visitor, create_user('another'), None):
+            if user:
+                self.client.force_login(user)
+            else:
+                self.client.logout()
+            directory = self.client.get(listing, HTTP_ACCEPT_LANGUAGE='en')
+            self.assertContains(directory, 'Awaiting approval', count=int(user == self.visitor))
+            self.assertContains(directory, 'Approval required', count=int(user != self.visitor))
+            self.assertNotContains(directory, detail)
+            self.assertNotContains(directory, entry.reason)
+            self.assertNotContains(directory, self.other.get_absolute_url())
+        self.decide(entry, 'R')
+        self.client.force_login(self.visitor)
+        self.assertNotContains(self.client.get(listing, HTTP_ACCEPT_LANGUAGE='en'), 'Awaiting approval')
+
+    def test_empty_home_uses_only_the_first_five_public_profiles_and_preserves_existing_content(self):
+        path = self.club.get_absolute_url()
+        for number in range(7):
+            profile = create_user('solver%d' % number).profile
+            profile.performance_points = number + 100
+            profile.is_unlisted = number == 6
+            profile.save(update_fields=['performance_points', 'is_unlisted'])
+            profile.organizations.add(self.club)
+        page = self.client.get(path)
+        doc = fromstring(page.content)
+        self.assertEqual(doc.xpath('//table[@aria-labelledby="member-sample-title"]//a/text()'),
+                         ['solver5', 'solver4', 'solver3', 'solver2', 'solver1'])
+        self.assertNotContains(page, 'solver6')
+        self.assertContains(page, self.club.get_users_url())
+        news = create_blogpost('member-news', visible=True, organization=self.club)
+        self.assertNotContains(self.client.get(path), news.get_absolute_url())
+        self.client.force_login(self.member)
+        self.assertNotContains(self.client.get(path), 'member-sample-title')
+        self.client.logout()
+        self.club.about = 'Training notes'
+        self.club.save(update_fields=['about'])
+        self.assertNotContains(self.client.get(path), 'member-sample-title')
+        empty = self.client.get(self.other.get_absolute_url(), HTTP_ACCEPT_LANGUAGE='en')
+        self.assertContains(empty, 'No public members yet.')
+        self.assertContains(empty, 'Browse organizations')
+
     def test_rename_keeps_the_saved_destination_until_the_organization_is_valid(self):
         self.client.force_login(self.owner)
         url = reverse('edit_organization', args=[self.club.slug])
@@ -233,6 +315,11 @@ class OrganizationJourneyTestCase(TestCase):
         for url in (self.pending, self.log, self.usage, self.club.get_absolute_url()):
             self.assertEqual(self.client.get(url, HTTP_HOST='other.example.org').status_code, 403)
         self.assertEqual(self.client.post(self.pending, HTTP_HOST='other.example.org').status_code, 403)
+        for route in ('organization_member_find', 'organization_member_suggestions'):
+            url = reverse(route, args=[self.club.slug])
+            self.assertEqual(self.client.get(url, HTTP_HOST='other.example.org').status_code, 403)
+        page = self.client.get(reverse('organization_list'), HTTP_HOST='other.example.org')
+        self.assertNotContains(page, self.club.get_absolute_url())
         entry.refresh_from_db()
         self.assertEqual(entry.state, 'P')
 

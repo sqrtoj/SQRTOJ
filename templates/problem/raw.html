@@ -34,16 +34,16 @@
         <dl>
             <div>
                 <dt>{{ _('Time limit') }}</dt>
-                <dd>{{ problem.time_limit }} s</dd>
+                <dd>{{ problem.time_limit|time_limit_s }}</dd>
                 {% for name, limit in problem.language_time_limit %}
-                    <dd>{{ name }} · {{ limit }} s</dd>
+                    <dd>{{ name }} · {{ limit|time_limit_s }}</dd>
                 {% endfor %}
             </div>
             <div>
                 <dt>{{ _('Memory limit') }}</dt>
-                <dd>{{ problem.memory_limit|kbsimpleformat }}</dd>
+                <dd>{{ problem.memory_limit|memory_mb }}</dd>
                 {% for name, limit in problem.language_memory_limit %}
-                    <dd>{{ name }} · {{ limit|kbsimpleformat }}</dd>
+                    <dd>{{ name }} · {{ limit|memory_mb }}</dd>
                 {% endfor %}
             </div>
         </dl>

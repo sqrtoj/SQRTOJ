@@ -9,6 +9,8 @@ See [Review 23](26-secondary-screens.md) for the cross-page appearance audit,
 journeys and acceptance criteria for secondary screens.
 [Review 24](27-daily-practice.md) covers daily practice, submission results,
 competition planning, standings and activity history.
+[Review 25](28-solving-and-teams.md) covers runtime limits, editorial actions,
+round navigation, mobile rankings and finding an organization.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

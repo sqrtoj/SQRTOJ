@@ -176,6 +176,53 @@ for (const engine of [chromium, firefox]) {
     }
   });
 
+  test(`contest reports stay reachable on resize and Escape in ${engine.name()}`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.route("**/*", (route) => route.abort());
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.setContent(`<!doctype html><style>${styles[0]}</style>
+      <script>${resource("libs/jquery-3.4.1.min.js")}</script><script>${resource("common.js")}</script>
+      <main><div class="tabs section-tabs round-nav">
+        <h1>Round 42</h1><div class="contest-tab-actions"><button>Join</button></div>
+        <ul>
+          <li class="tab"><a href="#info">Info</a></li>
+          <li class="tab"><a href="#rank">Rankings</a></li>
+          <li class="tab"><a href="#submissions">Submissions</a></li>
+          <li class="tab round-reports">
+            <details class="section-tools" data-open-when="(min-width: 62rem)">
+              <summary>Statistics</summary><div><a href="#official">Official Rankings</a>
+                <a href="#stats" aria-current="page">Statistics</a></div>
+              <script>setupResponsiveDisclosure(document.currentScript.parentElement, {pinned: true});</script>
+            </details>
+          </li>
+        </ul>
+      </div></main>`);
+    const trigger = page.locator("summary");
+    const focused = (selector) => page.waitForFunction((s) => document.activeElement.matches(s), selector, { timeout: 3000 });
+    await trigger.press("Enter");
+    await page.keyboard.press("Tab");
+    await focused('a[href="#official"]');
+    await page.keyboard.press("Escape");
+    await focused("summary");
+    assert(await page.locator("details a").first().isHidden());
+    await trigger.press("Space");
+    await page.keyboard.press("Tab");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await focused("a[aria-current]");
+    assert(await trigger.isHidden());
+    await page.keyboard.press("Escape");
+    await page.locator("h1").click();
+    assert(await page.locator("details a").first().isVisible());
+    await page.locator("a[aria-current]").focus();
+    await page.setViewportSize({ width: 320, height: 844 });
+    await focused("summary");
+    assert(await page.locator("details a").first().isHidden());
+    assert.deepEqual(errors, []);
+  });
+
   test(`delayed clipboard replies respect the latest source or line choice in ${engine.name()}`, async (t) => {
     const browser = await engine.launch();
     t.after(() => browser.close());
