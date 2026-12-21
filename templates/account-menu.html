@@ -25,6 +25,7 @@
                 <li><a href="{{ url('all_user_submissions', request.user.username) }}">{{ _('My submissions') }}</a></li>
                 <li><a href="{{ url('problem_list') }}?progress=attempted">{{ _('In progress') }}</a></li>
                 {% if not request.official_contest_mode %}
+                    <li><a href="{{ url('problem_list') }}?saved=1">{{ _('Saved problems') }}</a></li>
                     <li><a href="{{ url('user_blog', request.user.username) }}">{{ _('My blog') }}</a></li>
                 {% endif %}
                 <li><a href="{{ url('organization_list') }}">{{ _('Organizations') }}</a></li>

@@ -12236,3 +12236,85 @@ msgstr "Chưa có thành viên nào hiển thị công khai."
 #: templates/organization/home.html
 msgid "Browse organizations"
 msgstr "Xem các tổ chức"
+
+#: templates/problem/practice.html
+msgid "Save problem"
+msgstr "Lưu bài"
+
+#: templates/problem/practice.html
+msgid "Remove from saved problems"
+msgstr "Bỏ lưu bài"
+
+#: templates/problem/practice.html
+msgid "Undo"
+msgstr "Hoàn tác"
+
+#: templates/problem/practice.html
+msgid "Problem saved."
+msgstr "Đã lưu bài."
+
+#: templates/problem/practice.html
+msgid "Problem removed."
+msgstr "Đã bỏ lưu bài."
+
+#: templates/problem/practice.html
+msgid "Could not confirm the change. Try again."
+msgstr "Chưa xác nhận được thay đổi. Hãy thử lại."
+
+#: templates/problem/practice.html
+msgid "Reload the page to check your account."
+msgstr "Tải lại trang để kiểm tra tài khoản."
+
+#: templates/problem/practice.html
+msgid "This problem is no longer available."
+msgstr "Bài này không còn khả dụng."
+
+#: templates/problem/practice.html
+msgid "Last attempt"
+msgstr "Lần nộp gần nhất"
+
+#: templates/problem/saved-link.html
+msgid "Saved"
+msgstr "Đã lưu"
+
+#: templates/account-menu.html
+msgid "Saved problems"
+msgstr "Bài đã lưu"
+
+#: templates/problem/list.html
+msgid "pts"
+msgstr "điểm"
+
+#: templates/problem/list.html
+msgid "No saved problems yet. Use the bookmark next to a problem to save it here."
+msgstr "Bạn chưa lưu bài nào. Nhấn biểu tượng đánh dấu cạnh tên bài để lưu."
+
+#: templates/problem/list.html
+msgid "No saved problems match these filters."
+msgstr "Không có bài đã lưu nào khớp với bộ lọc."
+
+#: templates/problem/list.html
+msgid "All saved problems"
+msgstr "Tất cả bài đã lưu"
+
+#: templates/problem/problem.html
+msgid "Continue editing"
+msgstr "Viết tiếp"
+
+#: templates/problem/problem.html
+msgid "New solution"
+msgstr "Viết từ đầu"
+
+#: templates/problem/problem.html
+#, python-format
+msgid "%(counter)s attempt"
+msgid_plural "%(counter)s attempts"
+msgstr[0] "%(counter)s lần nộp"
+
+#: templates/problem/search-form.html
+msgid "Show categories and types"
+msgstr "Hiện nhóm và dạng bài"
+
+#: templates/problem/problem.html
+msgid "You cannot submit solutions to this problem."
+msgstr "Bạn không có quyền nộp lời giải cho bài này."

@@ -6,7 +6,8 @@
     {% elif request.user.has_perm('judge.suggest_new_problem') %}
         {{ make_tab('suggest', 'fa-plus', url('problem_suggest'), _('Suggest new problem')) }}
     {% endif %}
-    {{ make_tab('list', 'fa-list', url('problem_list'), _('List')) }}
+    {{ make_tab('list', 'fa-list', saved_filter_url if saved else url('problem_list'), _('List')) }}
+    {% if practice %}<li class="tab{% if saved %} active{% endif %}">{% include "problem/saved-link.html" %}</li>{% endif %}
 
     {% if perms.judge.edit_all_problem or perms.judge.edit_public_problem or perms.judge.edit_own_problem %}
         {{ make_tab('suggest_list', 'fa-list', url('problem_suggest_list'), _('Suggest')) }}

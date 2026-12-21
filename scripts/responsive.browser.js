@@ -8,6 +8,37 @@ const resource = (name) => readFileSync(new URL(`../resources/${name}`, import.m
 const styles = ["style.css", "pages/submission.css", "pages/contest.css"].map(resource);
 
 for (const engine of [chromium, firefox]) {
+  test(`practice scores wrap only between numbers in ${engine.name()}`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route("**/*", (route) => route.abort());
+    await page.setContent(`<!doctype html><style>${styles[0]}${resource("pages/problem.css")}</style>
+      <main id="content"><div id="content-body"><form id="filter-form"></form>
+        <table id="problem-table" class="table" data-practice><tbody>
+          ${["100/<wbr>100", "123456789,987/<wbr>1234567890,125"].map((score, i) => `<tr>
+            <td class="solved"><a class="attempt-report" href="#"><strong>WA</strong>
+              <span class="attempt-score${i ? " wide-score" : ""}">${score}</span></a></td>
+            <td class="problem-name"><a href="#">Đường đi ngắn nhất</a></td>
+            <td class="points">20</td><td class="editorial"></td>
+            <td class="save-column"><button class="bookmark btn-ghost">+</button></td>
+          </tr>`).join("")}
+        </tbody></table>
+      </div></main>`);
+    for (const [width, zoom] of [[1440, 100], [820, 100], [390, 100], [320, 100], [390, 200]]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate((zoom) => { document.documentElement.style.fontSize = zoom + "%"; }, zoom);
+      const lines = await page.locator(".attempt-score").evaluateAll((scores) => scores.flatMap((score) =>
+        [...score.childNodes].filter((part) => part.nodeType === Node.TEXT_NODE).map((part) => {
+          const range = document.createRange();
+          range.selectNodeContents(part);
+          return range.getClientRects().length;
+        })));
+      assert.deepEqual(lines, [1, 1, 1, 1], `whole numeric parts at ${width}px, ${zoom}%`);
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+  });
+
   test(`navigation and account menus fit enlarged text in ${engine.name()}`, async (t) => {
     const browser = await engine.launch();
     t.after(() => browser.close());
@@ -127,7 +158,9 @@ for (const engine of [chromium, firefox]) {
     await page.evaluate(() => {
       window.widths = [];
       addEventListener("resize", () => {
-        window.widths.push([innerWidth, document.documentElement.scrollWidth]);
+        // A stable scrollbar gutter can reserve inline space even on a short page.
+        const root = document.documentElement;
+        window.widths.push([innerWidth, root.offsetWidth, root.scrollWidth]);
       });
     });
     for (const width of [320, 390]) {
@@ -141,8 +174,11 @@ for (const engine of [chromium, firefox]) {
       assert.equal(search.y, reset.y);
       assert(input.width >= 280);
     }
-    for (const [viewport, content] of await page.evaluate(() => window.widths)) {
-      assert.equal(content, viewport, "filter width during resize");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForFunction(() => window.widths.at(-1)?.[0] === 1440);
+    for (const [viewport, available, content] of await page.evaluate(() => window.widths)) {
+      assert(available <= viewport, "the root fits the viewport");
+      assert.equal(content, available, `filter width during resize at ${viewport}px`);
     }
   });
 

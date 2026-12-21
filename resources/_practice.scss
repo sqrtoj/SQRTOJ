@@ -1,0 +1,149 @@
+.practice-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--heading-gap);
+    .page-title { margin: 0; }
+}
+
+.saved-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target);
+    gap: var(--space-2);
+    font-weight: var(--weight-semibold);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    &:hover, &[aria-current] { color: var(--color-accent); }
+    &[aria-current] .ui-icon:first-child { fill: currentColor; }
+}
+
+#bookmark-form { margin: 0; padding: 0; }
+.bookmark.btn-ghost {
+    min-width: var(--target);
+    min-height: var(--target);
+    padding: 0;
+    color: var(--color-text-muted);
+    scroll-margin-top: calc(var(--nav-height) + var(--space-4));
+    &[aria-pressed=true], &:hover, &:has(.bookmark-undo) { color: var(--color-accent); }
+    &[aria-pressed=true] .ui-icon { fill: currentColor; }
+    &[aria-busy] { cursor: wait; color: var(--color-text-muted); }
+    &:has(.bookmark-undo) .ui-icon:first-child { display: none; }
+}
+.bookmark-error {
+    display: block;
+    grid-column: 1 / -1;
+    flex-basis: 100%;
+    color: var(--color-danger);
+    font: var(--text-sm)/var(--leading-sm) var(--font-ui);
+}
+
+.statement-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    .button { padding-inline: var(--space-2); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .resume-solution { flex-wrap: wrap; row-gap: 0; }
+    .resume-solution span { font-variant-numeric: tabular-nums; font-size: var(--text-xs); }
+}
+
+.problem-identity .problem-progress {
+    font-variant-numeric: tabular-nums;
+    a { max-width: 100%; overflow-wrap: anywhere; }
+    .attempt-count:not(.is-solved) { color: var(--color-text-secondary); }
+}
+
+.attempt-report {
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--leading-sm);
+    strong { color: var(--verdict-ink, var(--color-text-secondary)); }
+    .pending-attempt .ui-icon { display: none; }
+    .attempt-score { color: var(--color-text-secondary); font-size: var(--text-xs); }
+}
+
+#problem-table[data-practice] {
+    .save-column { width: var(--target); padding-inline: 0; }
+    .previously-solved {
+        display: inline-flex;
+        align-items: center;
+        vertical-align: middle;
+        gap: var(--space-1);
+        color: var(--verdict-ac);
+        margin-right: var(--space-1);
+    }
+    td.solved {
+        padding-inline: var(--space-1);
+        .attempt-report { flex-direction: column; gap: 0; width: 4.5rem; white-space: normal; overflow-wrap: anywhere; }
+    }
+    .mobile-score { display: none; }
+    .solved + .problem-name { padding-left: var(--space-1); }
+}
+
+@container practice (max-width: 60rem) {
+    #problem-table[data-practice] {
+        td.solved .attempt-report { width: 3.75rem; }
+        .pending-attempt .ui-icon { display: inline; }
+        .pending-attempt span { display: none; }
+        th.solved span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+        th.solved .ui-icon { display: inline; }
+    }
+}
+
+@container practice (width > 33rem) {
+    #problem-table[data-practice] td.solved .attempt-report:has(.wide-score) {
+        width: min-content;
+        max-width: 10rem;
+        overflow-wrap: break-word;
+        .wide-score { max-width: 100%; }
+    }
+}
+
+@mixin practice-stacked-row {
+    grid-template-columns: minmax(0, 1fr) auto var(--target);
+    .solved { grid-row: 2; grid-column: 1; text-align: left; }
+    .problem-name { grid-row: 1; grid-column: 1 / -1; padding: var(--space-2) 0 0; }
+    .editorial { grid-row: 2; grid-column: 2; }
+    .save-column { grid-row: 2; grid-column: 3; }
+    td.solved .attempt-report { flex-direction: row; flex-wrap: wrap; width: auto; column-gap: var(--space-1); }
+    .mobile-score span { white-space: normal; }
+}
+
+@container practice (max-width: 33rem) {
+    #problem-table[data-practice] {
+        &, thead, tbody { display: block; }
+        tr {
+            display: grid;
+            grid-template-columns: min(3.5rem, 25%) minmax(0, 1fr) auto var(--target);
+            align-items: center;
+            border-bottom: 1px solid var(--color-border);
+        }
+        tbody tr:last-child { border-bottom: 0; }
+        th, td { border: 0; padding-inline: 0; white-space: normal; }
+        th.solved, td.solved { width: auto; padding: 0; }
+        .problem-name { padding-inline: var(--space-2); min-width: 0; overflow-wrap: anywhere; }
+        .editorial { grid-column: 3; width: auto; }
+        td.editorial:not(:has(a)) { display: none; }
+        .save-column { grid-column: 4; }
+        .points { display: none; }
+        th.editorial span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+        th.editorial .ui-icon { display: inline; }
+        .problem-meta .mobile-group { display: none; }
+        .mobile-score { display: contents; }
+        .mobile-score span {
+            display: inline-block;
+            white-space: nowrap;
+            &::before { content: "·"; margin-right: var(--space-1); color: var(--color-text-muted); }
+        }
+        td.solved .attempt-report { width: 100%; font-size: var(--text-xs); }
+        .attempt-report strong, .attempt-score { min-width: 0; max-width: 100%; }
+        .problem-meta { line-height: var(--leading-sm); color: var(--color-text-secondary); }
+        tr:has(.wide-score) { @include practice-stacked-row; }
+    }
+}
+
+@container practice (max-width: 17.99rem) {
+    #problem-table[data-practice] tr { @include practice-stacked-row; }
+}

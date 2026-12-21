@@ -11,6 +11,8 @@ journeys and acceptance criteria for secondary screens.
 competition planning, standings and activity history.
 [Review 25](28-solving-and-teams.md) covers runtime limits, editorial actions,
 round navigation, mobile rankings and finding an organization.
+[Review 26](29-personal-practice.md) covers saving a problem, returning
+to an attempt and resuming an eligible solution.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

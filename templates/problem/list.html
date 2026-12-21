@@ -2,14 +2,26 @@
 {% set page_styles = ['problem'] %}
 {% from "ui-icons.html" import icon %}
 {% from "problem/acceptance.html" import acceptance_rate %}
+{% from "problem/practice.html" import bookmark, bookmark_form, report with context %}
 
 {% block title_row %}
     {% if perms.judge.add_problem or perms.judge.suggest_new_problem or perms.judge.edit_all_problem
           or perms.judge.edit_public_problem or perms.judge.edit_own_problem or request.user.is_superuser %}
-        {% set tab = 'list' %}
+        {% set tab = 'saved' if saved else 'list' %}
         {% include "problem/problem-list-tabs.html" %}
     {% else %}
-        <h1 class="page-title">{{ title }}</h1>
+        {% if practice %}
+            <div class="practice-heading">
+                <h1 class="page-title">{{ title }}</h1>
+                {% if saved %}
+                    <a class="saved-link" href="{{ saved_filter_url }}">{{ icon('back', 18) }} {{ _('Problem list') }}</a>
+                {% else %}
+                    {% include "problem/saved-link.html" %}
+                {% endif %}
+            </div>
+        {% else %}
+            <h1 class="page-title">{{ title }}</h1>
+        {% endif %}
     {% endif %}
 {% endblock %}
 
@@ -68,11 +80,13 @@
 {% block body %}
     {% block before_table %}{% endblock %}
     {% include "problem/search-form.html" %}
+    {% if practice and problems %}{{ bookmark_form(request, 'list') }}{% endif %}
     {% if page_obj.has_other_pages() %}
         <div class="top-pagination-bar">{% include "list-pages.html" %}</div>
     {% endif %}
     {% if problems %}
-        <table id="problem-table" class="table" aria-label="{{ _('Problems') }}">
+        <table id="problem-table" class="table"{% if practice %} data-practice{% endif %} role="table"
+               aria-label="{{ _('Saved problems') if saved else _('Problems') }}">
             <thead>
                 <tr>
                     {% if request.user.is_authenticated %}{{ column('solved', _('Status'), 'solved') }}{% endif %}
@@ -85,15 +99,20 @@
                     {{ column('ac_rate', _('%% AC'), 'ac-rate') }}
                     {{ column('user_count', _('Solved by'), 'users') }}
                     {% if not request.in_contest %}{{ column('editorial', _('Editorial'), 'editorial') }}{% endif %}
+                    {% if practice %}<th scope="col" class="save-column"><span class="visually-hidden">{{ _('Save problem') }}</span></th>{% endif %}
                 </tr>
             </thead>
             <tbody>
                 {% for problem in problems %}
+                    {% set rate = acceptance_rate(problem.ac_rate) %}
                     <tr>
                         {% if request.user.is_authenticated %}
                             {% set solved = problem.id in completed_problem_ids %}
+                            {% set latest = reports.get(problem.id) if practice else none %}
                             <td class="solved">
-                                {% if solved or problem.id in attempted_problems %}
+                                {% if latest %}
+                                    {{ report(latest) }}
+                                {% elif solved or problem.id in attempted_problems %}
                                     <a class="{{ 'is-solved' if solved else 'is-attempted' }}"
                                        href="{{ url('user_submissions', problem.code, request.user.username) }}"
                                        title="{{ _('Solved') if solved else _('Attempted') }}"
@@ -109,15 +128,23 @@
                             <a href="{{ url('problem_detail', problem.code) }}">
                                 {{ problem.i18n_name or problem.name }}
                                 <span class="problem-meta">
+                                    {% if latest and solved and latest.display_outcome != 'AC' %}
+                                        <span class="previously-solved">{{ icon('check', 16) }} {{ _('Solved') }}</span>
+                                    {% endif %}
                                     <code>{% if not problem.is_public and not request.in_contest %}<span role="img" aria-label="{{ _('Private') }}">{{ icon('lock', 16) }}</span> {% endif %}{{ problem.code }}</code>
-                                    <span class="mobile-types"> · {{ problem.group.full_name }}</span>
+                                    <span class="mobile-types{% if practice and not show_types %} mobile-group{% endif %}"> · {{ problem.group.full_name }}</span>
+                                    {% if practice %}
+                                        <span class="mobile-score">
+                                            <span>{{ problem.points|floatformat(-2) }} {{ _('pts') }}</span>
+                                            <span>{{ rate }} AC</span>
+                                        </span>
+                                    {% endif %}
                                 </span>
                             </a>
                             {% if show_types %}<span class="mobile-types">{{ problem.types_list|join(', ') }}</span>{% endif %}
                         </td>
                         <td class="category">{{ problem.group.full_name }}</td>
                         {% if show_types %}<td class="types">{{ problem.types_list|join(', ') }}</td>{% endif %}
-                        {% set rate = acceptance_rate(problem.ac_rate) %}
                         <td class="points">
                             {{ problem.points|floatformat(-2) }}
                             <span class="compact-acceptance">{{ rate }} AC</span>
@@ -135,7 +162,14 @@
                             <td class="editorial">
                                 {% if problem.has_public_editorial %}
                                     <a href="{{ url('problem_editorial', problem.code) }}" aria-label="{{ _('Editorial') }} · {{ problem.code }}">{{ icon('book') }}</a>
-                                {% else %}—{% endif %}
+                                {% endif %}
+                            </td>
+                        {% endif %}
+                        {% if practice %}
+                            <td class="save-column">
+                                {% if problem.is_public and not problem.is_organization_private %}
+                                    {{ bookmark(problem, problem.pk in bookmark_ids) }}
+                                {% endif %}
                             </td>
                         {% endif %}
                     </tr>
@@ -144,8 +178,14 @@
         </table>
     {% elif not search_error %}
         <div class="empty-state problem-empty">
-            {% if filter_active or search_query %}
-                {% if progress == 'attempted' and filter_count == 1 and not search_query %}
+            {% if empty_saved_list %}
+                <p>{{ _('No saved problems yet. Use the bookmark next to a problem to save it here.') }}</p>
+                <a class="button btn-secondary" href="{{ url('problem_list') }}?saved=0">{{ _('All problems') }}</a>
+            {% elif filter_active or search_query %}
+                {% if saved %}
+                    <p>{{ _('No saved problems match these filters.') }}</p>
+                    <a class="button btn-secondary" href="{{ url('problem_list') }}?saved=1">{{ _('All saved problems') }}</a>
+                {% elif progress == 'attempted' and filter_count == 1 and not search_query %}
                     <p>{{ _('No unfinished problems.') }}</p>
                 {% elif progress == 'solved' and filter_count == 1 and not search_query %}
                     <p>{{ _('No solved problems yet.') }}</p>

@@ -82,12 +82,13 @@ class PracticeFilterTestCase(TestCase):
         doc = fromstring(result.content)
         actions = doc.xpath('//form[@id="filter-form"]//button[@name="remove" and @formnovalidate]')
         self.assertCountEqual([button.get('value') for button in actions], [
-            'progress', 'points', 'type:%d' % self.arrays.pk, 'type:%d' % self.graphs.pk, 'show_types', 'order',
+            'progress', 'search', 'points', 'type:%d' % self.arrays.pk, 'type:%d' % self.graphs.pk,
+            'show_types', 'order',
         ])
         self.assertContains(result, '0–12.5')
         expected = parse_qs(urlparse(result.redirect_chain[0][0]).query)
         for choice, keys in [('points', ('point_start', 'point_end')), ('progress', ('hide_solved',)),
-                             ('order', ('order',)), ('show_types', ('show_types',))]:
+                             ('order', ('order',)), ('show_types', ('show_types',)), ('search', ('search',))]:
             response = self.client.post(self.url, {**data, 'remove': choice})
             self.assertEqual(parse_qs(urlparse(response.url).query),
                              {key: value for key, value in expected.items() if key not in keys})
@@ -161,7 +162,7 @@ class PracticeFilterTestCase(TestCase):
         ]:
             Submission.objects.create(
                 user=owner.profile, problem=Problem.objects.get(code=code), language=Language.objects.first(),
-                result=result, case_points=points, case_total=10,
+                status='D', result=result, case_points=points, case_total=10,
             )
 
         def visible(**filters):

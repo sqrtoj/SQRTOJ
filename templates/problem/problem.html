@@ -2,10 +2,11 @@
 {% set page_styles = ['problem'] %}
 {% set statement, sample_anchor = statement_body(problem, description or problem.description, MATH_ENGINE, LANGUAGE_CODE) %}
 {% from "ui-icons.html" import icon %}
+{% from "problem/practice.html" import bookmark, bookmark_form, report, score with context %}
 {% set pdf_only = problem.pdf_url and not description|trim %}
 {% set browser_print = not pdf_only and not has_pdf_render %}
 {% set at_limit = contest_problem and submission_limit is not none and not submissions_left %}
-{% set available = not at_limit and problem.usable_languages.exists() %}
+{% set available = not submission_banned and not at_limit and problem.usable_languages.exists() %}
 {% set submit_url = url('problem_submit', problem.code) %}
 {% if not request.user.is_authenticated %}
     {% set submit_url = url('auth_login') ~ '?next=' ~ submit_url|urlencode %}
@@ -24,7 +25,23 @@
             <h1>{{ title }}</h1>
             <div class="problem-progress">
                 <code>{{ problem.code }}</code>
-                {% if request.user.is_authenticated and (problem.id in completed_problem_ids or problem.id in attempted_problems) %}
+                {% if attempt %}
+                    {% set solved = problem.id in completed_problem_ids %}
+                    <a href="{{ url('user_submissions', problem.code, request.user.username) }}"
+                       class="attempt-count{% if solved %} is-solved{% endif %}" title="{{ _('My submissions') }}">
+                        {{ icon('check' if solved else 'partial', 16) }}
+                        <span class="visually-hidden">{{ _('Solved') if solved else _('Attempted') }} · </span>
+                        {% trans trimmed counter=attempt.count %}
+                            {{ counter }} attempt
+                        {% pluralize %}
+                            {{ counter }} attempts
+                        {% endtrans %}
+                    </a>
+                    {{ report(attempt.latest) }}
+                    {% if attempt.best and attempt.best.pk != attempt.latest.pk %}
+                        <a href="{{ url('submission_status', attempt.best.pk) }}">{{ _('Best') }} {{ score(attempt.best) }}</a>
+                    {% endif %}
+                {% elif request.user.is_authenticated and (problem.id in completed_problem_ids or problem.id in attempted_problems) %}
                     {% set solved = problem.id in completed_problem_ids %}
                     {% set history = url('contest_user_submissions', contest_problem.contest.key, request.user.username, problem.code)
                                      if request.in_contest and contest_problem else url('user_submissions', problem.code, request.user.username) %}
@@ -46,23 +63,27 @@
                 {% endfor %}
             </span>
         {% endif %}
-        {% if pdf_only %}
-            {% if problem.absolute_pdf_url %}
-                <a href="{{ problem.absolute_pdf_url }}" class="button btn-ghost view-pdf">
+        <div class="statement-tools">
+            {% if practice %}{{ bookmark(problem, bookmarked) }}{% endif %}
+            {% if pdf_only %}
+                {% if problem.absolute_pdf_url %}
+                    <a href="{{ problem.absolute_pdf_url }}" class="button btn-ghost view-pdf">
+                        {{ icon('file', 18) }} <span>{{ _('View as PDF') }}</span>
+                    </a>
+                {% endif %}
+            {% elif has_pdf_render %}
+                <a href="{{ url('problem_pdf', problem.code) }}" class="button btn-ghost view-pdf">
                     {{ icon('file', 18) }} <span>{{ _('View as PDF') }}</span>
                 </a>
+            {% else %}
+                <a id="pdf_button" class="button btn-ghost view-pdf" href="{{ url('problem_raw', problem.code) }}"
+                   data-title="{{ _('Printable problem statement') }}" title="{{ _('Print') }}">
+                    {{ icon('print', 18) }} <span>{{ _('Print') }}</span>
+                </a>
             {% endif %}
-        {% elif has_pdf_render %}
-            <a href="{{ url('problem_pdf', problem.code) }}" class="button btn-ghost view-pdf">
-                {{ icon('file', 18) }} <span>{{ _('View as PDF') }}</span>
-            </a>
-        {% else %}
-            <a id="pdf_button" class="button btn-ghost view-pdf" href="{{ url('problem_raw', problem.code) }}"
-               data-title="{{ _('Printable problem statement') }}" title="{{ _('Print') }}">
-                {{ icon('print', 18) }} <span>{{ _('Print') }}</span>
-            </a>
-        {% endif %}
+        </div>
     </div>
+    {% if practice %}{{ bookmark_form(request, 'statement') }}{% endif %}
     {% if browser_print %}
         <p id="print-progress" role="status" hidden>{{ _('Preparing the statement for printing…') }}</p>
         <p id="print-error" role="alert" hidden>
@@ -73,7 +94,9 @@
 {% endblock %}
 
 {% block info_float %}
-    {% if at_limit %}
+    {% if submission_banned %}
+        <p class="judge-unavailable">{{ _('You cannot submit solutions to this problem.') }}</p>
+    {% elif at_limit %}
         <button disabled type="button" class="button full">{{ _('Submit solution') }}</button>
         <div class="no-submissions-left submissions-left">{{ _('0 submissions left') }}</div>
     {% elif not available %}
@@ -82,7 +105,17 @@
             <a href="{{ url('status_all') }}">{{ _('Judge status') }}</a>
         </div>
     {% else %}
-        <a href="{{ submit_url }}" class="button full">{{ submit_label }}</a>
+        {% if attempt and attempt.resume %}
+            <div class="statement-actions">
+                <a href="{{ url('problem_submit', problem.code, attempt.resume) }}" class="button resume-solution"
+                   title="{{ _('Continue editing') }} #{{ attempt.resume }}">
+                    {{ _('Continue editing') }} <span>#{{ attempt.resume }}</span>
+                </a>
+                <a href="{{ submit_url }}" class="button btn-secondary">{{ _('New solution') }}</a>
+            </div>
+        {% else %}
+            <a href="{{ submit_url }}" class="button full">{{ submit_label }}</a>
+        {% endif %}
         {% if request.user.is_authenticated and contest_problem and submission_limit is not none %}
             <div class="submissions-left">
                 {% trans trimmed counter=submissions_left %}
@@ -154,7 +187,7 @@
                     <div><a href="{{ url('contest_ranked_submissions', contest.key, problem.code) }}">{{ _('Best submissions') }}</a></div>
                 {% endif %}
             {% else %}
-                {% if request.user.is_authenticated and has_submissions %}
+                {% if request.user.is_authenticated and has_submissions and not attempt %}
                     <div>
                         <a href="{{ url('user_submissions', problem.code, request.user.username) }}">{{ _('My submissions') }}</a>
                     </div>

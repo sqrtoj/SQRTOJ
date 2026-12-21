@@ -146,8 +146,8 @@
     }
     h1, code { overflow-wrap: anywhere; }
     code { font: var(--text-sm)/var(--leading-base) var(--font-mono); color: var(--color-text-muted); }
+    .statement-tools { display: flex; align-items: center; margin-left: auto; }
     .view-pdf {
-        margin-left: auto;
         min-width: var(--target);
         padding-inline: var(--space-2);
         color: var(--color-text);
@@ -245,9 +245,11 @@
             display: grid;
             grid-template-columns: minmax(0, 1fr) auto;
             gap: 0 var(--space-2);
-            .problem-identity { gap: 0 var(--space-2); }
+            .problem-identity { display: contents; }
+            .problem-progress { grid-column: 1 / -1; }
             .organization-tags { grid-column: 1 / -1; }
-            .view-pdf { grid-column: 2; grid-row: 1; align-self: start; padding-inline: 0; }
+            .statement-tools { grid-column: 2; grid-row: 1; align-self: start; }
+            .view-pdf { padding-inline: 0; }
             .view-pdf span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         }
         #common-content { display: block; }

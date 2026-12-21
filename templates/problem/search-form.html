@@ -1,6 +1,7 @@
-{% set sort_options = [('date', _('Date')), ('name', _('Problem')), ('code', _('ID')), ('points', _('Points')),
+{% set sort_options = [('date', _('Date')), ('last_attempt', _('Last attempt')), ('name', _('Problem')), ('code', _('ID')), ('points', _('Points')),
                        ('group', _('Category')), ('ac_rate', _('%% AC')), ('user_count', _('Solved by')),
                        ('editorial', _('Editorial')), ('type', _('Types')), ('solved', _('Status'))] %}
+{% set types_label = _('Show categories and types') if practice else _('Show problem types') %}
 {% macro remove_filter(key, label) %}
     <button type="submit" name="remove" value="{{ key }}" class="btn-ghost" formnovalidate>
         <span><span class="visually-hidden">{{ _('Remove filter') }} </span>{{ label }}</span>{{ icon('close', 16) }}
@@ -9,6 +10,7 @@
 <form id="filter-form" action="{{ request.path }}" method="post" role="search" aria-label="{{ _('Problem search') }}">
     {% csrf_token %}
     <input type="hidden" name="filter_form" value="1">
+    {% if saved %}<input type="hidden" name="saved" value="1">{% endif %}
     {% set personal = request.user.is_authenticated and not request.in_contest %}
     {% set selected_progress = 'unsolved' if hide_solved else progress or '' %}
     {% set advanced_count = filter_count - (1 if personal and selected_progress else 0) %}
@@ -69,10 +71,11 @@
             </div>
             <label>{{ _('Sort by') }}
                 <select name="order">
+                    <option value=""{% if not explicit_order %} selected{% endif %}>{{ _('Default') }} · {{ _('Last attempt') if default_order == '-last_attempt' else _('Date') }}</option>
                     {% for key, label in sort_options %}
                         {% if key in sort_links and (key != 'solved' or request.user.is_authenticated) and (key != 'editorial' or not request.in_contest) %}
                             {% for prefix, direction in [('-', _('Descending')), ('', _('Ascending'))] %}
-                                <option value="{{ prefix }}{{ key }}"{% if order == prefix + key %} selected{% endif %}>{{ label }} · {{ direction }}</option>
+                                <option value="{{ prefix }}{{ key }}"{% if explicit_order == prefix + key %} selected{% endif %}>{{ label }} · {{ direction }}</option>
                             {% endfor %}
                         {% endif %}
                     {% endfor %}
@@ -89,7 +92,7 @@
             {% if not request.in_contest %}
                 <label><input type="checkbox" name="has_public_editorial" value="1"{% if has_public_editorial %} checked{% endif %}> {{ _('Has editorial') }}</label>
             {% endif %}
-            <label><input type="checkbox" name="show_types" value="1"{% if show_types %} checked{% endif %}> {{ _('Show problem types') }}</label>
+            <label><input type="checkbox" name="show_types" value="1"{% if show_types %} checked{% endif %}> {{ types_label }}</label>
         </div>
         {% if problem_types %}
             <details class="problem-types"{% if selected_types %} open{% endif %}>
@@ -113,8 +116,11 @@
         </div>
     </details>
     <span class="problem-results">{{ _('Problems') }} ({{ paginator.count }})</span>
-    {% if advanced_count or (search_query and (problems or search_error)) %}
+    {% if advanced_count or (search_query and (problems or search_error or selected_progress or saved)) %}
         <div class="applied-filters" role="group" aria-label="{{ _('Applied filters') }}">
+            {% if search_query and (advanced_count or selected_progress or saved) %}
+                {{ remove_filter('search', _('Clear search')) }}
+            {% endif %}
             {% if not personal and hide_solved %}
                 {{ remove_filter('progress', _('Unsolved')) }}
             {% endif %}
@@ -133,7 +139,7 @@
             {% endfor %}
             {% if full_text %}{{ remove_filter('full_text', _('Full text search')) }}{% endif %}
             {% if has_public_editorial %}{{ remove_filter('has_public_editorial', _('Has editorial')) }}{% endif %}
-            {% if show_types %}{{ remove_filter('show_types', _('Show problem types')) }}{% endif %}
+            {% if show_types %}{{ remove_filter('show_types', types_label) }}{% endif %}
             {% if order != default_order %}
                 {% for key, label in sort_options if order.lstrip('-') == key %}
                     {{ remove_filter('order', label ~ (' ↓' if order.startswith('-') else ' ↑')) }}

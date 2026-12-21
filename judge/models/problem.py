@@ -25,7 +25,7 @@ from judge.user_translations import gettext as user_gettext
 from judge.utils.url import get_absolute_pdf_url
 
 __all__ = [
-    'ProblemGroup', 'ProblemType', 'Problem', 'ProblemTranslation',
+    'ProblemGroup', 'ProblemType', 'Problem', 'ProblemBookmark', 'ProblemTranslation',
     'ProblemClarification', 'ProblemClarificationTranslation', 'License',
     'Solution', 'SubmissionSourceAccess', 'TranslatedProblemQuerySet',
 ]
@@ -664,6 +664,16 @@ class Problem(models.Model):
         )
         verbose_name = _('problem')
         verbose_name_plural = _('problems')
+
+
+class ProblemBookmark(models.Model):
+    profile = models.ForeignKey(Profile, on_delete=CASCADE, related_name='+', db_index=False)
+    problem = models.ForeignKey(Problem, on_delete=CASCADE, related_name='+')
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['profile', 'problem'], name='unique_profile_problem_bookmark'),
+        ]
 
 
 class ProblemTranslation(models.Model):
