@@ -8,9 +8,7 @@
 {% endblock %}
 
 {% block users_media %}
-    {% if is_ICPC_format %}
-        {% include "contest/media-icpc-css.html" %}
-    {% else %}
+    {% if not is_ICPC_format %}
         {% include "contest/media-css.html" %}
     {% endif %}
 {% endblock %}
@@ -20,8 +18,18 @@
     <script src="{{ static('ranking.js') }}" defer></script>
 {% endblock %}
 
-{% block before_users_table %}
+{% block ranking_controls %}
     {% include "contest/ranking-controls.html" %}
+    {% if is_ICPC_format and tab != 'official_ranking' %}
+        <ul class="ranking-legend" aria-label="{{ _('Cell colours') }}">
+            <li class="first-solve"><i class="fa fa-star" aria-hidden="true"></i> {{ _('Solved first') }}</li>
+            <li class="full-score"><i class="fa fa-check" aria-hidden="true"></i> {{ _('Solved') }}</li>
+            <li class="failed-score"><i class="fa fa-times" aria-hidden="true"></i> {{ _('Wrong') }}</li>
+            <li class="pending"><i class="fa fa-clock-o" aria-hidden="true"></i> {{ _('Pending') }}</li>
+            {% if contest.frozen_last_minutes %}<li class="pending" data-frozen-legend{% if not is_frozen %} hidden{% endif %}><i class="fa fa-question" aria-hidden="true"></i> {{ _('Frozen') }}</li>{% endif %}
+            <li>{{ _('Untried') }}</li>
+        </ul>
+    {% endif %}
 {% endblock %}
 
 {% block users_table %}
@@ -59,13 +67,4 @@
         </div>
     {% endif %}
     {{ super() }}
-    {% if is_ICPC_format and tab != 'official_ranking' %}
-        <ul class="ranking-legend" aria-label="{{ _('Cell colours') }}">
-            <li class="first-solve">★ {{ _('Solved first') }}</li>
-            <li class="full-score">✓ {{ _('Solved') }}</li>
-            <li class="failed-score">× {{ _('Tried, incorrect') }}</li>
-            <li class="pending">? {{ _('Tried, pending') }}</li>
-            <li>{{ _('Untried') }}</li>
-        </ul>
-    {% endif %}
 {% endblock %}

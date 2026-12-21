@@ -1,34 +1,36 @@
-{% extends "base.html" %}
-{% set page_styles = ['auth'] %}
+{% extends "registration/account.html" %}
 {% from "registration/fields.html" import auth_field %}
-{% block title_row %}{% endblock %}
+{% from "ui-icons.html" import icon %}
+{% set account_entry = true %}
 
-{% block body %}
-    <div class="auth-page">
-        <section class="auth-card">
-            <h1>{{ _('Sign in to %(sitename)s', sitename=SITE_NAME) }}</h1>
-            {% if form.non_field_errors() %}
-                <div class="alert alert-danger" role="alert">
-                    {{ form.non_field_errors() }}
-                    {% if misc_config.discord_invite_link %}
-                        <a href="{{ misc_config.discord_invite_link }}">{{ _('Account support') }} · Discord</a>
-                    {% endif %}
-                </div>
+{% block account_heading %}{{ _('Log in') }}{% endblock %}
+
+{% block account_body %}
+    {% if form.non_field_errors() %}
+        <div class="alert alert-danger" role="alert">
+            {{ form.non_field_errors() }}
+            {% if misc_config.discord_invite_link %}
+                <a href="{{ misc_config.discord_invite_link }}">{{ _('Account support') }} · Discord</a>
             {% endif %}
-            {% if not oauth_only %}
-                <form action="" method="post" class="auth-form" data-guard-submit>
-                    {% csrf_token %}
-                    {{ auth_field(form.username, _('Username'), 'username') }}
-                    {{ auth_field(form.password, _('Password'), 'current-password') }}
-                    <input type="hidden" name="next" value="{{ next }}">
-                    <button type="submit">{{ _('Log in') }}</button>
-                </form>
-                <div class="auth-links">
-                    <a href="{{ url('password_reset') }}">{{ _('Forgot your password?') }}</a>
-                    <a href="{{ url('registration_register') }}">{{ _('Create an account') }}</a>
-                </div>
-            {% endif %}
-            {% include "registration/oauth.html" %}
-        </section>
-    </div>
+        </div>
+    {% endif %}
+    {% if not oauth_only %}
+        <form method="post" class="auth-form" data-guard-submit>
+            {% csrf_token %}
+            {{ auth_field(form.username, _('Username'), 'username') }}
+            {{ auth_field(form.password, _('Password'), 'current-password', recovery=url('password_reset')) }}
+            <input type="hidden" name="next" value="{{ next }}">
+            <button type="submit">{{ _('Log in') }} {{ icon('arrow', 16) }}</button>
+        </form>
+    {% endif %}
+    {% include "registration/oauth.html" %}
+{% endblock %}
+
+{% block account_links %}
+    {% if not oauth_only %}
+        <div class="auth-links auth-switch">
+            <span>{{ _('Need an account?') }}</span>
+            <a href="{{ url('registration_register') }}">{{ _('Create an account') }}</a>
+        </div>
+    {% endif %}
 {% endblock %}

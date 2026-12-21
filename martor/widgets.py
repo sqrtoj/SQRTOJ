@@ -62,7 +62,6 @@ class MartorWidget(forms.Textarea):
         css = {
             'all': (
                 'plugins/css/ace.min.css',
-                'libs/fontawesome/font-awesome.css',
                 'martor-description.css',
                 'plugins/css/resizable.min.css',
             ),

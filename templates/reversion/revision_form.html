@@ -5,10 +5,10 @@
     <div class="breadcrumbs">
         {% if recover %}
             {% url opts|admin_urlname:'recoverlist' as recovery_url %}
-            <a href="{% add_preserved_filters recovery_url %}">← {% trans "Deleted items" %}</a>
+            <a href="{% add_preserved_filters recovery_url %}"><i class="fa fa-arrow-left" aria-hidden="true"></i> {% trans "Deleted items" %}</a>
         {% else %}
             {% url opts|admin_urlname:'history' original.pk|admin_urlquote as history_url %}
-            <a href="{% add_preserved_filters history_url %}">← {% trans "History" %}</a>
+            <a href="{% add_preserved_filters history_url %}"><i class="fa fa-arrow-left" aria-hidden="true"></i> {% trans "History" %}</a>
         {% endif %}
     </div>
 {% endblock %}

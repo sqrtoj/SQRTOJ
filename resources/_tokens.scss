@@ -111,6 +111,24 @@
     @media (max-width: 640px) { --feed-padding: var(--space-2); }
 }
 
+:root[data-compact="super-compact"] {
+    --section-gap: var(--space-2);
+    --heading-gap: var(--space-2);
+    --feed-padding: var(--space-2);
+    --row-padding: 0px;
+    --card-pad: var(--space-3);
+    --u-stack-gap: var(--space-2);
+
+    // Leave forms, menus and all touch layouts at their full target size.
+    @media (min-width: 48rem) and (pointer: fine) and (hover: hover) and (not (any-pointer: coarse)) {
+        --nav-height: max(var(--space-7), 2.5rem);
+        :where(#problem-table, #submissions-table, .users-table, .organization-table,
+               #ranking-table, #combined-ranking-table, #result_list, #change-history, #recoverlist) {
+            --target: var(--space-6);
+        }
+    }
+}
+
 // Keep both modes in the active palette so a switch needs no stylesheet fetch.
 @mixin dark-colors {
     @if $is_summer { @include summer-night.theme-colors; }

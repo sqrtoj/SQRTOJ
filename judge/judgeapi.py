@@ -5,6 +5,7 @@ import struct
 import zlib
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from judge import event_poster as event
@@ -48,6 +49,16 @@ def judge_request(packet, reply=True):
             return json.loads(zlib.decompress(payload).decode('utf-8'))
 
 
+def _notify_pending(contest):
+    from django.contrib.auth.models import AnonymousUser
+
+    viewer = AnonymousUser()
+    if contest.ended or not contest.is_accessible_by(viewer) or not contest.can_see_full_submission_list(viewer):
+        return
+    # Never publish a handle or verdict, or refresh a board for a rolled-back submission.
+    transaction.on_commit(lambda: event.post('contest_%s' % contest.id_secret, {'type': 'update'}))
+
+
 def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=None):
     from .models import ContestSubmission, Submission, SubmissionTestCase
 
@@ -78,6 +89,7 @@ def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=No
     SubmissionTestCase.objects.filter(submission_id=submission.id).delete()
 
     banned_judges = []
+    live_contest = None
     if hasattr(submission, 'contest'):
         # This is not an actual contest, this is a ContestSubmission
         contest = submission.contest
@@ -85,6 +97,8 @@ def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=No
         participation = contest.participation
         if participation.live or participation.spectate:
             banned_judges = list(participation.contest.banned_judges.values_list('name', flat=True))
+        if participation.live:
+            live_contest = participation.contest
 
     try:
         response = judge_request({
@@ -111,6 +125,8 @@ def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=No
             submission.status = 'QU'
             success = True
         _post_update_submission(submission, done=not success)
+        if success and not batch_rejudge and live_contest:
+            _notify_pending(live_contest)
     return success
 
 

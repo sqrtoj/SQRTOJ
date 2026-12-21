@@ -98,7 +98,8 @@ $announcement_red: $error;
     --rating-newbie: #{color.mix($ink, $surface, 74%)};
     @each $rank, $hue, $light, $dark in
         (pupil 124deg 22% 69%), (specialist 177deg 21% 67%), (expert 227deg 45% 75%),
-        (candidate-master 296deg 34% 73%), (master 29deg 31% 66%), (grandmaster 357deg 40% 72%) {
+        (candidate-master 296deg 34% 73%), (master 29deg 31% 66%), (grandmaster 357deg 40% 72%),
+        (daor 336deg 38% 74%) {
         --rating-#{$rank}: #{color.change($action, $hue: $hue, $saturation: 90%, $lightness: if($is_light_theme, $light, $dark))};
     }
 

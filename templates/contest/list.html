@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% set page_styles = ['contest'] %}
-{% from "ui-icons.html" import icon %}
+{% from "ui-icons.html" import icon, sort_icon %}
 {% from "contest/calendar-link.html" import calendar_link %}
 
 {% block meta %}
@@ -175,7 +175,7 @@
                                 <a href="{{ sort_links[key] }}#past-contests"{% if sort_order[key] %} aria-current="true"{% endif %}>
                                     {{ label }}
                                     {% if sort_order[key] %}
-                                        <span aria-hidden="true">{{ sort_order[key] }}</span>
+                                        {{ sort_icon(sort_order[key]) }}
                                         <span class="visually-hidden">{{ _('Descending') if order.startswith('-') else _('Ascending') }}</span>
                                     {% endif %}
                                 </a>

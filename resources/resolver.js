@@ -113,34 +113,34 @@
     function problemCell(record, index, first) {
         const cell = element('td', 'problem');
         let state;
-        let symbol;
+        let icon;
         let value = '';
         if (!record) {
             state = 'untried';
-            symbol = '–';
+            icon = 'minus';
         } else if (record.pending) {
             state = 'pending';
-            symbol = '?';
+            icon = 'question';
             if (record.points) value = points.format(record.points);
         } else {
             if (first) {
                 state = 'first';
-                symbol = '★';
+                icon = 'star';
             } else if (record.points === data.problems[index].points) {
                 state = 'solved';
-                symbol = '✓';
+                icon = 'check';
             } else if (record.points) {
                 state = 'partial';
-                symbol = '◐';
+                icon = 'adjust';
             } else {
                 state = 'failed';
-                symbol = '×';
+                icon = 'times';
             }
             if (data.format === 'vnoj' || state === 'partial') value = points.format(record.points);
             else if (record.time !== undefined) value = Math.floor(record.time / 60) + '′';
         }
         cell.classList.add(state);
-        const marker = element('span', '', symbol);
+        const marker = element('i', 'fa fa-' + icon);
         marker.setAttribute('aria-hidden', 'true');
         const label = state === 'failed' ? labels.failedCell : labels[state];
         const problem = element('span', 'label', data.problems[index].label);

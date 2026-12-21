@@ -5,7 +5,7 @@
         "fields": {
             "order": 1,
             "key": "problems",
-            "label": "PRoblems",
+            "label": "Problems",
             "path": "/problems/",
             "regex": "^/problem",
             "parent": null,
@@ -117,7 +117,7 @@
         "fields": {
             "order": 8,
             "key": "github",
-            "label": "Github",
+            "label": "GitHub",
             "path": "https://github.com/VNOI-Admin/OJ",
             "regex": "^https://github.com/VNOI-Admin/OJ$",
             "parent": 5,

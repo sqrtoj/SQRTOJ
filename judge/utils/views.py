@@ -64,9 +64,10 @@ def add_file_response(request, response, url_path, file_path, file_object=None):
     return response
 
 
-def paginate_query_context(request):
+def paginate_query_context(request, *, exclude=()):
     query = request.GET.copy()
-    query.setlist('page', [])
+    for key in ('page', *exclude):
+        query.pop(key, None)
     query = query.urlencode()
     if query:
         return {'page_prefix': '%s?%s&page=' % (request.path, query),
@@ -114,6 +115,7 @@ class QueryStringSortMixin(object):
     all_sorts = None
     default_sort = None
     default_desc = ()
+    transient_params = ()
 
     def get_default_sort_order(self, request):
         return self.default_sort
@@ -129,7 +131,8 @@ class QueryStringSortMixin(object):
 
     def get_sort_context(self):
         query = self.request.GET.copy()
-        query.setlist('order', [])
+        for key in ('order', *self.transient_params):
+            query.pop(key, None)
         query = query.urlencode()
         sort_prefix = '%s?%s&order=' % (self.request.path, query) if query else '%s?order=' % self.request.path
         current = self.order.lstrip('-')
@@ -138,11 +141,11 @@ class QueryStringSortMixin(object):
         links[current] = sort_prefix + ('' if self.order.startswith('-') else '-') + current
 
         order = {key: '' for key in self.all_sorts}
-        order[current] = ' \u25BE' if self.order.startswith('-') else ' \u25B4'
+        order[current] = 'descending' if self.order.startswith('-') else 'ascending'
         return {'sort_links': links, 'sort_order': order}
 
     def get_sort_paginate_context(self):
-        return paginate_query_context(self.request)
+        return paginate_query_context(self.request, exclude=self.transient_params)
 
 
 def short_circuit_middleware(view):

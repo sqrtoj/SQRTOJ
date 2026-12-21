@@ -1,11 +1,12 @@
 {% extends "user/base-users-table.html" %}
+{% from "ui-icons.html" import sort_icon %}
 
 {% block after_rank_head %}
     <th scope="col" class="header rating rating-column"{% if sort_order and sort_order.rating %}
-        aria-sort="{{ 'descending' if '▾' in sort_order.rating else 'ascending' }}"{% endif %}>
+        aria-sort="{{ sort_order.rating }}"{% endif %}>
         {% if sort_links %}<a href="{{ sort_links.rating }}">{% endif -%}
         {{ _('Rating') }}
-        {%- if sort_links %}{{ sort_order.rating }}</a>{% endif %}
+        {%- if sort_links %}{{ sort_icon(sort_order.rating) }}</a>{% endif %}
     </th>
 {% endblock %}
 
@@ -15,10 +16,10 @@
 
 {% block after_point_head %}
     <th scope="col" class="header problems"{% if sort_order and sort_order.problem_count %}
-        aria-sort="{{ 'descending' if '▾' in sort_order.problem_count else 'ascending' }}"{% endif %}>
+        aria-sort="{{ sort_order.problem_count }}"{% endif %}>
         {% if sort_links %}<a href="{{ sort_links.problem_count }}">{% endif -%}
         {{ _('Solved') }}
-        {%- if sort_links %}{{ sort_order.problem_count }}</a>{% endif %}
+        {%- if sort_links %}{{ sort_icon(sort_order.problem_count) }}</a>{% endif %}
     </th>
 {% endblock %}
 

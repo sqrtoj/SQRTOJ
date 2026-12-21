@@ -579,11 +579,6 @@ class SocialAuthMixin:
 
 
 class CustomAuthenticationForm(AuthenticationForm, SocialAuthMixin):
-    def __init__(self, *args, **kwargs):
-        super(CustomAuthenticationForm, self).__init__(*args, **kwargs)
-        self.fields['username'].widget.attrs.update({'placeholder': _('Username')})
-        self.fields['password'].widget.attrs.update({'placeholder': _('Password')})
-
     def clean(self):
         try:
             return super(CustomAuthenticationForm, self).clean()

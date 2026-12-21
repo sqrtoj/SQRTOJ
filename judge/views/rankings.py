@@ -12,6 +12,7 @@ from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin
 class ProfileRankingMixin(QueryStringSortMixin, DiggPaginatorMixin):
     context_object_name = 'users'
     paginate_by = 100
+    transient_params = ('missing', 'return_page', 'handle', 'search')
 
     def get_search_links(self):
         return reverse(self.search_route), reverse('user_search_select2_ajax')
@@ -23,12 +24,14 @@ class ProfileRankingMixin(QueryStringSortMixin, DiggPaginatorMixin):
         context = super().get_context_data(**kwargs)
         users = list(context['users'])
         offset = self.paginate_by * (context['page_obj'].number - 1)
-        context['users'] = rank_page(self.object_list, users, self.order, offset)
+        context['users'] = ranked = list(rank_page(self.object_list, users, self.order, offset))
         context['rank_search'], context['rank_suggestions'] = self.get_search_links()
         context['rank_order'] = self.order if self.order != self.default_sort else ''
         if context['rank_search'] and self.show_my_rank():
             username = self.request.user.username
-            if any(user.pk == self.request.profile.pk for user in users):
+            my_rank = next((rank for rank, user in ranked if user.pk == self.request.profile.pk), None)
+            if my_rank is not None:
+                context['my_rank'] = my_rank
                 context['my_rank_url'] = '#user-' + quote(username, safe='')
             else:
                 query = {'handle': username}

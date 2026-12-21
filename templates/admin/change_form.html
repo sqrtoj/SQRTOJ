@@ -16,8 +16,8 @@
 {% block breadcrumbs %}
     {% url opts|admin_urlname:'changelist' as list_url %}
     <div class="breadcrumbs">
-        {% if has_view_permission %}<a href="{% add_preserved_filters list_url %}">← {{ opts|admin_model_label }}</a>
-        {% else %}<a href="{% url 'admin:index' %}">← {% trans "Admin" %}</a>{% endif %}
+        {% if has_view_permission %}<a href="{% add_preserved_filters list_url %}"><i class="fa fa-arrow-left" aria-hidden="true"></i> {{ opts|admin_model_label }}</a>
+        {% else %}<a href="{% url 'admin:index' %}"><i class="fa fa-arrow-left" aria-hidden="true"></i> {% trans "Admin" %}</a>{% endif %}
     </div>
 {% endblock %}
 {% block content_title %}

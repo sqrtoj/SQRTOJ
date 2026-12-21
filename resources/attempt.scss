@@ -164,7 +164,7 @@
     }
     @media (max-width: 360px) {
         .reader-language { padding: 0; }
-        #reader-jump svg { display: none; }
+        #reader-jump .ui-icon { display: none; }
     }
     @media (max-height: 480px) {
         .reader-tools { position: static; }
@@ -285,7 +285,7 @@
     .case-row button {
         padding: var(--space-1);
         gap: var(--space-1);
-        &[aria-expanded=false] svg { transform: rotate(-90deg); }
+        &[aria-expanded=false] .ui-icon { transform: rotate(-90deg); }
     }
     .case-feedback td { padding: var(--card-pad); }
     .case-feedback pre { margin-block: var(--space-2); }
@@ -304,7 +304,7 @@
             padding: var(--space-3);
             h2, strong { font-size: var(--text-lg); }
             h2 { gap: var(--space-2); }
-            svg { width: var(--space-5); height: var(--space-5); }
+            .ui-icon { font-size: var(--space-5); }
         }
     }
     .result-metrics {

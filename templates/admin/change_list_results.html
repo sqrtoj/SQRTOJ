@@ -19,15 +19,15 @@
                                     <a href="{{ header.url_primary }}">
                                         {{ caption }}
                                         {% if header.sorted %}
-                                            <span aria-hidden="true">{% if header.ascending %}↑{% else %}↓{% endif %}{% if num_sorted_fields > 1 %}{{ header.sort_priority }}{% endif %}</span>
+                                            <span aria-hidden="true">{% if header.ascending %}<i class="fa fa-arrow-up" aria-hidden="true"></i>{% else %}<i class="fa fa-arrow-down" aria-hidden="true"></i>{% endif %}{% if num_sorted_fields > 1 %}{{ header.sort_priority }}{% endif %}</span>
                                         {% endif %}
                                     </a>
                                     {% if header.sort_priority > 1 %}
-                                        <a href="{{ header.url_toggle }}" aria-label="{% trans 'Toggle sorting' %} · {{ caption }}">⇅</a>
+                                        <a href="{{ header.url_toggle }}" aria-label="{% trans 'Toggle sorting' %} · {{ caption }}"><i class="fa fa-sort" aria-hidden="true"></i></a>
                                     {% endif %}
                                     {% if header.sorted %}
                                         <a class="sortremove" href="{{ header.url_remove }}" aria-label="{% trans 'Remove from sorting' %} · {{ caption }}"
-                                           title="{% trans 'Remove from sorting' %} · {{ caption }}">×</a>
+                                           title="{% trans 'Remove from sorting' %} · {{ caption }}"><i class="fa fa-times" aria-hidden="true"></i></a>
                                     {% endif %}
                                 </div>
                             {% else %}

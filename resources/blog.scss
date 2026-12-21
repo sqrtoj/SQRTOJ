@@ -269,7 +269,7 @@
     }
     > button { grid-column: 2; grid-row: 1 / 3; font-size: var(--text-md); padding: 0; }
     .vote-error { grid-column: 1 / -1; }
-    > button[aria-expanded=true] svg { transform: rotate(180deg); }
+    > button[aria-expanded=true] .ui-icon { transform: rotate(180deg); }
 }
 
 .post-byline {

@@ -20,9 +20,12 @@ async function inlinePage(engine, t, group, head = "") {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await page.setContent(`<!doctype html><style>${resource("administration.css")}</style>${head}
     <body class="staff change-form">
-      <main id="content"><div id="content-main"><form method="post">${group}</form></div></main>
+      <div class="staff-layout">
+        <main id="content"><div id="content-main"><form method="post">${group}</form></div></main>
+      </div>
       <template id="inline-columns"><div class="column-scroll" hidden>
-        <button type="button">Previous columns</button><button type="button">Next columns</button>
+        <button type="button" aria-label="Previous columns"><i class="fa fa-arrow-left" aria-hidden="true"></i></button>
+        <button type="button" aria-label="Next columns"><i class="fa fa-arrow-right" aria-hidden="true"></i></button>
       </div></template>
       <script>${vendor("js/vendor/jquery/jquery.js")}</script>
       <script>${vendor("js/jquery.init.js")}</script>
@@ -48,31 +51,35 @@ function problemRow(index, title, order = index + 1) {
 }
 
 for (const engine of [chromium, firefox]) {
-  test(`staff shortcuts give way to the directory before labels break in ${engine.name()}`, async (t) => {
+  test(`staff navigation keeps a single masthead and a separate desktop rail in ${engine.name()}`, async (t) => {
     const browser = await engine.launch();
     t.after(() => browser.close());
     const page = await browser.newPage();
     await page.route("**/*", (route) => route.abort());
     await page.setContent(`<!doctype html><style>${resource("administration.css")}</style>
+      <body class="staff" data-workspace>
       <header class="staff-header"><div class="staff-bar">
         <a class="staff-brand" href="/"><img width="48" height="36" alt="OJ"><span>Admin</span></a>
-        <nav class="staff-links">
-          <a href="#">Problems</a><a href="#">Submissions</a><a href="#">Contests</a><a href="#">Users</a>
-          <details class="staff-menu"><summary><svg></svg><span>All sections</span></summary>
-            <div class="menu-panel">
-              <div class="directory-search"><svg></svg><input type="search" placeholder="Find a section"></div>
-              <a href="#">Problems</a>
-            </div>
-          </details>
-        </nav>
+        <details class="staff-menu"><summary><i class="fa fa-search"></i><span>All sections</span></summary>
+          <div class="menu-panel">
+            <div class="directory-search"><i class="fa fa-search"></i><input type="search" placeholder="Find a section"></div>
+            <a href="#">Problems</a>
+          </div>
+        </details>
         <div class="staff-tools">
-          <a class="staff-site" href="#"><span>View site</span><svg></svg></a>
-          <button id="theme-toggle"><svg></svg></button>
+          <a class="staff-site" href="#"><span>View site</span><i class="fa fa-external-link"></i></a>
+          <button id="theme-toggle"><i class="fa fa-moon-o"></i></button>
           <details class="staff-account"><summary>
-            <span class="initial" data-initial="Q"></span><span class="staff-name">qa_long_handle</span><svg></svg>
+            <span class="initial" data-initial="Q"></span><span class="staff-name">qa_long_handle</span><i class="fa fa-angle-down"></i>
           </summary></details>
         </div>
-      </div></header>`);
+      </div></header>
+      <div class="staff-layout">
+        <nav class="staff-links">
+          <a href="#">Problems</a><a href="#">Submissions</a><a href="#">Contests</a><a href="#">Users</a>
+        </nav>
+        <main id="content"><h1>Problems</h1></main>
+      </div>`);
     for (const width of [1440, 1141, 960, 820, 700, 390, 320]) {
       await page.setViewportSize({ width, height: 600 });
       for (const zoom of [100, 125, 175, 200]) {
@@ -84,14 +91,20 @@ for (const engine of [chromium, firefox]) {
           const rect = await bar.locator(selector).boundingBox();
           assert(rect.x >= 0 && rect.x + rect.width <= width && rect.width >= 44 && rect.height >= 44, selector);
         }
-        if (width === 1440 && zoom === 100) assert.equal(await bar.locator(".staff-links > a:visible").count(), 4);
+        const sections = page.locator(".staff-links > a:visible");
+        assert.equal(await sections.count(), width >= 1120 ? 4 : 0);
+        if (width >= 1120) {
+          const rail = await page.locator(".staff-links").boundingBox();
+          const main = await page.locator("main").boundingBox();
+          assert(rail.x + rail.width <= main.x && rail.y >= (await bar.boundingBox()).height);
+        }
         const trigger = bar.locator(".staff-menu summary");
         await trigger.press("Enter");
         assert(await bar.locator(".menu-panel").evaluate((panel) => {
           const { left, right } = panel.getBoundingClientRect();
           const input = panel.querySelector("input");
           const start = input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft);
-          const icon = panel.querySelector("svg").getBoundingClientRect();
+          const icon = panel.querySelector(".fa-search").getBoundingClientRect();
           return left >= 16 && right <= innerWidth - 16 && start >= icon.right + 8;
         }), `directory at ${width}px and ${zoom}%`);
         await trigger.press("Enter");
@@ -535,7 +548,9 @@ for (const engine of [chromium, firefox]) {
     assert.equal(await precision.textContent({ timeout: 1000 }), longTime);
     assert.equal(await rowHeight(), initialHeight);
     await page.setViewportSize({ width: 320, height: 844 });
-    await page.waitForFunction(() => document.querySelector("[name=time]").clientWidth < 110);
+    await afterPaint(page);
+    assert(await seconds.evaluate((input) => input.scrollWidth > input.clientWidth + 1));
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert(await precision.evaluate((label) => {
       const bounds = label.getBoundingClientRect();
       const input = label.previousElementSibling.getBoundingClientRect();

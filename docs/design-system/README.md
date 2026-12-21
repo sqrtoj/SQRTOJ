@@ -17,6 +17,16 @@ to an attempt and resuming an eligible solution.
 reading its messages and separating replies from record maintenance.
 [Review 28](31-source-navigation.md) covers finding code, correcting
 identifiers and navigating to a compiler location in each submit form.
+[Review 29](32-ranking-navigation.md) covers finding people, moving between
+rankings and reading long tables.
+[Review 30](33-staff-workspace.md) covers the full administration layout,
+contextual actions, staff form navigation and the shared icon set.
+[Review 31](34-account-entry.md) covers sign-in, registration, recovery
+and two-factor authentication.
+[Review 32](35-density.md) covers density selection on public and staff screens,
+including Super Compact and touch targets.
+[Review 33](36-contest-readability.md) covers reading a 12-task contest,
+submission times, and corrections from the test site.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

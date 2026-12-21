@@ -46,35 +46,41 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 document.addEventListener('DOMContentLoaded', function () {
-    var toggle = document.getElementById('compact-toggle');
-    if (!toggle) return;
     var root = document.documentElement;
     var key = root.dataset.densityKey;
+    if (!key) return;
+    var selector = document.getElementById('compact-toggle');
 
-    function apply(compact) {
-        root.toggleAttribute('data-compact', compact);
-        toggle.setAttribute('aria-checked', String(compact));
+    function apply(value) {
+        if (value === 'compact' || value === 'super-compact') root.dataset.compact = value;
+        else delete root.dataset.compact;
+        if (selector) {
+            selector.value = root.dataset.compact || 'default';
+            selector.title = selector.labels[0].querySelector('span').textContent + ' · ' +
+                selector.selectedOptions[0].textContent;
+        }
     }
 
-    toggle.addEventListener('click', function () {
-        var compact = !root.hasAttribute('data-compact');
-        apply(compact);
-        try {
-            if (compact) localStorage.setItem(key, 'compact');
-            else localStorage.removeItem(key);
-        } catch (error) { /* The choice still applies to this page. */ }
-    });
+    if (selector) {
+        selector.addEventListener('change', function () {
+            apply(selector.value);
+            try {
+                if (selector.value === 'default') localStorage.removeItem(key);
+                else localStorage.setItem(key, selector.value);
+            } catch (error) { /* The choice still applies to this page. */ }
+        });
+        apply(root.dataset.compact);
+        selector.closest('label').hidden = false;
+    }
     window.addEventListener('storage', function (event) {
-        if (event.key === null || event.key === key) apply(event.newValue === 'compact');
+        if (event.key === null || event.key === key) apply(event.newValue);
     });
     window.addEventListener('pageshow', function (event) {
         if (!event.persisted) return;
         try {
-            apply(localStorage.getItem(key) === 'compact');
+            apply(localStorage.getItem(key));
         } catch (error) { /* Preserve this page's current layout. */ }
     });
-    apply(root.hasAttribute('data-compact'));
-    toggle.hidden = false;
 });
 
 document.addEventListener('DOMContentLoaded', function () {

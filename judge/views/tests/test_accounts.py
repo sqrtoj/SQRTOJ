@@ -2,7 +2,10 @@ from types import SimpleNamespace
 
 import pyotp
 from django.contrib.auth.models import AnonymousUser
+from django.core import mail
+from django.core.cache import cache
 from django.http import QueryDict
+from django.template.loader import render_to_string
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils.translation import override
@@ -47,7 +50,9 @@ class AccountFlowTestCase(TestCase):
         guest = self.client.get('/')
         self.assertContains(guest, 'sqrtoj.density.guest')
         self.assertContains(guest, 'id="compact-toggle"', count=1)
-        self.assertContains(guest, 'role="switch" aria-checked="false" hidden')
+        self.assertContains(guest, 'class="density-picker" hidden')
+        self.assertEqual(fromstring(guest.content).xpath('//select[@id="compact-toggle"]/option/@value'),
+                         ['default', 'compact', 'super-compact'])
         user = create_user('reader')
         self.client.force_login(user)
         for url in ['/', reverse('problem_list'), reverse('all_submissions')]:
@@ -56,7 +61,7 @@ class AccountFlowTestCase(TestCase):
                 self.assertContains(page, 'id="compact-toggle"', count=1)
                 self.assertContains(page, 'sqrtoj.density.%s' % user.pk)
                 self.assertNotContains(page, 'sqrtoj.density.guest')
-                self.assertContains(page, 'role="switch" aria-checked="false" hidden')
+                self.assertContains(page, 'value="super-compact"', count=1)
 
     def test_theme_toggle_uses_the_profile_palette_and_one_stylesheet(self):
         guest = self.client.get('/')
@@ -101,6 +106,62 @@ class AccountFlowTestCase(TestCase):
         self.assertTrue(picker.xpath('.//*[@class="timezone-failure"]//button[@type="button"]'))
         with self.settings(TIMEZONE_MAP=None):
             self.assertNotContains(self.client.get(url), 'data-zones=')
+
+    def test_account_forms_keep_the_return_path_and_optional_fields(self):
+        path = '/problems/?search=tree&order=code'
+        login = fromstring(self.client.get(reverse('auth_login'), {'next': path}).content)
+        self.assertEqual(login.xpath('//main//input[@name="next"]/@value'), [path])
+        self.assertTrue(login.xpath('//main//input[@autocomplete="current-password"]'))
+        self.assertTrue(login.xpath('//main//a[@class="auth-recovery" and @href=$url]', url=reverse('password_reset')))
+        signup = reverse('registration_register')
+        blank = fromstring(self.client.get(signup).content)
+        self.assertTrue(blank.xpath('//details[@class="optional-profile" and not(@open)]'))
+        self.assertEqual(len(blank.xpath('//main//input[@autocomplete="new-password"]')), 2)
+        bound = fromstring(self.client.post(signup, {'full_name': 'Lan', 'password1': 'discard-me'}).content)
+        self.assertTrue(bound.xpath('//details[@open]//input[@name="full_name" and @value="Lan"]'))
+        self.assertFalse(bound.xpath('//input[@type="password" and @value]'))
+
+    def test_activation_links_use_the_site_and_configured_scheme_without_remote_images(self):
+        key = 'sample-key'
+        context = {'site': SimpleNamespace(name='Local Judge', domain='judge.example.test'),
+                   'activation_key': key, 'expiration_days': 5}
+        for scheme in (None, 'https', 'http'):
+            with self.subTest(scheme=scheme):
+                data = dict(context, DMOJ_SCHEME=scheme)
+                activation_path = reverse('registration_activate', args=[key])
+                link = '%s://%s%s' % (scheme or 'https', data['site'].domain, activation_path)
+                plain = render_to_string('registration/activation_email.txt', data)
+                html = fromstring(render_to_string('registration/activation_email.html', data))
+                self.assertIn(link, plain)
+                self.assertIn(data['site'].name, plain)
+                self.assertEqual(html.xpath('//a/@href'), [link])
+                self.assertFalse(html.xpath('//img'))
+                self.assertEqual(html.xpath('//pre/text()'), [key])
+
+    @override_settings(DMOJ_PASSWORD_RESET_LIMIT_COUNT=1)
+    def test_reset_throttle_keeps_the_form_and_never_resends(self):
+        address = '192.0.2.73'
+        cache.delete('pwreset!' + address)
+        self.addCleanup(cache.delete, 'pwreset!' + address)
+        user = create_user('recovery')
+        user.email = 'reader@example.test'
+        user.set_password('test-only')
+        user.save()
+        path = reverse('password_reset')
+        response = self.client.post(path, {'email': user.email}, secure=True, REMOTE_ADDR=address)
+        self.assertRedirects(response, reverse('password_reset_done'), fetch_redirect_response=False)
+        self.assertEqual(len(mail.outbox), 1)
+        html = fromstring(mail.outbox[0].alternatives[0][0])
+        link = html.xpath('//a/@href')[0]
+        self.assertTrue(link.startswith('https://'))
+        self.assertIn(link, mail.outbox[0].body)
+        self.assertFalse(html.xpath('//img'))
+        retry = self.client.post(path, {'email': user.email}, secure=True, REMOTE_ADDR=address)
+        self.assertEqual(retry.status_code, 429)
+        page = fromstring(retry.content)
+        self.assertTrue(page.xpath('//main//form//*[@role="alert"]'))
+        self.assertTrue(page.xpath('//main//input[@name="email" and @value=$address]', address=user.email))
+        self.assertEqual(len(mail.outbox), 1)
 
     def test_invalid_activation_does_not_echo_key_in_feedback(self):
         response = self.client.get(reverse('registration_activate', args=['not-a-valid-link']))

@@ -273,6 +273,13 @@
     .solved, .editorial { font-size: var(--text-md); }
     th { white-space: nowrap; }
     th.solved, th.editorial { font-size: var(--text-sm); }
+    [data-compact="super-compact"] & td.problem-name a {
+        flex-flow: row wrap;
+        align-items: center;
+        justify-content: flex-start;
+        column-gap: var(--space-2);
+        font-size: var(--text-base);
+    }
 }
 
 @container practice (max-width: 60rem) {

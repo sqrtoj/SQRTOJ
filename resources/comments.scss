@@ -84,7 +84,6 @@
     summary {
         list-style: none;
         &::-webkit-details-marker { display: none; }
-        .ui-icon { stroke-width: 3; }
     }
     &[open] summary { background: var(--color-accent-soft); }
     > div {

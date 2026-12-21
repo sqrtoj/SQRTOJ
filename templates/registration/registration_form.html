@@ -1,8 +1,9 @@
-{% extends "base.html" %}
-{% set page_styles = ['auth'] %}
+{% extends "registration/account.html" %}
+{% set account_entry = true %}
+{% set account_wide = not oauth_only %}
 {% from "registration/fields.html" import auth_field %}
 
-{% block title_row %}{% endblock %}
+{% block account_heading %}{{ _('Create an account') }}{% endblock %}
 
 {% block media %}
     {{ form.media.css }}
@@ -16,52 +17,52 @@
     {% if form.captcha %}{{ recaptcha_init(LANGUAGE_CODE) }}{% endif %}
 {% endblock %}
 
-{% block body %}
-    <div class="auth-page auth-page--wide">
-        <section class="auth-card">
-            <h1>{{ _('Create your %(sitename)s account', sitename=SITE_NAME) }}</h1>
-            {% if not oauth_only %}
-                <form id="edit-form" method="post" class="auth-form" data-guard-submit>
-                    {% csrf_token %}
-                    {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
-                    {{ auth_field(form.username, _('Username'), 'username') }}
-                    {{ auth_field(form.email, _('Email'), 'email') }}
-                    {{ auth_field(form.full_name, _('Full name'), 'name', _('Optional')) }}
-                    <div>
-                        {{ auth_field(form.password1, _('Password'), 'new-password') }}
-                        {% if password_validators %}
-                            <details{% if form.password1.errors or form.password2.errors %} open{% endif %}>
-                                <summary>{{ _('Password requirements') }}</summary>
-                                <ul>
-                                    {% for validator in password_validators %}
-                                        <li>{{ validator.get_help_text() }}</li>
-                                    {% endfor %}
-                                </ul>
-                            </details>
-                        {% endif %}
-                    </div>
-                    {{ auth_field(form.password2, _('Confirm password'), 'new-password') }}
-                    {% include "registration/preferences.html" %}
-                    {% if form.newsletter %}
-                        <label class="auth-newsletter">{{ form.newsletter }} {{ _('Notify me about upcoming contests') }}</label>
-                        {{ form.newsletter.errors }}
-                    {% endif %}
-                    {% if form.captcha %}
-                        <div>{{ form.captcha }}{{ form.captcha.errors }}</div>
-                    {% endif %}
-                    {% if tos_url %}
-                        <div class="tos-section">
-                            {{ (_('By registering, you agree to our [Terms & Conditions][0].') + '\n\n  [0]: ' + tos_url)|markdown('flatpage', strip_paragraphs=True) }}
-                        </div>
-                    {% endif %}
-                    <button type="submit">{{ _('Create an account') }}</button>
-                </form>
+{% block account_body %}
+    {% if not oauth_only %}
+        <form id="edit-form" method="post" class="auth-form" data-guard-submit>
+            {% csrf_token %}
+            {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
+            <div class="auth-pair">
+                {{ auth_field(form.username, _('Username'), 'username') }}
+                {{ auth_field(form.email, _('Email'), 'email') }}
+            </div>
+            <div class="auth-pair">
+                {{ auth_field(form.password1, _('Password'), 'new-password') }}
+                {{ auth_field(form.password2, _('Confirm password'), 'new-password') }}
+            </div>
+            {% if password_validators %}
+                <details class="password-rules"{% if form.password1.errors or form.password2.errors %} open{% endif %}>
+                    <summary>{{ _('Password requirements') }}</summary>
+                    <ul>
+                        {% for validator in password_validators %}<li>{{ validator.get_help_text() }}</li>{% endfor %}
+                    </ul>
+                </details>
             {% endif %}
-            <div class="auth-links"><a href="{{ url('auth_login') }}">{{ _('Log in') }}</a></div>
-            {% include "registration/oauth.html" %}
-            {% if oauth_only and tos_url %}
-                <a href="{{ tos_url }}">{{ _('Terms and conditions') }}</a>
+            {% include "registration/preferences.html" %}
+            {% if form.newsletter %}
+                <label class="auth-newsletter">{{ form.newsletter }} {{ _('Notify me about upcoming contests') }}</label>
+                {{ form.newsletter.errors }}
             {% endif %}
-        </section>
+            {% if form.captcha %}
+                <div>{{ form.captcha }}{{ form.captcha.errors }}</div>
+            {% endif %}
+            {% if tos_url %}
+                <div class="tos-section">
+                    {{ (_('By registering, you agree to our [Terms & Conditions][0].') + '\n\n  [0]: ' + tos_url)|markdown('flatpage', strip_paragraphs=True) }}
+                </div>
+            {% endif %}
+            <button type="submit">{{ _('Create an account') }}</button>
+        </form>
+    {% endif %}
+    {% include "registration/oauth.html" %}
+    {% if oauth_only and tos_url %}
+        <a href="{{ tos_url }}">{{ _('Terms and conditions') }}</a>
+    {% endif %}
+{% endblock %}
+
+{% block account_links %}
+    <div class="auth-links auth-switch">
+        <span>{{ _('Already have an account?') }}</span>
+        <a href="{{ url('auth_login') }}">{{ _('Log in') }}</a>
     </div>
 {% endblock %}

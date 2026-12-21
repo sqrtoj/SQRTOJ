@@ -8,6 +8,7 @@
     <title>{% block title %}{% if subtitle %}{{ subtitle }} · {% endif %}{{ title }} · {{ SITE_NAME }} {% trans "Admin" %}{% endblock %}</title>
     <link rel="icon" href="{% static 'icons/logo.svg' %}">
     {% include "theme-preference.html" %}
+    <link rel="stylesheet" href="{% static 'libs/fontawesome/font-awesome.css' %}">
     <link rel="preload" href="{% static 'fonts/bricolage-grotesque/bricolage-grotesque-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
     {% if LANGUAGE_CODE == 'vi' %}
         <link rel="preload" href="{% static 'fonts/bricolage-grotesque/bricolage-grotesque-vietnamese-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
@@ -19,17 +20,32 @@
     <script src="{% static 'administration.js' %}" defer></script>
 </head>
 <body class="staff{% if is_popup %} popup{% endif %} {% block bodyclass %}{% endblock %}"
+      {% if not is_popup and user.is_active and user.is_staff %}data-workspace{% endif %}
       data-admin-utc-offset="{% now 'Z' %}" data-remove="{% trans 'Remove' %}" data-action="{% trans 'Choose an action' %}">
     {% if not is_popup %}
         <a href="#content" class="skip-link">{% trans "Skip to content" %}</a>
         {% admin_navigation available_apps as navigation %}
         {% include "admin/header.html" %}
     {% endif %}
+    <div class="staff-layout">
+    {% if not is_popup and user.is_active and user.is_staff and navigation.shortcuts %}
+        {% url 'admin:index' as dashboard_url %}
+        <nav class="staff-links" aria-label="{% trans 'Main navigation' %}">
+            <a href="{{ dashboard_url }}"{% if request.path == dashboard_url %} aria-current="page"{% endif %}>
+                <i class="fa fa-th-large" aria-hidden="true"></i>{% trans "Overview" %}
+            </a>
+            {% for model in navigation.shortcuts %}
+                <a href="{{ model.admin_url }}"{% if model.admin_url in request.path %} aria-current="page"{% endif %}>
+                    <i class="fa fa-{{ model.icon }}" aria-hidden="true"></i>{{ model.label }}
+                </a>
+            {% endfor %}
+        </nav>
+    {% endif %}
     <main id="content" tabindex="-1">
         <p id="staff-offline" class="errornote" role="alert" hidden>{% trans "You are offline. Your changes have not been sent. Reconnect and try again." %}</p>
         {% if not is_popup %}
             {% block breadcrumbs %}
-                <div class="breadcrumbs"><a href="{% url 'admin:index' %}">{% trans "Admin" %}</a>{% if title %} › {{ title }}{% endif %}</div>
+                <div class="breadcrumbs"><a href="{% url 'admin:index' %}">{% trans "Admin" %}</a>{% if title %} <i class="fa fa-angle-right" aria-hidden="true"></i> {{ title }}{% endif %}</div>
             {% endblock %}
         {% endif %}
         {% block messages %}
@@ -48,6 +64,7 @@
         {% block content %}{{ content }}{% endblock %}
         {% block sidebar %}{% endblock %}
     </main>
+    </div>
     {% block footer %}{% endblock %}
 </body>
 </html>

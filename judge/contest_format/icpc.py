@@ -208,32 +208,45 @@ class ICPCContestFormat(DefaultContestFormat):
             prefix = 'frozen_' if frozen else ''
             submissions_count = format_data[prefix + 'tries']
 
-            if submissions_count == 0:
+            points = format_data[prefix + 'points']
+            pending = frozen and format_data.get('is_frozen') and points != contest_problem.points
+            if not submissions_count and not pending:
                 return mark_safe('<td></td>')
 
-            # The cell will have `pending` css class if there is a new score-changing submission after the frozen time
-            state = (('pending ' if frozen and format_data['is_frozen'] else '') +
-                     ('pretest-' if self.contest.run_pretests_only and contest_problem.is_pretested else '') +
-                     ('first-solve ' if first_solves.get(str(contest_problem.id), None) == participation.id else '') +
-                     self.best_solution_state(format_data[prefix + 'points'], contest_problem.points))
+            first = points == contest_problem.points and first_solves.get(str(contest_problem.id)) == participation.id
+            state = self.best_solution_state(points, contest_problem.points)
+            if self.contest.run_pretests_only and contest_problem.is_pretested:
+                state = 'pretest-' + state
             url = reverse('contest_user_submissions',
                           args=[self.contest.key, participation.user.user.username, contest_problem.problem.code])
-
-            if frozen and format_data['is_frozen']:
-                marker, label = '?', _('Tried, pending')
-            elif first_solves.get(str(contest_problem.id)) == participation.id:
-                marker, label = '★', _('Solved first')
-            elif format_data[prefix + 'points']:
-                marker, label = '✓', _('Solved')
+            if pending:
+                state = 'pending'
+                icon, label = 'question', _('Tried, pending')
+            elif first:
+                state = 'first-solve ' + state
+                icon, label = 'star', _('Solved first')
+            elif points == contest_problem.points:
+                icon, label = 'check', _('Solved')
+            elif points:
+                icon, label = 'adjust', _('Partial score')
             else:
-                marker, label = '×', _('Tried, incorrect')
+                icon, label = 'times', _('Tried, incorrect')
+            if not submissions_count:
+                return format_html(
+                    '<td class="pending"><a href="{url}" title="{label}">'
+                    '<i class="fa fa-question" aria-hidden="true"></i>'
+                    '<span class="visually-hidden">{label}</span></a></td>',
+                    url=url, label=label,
+                )
             attempts = ngettext('%(count)d try', '%(count)d tries', submissions_count) % {'count': submissions_count}
             tries = format_html(
-                '<span><span aria-hidden="true">{0} </span><span class="visually-hidden">{1}, </span>{2}</span>',
-                marker, label, attempts,
+                '<span class="attempt-count" title="{0}, {1}">'
+                '<span class="visually-hidden">{0}, {1}</span>'
+                '<span aria-hidden="true"><i class="fa fa-{2}"></i> {3}</span></span>',
+                label, attempts, icon, submissions_count,
             )
 
-            if not format_data[prefix + 'points']:
+            if not points or pending:
                 return format_html(
                     '<td class="{state}"><a href="{url}">{tries}</a></td>',
                     state=state,

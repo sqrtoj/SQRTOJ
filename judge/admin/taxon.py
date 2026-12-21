@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.utils.translation import gettext_lazy as _
 
 
-class ProblemTaxonomyAdmin(admin.ModelAdmin):
+class ProblemGroupAdmin(admin.ModelAdmin):
     fields = ('name', 'full_name')
     list_display = ('title', 'identifier')
     search_fields = ('name', 'full_name')
@@ -14,3 +14,7 @@ class ProblemTaxonomyAdmin(admin.ModelAdmin):
     @admin.display(description=_('ID'), ordering='name')
     def identifier(self, obj):
         return obj.name
+
+
+class ProblemTypeAdmin(ProblemGroupAdmin):
+    pass

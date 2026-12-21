@@ -1,5 +1,8 @@
 // Staff templates share the public type, spacing, theme and device preferences.
 @import "tokens";
+@import "icons";
+@import "density";
+@import "account-entry";
 
 *,
 *::before,
@@ -14,23 +17,29 @@ body {
     overflow-wrap: anywhere;
     accent-color: var(--color-accent);
 }
-#content, .staff-bar {
-    max-width: calc(var(--container-max) + var(--gutter) * 2);
+.staff-layout, .staff-bar {
+    max-width: var(--container-wide);
     padding-inline: var(--gutter);
     margin-inline: auto;
 }
-#content { padding-block: var(--section-gap) var(--space-7); }
+#content {
+    min-width: 0;
+    width: 100%;
+    max-width: var(--container-max);
+    margin-inline: auto;
+    padding-block: var(--section-gap) var(--space-7);
+}
 .popup #content { padding-block: var(--space-4); }
 :where(h1, h2, h3, p, ul, ol, fieldset, pre) { margin: 0; }
 :where(h1, h2, h3, strong, b, th) { font-weight: var(--weight-semibold); }
 h1 {
     margin-bottom: var(--heading-gap);
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     font-weight: var(--weight-bold);
     letter-spacing: -.035em;
     line-height: var(--leading-2xl);
 }
-h2 { font-size: var(--text-lg); line-height: var(--leading-lg); letter-spacing: -.02em; }
+h2 { font-size: var(--text-md); line-height: var(--leading-lg); letter-spacing: -.02em; }
 h3 { font-size: var(--text-md); }
 :where(code, pre, kbd) { font-family: var(--font-mono); }
 pre { max-width: 100%; overflow: auto; }
@@ -50,16 +59,6 @@ pre { max-width: 100%; overflow: auto; }
     &:active { color: var(--color-accent-pressed); }
 }
 :where(p, .help, .readonly, .messagelist, .description) a { text-decoration: underline; }
-:where(.staff-header, .directory-search, .directory-add, .object-tools) svg {
-    width: var(--text-md);
-    height: var(--text-md);
-    flex: none;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.75;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-}
 .staff-sr-only, .skip-link:not(:focus) {
     position: absolute;
     width: 1px;
@@ -125,7 +124,7 @@ pre { max-width: 100%; overflow: auto; }
     &:hover { background: var(--color-surface-hover); color: var(--color-link); border-color: currentColor; text-decoration: none; }
     &:active { background: var(--color-accent-soft); }
 }
-:is(.object-tools .addlink, #changelist-search [type=submit], #login-form [type=submit], [type=submit].default) {
+:is(.object-tools .addlink, #login-form [type=submit], [type=submit].default) {
     color: var(--color-accent-contrast);
     background: var(--color-accent);
     border-color: transparent;
@@ -205,7 +204,7 @@ summary::-webkit-details-marker { display: none; }
 .tabular td > .errorlist { padding-block-start: var(--space-2); }
 [aria-invalid=true], .errors :where(input, select, textarea) { border-color: var(--color-danger); }
 @media (max-width: 760px) {
-    h1 { font-size: var(--text-xl); }
+    h1 { font-size: var(--text-lg); }
     #content { padding-top: var(--space-4); }
     :where(input, select, textarea) { font-size: var(--text-base); }
 }

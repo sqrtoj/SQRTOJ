@@ -1,16 +1,61 @@
 .contest-participation-operation {
     display: flex;
     align-items: center;
-    button, a { padding-inline: var(--space-2); }
+    .users-table & :is(button, a) { padding: 0; color: var(--color-text-muted); }
+    .users-table & button:hover { color: var(--color-danger); }
+    .users-table & a:hover { color: var(--color-accent); }
+}
+
+[data-rankings][data-fit] {
+    overflow: visible;
+}
+
+:is(#ranking-table[data-icpc], .ranking-legend) {
+    .full-score {
+        background: var(--verdict-ac-bg);
+        background: color-mix(in srgb, var(--verdict-ac-bg) 60%, var(--result-high));
+    }
+    .failed-score {
+        background: var(--verdict-wa-bg);
+        background: color-mix(in srgb, var(--verdict-wa-bg) 76%, var(--color-surface));
+    }
+    .first-solve { background: var(--verdict-ac); color: var(--color-surface); }
+    .partial-score, .pending { background: var(--verdict-partial-bg); color: var(--color-text); }
+    .solving-time { display: none; }
+    .solving-time-minute { font-weight: var(--weight-semibold); }
+    .attempt-count { font-size: var(--text-xs); font-weight: var(--weight-regular); }
+    .attempt-count .fa { font-size: .85em; }
+    td:is(.full-score, .failed-score, .first-solve, .pending, :has(.attempt-count)) a {
+        color: inherit;
+        line-height: 1.15;
+        text-decoration: none;
+        &:hover { box-shadow: inset 0 0 0 2px currentColor; }
+        &:focus-visible { outline-color: currentColor; outline-offset: -3px; }
+    }
 }
 
 #ranking-table, #combined-ranking-table {
-    th, td { padding: var(--row-padding) var(--space-2); }
-    th:has(a), td:has(a) { padding-block: var(--space-1); }
-    [data-compact] & :is(th, td):has(a) { padding-block: 0; }
+    font-variant-numeric: tabular-nums;
+    th, td { padding: var(--space-1) var(--space-2); }
+    th:has(a), td:has(a) { padding-block: 0; }
+    th[data-label] { padding-inline: var(--space-1); }
+    td:is(.pending, :has(.attempt-count)) { padding: 0; box-shadow: inset 1px 0 var(--color-border); }
+    tbody tr:has(.user-name):is(:hover, :focus-within, .highlight) td {
+        box-shadow: inset 0 1px var(--color-rule), inset 0 -1px var(--color-rule);
+    }
     thead { position: sticky; top: 0; z-index: 2; background: var(--color-canvas); }
+    [data-fit] & thead {
+        top: var(--standings-top, var(--nav-height));
+        @media (max-height: 24rem) { position: relative; top: 0; }
+    }
     .penalty, .user-penalty, .rank, .points, .rating-column, td:not(.user-name) a { white-space: nowrap; }
-    .user-name, .username { min-width: 10rem; }
+    .user-name, .username { min-width: 13rem; }
+    &[data-icpc] .username { width: 20%; }
+    @media (min-width: 701px) {
+        .user-name:has(.contest-participation-operation) { min-width: 18rem; }
+        .user-name-wrapper { flex-wrap: nowrap; }
+        .user-name-right:has(.contest-participation-operation) { flex-shrink: 0; max-width: 10rem; }
+    }
     .username, .user-name:not(.full-name) {
         position: sticky;
         left: 0;
@@ -27,8 +72,12 @@
     a:focus-visible, button:focus-visible { outline-offset: -2px; }
     // Let the standings use spare width for comparing problems instead of stretching the name.
     th.points[data-label], &#combined-ranking-table th.points:has(a) { width: auto; }
-    .rank, .rank-cell, .points, .user-points, .penalty { width: 1%; min-width: var(--target); }
-    .points, .user-points { min-width: 4rem; }
+    .rank, .rank-cell, .points, .user-points, .penalty, .rating-column { width: 1%; min-width: var(--target); }
+    .points:not([data-label]), .user-points { min-width: 3rem; }
+    &[data-icpc] th[data-label] { min-width: var(--target); padding-inline: 0; }
+    &[data-icpc] :is(th, td) { font-size: var(--text-sm); }
+    [data-compact] & :is(td, th) { padding-inline: var(--space-1); }
+    [data-compact] & td:is(.pending, :has(.attempt-count)) { padding-inline: 0; }
     .user-points, .user-points a { color: var(--color-text); }
     .points a, td:not(.user-name) a {
         display: flex;
@@ -41,6 +90,8 @@
     .user-name-left a { line-height: var(--leading-sm); }
     .attempt-penalty { color: var(--color-danger); font-size: var(--text-xs); }
     .pending-count { color: var(--color-text); font-size: var(--text-xs); }
+    td.pending .pending-count { font-weight: var(--weight-semibold); }
+    td.pending a { color: inherit; }
     .point-denominator, .solving-time { font-size: var(--text-xs); font-weight: var(--weight-regular); }
     .point-denominator { border-top: 1px solid var(--color-border-strong); }
     .personal-info, .start-time { display: none; }
@@ -48,9 +99,15 @@
     .disqualified { background: var(--color-danger-bg); }
     .disqualified .user-name-left { text-decoration: line-through; }
     .total-ac { font-weight: var(--weight-bold); }
+    .rank-symbol { display: none; }
 
     @media (max-width: 700px) {
-        .user-name, .username { min-width: 6rem; }
+        .user-name, .username { min-width: min(7rem, 32vw); }
+        &[data-icpc] :is(.rank, .rank-cell, .points:not([data-label]), .user-points, .penalty, .user-penalty) {
+            padding-inline: var(--space-1);
+            font-size: var(--text-xs);
+        }
+        .user-name-wrapper { gap: 0; }
         .user-name-left { font-size: var(--text-sm); }
         .user-name:not(.full-name) .user-name-wrapper, .user-name:not(.full-name) .wrap-name {
             max-width: min(10rem, 35vw);
@@ -63,8 +120,19 @@
             white-space: normal;
             overflow-wrap: anywhere;
         }
-        .points, .user-points { min-width: var(--target); }
+        .points:not([data-label]), .user-points { min-width: var(--target); }
         .rank, .rank-cell, .penalty { min-width: var(--space-6); }
+    }
+
+    @media (max-width: 360px) {
+        &[data-icpc] {
+            th.rank span:first-child { position: absolute; clip-path: inset(50%); }
+            .rank-symbol { display: inline; }
+            :is(.rank, .rank-cell) { min-width: var(--space-5); }
+            :is(.rank, .rank-cell, .points:not([data-label]), .user-points, .penalty, .user-penalty) {
+                padding-inline: 0;
+            }
+        }
     }
 }
 
@@ -85,12 +153,17 @@
 }
 
 [data-ranking-empty] a { display: inline-flex; min-height: var(--target); align-items: center; }
-.ranking-toolbar:has(+ .users [data-ranking-empty]), .users:has([data-ranking-empty]) + .ranking-legend {
+.ranking-toolbar:has(+ .users [data-ranking-empty]) > :not(.contest-ranking-controls):not(.ranking-update),
+.ranking-toolbar:has(+ .users [data-ranking-empty]) .ranking-legend {
     display: none;
 }
 .ranking-toolbar:has([data-local]) {
-    row-gap: var(--space-1);
+    gap: var(--space-1) var(--space-4);
     margin-bottom: var(--space-2);
+    .inline-search { width: min(100%, 22rem); }
+    .ranking-applied, .ranking-update { flex-basis: 100%; }
+    .contest-ranking-controls { flex: 1 1 auto; }
+    .contest-ranking-controls:has(details[open]) { flex-basis: 100%; }
     [data-my-handle] { padding-inline: var(--space-2); }
     [data-my-handle] span { font-variant-numeric: tabular-nums; }
 }
@@ -98,17 +171,31 @@
 .ranking-legend {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    align-items: center;
+    gap: var(--space-1);
     padding: 0;
-    margin: var(--space-3) 0;
+    margin: 0 0 0 auto;
     list-style: none;
     font-size: var(--text-xs);
     li {
         padding: var(--space-1) var(--space-2);
-        border: 1px solid var(--color-border);
         border-radius: var(--radius-sm);
-        &:not([class]) { background: var(--color-surface); }
+        white-space: nowrap;
+        &:not([class]) { box-shadow: inset 0 0 0 1px var(--color-border); }
     }
+}
+
+@media (max-width: 700px) {
+    .ranking-legend {
+        order: 1;
+        flex-basis: 100%;
+        li { padding-inline: var(--space-1); }
+        li:not([class]) { padding-inline: 0; box-shadow: none; }
+    }
+}
+
+@media (max-width: 380px) {
+    .ranking-legend li:not([class]) { display: none; }
 }
 
 .contest-ranking-controls, .ranking-update, .ranking-connection {
@@ -119,18 +206,20 @@
     font-size: var(--text-sm);
 }
 
-// Keep both toolbar rows in the layout while the deferred controls initialise.
+// Keep the toolbar in the layout while the deferred controls initialise.
 @media (scripting: enabled) {
     .ranking-toolbar .inline-search[data-local][hidden], .contest-ranking-controls[hidden] {
         display: flex !important;
         visibility: hidden;
     }
 }
-.contest-ranking-controls:has(> :not([hidden])), .ranking-update, .ranking-applied { margin-bottom: var(--space-3); }
+@media (max-width: 700px) {
+    .ranking-toolbar:has([data-local]) .contest-ranking-controls { flex-basis: 100%; }
+}
 .contest-ranking-controls > button, .ranking-connection button { padding-inline: var(--space-2); }
 .contest-ranking-controls [data-export] span[aria-hidden] { display: none; }
 .ranking-connection { margin-left: auto; }
-.ranking-connection span, [data-virtual-offline] { color: var(--color-danger); }
+.ranking-connection [role=status], [data-virtual-offline] { color: var(--color-danger); }
 .ranking-scroll {
     display: flex;
     gap: var(--space-1);
@@ -196,9 +285,8 @@
 @media (max-width: 560px) {
     .contest-ranking-controls { gap: var(--space-1); }
     .contest-ranking-controls:not(:has(.ranking-scroll:not([hidden]))) > .btn-ghost { margin-left: auto; }
-    .ranking-connection:has([role=status][hidden]) { display: none; }
-    .ranking-connection span { flex: 1 1 10rem; }
-    .ranking-connection + .ranking-scroll { margin-left: auto; }
+    .ranking-connection [role=status] { flex: 1 1 10rem; }
+    .ranking-connection [role=status][hidden] + button span { display: none; }
     .ranking-toolbar:has([data-local]) .inline-search {
         flex: 1 1 12rem;
         &:has(~ [data-my-handle]:not([hidden])) button { padding-inline: var(--space-2); }
@@ -211,6 +299,7 @@
         span[aria-hidden] { display: inline; }
     }
     .ranking-options summary span:empty { display: none; }
+    .contest-ranking-controls:has(.ranking-connection) [data-export] span[aria-hidden] { display: none; }
 }
 @media (max-width: 359px) {
     .contest-ranking-controls:has(.ranking-scroll:not([hidden])) [data-export] span[aria-hidden] { display: none; }

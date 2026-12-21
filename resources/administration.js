@@ -12,7 +12,7 @@
         const input = directory.querySelector('input[type=search]');
         if (!input) return;
         const empty = directory.querySelector('.directory-empty');
-        const groups = Array.from(directory.querySelectorAll('section'), section => ({
+        const groups = Array.from(directory.querySelectorAll('.directory-group'), section => ({
             section,
             rows: Array.from(section.querySelectorAll('li'), row => ({
                 row,
@@ -21,12 +21,18 @@
             })),
         }));
 
+        let opened;
         function filter() {
-            const terms = searchKey(input.value).split(/\s+/);
-            for (const {section, rows} of groups) {
+            const query = searchKey(input.value);
+            const terms = query.split(/\s+/);
+            if (query && !opened) opened = new Set(groups.filter(group => group.section.open));
+            for (const group of groups) {
+                const {section, rows} = group;
                 for (const {row, key} of rows) row.hidden = !terms.every(word => key.includes(word));
                 section.hidden = rows.every(item => item.row.hidden);
+                if (opened) section.open = query ? !section.hidden : opened.has(group);
             }
+            if (!query) opened = null;
             empty.hidden = groups.some(group => !group.section.hidden);
         }
 
@@ -39,9 +45,10 @@
                 input.value = '';
                 filter();
             } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
-                const first = directory.querySelector('li:not([hidden]) a');
+                const first = directory.querySelector('.directory-group:not([hidden]) li:not([hidden]) a');
                 if (!first) return;
                 event.preventDefault();
+                first.closest('details').open = true;
                 if (event.key === 'Enter') first.click();
                 else first.focus();
             }
@@ -52,6 +59,24 @@
             input.focus();
         });
         filter();
+    }
+
+    function directoryShortcut() {
+        const input = document.querySelector('main .directory-search input') ||
+            document.querySelector('.staff-menu .directory-search input');
+        if (!input) return;
+        const menu = input.closest('.staff-menu');
+        const hint = input.parentElement.querySelector('kbd');
+        if (hint && navigator.platform.includes('Mac')) hint.textContent = '⌘ K';
+        document.addEventListener('keydown', event => {
+            if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.shiftKey ||
+                !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k' ||
+                event.target.closest('input, textarea, select, [contenteditable], .ace_editor, [role=dialog]')) return;
+            event.preventDefault();
+            if (menu) menu.open = true;
+            input.focus();
+            input.select();
+        });
     }
 
     function tableNavigation(area, table, controls) {
@@ -98,10 +123,12 @@
                 const round = direction > 0 ? Math.floor : Math.ceil;
                 const current = round((viewport.scrollLeft + direction) / page);
                 viewport.scrollLeft = (current + direction) * page;
-                return;
+            } else {
+                const width = viewport.clientWidth - (pinned ? pinned.offsetWidth : 0);
+                viewport.scrollLeft += direction * Math.max(next.offsetWidth, width - next.offsetWidth);
             }
-            const width = viewport.clientWidth - (pinned ? pinned.offsetWidth : 0);
-            viewport.scrollLeft += direction * Math.max(next.offsetWidth, width - next.offsetWidth);
+            // A second key press can precede the browser's next scroll event.
+            updateButtons();
         }
 
         function keepFieldVisible(field) {
@@ -311,6 +338,11 @@
             section.tabIndex = -1;
             link.href = '#' + section.id;
             link.textContent = heading ? heading.textContent.trim() : picker.dataset.general;
+            if (!heading && section.matches('fieldset')) {
+                const title = document.createElement('h2');
+                title.textContent = link.textContent;
+                section.prepend(title);
+            }
             if (section.querySelector('.errorlist')) {
                 link.classList.add('invalid');
                 link.textContent += ' (!)';
@@ -405,10 +437,13 @@
         if (!all) return;
         counter?.setAttribute('role', 'status');
         const rows = form.querySelectorAll('.action-select');
+        const actions = submit.closest('.actions');
         function sync() {
             const count = form.querySelectorAll('.action-select:checked').length;
             all.indeterminate = count > 0 && count < rows.length;
             submit.disabled = !count || !select.value;
+            if (!count && actions.contains(document.activeElement)) all.focus();
+            actions.hidden = !count;
         }
         form.addEventListener('change', sync);
         form.addEventListener('click', event => {
@@ -650,7 +685,7 @@
             if (title) link.setAttribute('aria-label', title);
         });
         root.querySelectorAll('.tabular td :is(input[name]:not([type=hidden]), select[name], textarea[name])').forEach(input => {
-            if (input.labels?.length && !input.closest('.inline-check')) return;
+            if (input.labels?.length && !input.closest('.inline-check, .paired-fields')) return;
             const cell = input.closest('td');
             const header = cell.closest('table').tHead?.rows[0];
             if (!header) return;
@@ -821,7 +856,10 @@
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.dataset.direction = direction;
-                button.textContent = direction === -1 ? '↑' : '↓';
+                const arrow = document.createElement('i');
+                arrow.className = direction === -1 ? 'fa fa-arrow-up' : 'fa fa-arrow-down';
+                arrow.setAttribute('aria-hidden', 'true');
+                button.append(arrow);
                 button.addEventListener('click', () => move(row, direction, button));
                 cell.appendChild(button);
             }
@@ -839,11 +877,11 @@
     }
 
     document.querySelectorAll('.staff-directory').forEach(directorySearch);
+    directoryShortcut();
     document.querySelectorAll('.choice-search').forEach(choiceSearch);
     document.querySelectorAll('.results').forEach(area => {
         const controls = document.querySelector('.column-scroll');
         if (!controls) return;
-        document.querySelector('.actions .action-counter')?.after(controls);
         tableNavigation(area, area.querySelector('#result_list'), controls);
     });
     document.querySelectorAll('.change-form .submit-row').forEach(groupSaves);

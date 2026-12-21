@@ -1,4 +1,4 @@
 {% set source = judges.get(problem.judge) or problem.judge or _('Online Judge') %}
 <a class="tag-source" href="{{ problem.link }}" aria-label="{{ source }} · {{ problem.name }}">
-    {{ source }} <span aria-hidden="true">↗</span>
+    {{ source }} <i class="fa fa-external-link" aria-hidden="true"></i>
 </a>

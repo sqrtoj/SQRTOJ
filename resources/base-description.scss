@@ -6,9 +6,12 @@
     font-family: var(--font-ui, sans-serif);
 
     :is(p, li, dd, blockquote) a[href]:not(.button) {
-        text-decoration: underline;
-        text-underline-offset: .16em;
-        &:hover { text-decoration-thickness: 2px; }
+        font-weight: var(--weight-semibold);
+        text-decoration: none;
+        &:hover, &:focus-visible {
+            text-decoration: underline;
+            text-underline-offset: .16em;
+        }
     }
 
     p {

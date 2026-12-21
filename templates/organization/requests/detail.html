@@ -5,7 +5,7 @@
 {% block body %}
     <div class="editor-form-compact">
         <nav class="editor-links" aria-label="{{ _('Membership requests') }}">
-            <a href="{{ object.organization.get_absolute_url() }}">← {{ object.organization.name }}</a>
+            <a href="{{ object.organization.get_absolute_url() }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> {{ object.organization.name }}</a>
             {% if object.organization.is_admin(request.profile) %}
                 <a href="{{ url('organization_requests_pending' if object.state == 'P' else 'organization_requests_log', object.organization.slug) }}#request-{{ object.id }}">
                     {{ _('View requests') }}

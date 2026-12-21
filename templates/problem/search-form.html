@@ -142,7 +142,7 @@
             {% if show_types %}{{ remove_filter('show_types', types_label) }}{% endif %}
             {% if order != default_order %}
                 {% for key, label in sort_options if order.lstrip('-') == key %}
-                    {{ remove_filter('order', label ~ (' ↓' if order.startswith('-') else ' ↑')) }}
+                    {{ remove_filter('order', label ~ sort_icon(sort_order[key])) }}
                 {% endfor %}
             {% endif %}
             {% if problems or search_error %}

@@ -56,9 +56,7 @@
         <link rel="preload" href="{{ static('fonts/bricolage-grotesque/bricolage-grotesque-vietnamese-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
     {% endif %}
     {% block meta %}{% endblock %}
-    {% if not INLINE_FONTAWESOME %}
-    <link rel="stylesheet" href="{{ FONTAWESOME_CSS }}">
-    {% endif %}
+    {% include "fontawesome.html" %}
     {% set native_controls = native_controls|default(false) or request.resolver_match.url_name in (
         'home', 'problem_list', 'contest_list', 'auth_login', 'registration_register', 'password_reset', 'complete',
         'user_prepare_data', 'contest_prepare_data', 'task_status',
@@ -101,10 +99,6 @@
     {% endfor %}
     {% if not native_controls or uses_select2 %}
         <link rel="stylesheet" href="{{ static('select2-dmoj.css') }}">
-    {% endif %}
-    {% if INLINE_FONTAWESOME %}
-        {% set icon_css = static('libs/fontawesome/font-awesome.css') %}
-        <noscript><link rel="stylesheet" href="{{ icon_css }}"></noscript>
     {% endif %}
 
     {% if not private_page %}
@@ -188,13 +182,6 @@
 
 <body{% if request.in_contest and signed_in %} class="in-contest"{% endif %}>
     <a class="skip-link" href="#content">{{ _('Skip to content') }}</a>
-    <svg width="0" height="0" style="display: block">
-        <defs>
-            <clipPath id="rating-clip">
-                <circle cx="8" cy="8" r="7" />
-            </clipPath>
-        </defs>
-    </svg>
     {% if tfa_in_progress %}
         <header id="navigation">
             <div id="nav-container">
@@ -309,20 +296,6 @@
             </div>
         </footer>
     </div>
-    {% if INLINE_FONTAWESOME %}
-        {# Legacy editor media includes its own icons. Custom content may still use the old classes. #}
-        <script>
-            function loadLegacyIcons(region) {
-                if (!region.querySelector('.fa:not(.main-martor .fa)') ||
-                        document.head.querySelector('link[href*="/fontawesome/font-awesome"]')) return;
-                var legacyIcons = document.createElement('link');
-                legacyIcons.rel = 'stylesheet';
-                legacyIcons.href = {{ icon_css|htmltojs }};
-                document.head.appendChild(legacyIcons);
-            }
-            loadLegacyIcons(document);
-        </script>
-    {% endif %}
     {% if not private_page and misc_config.analytics %}
     {{ misc_config.analytics|safe }}
     {% endif %}

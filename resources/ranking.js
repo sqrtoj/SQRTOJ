@@ -192,6 +192,11 @@
         return '"' + text.replace(/"/g, '""') + '"';
     }
 
+    function pendingText(cell) {
+        var score = cell.querySelector('.pending-score');
+        return [score?.textContent, cell.querySelector('a').title].filter(Boolean).join(' · ');
+    }
+
     function download() {
         var lines = [];
         Array.from(table.rows).forEach(function (row) {
@@ -204,7 +209,9 @@
                     if (!combined) values.push(controls.dataset.fullName);
                 } else if (cell.classList.contains('user-name')) {
                     values.push(cell.dataset.username || row.id.slice(5));
-                    if (!combined) values.push(cell.querySelector('.personal-info').textContent);
+                    if (!combined) values.push(cell.querySelector('.user-name-left .personal-info')?.textContent || '');
+                } else if (cell.hasAttribute('data-pending')) {
+                    values.push(pendingText(cell));
                 } else {
                     var copy = cell.cloneNode(true);
                     copy.querySelectorAll('.solving-time').forEach(function (time) { time.remove(); });
@@ -235,6 +242,20 @@
         var previous = arrows.querySelector('[data-previous]');
         var next = arrows.querySelector('[data-next]');
         var pinned = 0;
+        var navigation = document.getElementById('navigation');
+        var timer = document.getElementById('contest-info');
+        var topOffset = 0;
+
+        // A horizontally scrolling parent prevents native sticky positioning
+        // against the page. Move only the heading on boards wider than the page.
+        function pinWideHeader() {
+            if (!table.tHead) return;
+            var bounds = region.getBoundingClientRect();
+            var height = table.tHead.offsetHeight;
+            var shift = Math.min(topOffset - bounds.top, bounds.height - height);
+            table.tHead.style.transform = shift > 0 && height + topOffset < innerHeight / 2 ?
+                'translateY(' + shift + 'px)' : '';
+        }
 
         function updateArrows() {
             var limit = region.scrollWidth - region.clientWidth;
@@ -247,7 +268,17 @@
         function measure() {
             pinned = table.querySelector('th.username')?.offsetWidth || 0;
             region.style.setProperty('--pinned-width', pinned + 'px');
-            region.style.setProperty('--heading-height', (table.tHead?.offsetHeight || 0) + 'px');
+            topOffset = (navigation?.offsetHeight || 0) + (timer?.offsetHeight || 0);
+            region.style.setProperty('--standings-top', topOffset + 'px');
+            var fits = region.scrollWidth <= region.clientWidth;
+            region.toggleAttribute('data-fit', fits);
+            if (fits) {
+                window.removeEventListener('scroll', pinWideHeader);
+                if (table.tHead) table.tHead.style.transform = '';
+            } else {
+                window.addEventListener('scroll', pinWideHeader, {passive: true});
+                pinWideHeader();
+            }
             updateArrows();
         }
 
@@ -267,21 +298,16 @@
             if (!target.closest('td, th')) return;
             var viewport = region.getBoundingClientRect();
             var rect = target.getBoundingClientRect();
-            if (!target.closest('td.user-name:not(.full-name)')) {
+            if (!target.closest('.username, td.user-name:not(.full-name)')) {
                 var start = viewport.left + pinned;
                 var end = viewport.left + region.clientWidth;
                 if (rect.left < start) region.scrollLeft += Math.floor(rect.left - start);
                 else if (rect.right > end) region.scrollLeft += Math.ceil(rect.right - end);
             }
-            if (!target.closest('thead')) {
-                var top = table.tHead.getBoundingClientRect().bottom;
-                var bottom = viewport.top + region.clientHeight;
-                if (rect.top < top) region.scrollTop += Math.floor(rect.top - top);
-                else if (rect.bottom > bottom) region.scrollTop += Math.ceil(rect.bottom - bottom);
+            var offset = topOffset;
+            if (!target.closest('thead') && table.tHead.offsetHeight + offset < innerHeight / 2) {
+                offset += table.tHead.offsetHeight;
             }
-            var header = document.getElementById('contest-info') || document.getElementById('navigation');
-            var offset = header?.getBoundingClientRect().bottom || 0;
-            rect = target.getBoundingClientRect();
             if (rect.top < offset) window.scrollBy(0, Math.floor(rect.top - offset));
             else if (rect.bottom > innerHeight) window.scrollBy(0, Math.ceil(rect.bottom - innerHeight));
         });
@@ -290,6 +316,8 @@
         function observe() {
             if (observer) {
                 observer.disconnect();
+                if (navigation) observer.observe(navigation);
+                if (timer) observer.observe(timer);
                 observer.observe(region);
                 observer.observe(table);
                 if (table.tHead) observer.observe(table.tHead);
@@ -319,7 +347,12 @@
                 var index = header.cellIndex;
                 var cell = row.cells[index];
                 var oldCell = before && before.cells[index];
-                if (!cell || !cell.textContent.trim() || (oldCell && oldCell.textContent === cell.textContent)) return;
+                if (!cell || !cell.textContent.trim() || (oldCell && oldCell.textContent === cell.textContent &&
+                    oldCell.dataset.submissionResult === cell.dataset.submissionResult)) return;
+                if (cell.hasAttribute('data-pending')) {
+                    results.push(header.dataset.label + ' ' + pendingText(cell));
+                    return;
+                }
                 var score = cell.cloneNode(true);
                 score.querySelectorAll('.solving-time, .solving-time-minute, .visually-hidden').forEach(function (time) {
                     time.remove();
@@ -392,11 +425,12 @@
         var control = active.closest('.ranking-toolbar, .contest-ranking-controls, .ranking-update, .ranking-applied');
         var frozen = next.hasAttribute('data-frozen');
         document.querySelector('[data-frozen-warning]').hidden = !frozen;
+        var frozenLegend = document.querySelector('[data-frozen-legend]');
+        if (frozenLegend) frozenLegend.hidden = !frozen;
         if (notifications) notifications.closest('label').hidden = frozen;
         var previous = table;
         var row = table.contains(active) && active.closest('tr');
         var left = region.scrollLeft;
-        var top = region.scrollTop;
         previous.replaceWith(next);
         table = next;
         register_time($(table).find('.time-with-rel'));
@@ -405,7 +439,6 @@
         update.hidden = true;
         if (!empty) announce(previous);
         region.scrollLeft = left;
-        region.scrollTop = top;
         if (row) restoreFocus(active, row);
         else if (previous.contains(active)) focusRegion();
         else if (control && !active.getClientRects().length &&

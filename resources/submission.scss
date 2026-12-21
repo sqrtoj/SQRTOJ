@@ -271,7 +271,13 @@
         font-size: var(--text-xs);
         line-height: var(--leading-sm);
         color: var(--color-text-muted);
-        span { display: block; font-size: var(--text-sm); color: var(--color-text-secondary); }
+        font-variant-numeric: tabular-nums;
+        span {
+            display: block;
+            font-size: var(--text-sm);
+            font-weight: var(--weight-semibold);
+            color: var(--color-text);
+        }
     }
     .metric-unit { font-size: var(--text-xs); color: var(--color-text-muted); }
     .sub-verdict .sub-result { display: flex; align-items: stretch; }
@@ -328,7 +334,6 @@
             &:has(.submission-popover > :nth-child(2)) { min-width: calc(var(--target) * 2); }
             &:has(.submission-popover > :nth-child(3)) { min-width: calc(var(--target) * 3); }
         }
-        summary .ui-icon { stroke-width: 3; }
         .submission-popover { width: max-content; max-width: min(15rem, 90vw); padding: var(--space-1); white-space: normal; }
         .submission-popover :is(a, button) {
             display: flex;
@@ -367,6 +372,11 @@
     [data-compact] & {
         tbody :is(th, td) { padding-block: 0; }
         thead th { padding-block: var(--space-2); }
+    }
+    [data-compact="super-compact"] & {
+        thead th { padding-block: var(--space-1); }
+        .sub-date time { line-height: 1.2; }
+        .name { font-size: var(--text-sm); }
     }
 }
 
@@ -524,8 +534,8 @@
         .submission-row {
             // A six-digit ID and a two-line timestamp share tracks with the metrics below.
             column-gap: var(--space-1);
-            grid-template-columns: minmax(3.625rem, .9fr) minmax(3rem, .95fr) var(--space-5)
-                minmax(0, 1.35fr) var(--space-3) var(--target) var(--target);
+            grid-template-columns: minmax(3.625rem, .85fr) minmax(3rem, 1.15fr) var(--space-5)
+                minmax(0, 1.2fr) var(--space-3) var(--target) var(--target);
             grid-template-areas:
                 "id date date author author tools tools"
                 "problem problem problem problem result result result"
@@ -544,8 +554,8 @@
 }
 
 @media (max-width: 430px) {
-    // Give long names the timestamp's space, with the date directly below the ID.
-    #submissions-table .submission-row:has([data-long-handle]):has(.row-actions) {
+    // Give long names and team marks the timestamp's space, with the date below the ID.
+    #submissions-table .submission-row:has([data-long-handle], .daor):has(.row-actions) {
         grid-template-areas:
             "id author author author author tools tools"
             "date date date date date tools tools"

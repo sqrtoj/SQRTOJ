@@ -1,4 +1,53 @@
 {% extends "admin/login.html" %}
-{% load i18n %}
+{% load i18n static %}
 {% block extrastyle %}{{ form.media }}{% endblock %}
-{% block content_title %}<h1>{% trans "Admin sign in" %}</h1>{% endblock %}
+{% block extrahead %}
+    <script src="{% static 'password-visibility.js' %}" defer></script>
+{% endblock %}
+{% block content %}
+    <div class="account-entry">
+        <div class="entry-mark" aria-hidden="true">
+            <img src="{% static 'icons/logo.svg' %}" width="224" height="224" alt="">
+            <strong>{{ SITE_NAME }}</strong>
+        </div>
+        <section class="auth-card" aria-labelledby="account-heading">
+            <h1 id="account-heading">{% trans "Admin sign in" %}</h1>
+            {% if user.is_authenticated %}
+                <p class="errornote" role="alert">
+                    {% blocktranslate trimmed with username=user.get_username %}
+                        You are authenticated as {{ username }}, but are not authorized to
+                        access this page. Would you like to login to a different account?
+                    {% endblocktranslate %}
+                </p>
+            {% endif %}
+            {% if form.non_field_errors %}<div class="errornote" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+            <form action="{{ app_path }}" method="post" id="login-form" class="auth-form">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next }}">
+                <div class="form-row">
+                    <label for="{{ form.username.id_for_label }}">{% trans "Username" %}</label>
+                    {{ form.username }}
+                    {{ form.username.errors }}
+                </div>
+                <div class="form-row">
+                    <label for="{{ form.password.id_for_label }}">{% trans "Password" %}</label>
+                    <div class="auth-password">
+                        {{ form.password }}
+                        <button type="button" aria-controls="{{ form.password.id_for_label }}"
+                                aria-label="{% trans 'Show password' %}" aria-pressed="false" hidden>
+                            <i class="fa fa-eye ui-icon" aria-hidden="true"></i>
+                            <i class="fa fa-eye-slash ui-icon" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    {{ form.password.errors }}
+                </div>
+                <button type="submit">{% trans "Log in" %} <i class="fa fa-arrow-right" aria-hidden="true"></i></button>
+            </form>
+            <div class="staff-login-links">
+                {% url 'admin_password_reset' as admin_reset %}
+                <a href="{% if admin_reset %}{{ admin_reset }}{% else %}{% url 'password_reset' %}{% endif %}">{% trans "Forgot your password?" %}</a>
+                <a href="{% url 'auth_login' %}">{% trans "Sign in to the site" %}</a>
+            </div>
+        </section>
+    </div>
+{% endblock %}

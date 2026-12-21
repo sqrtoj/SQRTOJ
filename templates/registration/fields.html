@@ -1,10 +1,10 @@
 {% from "ui-icons.html" import icon %}
-{% macro auth_field(field, label, autocomplete=None, hint=None) %}
+{% macro auth_field(field, label, autocomplete=None, hint=None, recovery=None) %}
     {% set attrs = {'autocomplete': autocomplete} if autocomplete else {} %}
     {% if field.errors %}
         {% set _attrs = attrs.update({'aria-invalid': 'true', 'aria-describedby': field.auto_id + '-error'}) %}
     {% endif %}
-    <div class="auth-field">
+    <div class="auth-field{% if recovery %} with-recovery{% endif %}">
         <label for="{{ field.id_for_label }}">{{ label }}{% if hint %} <small>{{ hint }}</small>{% endif %}</label>
         {% if autocomplete in ('current-password', 'new-password') %}
             <div class="auth-password">
@@ -17,6 +17,7 @@
         {% else %}
             {{ field.as_widget(attrs=attrs) }}
         {% endif %}
+        {% if recovery %}<a class="auth-recovery" href="{{ recovery }}">{{ _('Forgot your password?') }}</a>{% endif %}
         {% if field.errors %}
             <div id="{{ field.auto_id }}-error" role="alert">{{ field.errors }}</div>
         {% endif %}

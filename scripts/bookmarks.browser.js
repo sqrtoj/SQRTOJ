@@ -5,13 +5,13 @@ import { chromium, firefox } from "playwright";
 
 const script = readFileSync(new URL("../resources/problem-bookmarks.js", import.meta.url), "utf8");
 const bookmark = (code) => `<button class="bookmark" form="bookmark-form" name="save" id="bookmark-${code}"
-  value="${code}" aria-pressed="false" aria-label="Save problem · ${code}"><svg></svg></button>`;
+  value="${code}" aria-pressed="false" aria-label="Save problem · ${code}"><i class="ui-icon fa fa-bookmark-o" aria-hidden="true"></i></button>`;
 const fixture = `<!doctype html><html lang="en">
 <form id="bookmark-form" action="/problems/bookmark/?order=code" method="post" data-save="Save problem"
   data-remove="Remove" data-undo="Undo" data-saved="Saved" data-removed="Removed" data-error="Try again"
   data-missing="Unavailable" data-expired="Reload" data-offline="Offline">
   <input type="hidden" name="csrfmiddlewaretoken" value="csrf-value">
-  <input type="hidden" name="owner" value="10"><span role="status"></span><template><svg></svg></template>
+  <input type="hidden" name="owner" value="10"><span role="status"></span><template><i class="ui-icon fa fa-undo" aria-hidden="true"></i></template>
 </form>
 <table><tr><td class="problem-name">Ranges</td><td>${bookmark("ranges")}</td></tr></table>
 <div class="problem-title">${bookmark("routes")}</div></html>`;

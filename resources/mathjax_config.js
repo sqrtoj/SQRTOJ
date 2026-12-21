@@ -1,7 +1,8 @@
 (function () {
     var staticBase = window.__SQRTOJ_MATHJAX_STATIC_BASE || '/static/';
     if (document.currentScript && document.currentScript.src) {
-        staticBase = document.currentScript.src.replace(/mathjax_config\.js(?:\?.*)?$/, '');
+        // ManifestStaticFilesStorage inserts a content hash before the extension.
+        staticBase = new URL('.', document.currentScript.src).href;
     } else if (!window.__SQRTOJ_MATHJAX_STATIC_BASE && window.STATIC_URL) {
         staticBase = window.STATIC_URL;
     }

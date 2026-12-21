@@ -317,7 +317,7 @@
 {% block description %}
     {% if problem.is_suggesting %}
         <div class="alert alert-warning alert-dismissable">
-            <button type="button" class="close" aria-label="{{ _('Close') }}">×</button>
+            <button type="button" class="close" aria-label="{{ _('Close') }}">{{ icon('close', 16) }}</button>
             <b>{{ _('This problem is only a suggestion!') }}</b>
             <br>
             {{ _('This problem cannot be accessed by normal users until it is approved by an admin or staff. Please make sure that all the data for this problem is correct.') }}

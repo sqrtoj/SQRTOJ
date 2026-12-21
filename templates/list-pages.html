@@ -1,12 +1,12 @@
 <ul class="pagination" aria-label="{{ _('Pagination') }}">
     {% if page_obj.has_previous() %}
         {% if page_obj.previous_page_number() == 1 and first_page_href != None %}
-            <li><a aria-label="{{ _('Previous page') }}" href="{{ first_page_href }}">«</a></li>
+            <li><a aria-label="{{ _('Previous page') }}" href="{{ first_page_href }}"><i class="fa fa-angle-double-left" aria-hidden="true"></i></a></li>
         {% else %}
-            <li><a aria-label="{{ _('Previous page') }}" href="{{ page_prefix or '' }}{{ page_obj.previous_page_number() }}{{ page_suffix or '' }}">«</a></li>
+            <li><a aria-label="{{ _('Previous page') }}" href="{{ page_prefix or '' }}{{ page_obj.previous_page_number() }}{{ page_suffix or '' }}"><i class="fa fa-angle-double-left" aria-hidden="true"></i></a></li>
         {% endif %}
     {% else %}
-        <li class="disabled-page"><span>«</span></li>
+        <li class="disabled-page"><span><i class="fa fa-angle-double-left" aria-hidden="true"></i></span></li>
     {% endif %}
 
     {% for page in page_obj.page_range %}
@@ -24,8 +24,8 @@
     {% endfor %}
 
     {% if page_obj.has_next() %}
-        <li><a aria-label="{{ _('Next page') }}" href="{{ page_prefix or '' }}{{ page_obj.next_page_number() }}{{ page_suffix or '' }}">»</a></li>
+        <li><a aria-label="{{ _('Next page') }}" href="{{ page_prefix or '' }}{{ page_obj.next_page_number() }}{{ page_suffix or '' }}"><i class="fa fa-angle-double-right" aria-hidden="true"></i></a></li>
     {% else %}
-        <li class="disabled-page"><span>»</span></li>
+        <li class="disabled-page"><span><i class="fa fa-angle-double-right" aria-hidden="true"></i></span></li>
     {% endif %}
 </ul>

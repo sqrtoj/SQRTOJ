@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% set page_styles = ['problem'] %}
-{% from "ui-icons.html" import icon %}
+{% from "ui-icons.html" import icon, sort_icon %}
 {% from "problem/acceptance.html" import acceptance_rate %}
 {% from "problem/practice.html" import bookmark, bookmark_form, report with context %}
 
@@ -61,7 +61,7 @@
 {% endblock %}
 
 {% macro sort_link(key, text) %}
-    <a href="{{ sort_links[key] }}">{{ text }}<span aria-hidden="true">{{ sort_order[key] }}</span></a>
+    <a href="{{ sort_links[key] }}">{{ text }}{{ sort_icon(sort_order[key]) }}</a>
 {% endmacro %}
 
 {% macro column(key, text, style) %}
@@ -69,7 +69,7 @@
         {% if key in ('editorial', 'solved') %}
             <a href="{{ sort_links[key] }}" title="{{ text }}">
                 {{ icon('book' if key == 'editorial' else 'check', 18) }}
-                <span>{{ text }}</span>{{ sort_order[key] }}
+                <span>{{ text }}</span>{{ sort_icon(sort_order[key]) }}
             </a>
         {% else %}
             {{ sort_link(key, text) }}

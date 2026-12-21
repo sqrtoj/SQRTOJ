@@ -6,16 +6,27 @@
 {% block content_title %}{% endblock %}
 {% block content %}
     {% admin_navigation app_list as directory %}
-    <div id="content-main">
-        <h1>{% if app_label %}{{ title }}{% else %}{% trans "Administration" %}{% endif %}</h1>
-        {% include "admin/directory.html" %}
-    </div>
-{% endblock %}
-{% block sidebar %}
     {% get_admin_log 8 as personal for_user user %}
     {% if user.is_superuser %}{% get_admin_log 8 as recent %}{% endif %}
-    {% if recent or personal %}
+    <div id="content-main">
+        <h1>{% if app_label %}{{ title }}{% else %}{% trans "Overview" %}{% endif %}</h1>
+        {% include "admin/directory.html" %}
+    </div>
+    {% if recent or personal or directory.create_links %}
         <aside id="recent-actions">
+            {% if directory.create_links %}
+                <section class="quick-create">
+                    <h2>{% trans "Create new" %}</h2>
+                    <ul>
+                        {% for model in directory.create_links %}
+                            <li><a href="{{ model.add_url }}">
+                                <i class="fa fa-{{ model.icon }}" aria-hidden="true"></i>{{ model.label }}
+                                <i class="fa fa-plus" aria-hidden="true"></i>
+                            </a></li>
+                        {% endfor %}
+                    </ul>
+                </section>
+            {% endif %}
             {% if recent %}{% include "admin/activity.html" with entries=recent %}{% endif %}
             {% if personal %}
                 <details{% if not recent %} open{% endif %}>

@@ -107,7 +107,7 @@
             <h2 id="account" tabindex="-1">{{ _('Account') }}</h2>
             <div class="account-links">
                 <a href="{{ url('password_change') }}">{{ _('Change your password') }}</a>
-                <a href="https://www.gravatar.com/" target="_blank" rel="noopener">{{ _('Change your avatar') }} ↗</a>
+                <a href="https://www.gravatar.com/" target="_blank" rel="noopener">{{ _('Change your avatar') }} <i class="fa fa-external-link" aria-hidden="true"></i></a>
                 {% if can_download_data %}<a href="{{ url('user_prepare_data') }}">{{ _('Download your data') }}</a>{% endif %}
             </div>
             <h3>{{ _('Two-factor authentication') }}</h3>

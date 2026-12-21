@@ -52,7 +52,7 @@
                 </li>
             {% endif %}
         </ul>
-    {% else %}
+    {% elif not account_entry|default(false) %}
         <a href="{{ url('auth_login') }}{% if not private_page|default(false) %}?next={{ LOGIN_RETURN_PATH|urlencode }}{% endif %}">{{ _('Log in') }}</a>
         <a class="anon-signup" href="{{ url('registration_register') }}">{{ _('Sign up') }}</a>
     {% endif %}

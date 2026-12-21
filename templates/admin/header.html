@@ -6,45 +6,43 @@
             <img width="48" height="36" src="{% static 'icons/logo.svg' %}" alt="{{ SITE_NAME }}">
             <span>{% trans "Admin" %}</span>
         </a>
-        {% if user.is_active and user.is_staff %}
-            <nav aria-label="{% trans 'Main navigation' %}" class="staff-links">
-                {% for model in navigation.shortcuts %}
-                    <a href="{{ model.admin_url }}"{% if model.admin_url in request.path %} aria-current="page"{% endif %}>{{ model.label }}</a>
-                {% endfor %}
-                {% if navigation.groups and request.path != dashboard_url %}
-                    <details class="staff-menu">
-                        <summary aria-label="{% trans 'All sections' %}">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
-                            <span>{% trans "All sections" %}</span>
-                        </summary>
-                        <div class="menu-panel">
-                            {% include "admin/directory.html" with directory=navigation compact=True %}
-                        </div>
-                    </details>
-                {% endif %}
-            </nav>
+        {% if user.is_active and user.is_staff and navigation.groups and request.path != dashboard_url %}
+            <details class="staff-menu">
+                <summary aria-label="{% trans 'All sections' %}">
+                    <i class="fa fa-search" aria-hidden="true"></i>
+                    <span>{% trans "All sections" %}</span>
+                </summary>
+                <div class="menu-panel">
+                    {% include "admin/directory.html" with directory=navigation compact=True %}
+                </div>
+            </details>
         {% endif %}
         <div class="staff-tools">
             <a href="{% url 'home' %}" class="staff-site" aria-label="{% trans 'View site' %}">
                 <span>{% trans "View site" %}</span>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+                <i class="fa fa-external-link" aria-hidden="true"></i>
             </a>
             <button id="theme-toggle" type="button" hidden data-light="{% trans 'Switch to light mode' %}" data-dark="{% trans 'Switch to dark mode' %}">
-                <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13A9 9 0 0 1 11 3.5 9 9 0 1 0 20.5 13Z"/></svg>
-                <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+                <i class="moon fa fa-moon-o" aria-hidden="true"></i>
+                <i class="sun fa fa-sun-o" aria-hidden="true"></i>
             </button>
             {% if user.is_active and user.is_staff %}
                 <details class="staff-account">
                     <summary aria-label="{{ user.get_username }} · {% trans 'Account' %}">
                         <span class="initial" data-initial="{{ user.get_username|first|upper }}" aria-hidden="true"></span>
                         <span class="staff-name">{{ user.get_username }}</span>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+                        <i class="fa fa-angle-down" aria-hidden="true"></i>
                     </summary>
                     <div class="menu-panel">
                         <a href="{% url 'user_page' user.get_username %}">{{ user.get_username }}</a>
-                        <button id="compact-toggle" type="button" role="switch" aria-checked="false" hidden>
-                            {% trans "Compact mode" %}<span aria-hidden="true"></span>
-                        </button>
+                        <label class="density-picker" hidden>
+                            <span>{% trans "Display density" %}</span>
+                            <select id="compact-toggle" autocomplete="off">
+                                <option value="default">{% trans "Default" %}</option>
+                                <option value="compact">{% trans "Compact" %}</option>
+                                <option value="super-compact">{% trans "Super Compact" %}</option>
+                            </select>
+                        </label>
                         <form action="{% url 'set_language' %}" method="post">
                             {% csrf_token %}
                             <input type="hidden" name="next" value="{{ request.get_full_path }}">

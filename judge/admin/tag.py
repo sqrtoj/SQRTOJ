@@ -78,6 +78,7 @@ class TagGroupAdmin(NoBatchDeleteMixin, VersionAdmin):
 
 
 class TagDataInline(admin.TabularInline):
+    template = 'admin/edit_inline/fields.html'
     model = TagProblem.tag.through
     verbose_name = _('Tag Data')
     verbose_name_plural = _('Tag Data')

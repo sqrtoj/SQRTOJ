@@ -1,12 +1,17 @@
+from datetime import timedelta
 from unittest.mock import patch
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import override
 from lxml.html import fromstring
 
 from judge.contest_format.icpc import ICPCContestFormat
-from judge.models import CombinedContestRanking, Contest
+from judge.judgeapi import judge_submission
+from judge.models import CombinedContestRanking, Contest, ContestSubmission, Language, Submission, SubmissionSource
 from judge.models.tests.util import create_contest, create_contest_participation, create_contest_problem, \
     create_organization, create_user
 
@@ -147,6 +152,53 @@ class RankingDisplayTestCase(TestCase):
         self.assertRedirects(self.client.get(form.get('action'), fields),
                              reverse('user_list') + '?missing=absent#search-handle')
 
+    @patch('judge.views.user.UserList.paginate_by', 1)
+    @patch('judge.views.user.ContribList.paginate_by', 1)
+    def test_sorting_and_paging_do_not_replay_a_failed_lookup(self):
+        create_user('other')
+        for route, field in [('user_list', 'rating'), ('contributors_list', 'contribution_points')]:
+            path = reverse(route)
+            params = {'order': field, 'missing': 'stale', 'return_page': '2', 'handle': 'old', 'search': 'legacy'}
+            doc = fromstring(self.client.get(path, params).content)
+            self.assertEqual(doc.get_element_by_id('search-handle').get('value'), 'stale')
+            links = doc.xpath('//th[@aria-sort]/a/@href')
+            self.assertEqual(links, [path + '?order=-' + field])
+            pages = doc.xpath('//ul[@class="pagination"]//a[normalize-space()="2"]/@href')
+            self.assertEqual(pages, [path + '?order=' + field + '&page=2'] * 2)
+            doc = fromstring(self.client.get(path, {'search': 'legacy'}).content)
+            self.assertEqual(doc.get_element_by_id('search-handle').get('value'), 'legacy')
+
+    @patch('judge.views.user.UserList.paginate_by', 1)
+    @patch('judge.views.user.ContribList.paginate_by', 1)
+    def test_personal_position_uses_the_shared_rank_across_pages(self):
+        self.client.force_login(create_user('Hòa'))
+        for route in ('user_list', 'contributors_list'):
+            path = reverse(route)
+            first = self.client.get(path)
+            self.assertNotIn('my_rank', first.context_data)
+            second = self.client.get(path, {'page': 2})
+            self.assertEqual(second.context_data['my_rank'], 1)
+            doc = fromstring(second.content)
+            link, = doc.xpath('//a[@class="my-rank"]')
+            self.assertEqual(link.get('href'), '#user-H%C3%B2a')
+            self.assertIn('#1', link.text_content())
+            self.assertTrue(doc.xpath('//a[@href="#search-handle"]'))
+
+    def test_alias_and_public_comparison_controls_have_a_native_fallback(self):
+        solver = create_user('Runner')
+        solver.profile.username_display_override = 'Run & learn'
+        solver.profile.save(update_fields=['username_display_override'])
+        for route, other in [('user_list', 'user_contributor_redirect'),
+                             ('contributors_list', 'user_ranking_redirect')]:
+            doc = fromstring(self.client.get(reverse(route), HTTP_ACCEPT_LANGUAGE='en').content)
+            row = doc.get_element_by_id('user-Runner')
+            self.assertEqual(row.xpath('.//a[@class="user-link"]/text()'), ['Run & learn'])
+            self.assertEqual(row.xpath('.//small/text()'), ['@Runner'])
+            self.assertEqual(doc.xpath('//a[@hidden and not(@href)]/@data-other-board'), [reverse(other)])
+            self.assertTrue(doc.xpath('//th[@aria-label="User"]/button[@hidden and @data-clear-rank]'))
+            self.assertTrue(doc.xpath('//label[@class="rank-details" and @hidden]/input[@checked]'))
+            self.assertFalse(doc.xpath('//a[@class="my-rank"]'))
+
     def test_my_rank_links_to_a_listed_profile_on_the_page_without_script(self):
         solver = create_user('Runner')
         for route in ('user_list', 'contributors_list'):
@@ -244,6 +296,153 @@ class RankingDisplayTestCase(TestCase):
         self.assertEqual(list(response.context_data['my_organizations']), [hidden])
 
 
+class PendingRankingTests(TestCase):
+    fixtures = ['language_all.json']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.contest = create_contest('live', is_visible=True, format_name='icpc', show_submission_list=True)
+        cls.task = create_contest_problem(cls.contest, 'queue')
+        cls.entry = create_contest_participation(cls.contest, 'solver')
+        cls.language = Language.objects.first()
+        cls.url = reverse('contest_ranking', args=[cls.contest.key])
+
+    def submit(self, status, result=None, points=0, entry=None):
+        entry = entry or self.entry
+        submission = Submission.objects.create(
+            user=entry.user, contest_object=self.contest, problem=self.task.problem, language=self.language,
+            status=status, result=result,
+        )
+        ContestSubmission.objects.create(submission=submission, participation=entry, problem=self.task, points=points)
+        return submission
+
+    def cell(self, **params):
+        page = self.client.get(self.url, params, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertEqual(page.status_code, 200)
+        cell, = fromstring(page.content.decode()).xpath('//tr[@id="user-solver"]/td[5]')
+        return cell
+
+    def snapshot(self, points, tries, **extra):
+        self.entry.format_data = {str(self.task.pk): dict(points=points, time=3661, tries=tries, **extra)}
+        self.entry.save(update_fields=['format_data'])
+
+    def test_pending_before_scoring_and_after_completion(self):
+        for status in Submission.IN_PROGRESS_GRADING_STATUS:
+            with self.subTest(status=status):
+                submission = self.submit(status)
+                for params in ({}, {'raw': 1}):
+                    cell = self.cell(**params)
+                    self.assertEqual(cell.get('data-submission-result'), 'pending')
+                    self.assertEqual(cell.xpath('.//a/@title'), ['1 pending submission'])
+                    self.assertTrue(cell.xpath('.//i[@class="fa fa-clock-o"]'))
+                submission.delete()
+        self.snapshot(0, 0)
+        submission = self.submit('G')
+        self.assertEqual(self.cell().get('class'), 'pending')
+        Submission.objects.filter(pk=submission.pk).update(status='D', result='WA')
+        self.snapshot(0, 1)
+        cell = self.cell(raw=1)
+        self.assertEqual(cell.get('data-submission-result'), 'WA')
+        self.assertIn('1 try', cell.text_content())
+
+    def test_only_active_jobs_count_and_no_score_is_overwritten(self):
+        self.submit('CE', 'CE')
+        self.submit('IE')
+        self.submit('AB', 'AB')
+        self.submit('D', 'WA', 50)
+        self.submit('P')
+        self.submit('QU', 'AC', 100)
+        self.snapshot(50, 1)
+        cell = self.cell(raw=1)
+        self.assertEqual(cell.xpath('.//a/@title'), ['2 pending submissions'])
+        self.assertIn('50', cell.text_content())
+        self.assertNotIn('100', cell.text_content())
+        self.snapshot(100, 2)
+        cell = self.cell(raw=1)
+        self.assertEqual(cell.get('data-submission-result'), 'AC')
+        self.assertIn('first-solve', cell.classes)
+        self.assertNotIn('pending', cell.classes)
+        self.assertIn('61′', cell.text_content())
+
+    def test_restricted_board_does_not_expose_live_queue(self):
+        self.submit('G')
+        Contest.objects.filter(pk=self.contest.pk).update(show_submission_list=False)
+        cell = self.cell(raw=1)
+        self.assertFalse(cell.text_content().strip())
+        self.assertIsNone(cell.get('data-submission-result'))
+        self.client.force_login(self.entry.user.user)
+        self.submit('P', entry=create_contest_participation(self.contest, 'another'))
+        self.assertEqual(self.cell(raw=1).get('data-submission-result'), 'pending')
+        self.assertContains(self.client.get(self.url), 'data-submission-result="pending"', count=1)
+        Contest.objects.filter(pk=self.contest.pk).update(scoreboard_cache_timeout=30)
+        self.assertNotContains(self.client.get(self.url), 'data-submission-result="pending"')
+        self.client.logout()
+        self.assertNotContains(self.client.get(self.url), 'data-submission-result="pending"')
+
+    def test_frozen_board_uses_only_published_attempts(self):
+        Contest.objects.filter(pk=self.contest.pk).update(
+            frozen_last_minutes=60, end_time=timezone.now() + timedelta(minutes=15),
+        )
+        self.submit('D', 'AC', 100)
+        self.submit('G')
+        self.snapshot(100, 7, frozen_points=0, frozen_tries=2, is_frozen=True)
+        cell = self.cell(raw=1)
+        self.assertEqual(cell.get('data-submission-result'), 'pending')
+        self.assertTrue(cell.xpath('.//i[@class="fa fa-question"]'))
+        self.assertIn('2 tries', cell.text_content())
+        self.assertNotIn('7 tries', cell.text_content())
+        self.assertNotIn('61′', cell.text_content())
+        self.assertFalse(cell.xpath('.//i[@class="fa fa-clock-o"]'))
+        self.snapshot(100, 7, frozen_points=100, frozen_tries=1, frozen_time=305, is_frozen=False)
+        cell = self.cell()
+        self.assertEqual(cell.get('data-submission-result'), 'AC')
+        self.assertIn('5′', cell.text_content())
+        self.assertNotIn('61′', cell.text_content())
+
+        self.snapshot(100, 7, frozen_points=50, frozen_tries=0, frozen_time=305, is_frozen=True)
+        cell = self.cell(raw=1)
+        self.assertIn('Tried, pending', cell.text_content())
+        self.assertNotIn('0 tries', cell.text_content())
+        self.assertNotIn('61′', cell.text_content())
+        self.assertFalse(cell.xpath('.//*[@class="pending-count"]'))
+
+    def test_pending_query_does_not_scale_with_participant_count(self):
+        def count_queries():
+            with CaptureQueriesContext(connection) as captured:
+                self.assertEqual(self.cell(raw=1).get('data-submission-result'), 'pending')
+            return sum('judge_contestsubmission' in q['sql'].lower() for q in captured)
+
+        self.submit('QU')
+        before = count_queries()
+        self.assertGreater(before, 0)
+        for index in range(4):
+            self.submit('P', entry=create_contest_participation(self.contest, 'extra%d' % index))
+        self.assertEqual(count_queries(), before)
+
+    @patch('judge.judgeapi.event.post')
+    @patch('judge.judgeapi.judge_request')
+    def test_queue_refresh_only_after_acceptance_for_public_live_standings(self, request, post):
+        def enqueue(accepted=True, **kwargs):
+            post.reset_mock()
+            submission = self.submit('QU')
+            SubmissionSource.objects.create(submission=submission, source='test')
+            request.return_value = {'name': 'submission-received', 'submission-id': submission.pk} if accepted else {}
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(judge_submission(submission, **kwargs), accepted)
+                self.assertFalse(any(args[0].startswith('contest_') for args, _ in post.call_args_list))
+            return [args for args, _ in post.call_args_list if args[0].startswith('contest_')]
+
+        self.assertEqual(enqueue(), [('contest_' + self.contest.id_secret, {'type': 'update'})])
+        self.assertFalse(enqueue(accepted=False))
+        self.assertFalse(enqueue(batch_rejudge=True))
+        for flag in ('is_private', 'is_organization_private', 'is_visible', 'show_submission_list'):
+            with self.subTest(flag=flag), patch.object(self.contest, flag, not getattr(self.contest, flag)):
+                self.assertFalse(enqueue())
+        self.contest.frozen_last_minutes = 60
+        self.contest.end_time = timezone.now() + timedelta(minutes=5)
+        self.assertFalse(enqueue())
+
+
 class OrganizationRankingTestCase(TestCase):
     fixtures = ['language_all.json']
 
@@ -271,6 +470,8 @@ class OrganizationRankingTestCase(TestCase):
             self.assertContains(page, 'id="user-Runner"')
             self.assertNotContains(page, 'id="user-hidden"')
             self.assertNotContains(page, 'id="user-search"')
+            self.assertNotContains(page, 'data-clear-rank')
+            self.assertNotContains(page, 'data-other-board')
             for endpoint in (self.find, self.suggest):
                 self.assertEqual(self.client.get(endpoint, {'term': 'Runner', 'handle': 'Runner'}).status_code, 403)
         staff = create_user('staff', user_permissions=['edit_all_organization'])
@@ -279,6 +480,9 @@ class OrganizationRankingTestCase(TestCase):
             page = self.client.get(self.roster)
             self.assertContains(page, 'data-url="%s"' % self.suggest)
             self.assertContains(page, 'action="%s"' % self.find)
+            self.assertContains(page, 'data-clear-rank')
+            self.assertContains(page, '@Runner')
+            self.assertNotContains(page, 'data-other-board')
             self.assertNotContains(page, reverse('user_search_select2_ajax'))
             self.assertContains(page, 'class="my-rank"', count=int(user != staff))
             self.assertContains(page, 'class="kick-form"', count=int(user != self.member))

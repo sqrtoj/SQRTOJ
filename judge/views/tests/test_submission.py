@@ -683,6 +683,20 @@ class SubmissionHistoryTestCase(TestCase):
         self.assertEqual(best.path, reverse('contest_ranked_submissions', args=[contest.key, self.problem.code]))
         self.assertEqual(parse_qs(best.query), {'status': ['WA'], 'language': ['CPP17']})
 
+    def test_user_submission_headings_preserve_team_rank_and_escape_alias(self):
+        profile = self.solver.profile
+        profile.display_rank = 'daor'
+        profile.username_display_override = 'Team <alias>'
+        profile.save(update_fields=['display_rank', 'username_display_override'])
+        for path in (reverse('all_user_submissions', args=['river']),
+                     reverse('user_submissions', args=['ranges', 'river'])):
+            with self.subTest(path=path):
+                page = fromstring(self.client.get(path).content.decode())
+                link, = page.xpath('//h1/span[contains(@class, "daor")]/a[@class="user-link"]')
+                self.assertEqual(link.get('href'), reverse('user_page', args=['river']))
+                self.assertEqual(link.text, 'Team <alias>')
+                self.assertFalse(page.xpath('//h1//alias'))
+
     def test_fixed_user_problem_and_organization_are_preserved(self):
         self.client.force_login(self.solver)
         user = reverse('all_user_submissions', args=['river'])

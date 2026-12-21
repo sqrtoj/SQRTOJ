@@ -24,7 +24,7 @@
         &::-webkit-details-marker { display: none; }
         strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     }
-    details[open] summary svg { transform: rotate(180deg); }
+    details[open] summary .ui-icon { transform: rotate(180deg); }
     button { padding: 0; justify-content: center; }
     .contest-update-body {
         position: absolute;
@@ -78,6 +78,6 @@
     button {
         padding: 0 var(--space-2);
         flex-shrink: 0;
-        span[hidden] ~ svg:first-of-type, span:not([hidden]) ~ svg:last-of-type { display: none; }
+        span[hidden] ~ .ui-icon:first-of-type, span:not([hidden]) ~ .ui-icon:last-of-type { display: none; }
     }
 }

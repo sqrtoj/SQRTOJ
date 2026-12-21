@@ -33,7 +33,15 @@ SECTIONS = (
         'social_django.UserSocialAuth', 'social_django.Association', 'social_django.Nonce',
     )),
 )
-SHORTCUTS = ('judge.Problem', 'judge.Submission', 'judge.Contest', 'auth.User')
+SHORTCUTS = {
+    'judge.Problem': 'code',
+    'judge.Submission': 'tasks',
+    'judge.Contest': 'trophy',
+    'auth.User': 'users',
+    'judge.BlogPost': 'newspaper-o',
+    'judge.Ticket': 'life-ring',
+}
+CREATE_LINKS = ('judge.Problem', 'judge.Contest', 'judge.BlogPost', 'auth.User')
 LABELS = {
     'judge.Problem': _('Problems'),
     'auth.User': _('Users'),
@@ -123,8 +131,11 @@ def admin_navigation(apps):
         for model in app['models']:
             key = '%s.%s' % (app['app_label'], model['object_name'])
             models[key] = dict(model, label=LABELS.get(key, model['name']))
+            if key in SHORTCUTS:
+                models[key]['icon'] = SHORTCUTS[key]
 
     shortcuts = [models[key] for key in SHORTCUTS if key in models and models[key].get('admin_url')]
+    create_links = [models[key] for key in CREATE_LINKS if key in models and models[key].get('add_url')]
     groups = []
     for title, keys in SECTIONS:
         items = [models.pop(key) for key in keys if key in models]
@@ -132,7 +143,7 @@ def admin_navigation(apps):
             groups.append((title, items))
     if models:
         groups.append((_('Other sections'), list(models.values())))
-    return {'groups': groups, 'shortcuts': shortcuts}
+    return {'groups': groups, 'shortcuts': shortcuts, 'create_links': create_links}
 
 
 @register.filter

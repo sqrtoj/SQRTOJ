@@ -1,9 +1,11 @@
-{% from "ui-icons.html" import icon %}
 <li class="density-option">
-    <button id="compact-toggle" type="button" role="switch" aria-checked="false" hidden
-            aria-label="{{ _('Compact mode') }}" title="{{ _('Compact mode') }}">
-        {% if not signed_in %}{{ icon('compact') }}{% endif %}
-        <span>{{ _('Compact mode') }}</span>
-        <span class="switch-track" aria-hidden="true"></span>
-    </button>
+    <label class="density-picker" hidden>
+        <i class="fa fa-compress" aria-hidden="true"></i>
+        <span>{{ _('Display density') }}</span>
+        <select id="compact-toggle" autocomplete="off" aria-label="{{ _('Display density') }}">
+            <option value="default">{{ _('Default') }}</option>
+            <option value="compact">{{ _('Compact') }}</option>
+            <option value="super-compact">{{ _('Super Compact') }}</option>
+        </select>
+    </label>
 </li>

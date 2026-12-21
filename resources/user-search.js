@@ -7,12 +7,14 @@
     var reveal = document.getElementById('reveal-participant');
     var mine = document.querySelector('[data-my-handle]');
     var local = form && form.hasAttribute('data-local');
+    var member = region && form && !local;
+    var input = form && form.elements.handle;
     var rows = function () { return Array.from(region.querySelectorAll('tr[id^="user-"]')); };
     var username = function (row) { return row.id.slice(5); };
 
     function findRow(handle) {
         var row = document.getElementById('user-' + handle);
-        if (row && region.contains(row)) return row;
+        if (row && row.matches('tr') && region.contains(row)) return row;
         var term = handle.toLowerCase();
         return rows().find(function (item) { return username(item).toLowerCase() === term; });
     }
@@ -27,10 +29,104 @@
         region.querySelectorAll('tr.highlight').forEach(function (row) { row.classList.remove('highlight'); });
     }
 
+    function rankingAddress(hash) {
+        var url = new URL(location.href);
+        if (member) {
+            ['missing', 'return_page', 'handle', 'search'].forEach(function (key) { url.searchParams.delete(key); });
+        }
+        url.hash = hash;
+        if (url.href !== location.href) history.replaceState(history.state, '', url);
+    }
+
+    function memberNavigation() {
+        var clear = region.querySelector('[data-clear-rank]');
+        var related = document.querySelector('[data-other-board]');
+        var details = document.querySelector('.rank-details');
+        // replaceState can leave the original :target styled after clearing the selection.
+        region.querySelector('table').classList.add('rank-ready');
+        var sorts = Array.from(region.querySelectorAll('thead a'), function (link) {
+            return {link: link, href: link.getAttribute('href'), order: new URL(link.href).searchParams.get('order')};
+        });
+
+        function lookup(path, handle, order) {
+            var url = new URL(path, location.href);
+            url.searchParams.set('handle', handle);
+            if (order) url.searchParams.set('order', order);
+            url.searchParams.set('return_page', order ? form.elements.return_page.value : '1');
+            return url.href;
+        }
+
+        function select(handle) {
+            clear.hidden = !handle;
+            clear.querySelector('span').textContent = handle;
+            clear.setAttribute('aria-label', clear.title + ' ' + handle);
+            sorts.forEach(function (sort) {
+                sort.link.href = handle ? lookup(form.action, handle, sort.order) : sort.href;
+                if (handle) sort.link.setAttribute('aria-describedby', 'selected-handle');
+                else sort.link.removeAttribute('aria-describedby');
+            });
+            if (related) {
+                related.hidden = !handle;
+                related.querySelector('strong').textContent = handle;
+                if (handle) related.href = lookup(related.dataset.otherBoard, handle);
+                else related.removeAttribute('href');
+            }
+        }
+
+        function reset() {
+            clearHighlight();
+            select('');
+            rankingAddress('');
+        }
+
+        function guardLookup(event) {
+            if (navigator.onLine || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            feedback.textContent = feedback.dataset.offline;
+            input.focus();
+        }
+
+        if (region.querySelector('td.member-details > div > *')) {
+            var toggle = details.querySelector('input');
+            var key = 'sqrtoj.rankDetails';
+            try { toggle.checked = sessionStorage.getItem(key) !== 'hide'; } catch (error) { /* Optional. */ }
+            details.hidden = false;
+            region.classList.toggle('hide-details', !toggle.checked);
+            toggle.addEventListener('change', function () {
+                region.classList.toggle('hide-details', !toggle.checked);
+                try { sessionStorage.setItem(key, toggle.checked ? 'show' : 'hide'); } catch (error) { /* Optional. */ }
+            });
+        }
+        sorts.forEach(function (sort) { sort.link.addEventListener('click', guardLookup); });
+        if (related) related.addEventListener('click', guardLookup);
+        document.querySelector('.my-rank:not([href^="#"])')?.addEventListener('click', guardLookup);
+        clear.addEventListener('click', function () {
+            reset();
+            clearFeedback();
+            input.value = '';
+            input.focus();
+        });
+        input.addEventListener('input', function () {
+            if (!clear.hidden || location.hash || input.hasAttribute('aria-invalid') || input.defaultValue) reset();
+        });
+        return select;
+    }
+
     function showParticipant(handle, focus) {
         clearHighlight();
         var row = findRow(handle);
-        if (local) {
+        if (member) {
+            stopLookup();
+            clearFeedback();
+            input.list?.replaceChildren();
+            input.value = row ? username(row) : handle;
+            selectMember(row ? username(row) : '');
+            if (!row) {
+                feedback.textContent = form.dataset.moved;
+                input.focus();
+                return;
+            }
+        } else if (local) {
             if (focus) {
                 clearFeedback();
                 input.value = row ? username(row) : handle;
@@ -51,20 +147,33 @@
         }
         if (!row || row.hidden) return;
         var hash = (local ? '#!' : '#user-') + encodeURIComponent(username(row));
-        if (hash !== location.hash) history.replaceState(history.state, '', hash);
+        rankingAddress(hash);
         row.classList.add('highlight');
         if (!focus) return;
         var link = row.querySelector('.user-name a, .user-name .wrap-name');
         if (!link) row.tabIndex = -1;
-        (link || row).scrollIntoView({block: 'center', inline: 'nearest'});
+        var target = link || row;
+        target.focus({preventScroll: true});
         region.scrollLeft = 0;
-        (link || row).focus({preventScroll: true});
+        // Firefox can scroll the search field back into view at the end of Enter.
+        requestAnimationFrame(function () {
+            if (document.activeElement === target) {
+                target.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+            }
+        });
     }
 
     function jump() {
         var handle = fragmentHandle();
         if (handle) showParticipant(handle, true);
-        else clearHighlight();
+        else if (!member || location.hash !== '#search-handle') {
+            clearHighlight();
+            if (member) {
+                selectMember('');
+                clearFeedback();
+                input.value = input.defaultValue;
+            }
+        }
     }
 
     function setScrollable() {
@@ -72,6 +181,7 @@
         else if (document.activeElement === region) region.tabIndex = -1;
         else region.removeAttribute('tabindex');
     }
+    var selectMember = member && memberNavigation();
     if (region) {
         if (window.ResizeObserver) new ResizeObserver(setScrollable).observe(region);
         region.addEventListener('ranking:updated', setScrollable);
@@ -79,11 +189,10 @@
         window.addEventListener('hashchange', jump);
         // Native fragment navigation runs after deferred scripts and can reset focus.
         window.addEventListener('pageshow', function (event) {
-            if (!event.persisted) requestAnimationFrame(jump);
+            if (!event.persisted && (!member || fragmentHandle())) requestAnimationFrame(jump);
         });
     }
     if (!form) return;
-    var input = form.elements.handle;
     var timer;
     var request;
 
@@ -132,7 +241,6 @@
         function updateParticipants(event) {
             var empty = Boolean(region.querySelector('[data-ranking-empty]'));
             form.hidden = empty;
-            form.closest('.ranking-toolbar').hidden = empty;
             if (empty) clearFeedback();
             if (input.list) input.list.replaceChildren();
             if (mine) {

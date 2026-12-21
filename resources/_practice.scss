@@ -17,8 +17,11 @@
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
     &:hover, &[aria-current] { color: var(--color-accent); }
-    &[aria-current] .ui-icon:first-child { fill: currentColor; }
 }
+
+// The filled bookmark is the selected state in Font Awesome.
+.saved-link[aria-current] .fa-bookmark-o::before,
+.bookmark[aria-pressed=true] .fa-bookmark-o::before { content: "\f02e"; }
 
 #bookmark-form { margin: 0; padding: 0; }
 .bookmark.btn-ghost {
@@ -28,7 +31,6 @@
     color: var(--color-text-muted);
     scroll-margin-top: calc(var(--nav-height) + var(--space-4));
     &[aria-pressed=true], &:hover, &:has(.bookmark-undo) { color: var(--color-accent); }
-    &[aria-pressed=true] .ui-icon { fill: currentColor; }
     &[aria-busy] { cursor: wait; color: var(--color-text-muted); }
     &:has(.bookmark-undo) .ui-icon:first-child { display: none; }
 }

@@ -8,7 +8,7 @@
 {% endmacro %}
 
 {% block body %}
-    <div class="editor-links"><a href="{{ organization.get_absolute_url() }}">← {{ organization.name }}</a></div>
+    <div class="editor-links"><a href="{{ organization.get_absolute_url() }}"><i class="fa fa-arrow-left" aria-hidden="true"></i> {{ organization.name }}</a></div>
     <div class="organization-usage u-stack">
         <dl class="profile-stats">
             <div><dt>{{ _('Available free credits (reset each month): ') }}</dt><dd>{{ balance(monthly_credit) }}</dd></div>

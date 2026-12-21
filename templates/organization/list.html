@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "ui-icons.html" import icon %}
+{% from "ui-icons.html" import icon, sort_icon %}
 {% set page_styles = ['users'] %}
 
 {% block title_ruler %}{% endblock %}
@@ -17,8 +17,8 @@
                 <thead>
                     <tr>
                         {% for key, label in [('name', _('Name')), ('performance_points', _('Points')), ('member_count', _('Members'))] %}
-                            <th scope="col"{% if sort_order[key] %} aria-sort="{{ 'descending' if '▾' in sort_order[key] else 'ascending' }}"{% endif %}>
-                                <a href="{{ sort_links[key] }}#{{ section }}">{{ label }}{{ sort_order[key] }}</a>
+                            <th scope="col"{% if sort_order[key] %} aria-sort="{{ sort_order[key] }}"{% endif %}>
+                                <a href="{{ sort_links[key] }}#{{ section }}">{{ label }}{{ sort_icon(sort_order[key]) }}</a>
                             </th>
                         {% endfor %}
                     </tr>

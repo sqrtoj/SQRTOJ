@@ -57,7 +57,8 @@ for (const engine of [chromium, firefox]) {
         ? '<a href="#">Đăng nhập</a><a class="anon-signup" href="#">Đăng ký</a>'
         : `<button id="user-menu-toggle" aria-expanded="false" aria-controls="user-menu">Q</button>
            <ul id="user-menu">${'<li><a href="#">Bài nộp của tôi</a></li>'.repeat(8)}
-           <li><button id="compact-toggle"><span>Chế độ thu gọn</span><span class="switch-track"></span></button></li></ul>`;
+           <li><label class="density-picker"><span>Mật độ hiển thị</span><select id="compact-toggle">
+           <option>Siêu gọn</option></select></label></li></ul>`;
       await page.setContent(`<!doctype html><style>${styles[0]}</style>
         <nav id="navigation"><div id="nav-container">
           <a class="site-brand" href="#">OJ</a>

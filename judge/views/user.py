@@ -14,7 +14,7 @@ from django.db.models import F, FilteredRelation, Prefetch, Q
 from django.db.models.expressions import Value
 from django.db.models.functions import Coalesce
 from django.forms import Form
-from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
@@ -531,8 +531,9 @@ class CustomPasswordResetView(PasswordResetView):
         key = f'pwreset!{request.META["REMOTE_ADDR"]}'
         cache.add(key, 0, timeout=settings.DMOJ_PASSWORD_RESET_LIMIT_WINDOW)
         if cache.incr(key) > settings.DMOJ_PASSWORD_RESET_LIMIT_COUNT:
-            return HttpResponse(_('You have sent too many password reset requests. Please try again later.'),
-                                content_type='text/plain', status=429)
+            form = self.get_form()
+            form.add_error(None, _('You have sent too many password reset requests. Please try again later.'))
+            return self.render_to_response(self.get_context_data(form=form), status=429)
 
         self.extra_email_context = {
             'misc_config': request.misc_config,

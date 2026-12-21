@@ -263,22 +263,6 @@ $(function () {
         if (prompt && (!navigator.onLine || !window.confirm(prompt))) event.preventDefault();
     }, true);
 
-    document.querySelectorAll('.auth-password button').forEach(function (button) {
-        var input = document.getElementById(button.getAttribute('aria-controls'));
-        if (!input || input.type !== 'password') return;
-        function reveal(visible) {
-            input.type = visible ? 'text' : 'password';
-            button.setAttribute('aria-pressed', String(visible));
-        }
-        function mask() { reveal(false); }
-        button.hidden = false;
-        button.addEventListener('click', function () { reveal(input.type === 'password'); });
-        input.form.addEventListener('submit', mask);
-        input.form.addEventListener('reset', mask);
-        window.addEventListener('pagehide', mask);
-        document.addEventListener('visibilitychange', function () { if (document.hidden) mask(); });
-    });
-
     var networkStatus = document.getElementById('network-status');
     if (networkStatus) {
         var interrupted = document.createElement('p');
@@ -292,9 +276,7 @@ $(function () {
         }
         document.addEventListener('submit', function (event) {
             var form = event.target;
-            if (form.matches('form[role=search]:not(#user-search)') ||
-                (form.matches('.auth-form[data-guard-submit]') && !navigator.onLine &&
-                    networkStatus.getBoundingClientRect().bottom < 0)) {
+            if (form.matches('form[role=search]:not(#user-search), .auth-form[data-guard-submit]')) {
                 protectOffline(event, form);
             }
         });
@@ -330,7 +312,6 @@ if (!Date.now) {
 $(document).on('martor:preview', function (event, content) { registerScrollRegions(content[0]); });
 
 function prepareDiscussionContent(content) {
-    window.loadLegacyIcons?.(content);
     registerScrollRegions(content);
     if (window.add_code_copy_buttons) window.add_code_copy_buttons($(content));
     window.sqrtojTypeset?.(content);

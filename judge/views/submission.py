@@ -25,6 +25,7 @@ from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import DetailView, ListView
 
 from judge.highlight_code import source_listing
+from judge.jinja2.reference import link_user
 from judge.models import Contest, Language, Problem, ProblemTranslation, Profile, Submission
 from judge.models.problem import ProblemTestcaseResultAccess, SubmissionSourceAccess
 from judge.utils.infinite_paginator import InfinitePaginationMixin
@@ -145,9 +146,7 @@ class SubmissionDetailBase(LoginRequiredMixin, TitleMixin, SubmissionMixin, Deta
             'problem': format_html('<a href="{0}">{1}</a>',
                                    reverse('problem_detail', args=[submission.problem.code]),
                                    submission.problem.translated_name(self.request.LANGUAGE_CODE)),
-            'user': format_html('<a href="{0}">{1}</a>',
-                                reverse('user_page', args=[submission.user.user.username]),
-                                submission.user.display_name),
+            'user': link_user(submission.user),
         })
 
 
@@ -734,8 +733,8 @@ class UserMixin(object):
     def dispatch(self, request, *args, **kwargs):
         if 'user' not in kwargs:
             raise ImproperlyConfigured('Must pass a user')
-        self.profile = get_object_or_404(Profile, user__username=kwargs['user'])
-        self.username = kwargs['user']
+        self.profile = get_object_or_404(Profile.objects.select_related('user', 'display_badge'),
+                                         user__username=kwargs['user'])
         return super().dispatch(request, *args, **kwargs)
 
 
@@ -769,10 +768,7 @@ class AllUserSubmissions(ConditionalUserTabMixin, UserMixin, SubmissionsListBase
     def get_content_title(self):
         if self.is_own:
             return _('All my submissions')
-        return mark_safe(escape(_('All submissions by %s')) % (
-            format_html('<a href="{1}">{0}</a>', self.profile.display_name,
-                        reverse('user_page', args=[self.username])),
-        ))
+        return mark_safe(escape(_('All submissions by %s')) % link_user(self.profile))
 
     def get_my_submissions_page(self):
         if self.request.user.is_authenticated:
@@ -899,8 +895,7 @@ class UserProblemSubmissions(ConditionalUserTabMixin, UserMixin, ProblemSubmissi
                                        reverse('problem_detail', args=[self.problem.code])),
             })
         return mark_safe(escape(_("%(user)s's submissions for %(problem)s")) % {
-            'user': format_html('<a href="{1}">{0}</a>', self.profile.display_name,
-                                reverse('user_page', args=[self.username])),
+            'user': link_user(self.profile),
             'problem': format_html('<a href="{1}">{0}</a>', self.problem_name,
                                    reverse('problem_detail', args=[self.problem.code])),
         })
@@ -1076,8 +1071,7 @@ class UserAllContestSubmissions(ForceContestMixin, AllUserSubmissions):
                                        reverse('contest_view', args=[self.contest.key])),
             })
         return mark_safe(escape(_("%(user)s's submissions in %(contest)s")) % {
-            'user': format_html('<a href="{1}">{0}</a>', self.profile.display_name,
-                                reverse('user_page', args=[self.username])),
+            'user': link_user(self.profile),
             'contest': format_html('<a href="{1}">{0}</a>', self.contest.name,
                                    reverse('contest_view', args=[self.contest.key])),
         })
@@ -1114,16 +1108,14 @@ class UserContestSubmissions(ForceContestMixin, UserProblemSubmissions):
     def get_content_title(self):
         if self.problem.is_accessible_by(self.request.user):
             return mark_safe(escape(_("{user}'s submissions for {problem} in {contest}")).format(
-                user=format_html('<a href="{1}">{0}</a>', self.profile.display_name,
-                                 reverse('user_page', args=[self.username])),
+                user=link_user(self.profile),
                 problem=format_html('<a href="{1}">{0}</a>', self.problem_name,
                                     reverse('problem_detail', args=[self.problem.code])),
                 contest=format_html('<a href="{1}">{0}</a>', self.contest.name,
                                     reverse('contest_view', args=[self.contest.key])),
             ))
         return mark_safe(escape(_("{user}'s submissions for problem {label} in {contest}")).format(
-            user=format_html('<a href="{1}">{0}</a>', self.profile.display_name,
-                             reverse('user_page', args=[self.username])),
+            user=link_user(self.profile),
             label=self.get_problem_label(self.problem),
             contest=format_html('<a href="{1}">{0}</a>', self.contest.name,
                                 reverse('contest_view', args=[self.contest.key])),

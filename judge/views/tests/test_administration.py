@@ -32,6 +32,14 @@ class StaffWorkspaceTests(TestCase):
     def setUp(self):
         self.client.force_login(self.owner)
 
+    def test_admin_sign_in_identifies_the_account_without_staff_access(self):
+        self.client.force_login(create_user('student'))
+        response = self.client.get(self.change, follow=True, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertContains(response, 'authenticated as student')
+        self.assertContains(response, 'name="next" value="%s"' % self.change)
+        self.assertContains(response, 'id="login-form"')
+        self.assertNotContains(response, 'class="staff-links"')
+
     def test_date_controls_only_load_with_django_shortcuts(self):
         page = self.client.get(self.change)
         self.assertContains(page, 'admin/js/admin/DateTimeShortcuts.js', count=1)

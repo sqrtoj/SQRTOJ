@@ -14,15 +14,15 @@
 {% block body %}
     {% set search_here = contest or ranking %}
     {% if (page_obj and page_obj.has_other_pages()) or rank_search or search_here %}
-        <div class="ranking-toolbar">
+        <div class="ranking-toolbar{% if rank_search %} member-toolbar{% endif %}">
             {% if rank_search or search_here %}
                 {% set search_label = _('Find a participant') if search_here else _('Find a member') if organization else _('Find user') %}
                 {% set missing = not search_here and 'missing' in request.GET %}
-                {% set handle = request.GET.get('missing' if missing else 'handle', '') %}
+                {% set handle = request.GET.get('missing' if missing else 'handle', request.GET.get('search', '') if rank_search else '') %}
                 <form class="inline-search" id="user-search" role="search" aria-label="{{ search_label }}"
                       {% if search_here %}hidden data-local="true" data-missing="{{ _('No matching participant.') }}"
                       data-filtered="{{ _('This participant is hidden by the organization filter.') }}"
-                      {% else %}data-url="{{ rank_suggestions }}"
+                      {% else %}data-url="{{ rank_suggestions }}" data-moved="{{ _('Not on this page. Search for this handle again.') }}"
                       action="{{ rank_search }}"{% endif %}>
                     {% if rank_search %}<input type="hidden" name="return_page" value="{{ page_obj.number }}">{% endif %}
                     {% if rank_order %}<input type="hidden" name="order" value="{{ rank_order }}">{% endif %}
@@ -38,9 +38,22 @@
                         {{ _('My rank') }} <span></span>
                     </button>
                 {% elif my_rank_url %}
-                    <a class="my-rank" href="{{ my_rank_url }}">{{ icon('user', 18) }} {{ _('My rank') }}</a>
+                    <a class="my-rank" href="{{ my_rank_url }}">
+                        {{ icon('user', 18) }} {{ _('My rank') }}{% if my_rank %} <strong>#{{ my_rank }}</strong>{% endif %}
+                    </a>
                 {% endif %}
                 {% include "user/search-feedback.html" %}
+                {% if rank_search %}
+                    {% if other_board %}
+                        <a class="rank-related" data-other-board="{{ other_board[0] }}" hidden>
+                            <strong></strong> {{ icon('arrow', 16) }} {{ other_board[1] }}
+                        </a>
+                    {% endif %}
+                    <label class="rank-details" hidden>
+                        <input type="checkbox" checked autocomplete="off">
+                        <span>{{ _('Full name') if organization else _('Full name and organizations') }}</span>
+                    </label>
+                {% endif %}
                 {% if search_here %}
                     <button type="button" id="reveal-participant" class="button btn-secondary" hidden>{{ _('Clear filter and find') }}</button>
                     <noscript>{{ _('Use your browser’s Find command to locate a participant in the standings.') }}</noscript>
@@ -49,16 +62,19 @@
             {% if page_obj and page_obj.has_other_pages() %}
                 {% include "list-pages.html" %}
             {% endif %}
+            {% block ranking_controls %}{% endblock %}
         </div>
     {% endif %}
 
     <div class="users{% if not search_here %} member-list{% endif %}">
-        {% block before_users_table %}{% endblock %}
         <div class="h-scrollable-table" role="region" aria-label="{{ title }}" data-rankings tabindex="0">
             {% block users_table %}{% endblock %}
         </div>
     </div>
-    {% if page_obj and page_obj.has_other_pages() %}
-        <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>
+    {% if page_obj and (page_obj.has_other_pages() or (rank_search and users|length > 12)) %}
+        <div class="bottom-pagination-bar{% if rank_search %} ranking-footer{% endif %}">
+            {% if rank_search %}<a href="#search-handle">{{ icon('up', 16) }} {{ search_label }}</a>{% endif %}
+            {% if page_obj.has_other_pages() %}{% include "list-pages.html" %}{% endif %}
+        </div>
     {% endif %}
 {% endblock %}

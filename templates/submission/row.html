@@ -21,8 +21,8 @@
     <td class="sub-date" role="cell">
         <time datetime="{{ submission.date.isoformat() }}" data-day="{{ submission.date|date('Y-m-d') }}"
               title="{{ submission.date|date('Y-m-d H:i:s T') }}">
-            {{ submission.date|date('d/m/Y' if LANGUAGE_CODE == 'vi' else 'Y-m-d') }}
             <span>{{ submission.date|date('H:i:s') }}</span>
+            {{ submission.date|date('d/m/Y' if LANGUAGE_CODE == 'vi' else 'Y-m-d') }}
         </time>
     </td>
     <td class="sub-author" role="cell"{% if submission.user.user.username|length > 8 %} data-long-handle{% endif %}>{{ link_user(submission.user) }}</td>

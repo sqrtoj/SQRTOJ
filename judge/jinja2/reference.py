@@ -45,12 +45,10 @@ def get_user_rating(username, data):
         rating_css = rating_class(rating)
         rate_box = Element('span', {'class': 'rate-box ' + rating_css})
         rate_box.append(Element('span', {'style': 'height: %.3fem' % rating_progress(rating)}))
-        user = Element('span', {'class': 'rating ' + rating_css})
-        user.text = username
         element.append(rate_box)
-        element.append(user)
-    else:
-        element.text = username
+    user = Element('span', {'class': Profile.get_user_css_class(*data)})
+    user.text = username
+    element.append(user)
     return element
 
 
@@ -201,7 +199,7 @@ def link_user(user):
     else:
         display_badge_img = ''
 
-    return mark_safe(f'<span class="{profile.css_class}">'
+    return mark_safe(f'<span class="{escape(profile.css_class)}">'
                      f'<a class="user-link" href="{escape(reverse("user_page", args=[user.username]))}">'
                      f'{escape(profile.display_name)}</a>{display_badge_img}</span>')
 

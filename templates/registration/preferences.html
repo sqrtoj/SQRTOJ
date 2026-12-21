@@ -1,34 +1,51 @@
-<div class="timezone-picker"{% if not form.is_bound %} data-detect{% elif form.timezone.errors %} data-entered="{{ form.timezone.value() or '' }}"{% endif %}>
-    {{ auth_field(form.timezone, _('Timezone')) }}
-    <p class="field-error" id="timezone-invalid" role="alert" hidden>{{ _('Choose a time zone from the list.') }}</p>
-    {% if TIMEZONE_MAP %}
-        <details hidden data-zones="{{ static('libs/timezone-map/timezone-picker.json') }}">
-            <summary>{{ _('pick from map') }}</summary>
-            <div class="timezone-preview">
-                <p role="status">{{ _('Loading...') }}</p>
-                <div hidden class="timezone-failure">
-                    <p role="alert">{{ _('Unable to load the map. Choose a time zone above.') }}</p>
-                    <button type="button" class="button btn-secondary">{{ _('Try again') }}</button>
+<div class="auth-pair">
+    <div class="timezone-picker"{% if not form.is_bound %} data-detect{% elif form.timezone.errors %} data-entered="{{ form.timezone.value() or '' }}"{% endif %}>
+        {{ auth_field(form.timezone, _('Timezone')) }}
+        <p class="field-error" id="timezone-invalid" role="alert" hidden>{{ _('Choose a time zone from the list.') }}</p>
+        {% if TIMEZONE_MAP %}
+            <details hidden data-zones="{{ static('libs/timezone-map/timezone-picker.json') }}">
+                <summary>{{ _('pick from map') }}</summary>
+                <div class="timezone-preview">
+                    <p role="status">{{ _('Loading...') }}</p>
+                    <div hidden class="timezone-failure">
+                        <p role="alert">{{ _('Unable to load the map. Choose a time zone above.') }}</p>
+                        <button type="button" class="button btn-secondary">{{ _('Try again') }}</button>
+                    </div>
+                    <button type="button" class="timezone-map" hidden aria-label="{{ _('pick from map') }}" aria-describedby="timezone-keys timezone-location">
+                        <img data-src="{{ TIMEZONE_MAP }}" alt="" width="720" height="360">
+                    </button>
                 </div>
-                <button type="button" class="timezone-map" hidden aria-label="{{ _('pick from map') }}" aria-describedby="timezone-keys timezone-location">
-                    <img data-src="{{ TIMEZONE_MAP }}" alt="" width="720" height="360">
-                </button>
-            </div>
-            <p id="timezone-location" role="status"></p>
-            <p id="timezone-keys" hidden>{{ _('Use the arrow keys to move and Enter to select.') }}</p>
-        </details>
-    {% endif %}
+                <p id="timezone-location" role="status"></p>
+                <p id="timezone-keys" hidden>{{ _('Use the arrow keys to move and Enter to select.') }}</p>
+            </details>
+        {% endif %}
+    </div>
+    {{ auth_field(form.language, _('Default programming language')) }}
 </div>
-{{ auth_field(form.language, _('Default programming language')) }}
-{% if form.organizations and (form.organizations.field.queryset.exists() or form.organizations.errors) %}
-    <fieldset class="registration-organizations"{% if form.organizations.errors %} aria-invalid="true" aria-describedby="organizations-error"{% endif %}>
-        <legend>{{ _('Affiliated organizations') }} <small>{{ _('Optional') }}</small></legend>
-        {% if form.organizations.errors %}<div id="organizations-error" role="alert">{{ form.organizations.errors }}</div>{% endif %}
-        <input type="search" aria-label="{{ _('Search organizations') }}" placeholder="{{ _('Search organizations') }}"
-               {% if form.organizations.errors %}aria-describedby="organizations-error"{% endif %} hidden>
-        <div class="registration-choices" tabindex="-1">
-            {% for choice in form.organizations %}<label>{{ choice.tag() }} {{ choice.choice_label }}</label>{% endfor %}
+{% set has_organizations = form.organizations and (form.organizations.field.queryset.exists() or form.organizations.errors) %}
+{% if form.full_name or has_organizations %}
+    <details class="optional-profile"{% if (form.full_name and (form.full_name.value() or form.full_name.errors)) or
+           (has_organizations and (form.organizations.value() or form.organizations.errors)) %} open{% endif %}>
+        <summary>
+            {% if form.full_name and has_organizations %}{{ _('Full name and organizations') }}
+            {% elif form.full_name %}{{ _('Full name') }}
+            {% else %}{{ _('Affiliated organizations') }}{% endif %}
+            <small>{{ _('Optional') }}</small>
+        </summary>
+        <div class="u-stack">
+            {% if form.full_name %}{{ auth_field(form.full_name, _('Full name'), 'name') }}{% endif %}
+            {% if has_organizations %}
+                <fieldset class="registration-organizations"{% if form.organizations.errors %} aria-invalid="true" aria-describedby="organizations-error"{% endif %}>
+                    <legend>{{ _('Affiliated organizations') }}</legend>
+                    {% if form.organizations.errors %}<div id="organizations-error" role="alert">{{ form.organizations.errors }}</div>{% endif %}
+                    <input type="search" aria-label="{{ _('Search organizations') }}" placeholder="{{ _('Search organizations') }}"
+                           {% if form.organizations.errors %}aria-describedby="organizations-error"{% endif %} hidden>
+                    <div class="registration-choices" tabindex="-1">
+                        {% for choice in form.organizations %}<label>{{ choice.tag() }} {{ choice.choice_label }}</label>{% endfor %}
+                    </div>
+                    <p role="status" hidden>{{ _('No matches') }}</p>
+                </fieldset>
+            {% endif %}
         </div>
-        <p role="status" hidden>{{ _('No matches') }}</p>
-    </fieldset>
+    </details>
 {% endif %}

@@ -1,23 +1,32 @@
+{% from "ui-icons.html" import sort_icon %}
 {% spaceless %}
-<table {% if table_id %}id="{{ table_id }}"{% endif %} class="users-table table"{% if is_frozen %} data-frozen{% endif %}{% if contest and contest.ended %} data-ended{% endif %}>
+<table {% if table_id %}id="{{ table_id }}"{% endif %} class="users-table table"{% if is_ICPC_format %} data-icpc{% endif %}{% if is_frozen %} data-frozen{% endif %}{% if contest and contest.ended %} data-ended{% endif %}>
     <thead>
         <tr role="row">
             <th scope="col" class="header rank">
-                {% if rank_search or organization %}
+                {% if rank_search or organization or is_ICPC_format %}
                     <span>{{ _('Rank') }}</span><span class="rank-symbol" aria-hidden="true">#</span>
                 {% else %}{{ rank_header or _("Rank") }}{% endif %}
             </th>
-            <th scope="col" class="header username">{{ _('User') if rank_search or organization else _('Username') }}</th>
+            <th scope="col" class="header username"{% if rank_search %} aria-label="{{ _('User') }}"{% endif %}>
+                <span>{{ _('User') if rank_search or organization else _('Username') }}</span>
+                {% if rank_search %}
+                    {% from "ui-icons.html" import icon %}
+                    <button type="button" class="btn-ghost" data-clear-rank title="{{ _('Clear selection') }}" hidden>
+                        <span id="selected-handle"></span> {{ icon('close', 16) }}
+                    </button>
+                {% endif %}
+            </th>
             {% block identity_head %}
-                <th scope="col" class="member-details">{{ _('Full name') if organization else _('Name and organization') }}</th>
+                <th scope="col" class="member-details">{{ _('Full name') if organization else _('Full name and organizations') }}</th>
             {% endblock %}
             {% block after_rank_head %}{% endblock %}
             <th scope="col" class="header points"{% if sort_order and (sort_order.performance_points or sort_order.contribution_points) %}
-                aria-sort="{{ 'descending' if '▾' in (sort_order.performance_points or sort_order.contribution_points) else 'ascending' }}"{% endif %}>
+                aria-sort="{{ sort_order.performance_points or sort_order.contribution_points }}"{% endif %}>
                 {%- block point_head %}
                     {% if sort_links %}<a href="{{ sort_links.performance_points }}">{% endif -%}
                     {{ _('Points') }}
-                    {%- if sort_links %}{{ sort_order.performance_points }}</a>{% endif %}
+                    {%- if sort_links %}{{ sort_icon(sort_order.performance_points) }}</a>{% endif %}
                 {% endblock -%}
             </th>
             {% block after_point_head %}{% endblock %}
@@ -31,7 +40,12 @@
             {% if rank_search %}tabindex="-1"{% endif %}{% block row_extra scoped %}{% endblock %}>
             <td class="rank-cell">{{ rank }}</td>
             {% block identity scoped %}
-                <td class="user-name">{{ link_user(user) }}</td>
+                <td class="user-name">
+                    {{ link_user(user) }}
+                    {% if rank_search and user.username_display_override and user.username_display_override != user.user.username %}
+                        <small>@{{ user.user.username }}</small>
+                    {% endif %}
+                </td>
                 <td class="member-details">
                     <div>
                         {% if user.user.first_name %}<span>{{ user.user.first_name }}</span>{% endif %}

@@ -6,7 +6,8 @@
         var initial = root.dataset.theme;
         root.dataset.defaultTheme = initial;
         try {
-            root.toggleAttribute('data-compact', localStorage.getItem(root.dataset.densityKey) === 'compact');
+            var density = localStorage.getItem(root.dataset.densityKey);
+            if (density === 'compact' || density === 'super-compact') root.dataset.compact = density;
             var saved = localStorage.getItem(root.dataset.themeKey);
             if (saved === initial + ':dark' || saved === initial + ':light') {
                 root.dataset.theme = saved.split(':')[1];

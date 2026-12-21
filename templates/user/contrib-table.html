@@ -1,9 +1,10 @@
 {% extends "user/base-users-table.html" %}
+{% from "ui-icons.html" import sort_icon %}
 
 {% block point_head %}
     {% if sort_links %}<a href="{{ sort_links.contribution_points }}">{% endif -%}
     {{ _('Contribution') }}
-    {%- if sort_links %}{{ sort_order.contribution_points }}</a>{% endif %}
+    {%- if sort_links %}{{ sort_icon(sort_order.contribution_points) }}</a>{% endif %}
 {% endblock %}
 
 {% block point %}

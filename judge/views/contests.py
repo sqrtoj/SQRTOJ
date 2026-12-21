@@ -40,7 +40,8 @@ from judge.contest_format import IOIContestFormat
 from judge.forms import ContestAnnouncementForm, ContestCloneForm, ContestDownloadDataForm, ContestForm, \
     ProposeContestProblemFormSet
 from judge.models import CombinedContestRanking, Contest, ContestAnnouncement, ContestMoss, ContestParticipation, \
-    ContestProblem, ContestTag, Organization, Problem, ProblemClarification, ProblemTranslation, Submission
+    ContestProblem, ContestSubmission, ContestTag, Organization, Problem, ProblemClarification, ProblemTranslation, \
+    Submission
 from judge.tasks import on_new_contest, prepare_contest_data, rescore_contest, run_moss
 from judge.utils.celery import redirect_to_task_status
 from judge.utils.cms import parse_csv_ranking
@@ -962,6 +963,13 @@ def make_contest_ranking_profile(contest, participation, contest_problems, first
             if hasattr(contest.format, 'display_hidden_problem_cell'):
                 return contest.format.display_hidden_problem_cell(participation, contest_problem)
             return mark_safe('<td class="hidden-score">?</td>')
+        format_data = (participation.format_data or {}).get(str(contest_problem.id))
+        pending = getattr(participation, 'pending_counts', {}).get(contest_problem.id)
+        if can_see_submissions and pending and not frozen:
+            points = (format_data or {}).get('points', 0)
+            if points != contest_problem.points:
+                return contest.format.display_pending_problem(participation, contest_problem, pending, points)
+
         # When the contest format is changed, `format_data` might be invalid.
         # This will cause `display_user_problem` to error, so we display '???' instead.
         try:
@@ -973,7 +981,6 @@ def make_contest_ranking_profile(contest, participation, contest_problems, first
         res_info = best_results.get(contest_problem.id)
         res = res_info.get('result', '') if res_info else ''
 
-        format_data = (participation.format_data or {}).get(str(contest_problem.id))
         is_pending = False
         if frozen and format_data:
             frozen_points = format_data.get('frozen_points', format_data.get('points', 0))
@@ -1044,7 +1051,7 @@ def make_contest_ranking_profile(contest, participation, contest_problems, first
 
 
 def base_contest_ranking_list(
-    contest, problems, queryset, frozen=False, result_hidden=False, can_see_submissions=False,
+    contest, problems, queryset, frozen=False, result_hidden=False, can_see_submissions=False, viewer_id=None,
 ):
     participations = list(
         queryset.select_related('user__user', 'user__display_badge', 'rating')
@@ -1059,28 +1066,23 @@ def base_contest_ranking_list(
         ),
     )
 
-    from collections import defaultdict
-    from judge.models.contest import ContestSubmission
-
-    best_results = defaultdict(dict)
-    if participations:
-        submissions_qs = ContestSubmission.objects.filter(
-            participation__in=participations,
-        )
-        if frozen:
-            frozen_time = contest.frozen_time
-            if frozen_time:
-                submissions_qs = submissions_qs.filter(submission__date__lt=frozen_time)
-
-        submissions_qs = submissions_qs.select_related('submission').order_by(
+    # A frozen board uses only its snapshot. For private submission lists
+    # limit the query to the viewer's own participations, including virtual ones.
+    visible = participations if can_see_submissions else [p for p in participations if p.user_id == viewer_id]
+    if visible and not frozen and not result_hidden:
+        best_results = defaultdict(dict)
+        pending_counts = defaultdict(Counter)
+        submissions = ContestSubmission.objects.filter(participation__in=visible).order_by(
             'submission__date', 'id',
         ).values(
             'participation_id', 'problem_id', 'points', 'submission__result', 'submission__status',
         )
-
-        for sub in submissions_qs:
+        for sub in submissions.iterator():
             part_id = sub['participation_id']
             prob_id = sub['problem_id']
+            if sub['submission__status'] in Submission.IN_PROGRESS_GRADING_STATUS:
+                pending_counts[part_id][prob_id] += 1
+                continue
             points = sub['points'] if sub['points'] is not None else 0
             result = sub['submission__result'] or sub['submission__status'] or ''
 
@@ -1091,13 +1093,15 @@ def base_contest_ranking_list(
                     'result': result,
                 }
 
-        for participation in participations:
+        for participation in visible:
             participation.best_results = best_results.get(participation.id, {})
+            participation.pending_counts = pending_counts.get(participation.id, {})
 
     first_solves, total_ac = contest.format.get_first_solves_and_total_ac(problems, participations, frozen)
     users = [
         make_contest_ranking_profile(
-            contest, participation, problems, first_solves, frozen, result_hidden, can_see_submissions,
+            contest, participation, problems, first_solves, frozen, result_hidden,
+            can_see_submissions=can_see_submissions or participation.user_id == viewer_id,
         )
         for participation in participations
     ]
@@ -1236,9 +1240,14 @@ class ContestRanking(ContestRankingBase):
 
     def get_full_ranking_list(self):
         queryset = self.get_ranking_queryset()
+        # Never put viewer-specific queue information in the shared HTML cache.
+        viewer_id = None
+        if self.request.user.is_authenticated and self.bypass_cache_ranking:
+            viewer_id = self.request.profile.pk
         return get_contest_ranking_list(
             self.request, self.object,
-            ranking_list=partial(base_contest_ranking_list, queryset=queryset, frozen=self.is_frozen),
+            ranking_list=partial(base_contest_ranking_list, queryset=queryset, frozen=self.is_frozen,
+                                 viewer_id=viewer_id),
         )
 
     def get_ranking_list(self):
@@ -1249,7 +1258,7 @@ class ContestRanking(ContestRankingBase):
             ).order_by('virtual')
             return get_contest_ranking_list(
                 self.request, self.object,
-                ranking_list=partial(base_contest_ranking_list, queryset=queryset),
+                ranking_list=partial(base_contest_ranking_list, queryset=queryset, viewer_id=self.request.profile.pk),
                 ranker=lambda users, key: ((_('???'), user) for user in users),
             )
 

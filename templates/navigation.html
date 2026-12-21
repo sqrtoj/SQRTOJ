@@ -21,12 +21,15 @@
                             <li><a href="{{ path }}"{% if request.path == path %} aria-current="page"{% endif %}>{{ label }}</a></li>
                         {% endfor %}
                     {% else %}
+                        {# Old installations keep these spellings in the editable menu. #}
+                        {% set legacy_labels = {'PRoblems': 'Problems', 'Github': 'GitHub', 'shop': 'Shop'} %}
                         {% for node in mptt_tree(nav_bar) recursive %}
+                            {% set label = _(legacy_labels.get(node.label, node.label)) %}
                             <li>
-                                <a href="{{ node.path }}" class="nav-{{ node.key }}"{% if node.key in nav_tab %} aria-current="page"{% endif %}>{{ _(node.label) }}</a>
+                                <a href="{{ node.path }}" class="nav-{{ node.key }}"{% if node.key in nav_tab %} aria-current="page"{% endif %}>{{ label }}</a>
                                 {% if not node.is_leaf_node() %}
                                     <button class="nav-expand" type="button" aria-expanded="false" aria-controls="nav-group-{{ node.pk }}"
-                                            aria-label="{{ _('More in %(section)s', section=_(node.label)) }}">
+                                            aria-label="{{ _('More in %(section)s', section=label) }}">
                                         {{ icon('down', 16) }}
                                     </button>
                                     <ul id="nav-group-{{ node.pk }}">{{ loop(node.get_children()) }}</ul>
@@ -46,7 +49,7 @@
                     {{ icon('menu', 22) }}{{ icon('close', 22) }}
                 </button>
                 <ul id="nav-more" hidden>
-                    {% if not request.user.is_authenticated %}
+                    {% if not request.user.is_authenticated and not account_entry|default(false) %}
                         <li class="mobile-signup"><a href="{{ url('registration_register') }}">{{ _('Sign up') }}</a></li>
                     {% endif %}
                 </ul>

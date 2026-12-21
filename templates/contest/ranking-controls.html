@@ -41,7 +41,9 @@
     {% if not combined and not contest.ended %}
         <div class="ranking-connection">
             <span role="status" hidden>{{ _('Updates paused. Showing the last available standings.') }}</span>
-            <button type="button" class="button btn-secondary" data-refresh>{{ _('Refresh') }}</button>
+            <button type="button" class="button btn-secondary" data-refresh title="{{ _('Refresh') }}" aria-label="{{ _('Refresh') }}">
+                {{ icon('refresh', 16) }} <span>{{ _('Refresh') }}</span>
+            </button>
         </div>
     {% endif %}
     <div class="ranking-scroll" hidden>

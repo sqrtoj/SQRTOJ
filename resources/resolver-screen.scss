@@ -1,5 +1,6 @@
 // An isolated projector surface. The only imports are the shared type, colour and rating rules.
 @import "tokens";
+@import "icons";
 @import "ranks";
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -62,10 +63,10 @@ button {
     &:active:enabled { background: var(--color-surface-alt); }
     &:disabled { cursor: default; opacity: .46; }
     &[aria-disabled=true] { cursor: progress; opacity: .7; }
-    svg { flex-shrink: 0; }
+    .ui-icon { flex-shrink: 0; }
 }
-#theme-toggle[data-next=dark] svg:last-child, #theme-toggle[data-next=light] svg:first-child,
-#auto:not(.playing) svg:nth-child(2), #auto.playing svg:first-child { display: none; }
+#theme-toggle[data-next=dark] .ui-icon:last-child, #theme-toggle[data-next=light] .ui-icon:first-child,
+#auto:not(.playing) .ui-icon:nth-child(2), #auto.playing .ui-icon:first-child { display: none; }
 
 main { padding-block: var(--section-gap); }
 h1 {
@@ -197,7 +198,7 @@ tbody tr.current .first { background-color: var(--color-text); }
     gap: var(--space-1) var(--space-5);
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
-    span { color: var(--color-text); font-weight: var(--weight-bold); }
+    .fa { color: var(--color-text); }
 }
 .skeleton::after {
     content: '';
@@ -306,9 +307,9 @@ tbody tr.current .first { background-color: var(--color-text); }
     thead th:nth-child(4) { padding-inline: 0; }
     nav .brand img { width: 36px; }
     nav { font-size: var(--text-xs); }
-    #auto svg { display: none; }
+    #auto .ui-icon { display: none; }
     .controls #auto { min-width: 5rem; }
-    .controls #next svg { display: none; }
+    .controls #next .ui-icon { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
     tbody tr.changed > * { animation: settle var(--motion-base) var(--ease-standard); }

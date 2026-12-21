@@ -5,7 +5,7 @@
 {% block breadcrumbs %}
     {% url opts|admin_urlname:'changelist' as list_url %}
     {% recovery_filters request as preserved_filters %}
-    <div class="breadcrumbs"><a href="{% add_preserved_filters list_url %}">← {{ opts|admin_model_label }}</a></div>
+    <div class="breadcrumbs"><a href="{% add_preserved_filters list_url %}"><i class="fa fa-arrow-left" aria-hidden="true"></i> {{ opts|admin_model_label }}</a></div>
 {% endblock %}
 {% block content_title %}<h1>{% trans "Deleted items" %}</h1>{% endblock %}
 {% block content %}

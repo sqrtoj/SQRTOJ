@@ -1025,7 +1025,11 @@ function copySolutionStyles(target) {
     target.documentElement.lang = document.documentElement.lang;
     target.documentElement.dataset.theme = document.documentElement.dataset.theme;
     target.documentElement.dataset.palette = document.documentElement.dataset.palette;
-    target.documentElement.toggleAttribute('data-compact', document.documentElement.hasAttribute('data-compact'));
+    if (document.documentElement.hasAttribute('data-compact')) {
+        target.documentElement.dataset.compact = document.documentElement.dataset.compact;
+    } else {
+        delete target.documentElement.dataset.compact;
+    }
     // A floating draft must remain usable even when a second request for CSS stalls.
     // Construct sheets in the receiving window, preserving their relative asset URLs.
     document.querySelectorAll('link[rel=stylesheet]').forEach(function (link) {

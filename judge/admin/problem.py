@@ -75,6 +75,7 @@ class LanguageLimitInlineForm(ModelForm):
 
 
 class LanguageLimitInline(admin.TabularInline):
+    template = 'admin/edit_inline/fields.html'
     model = LanguageLimit
     fields = ('language', 'time_limit', 'memory_limit')
     form = LanguageLimitInlineForm

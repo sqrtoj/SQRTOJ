@@ -4,9 +4,18 @@
 {% block title_row %}{% endblock %}
 
 {% block body %}
-    <div class="auth-page">
-        <section class="auth-card">
-            <h1>{% block account_heading %}{{ content_title or title }}{% endblock %}</h1>
+    {% if form and (form.password or form.password1 or form.new_password1) and not oauth_only %}
+        <script src="{{ static('password-visibility.js') }}" defer></script>
+    {% endif %}
+    <div class="auth-page{% if account_entry|default(false) %} account-entry{% endif %}{% if account_wide|default(false) %} auth-page--wide{% endif %}">
+        {% if account_entry|default(false) %}
+            <div class="entry-mark" aria-hidden="true">
+                {% include "site-logo-fragment.html" %}
+                <strong>{{ SITE_LONG_NAME|replace(SITE_NAME ~ ': ', '', 1) }}</strong>
+            </div>
+        {% endif %}
+        <section class="auth-card" aria-labelledby="account-heading">
+            <h1 id="account-heading">{% block account_heading %}{{ content_title or title }}{% endblock %}</h1>
             {% block account_body %}{% endblock %}
             {% block account_links %}
                 <div class="auth-links">

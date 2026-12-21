@@ -38,7 +38,7 @@
 .ticket-filter-panel {
     &[open] { flex-basis: 100%; }
     summary { width: fit-content; }
-    &[open] summary svg:last-child { transform: rotate(180deg); }
+    &[open] summary .ui-icon:last-child { transform: rotate(180deg); }
 }
 
 #ticket-filters {
@@ -96,7 +96,7 @@
         .ticket-meta { color: var(--color-text); }
         > span:last-child { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
     }
-    &[open] summary svg { transform: rotate(180deg); }
+    &[open] summary .ui-icon { transform: rotate(180deg); }
     dl { margin: var(--space-3) 0; }
     dt { color: var(--color-text-muted); }
     dt:not(:first-child) { margin-top: var(--space-3); }
