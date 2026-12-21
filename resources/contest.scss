@@ -479,6 +479,7 @@ body:has(#quick-submit[open]) { overflow: hidden; }
         z-index: 2;
         border-bottom: 1px solid var(--color-border);
         button { padding: 0; flex: none; }
+        @media (max-height: 32rem) { position: static; }
     }
     > footer {
         justify-content: space-between;

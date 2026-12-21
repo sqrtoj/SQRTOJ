@@ -142,7 +142,8 @@
     <script src="{{ static('common.js') }}"{{ script_mode }}></script>
     {% if EVENT_LAST_MSG %}<script src="{{ static('event.js') }}"{{ script_mode }}></script>{% endif %}
     {% endcompress %}
-    {% if signed_in and (request.resolver_match.url_name == 'problem_submit' or is_in_contest and contest_problems is defined) %}
+    {% if signed_in and (request.resolver_match.url_name == 'problem_submit' and show_editor or is_in_contest and contest_problems is defined) %}
+        <script defer id="source-search-script" src="{{ static('source-search.js') }}"></script>
         <script src="{{ static('solution-form.js') }}"></script>
     {% endif %}
     {% block js_media %}{% endblock %}

@@ -183,6 +183,9 @@
     }
     .source-position {
         font-variant-numeric: tabular-nums;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        [data-short-position] { display: none; }
         &[aria-expanded=true] { background: var(--color-accent-soft); }
     }
     .source-actions {
@@ -205,6 +208,88 @@
         input[type=text] { width: 7rem; min-width: 0; }
         label { cursor: pointer; font-weight: var(--weight-medium); }
         .field-error:empty { display: none; }
+    }
+    .line-panel {
+        [id$="source-line-help"] { font-variant-numeric: tabular-nums; }
+        .field-error { flex-basis: 100%; }
+        input[type=text] { flex: 0 1 8rem; font-family: var(--font-mono); }
+    }
+    .source-match {
+        position: absolute;
+        pointer-events: none;
+        background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+        box-shadow: inset 0 -2px var(--color-accent);
+        @media (forced-colors: active) {
+            outline: 2px solid Highlight;
+            outline-offset: -2px;
+        }
+    }
+    .source-find {
+        border-top: 1px solid var(--color-border);
+        padding: var(--space-2);
+        background: var(--color-surface-alt);
+        overflow-wrap: anywhere;
+        input[type=text] {
+            flex: 1 1 7rem;
+            min-width: 0;
+            min-height: var(--target);
+            font: var(--text-base)/var(--leading-base) var(--font-mono);
+            padding-inline: var(--space-2);
+        }
+        button {
+            min-width: var(--target);
+            min-height: var(--target);
+            max-width: 100%;
+            padding: var(--space-1) var(--space-2);
+            font-weight: var(--weight-medium);
+            gap: var(--space-1);
+            &:focus-visible { outline-offset: -3px; }
+        }
+        .btn-ghost {
+            color: var(--color-text-secondary);
+            &:hover:enabled { color: var(--color-accent); }
+            &:disabled { background: transparent; border-color: transparent; color: var(--color-text-muted); }
+            &[aria-pressed=true], &[aria-expanded=true] {
+                color: var(--color-accent);
+                background: var(--color-accent-soft);
+                box-shadow: inset 0 -2px currentColor;
+            }
+        }
+        [data-word] span { border-bottom: 1px solid currentColor; }
+        [data-pattern], [data-case], [data-word] {
+            font: var(--weight-semibold) var(--text-sm)/var(--leading-sm) var(--font-mono);
+            padding: 0;
+        }
+        [data-toggle-replace][aria-expanded=true] .ui-icon { transform: rotate(180deg); }
+        [data-count] {
+            font-variant-numeric: tabular-nums;
+            margin-inline-end: auto;
+            padding-inline: var(--space-1);
+        }
+        [role=alert] { color: var(--color-danger); }
+        .find-query, .find-steps, .find-options, .find-replace, .find-feedback {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .find-query, .find-replace { gap: var(--space-2); }
+        .find-options { margin-top: var(--space-1); justify-content: flex-end; }
+        [data-select-matches] .ui-icon { display: none; }
+        @container (max-width: 32rem) {
+            [data-select-matches] {
+                padding: 0;
+                .ui-icon { display: block; }
+                span { display: none; }
+            }
+        }
+        .find-replace { margin-top: var(--space-2); }
+        .find-steps button { padding: 0; }
+        .find-feedback {
+            gap: var(--space-2);
+            > span:empty { display: none; }
+            > span:not(:empty) { padding: var(--space-1); }
+        }
+        [data-undo-replace] { color: var(--color-accent); }
     }
     .source-templates, .source-template-error {
         display: flex;
@@ -243,28 +328,46 @@
         background: var(--color-surface-alt);
         &:hover { background: var(--color-accent-soft); }
     }
-    .django-ace-editor { --source-height: clamp(16rem, 48vh, 48rem); }
+    .django-ace-editor {
+        --source-height: clamp(16rem, 48vh, 48rem);
+        position: relative;
+        overflow: hidden;
+        > .source-tools { border-bottom: 1px solid var(--color-border); }
+    }
     .django-ace-editor .django-ace-widget.loading + textarea {
         box-sizing: border-box;
         height: var(--source-height);
         min-height: 0;
     }
-    .django-ace-editor:focus-within { outline: 3px solid var(--color-focus-ring); outline-offset: 2px; }
+    .django-ace-editor:has(.ace_text-input:focus, textarea[name=source]:focus) {
+        outline: 3px solid var(--color-focus-ring);
+        outline-offset: 2px;
+    }
     .django-ace-editor .django-ace-widget:not(.loading) {
         display: block;
         height: var(--source-height) !important;
     }
     .django-ace-toolbar {
         box-sizing: border-box;
+        align-items: start;
         padding: 0;
         background: var(--color-surface-alt);
         &:has(+ .django-ace-widget.loading) { display: none; }
     }
     .django-ace-editor-fullscreen .django-ace-toolbar { flex-shrink: 0; max-height: 50dvh; overflow: auto; }
+    @media (max-height: 32rem) {
+        .source-find { max-height: max(7rem, 40dvh); overflow: auto; }
+        .source-entry:has(.source-find:not([hidden])) {
+            .django-ace-editor { --source-height: max(5rem, 30dvh); }
+            .contest-source-editor { min-height: max(5rem, 30dvh); height: max(5rem, 30dvh); }
+        }
+        .django-ace-editor-fullscreen .source-find { max-height: none; }
+    }
     .django-ace-widget:not([data-theme]) { @include ace-theme.automatic; }
     .django-ace-max_min { width: var(--target); height: var(--target); }
     .django-ace-widget.loading + textarea, .contest-source-editor {
         display: block;
+        margin: 0;
         min-height: clamp(12rem, 40vh, 28rem);
         font: var(--text-base)/var(--leading-base) var(--font-mono);
         padding: var(--space-3);
@@ -273,8 +376,25 @@
     }
     .submit-bar { margin-top: var(--space-4); }
     .submit-bar > div:has(> input[type=hidden]:only-child) { display: none; }
+    .submit-bar > div:has(select) {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-width: 0;
+        max-width: 100%;
+        label { flex: none; }
+        select { min-width: 0; max-width: 100%; flex: 1; }
+    }
     .submit-bar button { margin-left: auto; min-height: var(--space-7); padding-inline: var(--space-5); }
-    .editor-help { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
+    .editor-help {
+        display: flex;
+        flex: 1 1 0;
+        align-items: center;
+        gap: var(--space-2);
+        min-width: 0;
+        margin: 0;
+    }
+    .submit-bar:has(select) .editor-help { order: 1; flex-basis: 100%; }
     .solution-feedback { margin-top: var(--space-3); }
     textarea[readonly] {
         display: block;
@@ -302,12 +422,26 @@
         .source-panel { gap: var(--space-2); }
         .file-label { grid-area: 2 / 2; min-height: calc(var(--target) + 2px); }
         .django-ace-editor { --source-height: clamp(16rem, 38svh, 32rem); }
-        .submit-bar button { width: 100%; }
-        .editor-help { font-size: var(--text-xs); }
+        .submit-bar button, .submit-bar > div:has(select) { width: 100%; }
+        .editor-help { order: 1; flex-basis: 100%; font-size: var(--text-xs); }
         @media (hover: none) and (pointer: coarse) { .editor-help { display: none; } }
+    }
+}
+@container (max-width: 23rem) {
+    .solution-form {
+        .source-find [data-toggle-replace] { padding-inline: var(--space-1); }
+        .source-position {
+            [data-line] { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+            [data-short-position] { display: inline; }
+        }
     }
 }
 @container (max-width: 19rem) {
     .solution-form .solution-fields { grid-template-columns: minmax(0, 1fr); }
     .solution-form .file-label { grid-area: auto; width: 100%; }
+    .solution-form .source-actions { max-width: 100%; }
+    .solution-form .source-find {
+        .find-query input, .find-replace input { flex-basis: 5rem; }
+        .find-replace button { flex: 1 0 auto; }
+    }
 }

@@ -3,11 +3,15 @@
     <div class="source-strip">
         <label for="id_source" class="source-label">{{ _('Source code') }}</label>
         <button type="button" class="btn-ghost source-position" aria-controls="line-panel" aria-expanded="false"
-                title="{{ _('Go to line') }}" hidden>
+                title="{{ _('Go to line') }}" aria-keyshortcuts="Control+g Meta+g" hidden>
             <span class="visually-hidden">{{ _('Go to line') }}</span>
             <span data-line data-format="{{ _('Ln %(row)s, Col %(column)s', row='%(row)s', column='%(column)s') }}"></span>
+            <span data-short-position aria-hidden="true"></span>
         </button>
         <div class="source-actions" hidden>
+            <button type="button" class="btn-ghost" aria-controls="find-panel" aria-expanded="false"
+                    title="{{ _('Find in code') }}" aria-label="{{ _('Find in code') }}"
+                    aria-keyshortcuts="Control+f Meta+f" data-find hidden>{{ icon('search', 18) }}</button>
             <button type="button" class="btn-ghost" data-indent="out" title="{{ _('Outdent') }}" aria-label="{{ _('Outdent') }}">{{ icon('outdent', 18) }}</button>
             <button type="button" class="btn-ghost" data-indent="in" title="{{ _('Indent') }}" aria-label="{{ _('Indent') }}">{{ icon('indent', 18) }}</button>
             <button type="button" class="btn-ghost" data-download title="{{ _('Download source') }}" aria-label="{{ _('Download source') }}">{{ icon('download', 18) }}</button>
@@ -15,12 +19,15 @@
                     title="{{ _('Editor settings') }}" aria-label="{{ _('Editor settings') }}">{{ icon('filters', 18) }}</button>
         </div>
     </div>
-    <div id="line-panel" class="source-panel" hidden>
+    {% include "problem/source-search.html" %}
+    <div id="line-panel" class="source-panel line-panel" hidden>
         <label for="source-line">{{ _('Go to line') }}</label>
-        <input type="text" inputmode="numeric" id="source-line" autocomplete="off" size="6"
-               aria-describedby="source-line-error">
-        <button type="button" class="btn-secondary">{{ _('Go') }}</button>
+        <input type="text" id="source-line" autocomplete="off" size="10" spellcheck="false"
+               aria-describedby="source-line-help source-line-error">
+        <button type="button" class="btn-secondary">{{ _('Jump') }}</button>
+        <span id="source-line-help">{{ _('Line or line:column') }}</span>
         <span id="source-line-error" class="field-error" role="alert"
+              data-column="{{ _('Enter a column from 1 to %(last)s.', last='%(last)s') }}"
               data-error="{{ _('Enter a line from 1 to %(last)s.', last='%(last)s') }}"></span>
     </div>
     <div id="display-panel" class="source-panel" hidden>

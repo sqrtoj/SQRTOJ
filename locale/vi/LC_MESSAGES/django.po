@@ -12382,3 +12382,77 @@ msgstr "Thêm tin nhắn thủ công"
 #: judge/admin/ticket.py
 msgid "This message is no longer available. Copy your changes before reloading."
 msgstr "Tin nhắn này không còn tồn tại. Hãy sao chép phần đã sửa trước khi tải lại trang."
+
+#: templates/problem/source-search.html
+msgid "Find in code"
+msgstr "Tìm trong mã"
+
+#: templates/problem/source-tools.html
+msgid "Jump"
+msgstr "Đi đến"
+
+#: templates/problem/source-tools.html
+msgid "Line or line:column"
+msgstr "Dòng hoặc dòng:cột"
+
+#: templates/problem/source-tools.html
+#, python-format
+msgid "Enter a column from 1 to %(last)s."
+msgstr "Nhập số cột từ 1 đến %(last)s."
+
+#: templates/problem/source-search.html
+msgid "Invalid regular expression."
+msgstr "Biểu thức chính quy không hợp lệ."
+
+#: templates/problem/source-search.html
+msgid "Pattern search unavailable. Turn off regular expressions to search as text."
+msgstr "Không thể tìm theo mẫu. Tắt biểu thức chính quy để tìm văn bản."
+
+#: templates/problem/source-search.html
+msgid "Too many matches. Narrow your search."
+msgstr "Quá nhiều kết quả. Hãy nhập cụ thể hơn."
+
+#: templates/problem/source-search.html
+#, python-format
+msgid "Replaced %(count)s"
+msgstr "Đã thay %(count)s vị trí"
+
+#: templates/problem/source-search.html
+msgid "Match case"
+msgstr "Phân biệt chữ hoa, chữ thường"
+
+#: templates/problem/source-search.html
+msgid "Whole words"
+msgstr "Tìm nguyên từ"
+
+#: templates/problem/source-search.html
+msgid "Regular expression"
+msgstr "Biểu thức chính quy"
+
+#: templates/problem/source-search.html
+msgid "In selection"
+msgstr "Trong vùng chọn"
+
+#: templates/problem/source-search.html
+msgid "Select matches"
+msgstr "Chọn kết quả"
+
+#: templates/problem/source-search.html
+msgid "Replace"
+msgstr "Thay thế"
+
+#: templates/problem/source-search.html
+msgid "Replace with"
+msgstr "Thay bằng"
+
+#: templates/problem/source-search.html
+msgid "Replace all"
+msgstr "Thay tất cả"
+
+#: templates/problem/source-search.html
+msgid "Replace current match"
+msgstr "Thay thế kết quả hiện tại"
+
+#: templates/problem/source-search.html
+msgid "Search for up to 8192 characters at a time."
+msgstr "Mỗi lần tìm tối đa 8192 ký tự."

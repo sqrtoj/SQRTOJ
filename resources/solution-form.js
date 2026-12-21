@@ -1,3 +1,135 @@
+// The browser does not reliably reveal a textarea selection made from a toolbar.
+// Measure the actual wrapped line, then discard the mirror so it cannot affect Find.
+function revealSourceOffset(field, start, end, marker, layout) {
+    var doc = field.ownerDocument;
+    var css = doc.defaultView.getComputedStyle(field);
+    var lineHeight = parseFloat(css.lineHeight) || parseFloat(css.fontSize) * 1.5;
+    var text = field.value;
+    var first = start && text.lastIndexOf('\n', start - 1) + 1;
+    var top = parseFloat(css.paddingTop);
+    var left = parseFloat(css.paddingLeft);
+    var measure = doc.createElement('div');
+    measure.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;box-sizing:content-box';
+    measure.style.width = (field.clientWidth - left - parseFloat(css.paddingRight)) + 'px';
+    ['font', 'lineHeight', 'letterSpacing', 'wordSpacing', 'tabSize', 'whiteSpace', 'overflowWrap', 'wordBreak']
+        .forEach(function (name) { measure.style[name] = css[name]; });
+    // Cache only line offsets, never a second DOM tree of the draft. Measure
+    // the interval from the nearest known line to this match, in either direction.
+    var anchor = 0;
+    var style = measure.style.cssText;
+    if (field.wrap === 'off') {
+        for (var i = text.indexOf('\n'); i >= 0 && i < first; i = text.indexOf('\n', i + 1)) top += lineHeight;
+    } else {
+        if (first > text.length / 2 && field.scrollHeight > field.clientHeight) {
+            anchor = text.length + 1;
+            top = field.scrollHeight - parseFloat(css.paddingBottom);
+        }
+        if (layout) {
+            if (layout.text !== text || layout.style !== style) {
+                Object.assign(layout, {text: text, style: style, lines: new Map()});
+            }
+            layout.lines.forEach(function (offset, position) {
+                if (Math.abs(position - first) < Math.abs(anchor - first)) {
+                    anchor = position;
+                    top = offset;
+                }
+            });
+        }
+        if (anchor < first) measure.append(text.slice(anchor, first));
+    }
+    var stop = text.indexOf('\n', start);
+    if (stop < 0) stop = text.length;
+    var line = doc.createElement('div');
+    line.style.position = 'relative';
+    var match = doc.createElement('span');
+    var until = Math.min(end, stop);
+    match.textContent = text.slice(start, until) || '\u200b';
+    line.append(text.slice(first, start), match, text.slice(until, stop));
+    measure.append(line);
+    if (anchor > first && stop < text.length) {
+        var trailingLine = anchor > text.length && text.endsWith('\n');
+        measure.append(text.slice(stop + 1, anchor) + (trailingLine ? '\u200b' : ''));
+    }
+    // Keep layout of the measurement separate from the textarea. Inserting
+    // siblings forces Chromium to lay out the entire source on each keystroke.
+    // The fallback contest window hides every other direct child of body.
+    (field.closest('#contest-widget') || doc.body).appendChild(measure);
+    top += anchor > first ? -measure.offsetHeight : line.offsetTop;
+    if (layout && field.wrap !== 'off') {
+        if (layout.lines.size >= 64) layout.lines.delete(layout.lines.keys().next().value);
+        layout.lines.set(first, top);
+    }
+    var width = match.getClientRects()[0]?.width || 0;
+    top += match.offsetTop;
+    left += match.offsetLeft;
+    measure.remove();
+    var height = field.clientHeight;
+    if (top < field.scrollTop || top + lineHeight > field.scrollTop + height) {
+        field.scrollTop = top - (height - lineHeight) / 2;
+    }
+    if (left < field.scrollLeft || left + Math.max(lineHeight, width) > field.scrollLeft + field.clientWidth) {
+        field.scrollLeft = left - Math.max(0, (field.clientWidth - width) / 2);
+    }
+    if (marker) {
+        marker.style.width = Math.max(2, width) + 'px';
+        marker.style.height = lineHeight + 'px';
+    }
+    return {top: top, left: left, height: lineHeight, width: Math.max(2, width)};
+}
+
+// On short screens the editor can scroll correctly while the page still hides the result.
+// Keep the focused tool visible, and use the editor's own scroll range for the last lines.
+function revealSourceLine(field, top, height, scroll) {
+    var doc = field.ownerDocument;
+    var win = doc.defaultView;
+    var dialog = field.closest('dialog');
+    var fullscreen = field.closest('.django-ace-editor-fullscreen');
+    var header = fullscreen ? null : field.closest('.quick-submit-content')?.querySelector('header') ||
+        doc.getElementById('contest-info') || doc.getElementById('navigation');
+    var viewport = win.visualViewport;
+    var fixed = header && ['sticky', 'fixed'].includes(win.getComputedStyle(header).position);
+    var upper = Math.max(viewport?.offsetTop || 0, fixed ? header.getBoundingClientRect().bottom : 0);
+    var lower = (viewport?.offsetTop || 0) + (viewport?.height || win.innerHeight);
+    if (dialog) {
+        var bounds = dialog.getBoundingClientRect();
+        upper = Math.max(upper, bounds.top);
+        lower = Math.min(lower, bounds.bottom);
+    }
+    var active = doc.activeElement;
+    var tool = active?.closest('.source-tools') && active.getBoundingClientRect();
+    var bottom = field.getBoundingClientRect().top + top + height;
+    if (!fullscreen) {
+        var distance = Math.max(0, bottom + 8 - lower);
+        if (tool) {
+            distance = Math.min(distance, tool.top - upper - 8);
+            // After rotation the sticky contest clock can cover half the
+            // language selector. Keep the row intact if the match still fits.
+            var language = active.form?.elements.language?.getBoundingClientRect();
+            if (language && language.top - distance < upper && language.bottom - distance > upper &&
+                    bottom - language.top + 16 <= lower - upper) distance = language.top - upper - 8;
+        } else if (bottom - height < upper) distance = bottom - height - upper - 8;
+        if (distance) (dialog || win).scrollBy({top: distance, behavior: 'instant'});
+    }
+    var remaining = field.getBoundingClientRect().top + top + height - lower;
+    if (remaining > 0) scroll(remaining + 8);
+}
+
+function revealAceLocation(editor, point, end) {
+    var session = editor.session;
+    var renderer = editor.renderer;
+    // Prefer the start when a selection is too long to show both ends.
+    if (end) renderer.scrollSelectionIntoView(end, point, 0.5);
+    else renderer.scrollCursorIntoView(point, 0.5);
+    var height = renderer.lineHeight;
+    // Ace clamps the scroll offset in its next paint. Account for that limit
+    // before measuring where the last line falls in the page viewport.
+    var maxTop = Math.max(0, session.getScreenLength() * height - renderer.scroller.clientHeight);
+    var top = session.documentToScreenPosition(point).row * height - Math.min(maxTop, session.getScrollTop());
+    revealSourceLine(editor.container, top, height, function (distance) {
+        session.setScrollTop(Math.min(maxTop, session.getScrollTop() + distance));
+    });
+}
+
 // Both Ace and plain textareas use this toolbar. Keep the selections local
 // to the form, including when it moves into a picture-in-picture window.
 function setupSourceTools(form, download) {
@@ -6,6 +138,9 @@ function setupSourceTools(form, download) {
     var actions = controls.querySelector('.source-actions');
     var position = controls.querySelector('.source-position');
     var indicator = controls.querySelector('[data-line]');
+    var shortPosition = controls.querySelector('[data-short-position]');
+    var find = controls.querySelector('[data-find]');
+    var search;
     var settings = controls.querySelector('[aria-controls$="display-panel"]');
     var line = controls.querySelector('[id$="source-line"]');
     var lineError = controls.querySelector('[id$="source-line-error"]');
@@ -63,6 +198,7 @@ function setupSourceTools(form, download) {
         var current = cursor();
         indicator.textContent = indicator.dataset.format.replace('%(row)s', current.row + 1)
             .replace('%(column)s', current.column + 1);
+        if (shortPosition) shortPosition.textContent = (current.row + 1) + ':' + (current.column + 1);
     }
 
     function focusSource() {
@@ -76,13 +212,16 @@ function setupSourceTools(form, download) {
         lineError.textContent = '';
     }
 
-    function showPanel(button) {
+    function showPanel(button, replace) {
         clearLineError();
-        [position, settings].forEach(function (trigger) {
+        if (button !== find) search?.close();
+        [position, settings, find].forEach(function (trigger) {
+            if (!trigger) return;
             var panel = controls.querySelector('#' + CSS.escape(trigger.getAttribute('aria-controls')));
             panel.hidden = trigger !== button;
             trigger.setAttribute('aria-expanded', String(!panel.hidden));
         });
+        if (button && button === find) search.open(replace);
         if (button === position) {
             line.value = cursor().row + 1;
             line.focus();
@@ -91,28 +230,34 @@ function setupSourceTools(form, download) {
         if (editor) editor.resize();
     }
 
+    function invalidLocation(message, last) {
+        lineError.textContent = message.replace('%(last)s', last);
+        line.setAttribute('aria-invalid', 'true');
+        line.focus();
+    }
+
     function jump() {
-        var value = line.value.trim();
-        var number = Number(value);
+        var parts = /^(\d+)(?::(\d+))?$/.exec(line.value.trim());
+        var number = parts && Number(parts[1]);
         var lines = editor ? null : source.value.split('\n');
         var last = editor ? editor.session.getLength() : lines.length;
-        if (!/^\d+$/.test(value) || number < 1 || number > last) {
-            lineError.textContent = lineError.dataset.error.replace('%(last)s', last);
-            line.setAttribute('aria-invalid', 'true');
-            line.focus();
-            return;
-        }
+        if (!number || number > last) return invalidLocation(lineError.dataset.error, last);
+        var content = editor ? editor.session.getLine(number - 1) : lines[number - 1];
+        var column = Number(parts[2] || 1) - 1;
+        if (column < 0 || column > content.length) return invalidLocation(lineError.dataset.column, content.length + 1);
         showPanel(null);
         focusSource();
         if (editor) {
-            editor.gotoLine(number, 0, false);
+            editor.gotoLine(number, column, false);
+            revealAceLocation(editor, editor.getCursorPosition());
         } else {
-            var offset = 0;
+            var offset = column;
             for (var i = 0; i < number - 1; ++i) offset += lines[i].length + 1;
             source.setSelectionRange(offset, offset);
-            // Ask the browser to reveal the caret even with wrapped lines.
-            source.blur();
-            source.focus({preventScroll: true});
+            var point = revealSourceOffset(source, offset, offset);
+            revealSourceLine(source, point.top - source.scrollTop, point.height, function (distance) {
+                source.scrollTop += distance;
+            });
         }
         updatePosition();
     }
@@ -147,10 +292,15 @@ function setupSourceTools(form, download) {
     function attachEditor(instance) {
         editor = instance;
         var toolbar = form.querySelector('.django-ace-toolbar');
+        var active = form.ownerDocument.activeElement;
         controls.querySelectorAll('[data-indent]').forEach(function (button) { button.remove(); });
         actions.appendChild(toolbar.querySelector('.django-ace-max_min'));
         toolbar.appendChild(controls);
+        // Moving the toolbar can blur a search field in use while Ace was loading.
+        if (controls.contains(active)) active.focus({preventScroll: true});
         editor.selection.on('changeCursor', updatePosition);
+        editor.session.on('change', function () { search?.sourceChanged(); });
+        search?.attach(editor);
         editor.commands.addCommand({
             name: 'gotoLine', bindKey: {win: 'Ctrl-G', mac: 'Command-G'},
             exec: function () { showPanel(position); }
@@ -159,6 +309,22 @@ function setupSourceTools(form, download) {
         updatePosition();
     }
 
+    function enableSearch() {
+        if (!find || typeof setupSourceSearch !== 'function') return;
+        search = setupSourceSearch(form, showPanel, focusSource, updatePosition);
+        if (editor) search.attach(editor);
+        find.hidden = false;
+        find.addEventListener('click', function () {
+            if (find.getAttribute('aria-expanded') === 'true') {
+                showPanel(null);
+                focusSource();
+            } else showPanel(find);
+        });
+    }
+
+    // A slow Ace download delays DOMContentLoaded. Find can already work in the plain field.
+    if (typeof setupSourceSearch === 'function') enableSearch();
+    else document.getElementById('source-search-script')?.addEventListener('load', enableSearch, {once: true});
     actions.hidden = position.hidden = false;
     controls.querySelector('[data-download]').addEventListener('click', download);
     [font, tab, wrap].forEach(function (field) { field.addEventListener('change', savePreferences); });
@@ -168,7 +334,7 @@ function setupSourceTools(form, download) {
         });
     });
     controls.addEventListener('keydown', function (event) {
-        if (!event.isComposing && event.key === 'Escape' && controls.querySelector('[aria-expanded=true]')) {
+        if (!event.isComposing && event.keyCode !== 229 && event.key === 'Escape' && controls.querySelector('[aria-expanded=true]')) {
             event.preventDefault();
             event.stopPropagation();
             showPanel(null);
@@ -177,7 +343,7 @@ function setupSourceTools(form, download) {
     });
     line.addEventListener('input', clearLineError);
     line.addEventListener('keydown', function (event) {
-        if (event.isComposing || event.key !== 'Enter') return;
+        if (event.isComposing || event.keyCode === 229 || event.key !== 'Enter') return;
         event.preventDefault();
         jump();
     });
@@ -185,11 +351,22 @@ function setupSourceTools(form, download) {
     controls.querySelectorAll('[data-indent]').forEach(function (button) {
         button.addEventListener('click', function () { indent(button.dataset.indent === 'out'); });
     });
+    source.addEventListener('input', function () { search?.sourceChanged(); });
     source.addEventListener('keydown', function (event) {
-        if (!(event.ctrlKey || event.metaKey) || event.isComposing) return;
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === 'Escape' && controls.querySelector('[aria-expanded=true]')) {
+            event.preventDefault();
+            event.stopPropagation();
+            showPanel(null);
+            return;
+        }
+        if (!(event.ctrlKey || event.metaKey)) return;
         if (event.key === 'Enter') {
             event.preventDefault();
             form.requestSubmit();
+        } else if (!event.altKey && !event.shiftKey && event.key.toLowerCase() === 'g') {
+            event.preventDefault();
+            showPanel(position);
         } else if (event.key === '[' || event.key === ']') {
             event.preventDefault();
             indent(event.key === '[');
@@ -211,7 +388,7 @@ function setupSourceTools(form, download) {
             jump();
         }, {once: true});
     }
-    return {attach: attachEditor, refresh: updatePosition, focus: focusSource};
+    return {attach: attachEditor, refresh: updatePosition, focus: focusSource, close: function () { showPanel(null); }};
 }
 
 // The full page, contest dialog and floating window all import the same form.
@@ -243,7 +420,11 @@ function setupSolutionForm(form, useAce) {
     var previousFile = null;
     var tools = setupSourceTools(form, downloadSource);
 
-    if (!useAce) {
+    if (useAce) {
+        // Reserve the toolbar in its final location while Ace loads. Leave it
+        // outside the widget's own toolbar until enhancement succeeds.
+        form.querySelector('.django-ace-toolbar').before(form.querySelector('.source-tools'));
+    } else {
         form.querySelector('.django-ace-toolbar').remove();
         form.querySelector('.django-ace-widget').remove();
         source.classList.add('contest-source-editor');
@@ -292,6 +473,7 @@ function setupSolutionForm(form, useAce) {
     }
 
     function setSource(text) {
+        tools.close();
         if (editor) editor.session.setValue(text);
         else {
             source.value = text;
@@ -404,6 +586,7 @@ function setupSolutionForm(form, useAce) {
         templateError.hidden = true;
         clearError();
         var file = fileOnly();
+        tools.close();
         var selected = option();
         source.disabled = file;
         picker.disabled = file;
@@ -842,11 +1025,31 @@ function copySolutionStyles(target) {
     target.documentElement.lang = document.documentElement.lang;
     target.documentElement.dataset.theme = document.documentElement.dataset.theme;
     target.documentElement.dataset.palette = document.documentElement.dataset.palette;
+    target.documentElement.toggleAttribute('data-compact', document.documentElement.hasAttribute('data-compact'));
+    // A floating draft must remain usable even when a second request for CSS stalls.
+    // Construct sheets in the receiving window, preserving their relative asset URLs.
     document.querySelectorAll('link[rel=stylesheet]').forEach(function (link) {
-        var copy = target.createElement('link');
-        copy.rel = 'stylesheet';
-        copy.href = link.href;
-        if (link.media) copy.media = link.media;
-        target.head.appendChild(copy);
+        if (link.disabled) return;
+        try {
+            var sheet = new target.defaultView.CSSStyleSheet({baseURL: link.href, media: link.media});
+            sheet.replaceSync(Array.from(link.sheet.cssRules, function (rule) { return rule.cssText; }).join('\n'));
+            target.adoptedStyleSheets.push(sheet);
+        } catch (error) {
+            // Cross-origin or still-loading sheets may not expose their rules.
+            var copy = target.createElement('link');
+            copy.rel = 'stylesheet';
+            copy.href = link.href;
+            if (link.media) copy.media = link.media;
+            target.head.appendChild(copy);
+        }
+    });
+    document.fonts.forEach(function (font) {
+        if (font.status !== 'loaded') return;
+        try {
+            target.fonts.add(font);
+        } catch (error) {
+            // Some engines keep CSS-connected faces in their original document.
+            // The copied stylesheets still include the font declarations.
+        }
     });
 }

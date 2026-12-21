@@ -15,6 +15,8 @@ round navigation, mobile rankings and finding an organization.
 to an attempt and resuming an eligible solution.
 [Review 27](30-support-workspace.md) covers finding a support ticket,
 reading its messages and separating replies from record maintenance.
+[Review 28](31-source-navigation.md) covers finding code, correcting
+identifiers and navigating to a compiler location in each submit form.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

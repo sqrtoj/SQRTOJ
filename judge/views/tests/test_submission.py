@@ -47,10 +47,13 @@ class SubmissionFlowTestCase(TestCase):
         self.assertContains(response, reverse('status_all'))
         self.assertNotContains(response, 'id="id_source"')
         self.assertNotContains(response, '/ace.js')
+        self.assertNotContains(response, 'solution-form.js')
+        self.assertNotContains(response, 'source-search.js')
         response = self.client.post(self.submit, {'language': self.language.pk, 'source': 'int retained;'})
         self.assertContains(response, 'int retained;')
         self.assertContains(response, 'readonly')
         self.assertNotContains(response, '/ace.js')
+        self.assertNotContains(response, 'source-search.js')
 
     def test_resubmit_preserves_language_and_only_exposes_own_source(self):
         self.enable_judge()
@@ -79,6 +82,41 @@ class SubmissionFlowTestCase(TestCase):
             field, = doc.xpath('.//textarea[@name="source"]')
             self.assertFalse(field.xpath('ancestor-or-self::*[@hidden or @disabled]'))
             self.assertTrue(doc.xpath('.//input[@type="file" and @name="submission_file"]'))
+
+    def test_source_tools_are_labelled_and_excluded_from_submission_data(self):
+        self.enable_judge()
+        page = fromstring(self.client.get(self.submit).content)
+        overlay = fromstring(self.client.get(self.submit, {'overlay': '1'},
+                                             HTTP_X_REQUESTED_WITH='XMLHttpRequest').content)
+        self.assertEqual(len(page.xpath('//script[@defer and contains(@src, "/source-search.js")]')), 1)
+        self.assertFalse(page.xpath('//script[contains(@src, "/source-pattern-worker.js")]'))
+        for doc in (page, overlay):
+            tools, = doc.xpath('.//div[@class="source-tools"]')
+            trigger, = tools.xpath('.//button[@data-find and @hidden and @aria-label]')
+            search = tools.get_element_by_id(trigger.get('aria-controls'))
+            self.assertIn('hidden', search.attrib)
+            self.assertIn('source-pattern-worker.js', search.get('data-pattern-worker'))
+            self.assertTrue(search.xpath('.//input[@data-query and @aria-label and @aria-describedby]'))
+            self.assertTrue(search.xpath('.//input[@data-replacement and @aria-label]'))
+            self.assertTrue(search.xpath('.//*[@data-count and @role="status"]'))
+            self.assertTrue(search.xpath('.//*[@role="alert"]'))
+            self.assertFalse(tools.xpath('.//input[@name] | .//button[not(@type="button")]'))
+            for ref in tools.xpath('.//@aria-controls | .//@aria-describedby'):
+                for target in ref.split():
+                    self.assertIsNotNone(tools.get_element_by_id(target, None))
+
+    def test_contest_quick_submit_loads_search_without_loading_ace(self):
+        contest = create_contest('round', is_visible=True)
+        create_contest_problem(contest, self.problem)
+        profile = self.solver.profile
+        profile.current_contest = create_contest_participation(contest, profile)
+        profile.quick_submit_enabled = True
+        profile.save(update_fields=['current_contest', 'quick_submit_enabled'])
+        page = self.client.get(contest.get_absolute_url())
+        self.assertContains(page, 'data-submit-url=')
+        self.assertContains(page, 'solution-form.js', count=1)
+        self.assertContains(page, 'source-search.js', count=1)
+        self.assertNotContains(page, '/ace.js')
 
     def test_editor_uses_each_runtimes_limits_across_quick_submit_and_form_errors(self):
         self.enable_judge()
@@ -193,12 +231,15 @@ class SubmissionFlowTestCase(TestCase):
             self.assertContains(response, reverse('user_submissions', args=[self.problem.code, self.solver.username]))
             self.assertNotContains(response, 'id="id_source"')
             self.assertNotContains(response, '/ace.js')
+            self.assertNotContains(response, 'source-search.js')
+            self.assertNotContains(response, 'solution-form.js')
 
         with patch('judge.views.problem.get_contest_submission_count', side_effect=[0, 1]):
             response = self.client.post(self.submit, {'language': self.language.pk, 'source': 'int retained;'})
         self.assertEqual(response.context_data['submissions_left'], 0)
         self.assertContains(response, 'int retained;')
         self.assertContains(response, 'type="submit" disabled')
+        self.assertContains(response, 'source-search.js')
         self.assertEqual(Submission.objects.count(), 1)
 
     def test_submission_only_score_matches_history_during_partial_credit_and_rejudging(self):
