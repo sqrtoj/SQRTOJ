@@ -1180,7 +1180,7 @@
       container.dataset.fieldName = name;
       $container.data("field-name", name);
       container.classList.replace("main-martor-" + previous, "main-martor-" + name);
-      container.querySelector(".martor-field").classList.replace("martor-field-" + previous, "martor-field-" + name);
+      container.querySelector(".martor-field")?.classList.replace("martor-field-" + previous, "martor-field-" + name);
       for (const attribute of ["aria-controls", "aria-labelledby"]) {
         for (const node of container.querySelectorAll("[" + attribute + "]")) {
           node.setAttribute(attribute, node.getAttribute(attribute).replace(previous, name));
@@ -1198,7 +1198,7 @@
     admin.on("formset:added", (event, row) => {
       const editors = $(row || event.target).find(".main-martor");
       editors.each((index, container) => syncInline(container));
-      editors.martor();
+      editors.not("[data-deferred]").martor();
     });
     admin.on("formset:removed", (event, row, prefix) => {
       $(row).find(".main-martor").each((index, container) => {

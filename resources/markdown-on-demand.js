@@ -4,6 +4,7 @@
     // Only consume the widget's server-rendered media in the head. User Markdown can also contain HTML.
     var media = document.head.querySelector('template#markdown-media')?.content;
     if (!media) return;
+    var sharedTools = document.head.querySelector('template#markdown-tools');
     var loaded = new Map();
 
     function loadAsset(asset, deadline) {
@@ -56,18 +57,54 @@
     async function loadScripts(deadline) {
         // Ace modes depend on the core. A failed dependency must not execute its dependents.
         for (var asset of media.querySelectorAll('script[src]')) await loadAsset(asset, deadline);
-        if (!window.ace?.edit || !window.jQuery?.fn.martor) {
+        if (!window.ace?.edit || !(window.jQuery || window.django?.jQuery)?.fn.martor) {
             loaded.clear();
             throw new Error('Editor unavailable');
         }
     }
 
+    function syncPendingFields(root) {
+        root?.querySelectorAll('.main-martor[data-deferred]').forEach(function (widget) {
+            var name = widget.querySelector('textarea.martor').name;
+            if (widget.dataset.fieldName === name) return;
+            widget.classList.replace('main-martor-' + widget.dataset.fieldName, 'main-martor-' + name);
+            widget.dataset.fieldName = name;
+        });
+    }
+
+    // Before the first request there is no Martor formset handler. Django 3
+    // renumbers the survivors only after dispatching formset:removed.
+    if (sharedTools && window.django?.jQuery) {
+        var admin = window.django.jQuery(document);
+        admin.on('formset:added', function (event, row) {
+            if (!window.Martor) syncPendingFields(row[0]);
+        });
+        admin.on('formset:removed', function (event, row, prefix) {
+            if (!window.Martor) queueMicrotask(function () {
+                syncPendingFields(document.getElementById(prefix + '-group'));
+            });
+        });
+    }
+
+    function inlineTools(name) {
+        var controls = sharedTools.content.cloneNode(true);
+        controls.querySelector('.martor-field').classList.replace('martor-field-__field__', 'martor-field-' + name);
+        ['id', 'aria-controls', 'aria-labelledby'].forEach(function (key) {
+            controls.querySelectorAll('[' + key + ']').forEach(function (node) {
+                node.setAttribute(key, node.getAttribute(key).replace('__field__', name));
+            });
+        });
+        return controls;
+    }
+
     function openEditor(widget, field, preview) {
+        var $ = window.jQuery || window.django.jQuery;
         var start = field.selectionStart;
         var end = field.selectionEnd;
         var backward = field.selectionDirection === 'backward';
         var tools = widget.querySelector('template.markdown-tools');
-        var controls = tools.content.cloneNode(true);
+        var controls = sharedTools ? inlineTools(field.name) : tools.content.cloneNode(true);
+        if (sharedTools) $(widget).data('field-name', field.name);
         var elements = Array.from(controls.children);
         widget.append(controls);
         try {
@@ -93,7 +130,7 @@
             field.setSelectionRange(start, end, backward ? 'backward' : 'forward');
             throw error;
         }
-        tools.remove();
+        tools?.remove();
         widget.querySelector('.markdown-actions').hidden = true;
     }
 

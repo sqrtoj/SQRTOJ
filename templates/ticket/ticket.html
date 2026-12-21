@@ -37,7 +37,13 @@
             <script>setupResponsiveDisclosure(document.currentScript.parentElement);</script>
             <dl>
                 <dt>{{ _('Associated object') }}</dt>
-                <dd><a href="{{ ticket.linked_item.get_absolute_url() }}">{{ ticket.linked_item }}</a></dd>
+                <dd>
+                    {% if ticket.linked_item and ticket.linked_item.get_absolute_url is defined %}
+                        <a href="{{ ticket.linked_item.get_absolute_url() }}">{{ ticket.linked_item }}</a>
+                    {% else %}
+                        {{ ticket.linked_item or _('Unavailable') }}
+                    {% endif %}
+                </dd>
                 <dt>{{ _('Assignees') }}</dt>
                 <dd>{% if assignees %}{{ link_users(assignees) }}{% else %}{{ _('No one is assigned.') }}{% endif %}</dd>
                 {% if notes_form %}

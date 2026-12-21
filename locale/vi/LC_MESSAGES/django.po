@@ -12318,3 +12318,67 @@ msgstr "Hiện nhóm và dạng bài"
 #: templates/problem/problem.html
 msgid "You cannot submit solutions to this problem."
 msgstr "Bạn không có quyền nộp lời giải cho bài này."
+
+#: judge/admin/ticket.py
+msgid "Assignment"
+msgstr "Phân công"
+
+#: judge/admin/ticket.py
+msgid "Assigned to me"
+msgstr "Giao cho tôi"
+
+#: judge/admin/ticket.py
+msgid "Unassigned"
+msgstr "Chưa phân công"
+
+#: judge/admin/ticket.py
+msgid "message"
+msgstr "tin nhắn"
+
+#: judge/admin/ticket.py
+msgid "Ticket details"
+msgstr "Thông tin phiếu"
+
+#: judge/admin/ticket.py
+msgid "Staff notes"
+msgstr "Ghi chú nội bộ"
+
+#: templates/admin/judge/ticket/messages.html
+msgid "No messages yet."
+msgstr "Chưa có tin nhắn."
+
+#: templates/admin/judge/ticket/messages.html
+msgid "Edit message"
+msgstr "Sửa tin nhắn"
+
+#: templates/admin/judge/ticket/messages.html
+msgid "Delete message"
+msgstr "Xoá tin nhắn"
+
+#: templates/admin/judge/ticket/new_message.html
+msgid "Saving a message here does not send a notification."
+msgstr "Tin nhắn lưu tại đây sẽ không gửi thông báo."
+
+#: templates/admin/judge/ticket/change_form.html
+msgid "View conversation"
+msgstr "Xem trao đổi"
+
+#: templates/admin/judge/ticket/change_form.html
+msgid "Reply on ticket"
+msgstr "Trả lời trên phiếu"
+
+#: templates/admin/search_form.html
+msgid "#ID, title or user"
+msgstr "#ID, tiêu đề, tác giả"
+
+#: templates/admin/judge/ticket/messages.html
+msgid "Will be deleted on save"
+msgstr "Sẽ xoá khi lưu"
+
+#: templates/admin/judge/ticket/new_message.html
+msgid "Add a message manually"
+msgstr "Thêm tin nhắn thủ công"
+
+#: judge/admin/ticket.py
+msgid "This message is no longer available. Copy your changes before reloading."
+msgstr "Tin nhắn này không còn tồn tại. Hãy sao chép phần đã sửa trước khi tải lại trang."

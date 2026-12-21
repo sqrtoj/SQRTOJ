@@ -736,7 +736,9 @@
             if (!group) return;
             queueMicrotask(() => {
                 labelWidgets(group);
-                group.querySelector('.add-row a')?.focus();
+                const add = group.querySelector('.add-row a');
+                const fallback = group.querySelector('.inline-related:not(.empty-form, .has_original) > details > summary');
+                (add?.getClientRects().length ? add : fallback)?.focus();
             });
         });
     }

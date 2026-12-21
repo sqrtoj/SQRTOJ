@@ -14,11 +14,11 @@ const selectFilter = `
   <script>${vendor("js/SelectBox.js")}</script>
   <script>${vendor("js/SelectFilter2.js")}</script>`;
 
-async function inlinePage(engine, t, group) {
+async function inlinePage(engine, t, group, head = "") {
   const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await page.setContent(`<!doctype html><style>${resource("administration.css")}</style>
+  await page.setContent(`<!doctype html><style>${resource("administration.css")}</style>${head}
     <body class="staff change-form">
       <main id="content"><div id="content-main"><form method="post">${group}</form></div></main>
       <template id="inline-columns"><div class="column-scroll" hidden>
@@ -257,6 +257,68 @@ for (const engine of [chromium, firefox]) {
     await next.waitFor({ state: "hidden" });
     assert(await focused(add));
     await empty();
+  });
+
+  test(`deferred ticket fields keep their identity and drafts before Ace loads in ${engine.name()}`, async (t) => {
+    const row = (index) => {
+      const prototype = index === "__prefix__";
+      const field = `messages-${index}-body`;
+      return `<div class="inline-related${prototype ? " empty-form" : ""}" id="messages-${prototype ? "empty" : index}">
+        <details class="message-new" open>
+          <summary>Add a message manually</summary>
+          <select name="messages-${index}-user" aria-label="Author"><option>Operator</option></select>
+          <div class="main-martor main-martor-${field}" data-field-name="${field}" data-deferred>
+            <div class="markdown-actions" hidden>
+              <button type="button" data-format>Formatting</button>
+              <span role="status" data-loading="Loading" data-error="Use plain text"></span>
+              <button type="button" data-retry hidden>Retry</button>
+            </div>
+            <textarea class="martor" id="id_${field}" name="${field}"></textarea>
+          </div>
+        </details>
+      </div>`;
+    };
+    const page = await inlinePage(engine, t, `
+      <div id="messages-group" class="js-inline-admin-formset inline-group" data-inline-type="stacked"
+           data-inline-formset='{"name":"#messages","options":{"prefix":"messages","addText":"Add","deleteText":"Remove"}}'>
+        <fieldset>
+          <input type="hidden" id="id_messages-TOTAL_FORMS" name="messages-TOTAL_FORMS" value="1">
+          <input type="hidden" id="id_messages-MIN_NUM_FORMS" value="0">
+          <input type="hidden" id="id_messages-MAX_NUM_FORMS" value="1000">
+          ${row(0)}${row("__prefix__")}
+        </fieldset>
+      </div>`, `
+      <style>${resource("pages/staff-ticket.css")}</style>
+      <template id="markdown-media"><script src="https://editor.invalid/ace.js"></script></template>
+      <template id="markdown-tools"></template>`);
+    const requests = [];
+    await page.route("**/*", (route) => {
+      requests.push(route.request().url());
+      return route.abort();
+    });
+    await page.addScriptTag({ content: resource("markdown-on-demand.js") });
+    const add = page.locator(".add-row a");
+    const namesMatch = () => page.locator(".main-martor").evaluateAll((widgets) =>
+      widgets.every((widget) => {
+        const name = widget.querySelector("textarea").name;
+        return widget.dataset.fieldName === name && widget.classList.contains("main-martor-" + name);
+      }));
+    await add.press("Enter");
+    await add.press("Enter");
+    assert(await namesMatch());
+    await page.locator("#messages-2 textarea").fill("Giữ bản nháp");
+    await page.locator("#messages-1 .inline-deletelink").press("Enter");
+    assert(await namesMatch());
+    assert.deepEqual(requests, []);
+    await page.locator("#messages-1 [data-format]").press("Enter");
+    await page.locator("#messages-1 [data-retry]").waitFor();
+    assert.deepEqual(requests, ["https://editor.invalid/ace.js"]);
+    assert.equal(await page.locator("#messages-1 [role=status]").textContent(), "Use plain text");
+    assert.equal(await page.locator("form").evaluate((form) => new FormData(form).get("messages-1-body")), "Giữ bản nháp");
+    await page.locator("#messages-0 summary").press("Space");
+    await page.locator("#messages-1 .inline-deletelink").press("Enter");
+    assert(await add.isHidden());
+    assert(await page.locator("#messages-0 summary").evaluate((el) => el === document.activeElement));
   });
 
   test(`the first contest problem lines up with its column headings in ${engine.name()}`, async (t) => {

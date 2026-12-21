@@ -209,16 +209,15 @@
         .field-title, .field-identifier { overflow-wrap: anywhere; }
     }
     .field-first_name, .field-last_name { min-width: 9rem; }
-    :is(.model-ticket, .model-blogpost, .model-flatpage) & .field-title {
+    :is(.model-blogpost, .model-flatpage) & .field-title {
         min-width: clamp(12rem, 55vw, 20rem);
         max-width: 36rem;
         overflow-wrap: anywhere;
     }
-    :is(.model-ticket, .model-blogpost, .model-profile, .model-contest) & .nowrap {
+    :is(.model-blogpost, .model-profile, .model-contest) & .nowrap {
         min-width: 9rem;
         font-variant-numeric: tabular-nums;
     }
-    .model-ticket & .field-related_record { min-width: 9rem; }
     .field-show_public { white-space: nowrap; }
     :is(.model-problem, .model-contest) & .field-name { min-width: 13rem; }
     .rejudge-button {

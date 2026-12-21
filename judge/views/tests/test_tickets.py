@@ -56,6 +56,14 @@ class TicketJourneyTestCase(TestCase):
         self.ticket.refresh_from_db()
         self.assertTrue(self.ticket.is_open)
 
+    def test_missing_linked_item_does_not_block_the_author_from_replying(self):
+        self.client.force_login(self.reporter)
+        Ticket.objects.filter(pk=self.ticket.pk).update(object_id=self.unrelated.object_id + 1)
+        page = self.client.get(self.detail_url)
+        self.assertContains(page, 'Unavailable')
+        self.assertContains(page, self.message.body)
+        self.assertContains(page, 'id="ticket-reply"')
+
     def test_only_reading_a_ticket_defers_the_editor_and_muted_readers_get_no_composer(self):
         self.client.force_login(self.reporter)
         thread = self.client.get(self.detail_url)

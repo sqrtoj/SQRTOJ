@@ -65,7 +65,7 @@ class StaffWorkspaceTests(TestCase):
         self.assertNotContains(listing, 'name="action"')
         self.assertNotContains(listing, 'id="action-toggle"')
 
-    def test_ticket_editor_shows_the_subject_and_loads_inline_editors_immediately(self):
+    def test_ticket_editor_shows_the_subject_and_shares_deferred_tools(self):
         ticket = Ticket.objects.create(user=self.editor.profile, title='Sample mismatch', linked_item=self.problem)
         message = TicketMessage.objects.create(ticket=ticket, user=self.editor.profile, body='Check example 2')
         self.assertEqual(str(ticket), f'#{ticket.pk} · Sample mismatch')
@@ -76,13 +76,16 @@ class StaffWorkspaceTests(TestCase):
         self.assertNotContains(response, 'vendor/xregexp/')
         self.assertNotContains(response, 'admin/js/urlify.js')
         self.assertContains(response, 'admin/js/inlines.js')
-        self.assertNotContains(response, 'markdown-on-demand.js')
+        self.assertContains(response, 'markdown-on-demand.js', count=1)
+        self.assertContains(response, 'class="martor-toolbar"', count=1)
         doc = fromstring(response.content)
         self.assertEqual(doc.xpath('string(//main/h1)'), str(ticket))
+        self.assertTrue(doc.xpath('//head/template[@id="markdown-media"]//script[contains(@src,"plugins/js/ace.js")]'))
+        self.assertFalse(doc.xpath('//script[contains(@src,"plugins/js/ace.js") and not(ancestor::template)]'))
         self.assertTrue(doc.xpath('//head/link[@rel="preload" and @as="font" and contains(@href, "bricolage")]'))
         self.assertTrue(doc.xpath('//details[@class="section-picker" and @data-multiple]'))
         self.assertTrue(doc.xpath('//select[@name="assignees" and @multiple and @data-allow-clear="false"]'))
-        field, = doc.xpath('//*[@data-field-name="messages-0-body" and not(@data-deferred)]'
+        field, = doc.xpath('//*[@data-field-name="messages-0-body" and @data-deferred]'
                            '//textarea[@name="messages-0-body"]')
         self.assertEqual(field.text.removeprefix('\n'), message.body)
 

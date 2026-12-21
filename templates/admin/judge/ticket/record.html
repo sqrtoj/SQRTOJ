@@ -1,0 +1,11 @@
+{{ form.non_field_errors }}
+<fieldset class="module aligned">
+    {% for field in form.visible_fields %}
+        {% if field.name != 'DELETE' %}
+            <div class="form-row field-{{ field.name }}{% if field.errors %} errors{% endif %}">
+                {{ field.errors }}
+                <div>{{ field.label_tag }} {{ field }}</div>
+            </div>
+        {% endif %}
+    {% endfor %}
+</fieldset>

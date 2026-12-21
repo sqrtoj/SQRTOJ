@@ -14,6 +14,11 @@ class MartorWidget(forms.Textarea):
     """Markdown editor widget powered by Ace."""
 
     UPLOADS_ENABLED = False
+    shared_tools = False
+
+    @property
+    def mentions_enabled(self):
+        return MARTOR_ENABLE_CONFIGS.get('mention') == 'true'
 
     def __init__(self, attrs=None, *, defer_editor=False):
         super().__init__(attrs)
@@ -43,13 +48,13 @@ class MartorWidget(forms.Textarea):
         widget_html = super().render(name, value, attributes_to_pass, renderer=renderer, **kwargs)
 
         template = get_template('martor/editor.html')
-        mentions_enabled = MARTOR_ENABLE_CONFIGS.get('mention') == 'true'
 
         return template.render({
             'martor': widget_html,
             'defer_editor': self.defer_editor,
             'field_name': name,
-            'mentions_enabled': mentions_enabled,
+            'mentions_enabled': self.mentions_enabled,
+            'shared_tools': self.shared_tools,
             'uploads_enabled': self.UPLOADS_ENABLED,
         })
 

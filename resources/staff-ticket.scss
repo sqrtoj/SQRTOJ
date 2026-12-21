@@ -1,0 +1,159 @@
+// The same subject identifies the ticket in the queue and on the change form.
+.model-ticket #changelist-search {
+    flex: 1 1 22rem;
+    max-width: 32rem;
+    #searchbar { flex-basis: 12rem; max-width: 100%; }
+}
+.model-ticket #result_list {
+    .field-subject { width: 40%; overflow-wrap: anywhere; }
+    .ticket-subject {
+        display: block;
+        padding-block: var(--row-padding);
+        font-size: var(--text-base);
+        font-weight: var(--weight-semibold);
+        small {
+            display: block;
+            font-size: var(--text-xs);
+            color: var(--color-text-secondary);
+            font-weight: var(--weight-medium);
+        }
+        .open { color: var(--color-accent); font-weight: var(--weight-bold); }
+    }
+    .field-created { font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+    .field-related_record { min-width: 9rem; }
+    @media (max-width: 800px) {
+        &, thead, tbody { display: block; }
+        thead tr { display: flex; flex-wrap: wrap; }
+        thead th {
+            display: flex;
+            align-items: center;
+            padding-inline: var(--space-1);
+            border: 0;
+            height: auto;
+            font-size: var(--text-xs);
+            max-width: 100%;
+            .sort-links { flex-wrap: wrap; }
+            a { white-space: normal; overflow-wrap: anywhere; }
+        }
+        thead .action-checkbox-column { padding: 0; }
+        thead .action-checkbox-column label { width: 100%; }
+        thead .column-related_record { display: none; }
+        tbody tr {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr) fit-content(50%);
+            align-items: center;
+            padding-block: var(--row-padding);
+            border-bottom: 1px solid var(--color-border);
+            > :is(th, td):not(.action-checkbox) {
+                grid-column: 2 / -1;
+                padding: 0 var(--space-2);
+                border: 0;
+                min-width: 0;
+                max-width: none;
+                height: auto;
+                width: auto;
+                overflow-wrap: anywhere;
+                white-space: normal;
+            }
+            .action-checkbox { border: 0; }
+            > td.field-user:not(.action-checkbox) { grid-column: 2; }
+            > td.field-created:not(.action-checkbox) { grid-column: 3; text-align: right; }
+            .field-subject > a { max-width: 100%; }
+            .field-created, .field-related_record { font-size: var(--text-xs); }
+        }
+    }
+}
+
+.model-ticket .ticket-status {
+    margin-inline-end: var(--space-1);
+    color: var(--color-text-secondary);
+    font-weight: var(--weight-semibold);
+}
+.model-ticket .object-tools .ticket-reply {
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+    border-color: transparent;
+    &:hover { background: var(--color-accent-hover); }
+    &:active { background: var(--color-accent-pressed); }
+}
+
+#messages-group {
+    .inline-related {
+        padding-block: var(--space-3);
+        & + .inline-related { border-top: 1px solid var(--color-border); }
+        > h3 { margin-bottom: var(--space-1); }
+        time {
+            font-size: var(--text-sm);
+            font-weight: var(--weight-regular);
+            color: var(--color-text-muted);
+            font-variant-numeric: tabular-nums;
+            margin-inline-start: auto;
+        }
+        fieldset { margin-bottom: 0; }
+    }
+    .message-source {
+        max-width: 76ch;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        tab-size: 4;
+    }
+    :is(.message-edit, .message-new) > summary {
+        width: fit-content;
+        max-width: 100%;
+        min-height: var(--target);
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        color: var(--color-link);
+        font-size: var(--text-sm);
+        font-weight: var(--weight-medium);
+        &:hover { text-decoration: underline; }
+        &::before {
+            content: '';
+            flex: none;
+            width: var(--space-2);
+            height: var(--space-2);
+            margin-inline: var(--space-1);
+            border: solid currentColor;
+            border-width: 0 1.5px 1.5px 0;
+            transform: rotate(-45deg);
+        }
+    }
+    :is(.message-edit, .message-new)[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+    .message-new > summary { font-size: var(--text-base); }
+    // Django adds another record after the initial blank one. Keep the action with the open form.
+    &:has(.inline-related:not(.empty-form) .message-new):not(:has(.inline-related:not(.empty-form) .message-new[open])) {
+        .add-row { display: none !important; }
+    }
+    .message-new > span:has(.inline-deletelink) { display: flex; }
+    .pending-delete { display: none; }
+    .message-edit:has(.delete input:checked) {
+        > summary { color: var(--color-danger); flex-wrap: wrap; }
+        .pending-delete { display: inline; font-weight: var(--weight-bold); }
+    }
+    .delete, .delete label {
+        display: inline-flex;
+        align-items: center;
+        cursor: pointer;
+        padding-inline-end: var(--space-2);
+    }
+    .delete label { padding-inline-start: var(--space-2); }
+    .markdown-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 var(--space-3);
+        color: var(--color-text-secondary);
+        font-size: var(--text-sm);
+        button {
+            color: var(--color-link);
+            background: transparent;
+            padding-inline: var(--space-1);
+            border: 0;
+            &:hover { text-decoration: underline; }
+            &:active { background: var(--color-accent-soft); }
+        }
+        &:has([data-retry]:not([hidden])) [role=status] { color: var(--color-danger); }
+    }
+    textarea.martor { display: block; width: 100%; min-height: 7rem; resize: vertical; }
+}
