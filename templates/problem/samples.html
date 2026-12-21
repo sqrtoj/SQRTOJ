@@ -1,0 +1,10 @@
+{% if sample_input or sample_output %}
+    <div{% if sample_input and sample_output %} class="sample-pair"{% endif %}>
+        {% for label, value in [(_('Sample input'), sample_input), (_('Sample output'), sample_output)] if value %}
+            <div>
+                <h2{% if loop.first %} id="sample-fields-{{ problem.code }}" tabindex="-1"{% endif %}>{{ label }}</h2>
+                <pre><code>{{ value }}</code></pre>
+            </div>
+        {% endfor %}
+    </div>
+{% endif %}

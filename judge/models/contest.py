@@ -247,16 +247,16 @@ class Contest(models.Model):
     def clean(self):
         # Django will complain if you didn't fill in start_time or end_time, so we don't have to.
         if self.start_time and self.end_time and self.start_time >= self.end_time:
-            raise ValidationError('What is this? A contest that ended before it starts?')
+            raise ValidationError({'end_time': _('End time must be later than start time.')})
 
         if self.registration_start and self.registration_end and self.registration_start >= self.registration_end:
-            raise ValidationError('Registration window must start before it ends.')
+            raise ValidationError(_('Registration must end after it starts.'))
 
         if self.registration_start and self.start_time and self.registration_start >= self.start_time:
-            raise ValidationError('Registration window must start before the contest starts.')
+            raise ValidationError(_('Registration must open before the contest starts.'))
 
         if self.registration_end and self.end_time and self.registration_end >= self.end_time:
-            raise ValidationError('Registration window must end before the contest ends.')
+            raise ValidationError(_('Registration must close before the contest ends.'))
 
         if self.frozen_last_minutes is not None:
             if self.frozen_last_minutes < 0:
@@ -797,6 +797,9 @@ class ContestSubmission(models.Model):
                                      help_text=_('Whether this submission was ran only on pretests.'),
                                      default=False)
 
+    def __str__(self):
+        return f'#{self.pk}' if self.pk else ''
+
     class Meta:
         verbose_name = _('contest submission')
         verbose_name_plural = _('contest submissions')
@@ -812,6 +815,47 @@ class Rating(models.Model):
     mean = models.FloatField(verbose_name=_('raw rating'))
     performance = models.FloatField(verbose_name=_('contest performance'))
     last_rated = models.DateTimeField(db_index=True, verbose_name=_('last rated'))
+
+    @classmethod
+    def visible_history(cls, profile, viewer):
+        """Batch the scoreboard exceptions for a member's contest history."""
+        history = list(
+            cls.objects.filter(user=profile, contest__in=Contest.get_visible_contests(viewer))
+            .select_related('contest').order_by('-contest__end_time', '-pk')
+            .only('rating', 'rank', 'contest__key', 'contest__name', 'contest__start_time', 'contest__end_time',
+                  'contest__scoreboard_visibility', 'contest__frozen_last_minutes', 'contest__format_name',
+                  'contest__format_config'),
+        )
+        if not history or viewer.has_perm('judge.edit_all_contest'):
+            return history
+
+        # A frozen ranking must not reveal the final rank through a profile.
+        privileged = viewer.has_perm('judge.see_private_contest')
+        public = set()
+        restricted = set()
+        frozen = set()
+        after_participation = set()
+        for result in history:
+            contest = result.contest
+            if contest.is_frozen:
+                frozen.add(contest.pk)
+            elif privileged or contest.show_scoreboard:
+                public.add(contest.pk)
+            else:
+                restricted.add(contest.pk)
+                if contest.scoreboard_visibility == Contest.SCOREBOARD_AFTER_PARTICIPATION:
+                    after_participation.add(contest.pk)
+        if viewer.is_authenticated and (restricted or frozen):
+            editor = Q(authors=viewer.profile) | Q(curators=viewer.profile)
+            delegated = Q(view_contest_scoreboard=viewer.profile, pk__in=restricted)
+            allowed = Contest.objects.filter(pk__in=restricted | frozen).filter(editor | delegated)
+            public.update(allowed.values_list('pk', flat=True))
+            if after_participation:
+                entries = ContestParticipation.objects.filter(
+                    user=viewer.profile, virtual=ContestParticipation.LIVE, contest_id__in=after_participation,
+                ).select_related('contest').only('real_start', 'virtual', 'contest__time_limit', 'contest__end_time')
+                public.update(entry.contest_id for entry in entries if entry.ended)
+        return [result for result in history if result.contest_id in public]
 
     class Meta:
         unique_together = ('user', 'contest')

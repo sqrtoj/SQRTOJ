@@ -11,6 +11,8 @@ from judge.widgets import AdminHeavySelect2MultipleWidget, AdminMartorWidget
 
 class OrganizationForm(ModelForm):
     class Meta:
+        labels = {'available_credit': _('Available credit (seconds)')}
+        help_texts = {'available_credit': ''}
         widgets = {
             'admins': AdminHeavySelect2MultipleWidget(data_view='profile_select2'),
             'about': AdminMartorWidget(attrs={'data-markdownfy-url': reverse_lazy('organization_preview')}),
@@ -18,9 +20,12 @@ class OrganizationForm(ModelForm):
 
 
 class OrganizationAdmin(VersionAdmin):
-    readonly_fields = ('creation_date', 'current_consumed_credit')
-    fields = ('name', 'slug', 'short_name', 'is_open', 'is_unlisted', 'available_credit', 'current_consumed_credit',
-              'about', 'logo_override_image', 'slots', 'creation_date', 'admins')
+    readonly_fields = ('creation_date', 'monthly_usage')
+    fieldsets = (
+        (_('General'), {'fields': ('name', 'slug', 'short_name', 'about', 'logo_override_image', 'creation_date')}),
+        (_('Members'), {'fields': ('is_open', 'is_unlisted', 'slots', 'admins')}),
+        (_('Judging credit'), {'fields': ('available_credit', 'monthly_usage')}),
+    )
     list_display = ('name', 'short_name', 'is_open', 'is_unlisted', 'slots', 'show_public')
     prepopulated_fields = {'slug': ('name',)}
     actions = ('recalculate_points',)
@@ -28,9 +33,13 @@ class OrganizationAdmin(VersionAdmin):
     actions_on_bottom = True
     form = OrganizationForm
 
-    @admin.display(description='')
+    @admin.display(description=_('Used this month (seconds)'))
+    def monthly_usage(self, obj):
+        return obj.current_consumed_credit
+
+    @admin.display(description=_('Link'))
     def show_public(self, obj):
-        return format_html('<a href="{0}" style="white-space:nowrap;">{1}</a>',
+        return format_html('<a href="{0}">{1}</a>',
                            obj.get_absolute_url(), gettext('View on site'))
 
     def get_readonly_fields(self, request, obj=None):
@@ -66,6 +75,7 @@ class OrganizationAdmin(VersionAdmin):
 
 class OrganizationRequestAdmin(admin.ModelAdmin):
     list_display = ('username', 'organization', 'state', 'time')
+    list_select_related = ('user__user', 'organization')
     readonly_fields = ('user', 'organization')
 
     @admin.display(description=_('username'), ordering='user__user__username')

@@ -15,11 +15,10 @@ from registration.backends.default.views import (ActivationView as OldActivation
 from registration.forms import RegistrationForm
 from sortedm2m.forms import SortedMultipleChoiceField
 
-from judge.forms import SocialAuthMixin
+from judge.forms import ORGANIZATION_CHOICE_ERRORS, SocialAuthMixin
 from judge.models import Language, Organization, Profile, TIMEZONE
 from judge.utils.recaptcha import ReCaptchaField, ReCaptchaWidget
 from judge.utils.subscription import Subscription, newsletter_id
-from judge.widgets import Select2MultipleWidget, Select2Widget
 
 bad_mail_regex = list(map(re.compile, settings.BAD_MAIL_PROVIDER_REGEX))
 
@@ -29,14 +28,15 @@ class CustomRegistrationForm(RegistrationForm):
                                 error_messages={'invalid': _('A username must contain letters, '
                                                              'numbers, or underscores.')})
     full_name = forms.CharField(max_length=30, label=_('Full name'), required=False)
-    timezone = ChoiceField(label=_('Timezone'), choices=TIMEZONE,
-                           widget=Select2Widget(attrs={'style': 'width:100%'}))
-    language = ModelChoiceField(queryset=Language.objects.all(), label=_('Preferred language'), empty_label=None,
-                                widget=Select2Widget(attrs={'style': 'width:100%'}))
+    timezone = ChoiceField(
+        label=_('Timezone'), choices=[('', _('Choose a time zone')), *TIMEZONE],
+        error_messages={'invalid_choice': _('Choose a time zone from the list.')},
+    )
+    language = ModelChoiceField(queryset=Language.objects.all(), label=_('Preferred language'), empty_label=None)
     organizations = SortedMultipleChoiceField(
         queryset=Organization.objects.filter(is_open=True, is_unlisted=False),
         label=_('Organizations'), required=False,
-        widget=Select2MultipleWidget(attrs={'style': 'width:100%'}),
+        widget=forms.CheckboxSelectMultiple, error_messages=ORGANIZATION_CHOICE_ERRORS,
     )
 
     if newsletter_id is not None:
@@ -138,5 +138,6 @@ def social_auth_error(request):
     message = '\n'.join(error_messages) if error_messages else gettext('Authentication failed.')
     return render(request, 'generic-message.html', {
         'title': gettext('Authentication failure'),
+        'show_login': True,
         'message': message,
     })

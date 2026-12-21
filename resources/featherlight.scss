@@ -35,7 +35,7 @@
         margin-left: 5%;
         margin-right: 5%;
         max-height: 95%;
-        background: $color_pageBg;
+        background: var(--color-canvas);
         cursor: auto;
         white-space: normal;
 
@@ -73,7 +73,7 @@
         width: 25px;
         cursor: pointer;
         text-align: center;
-        background: rgba($color_pageBg, 0.5);
+        background: var(--color-canvas);
         color: var(--color-text);
         border: none;
         padding: 0;

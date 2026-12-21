@@ -1,0 +1,68 @@
+{% extends "newsletter/common.html" %}
+{% set page_styles = ['auth'] %}
+{% from "registration/fields.html" import auth_field %}
+{% from "form-fields.html" import field_row, hidden_fields %}
+{% set private_page = state == 'activate' %}
+{% set labels = {'subscribe': _('Subscribe'), 'unsubscribe': _('Unsubscribe'), 'update': _('Update subscription')} %}
+{% set requests = {'subscribe': 'newsletter_subscribe_request', 'unsubscribe': 'newsletter_unsubscribe_request', 'update': 'newsletter_update_request'} %}
+{% set heading = labels[action] %}
+{% if state == 'pending' %}
+    {% set heading = _('Check your email') %}
+{% elif state == 'activated' or already_applied %}
+    {% set heading = {'subscribe': _('Subscription confirmed'), 'unsubscribe': _('Subscription cancelled'), 'update': _('Subscription updated')}[action] %}
+{% elif state in ('activate', 'user') %}
+    {% set heading = {'subscribe': _('Confirm subscription'), 'unsubscribe': _('Confirm unsubscribe'), 'update': _('Confirm changes')}[action] %}
+{% endif %}
+
+{% block newsletter_body %}
+    {% set detail = url('newsletter_detail', newsletter.slug) %}
+    {% if state == 'pending' %}
+        {% if action == 'subscribe' %}
+            <p>{{ _('Open the link in your email to start receiving this newsletter.') }}</p>
+        {% elif action == 'unsubscribe' %}
+            <p>{{ _('Open the link in your email to stop receiving this newsletter.') }}</p>
+        {% else %}
+            <p>{{ _('Open the link in your email to update your subscription.') }}</p>
+        {% endif %}
+        <div class="u-cluster">
+            <a class="button btn-secondary" href="{{ detail }}">{{ _('Newsletter') }}</a>
+            <a class="button btn-ghost" href="{{ url(requests[action], newsletter.slug) }}">{{ _('Try again') }}</a>
+        </div>
+    {% elif state == 'activated' or already_applied %}
+        <div class="u-cluster">
+            <a class="button" href="{{ directory }}">{{ _('Newsletters') }}</a>
+            <a class="button btn-secondary" href="{{ url('newsletter_archive', newsletter.slug) }}">{{ _('Read past issues') }}</a>
+        </div>
+    {% elif error %}
+        <p role="alert">{{ _('We could not send a confirmation email. Check the address and try again.') }}</p>
+        <div class="u-cluster">
+            <a class="button" href="{{ url(requests[action], newsletter.slug) }}">{{ _('Try again') }}</a>
+            <a class="button btn-ghost" href="{{ detail }}">{{ _('Cancel') }}</a>
+        </div>
+    {% else %}
+        <form method="post" class="auth-form" data-guard-submit
+              {% if state == 'user' %}action="{{ url('newsletter_subscribe_confirm' if action == 'subscribe' else 'newsletter_unsubscribe_confirm', newsletter.slug) }}"{% endif %}>
+            {% csrf_token %}
+            {% if state == 'user' %}
+                <p>{{ _('Signed in as %(username)s', username=request.user.username) }}</p>
+            {% else %}
+                {{ hidden_fields(form) }}
+                {% for field in form.visible_fields() %}
+                    {% if field.name == 'email_field' %}
+                        {{ auth_field(field, _('Email'), 'email') }}
+                    {% elif field.name == 'name_field' %}
+                        {{ auth_field(field, _('Name') if field.field.required else _('Name (optional)'), 'name') }}
+                    {% elif field.name == 'user_activation_code' %}
+                        {{ auth_field(field, _('Activation code'), 'one-time-code') }}
+                    {% else %}
+                        {{ field_row(field) }}
+                    {% endif %}
+                {% endfor %}
+            {% endif %}
+            <div class="u-cluster">
+                <button type="submit" name="submit" value="1">{{ labels[action] }}</button>
+                <a class="button btn-ghost" href="{{ detail }}">{{ _('Cancel') }}</a>
+            </div>
+        </form>
+    {% endif %}
+{% endblock %}

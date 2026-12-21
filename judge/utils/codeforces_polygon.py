@@ -15,6 +15,7 @@ from django.core.files import File
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from lxml import etree as ET
 
 from judge.models import Language, Problem, ProblemData, ProblemGroup, ProblemTestCase, ProblemTranslation, \
@@ -236,6 +237,33 @@ class ImportPolygonError(Exception):
     pass
 
 
+def _points(element):
+    try:
+        points = float(element.get('points', 0))
+    except ValueError:
+        raise ImportPolygonError(_('Check the points in the test set.'))
+    if not math.isfinite(points) or not 0 <= points <= 2147483647:
+        raise ImportPolygonError(_('Check the points in the test set.'))
+    return points
+
+
+def _statement_properties(contents):
+    data = json.loads(contents.decode('utf-8'))
+    invalid = _('Check the statement fields and examples in problem-properties.json.')
+    if not isinstance(data, dict) or not all(isinstance(data.get(key), str) for key in ('legend', 'input', 'output')):
+        raise ImportPolygonError(invalid)
+    for key in ('interaction', 'scoring', 'notes', 'tutorial'):
+        if data.get(key) is not None and not isinstance(data[key], str):
+            raise ImportPolygonError(invalid)
+    samples = data.get('sampleTests', [])
+    if not isinstance(samples, list) or any(
+        not isinstance(sample, dict) or not all(isinstance(sample.get(key), str) for key in ('input', 'output'))
+        for sample in samples
+    ):
+        raise ImportPolygonError(invalid)
+    return data
+
+
 class PolygonImporter:
     def __init__(
             self,
@@ -289,17 +317,37 @@ class PolygonImporter:
             raise
 
     def validate(self):
-        testset = self.root.find('.//testset[@name="tests"]')
-        if testset is None:
-            raise ImportPolygonError('testset tests not found')
+        if self.root.tag != 'problem':
+            raise ImportPolygonError(_('Not valid Polygon package'))
+        self.testset = self.root.find('.//testset[@name="tests"]')
+        if self.testset is None or not self.testset.findall('tests/test'):
+            raise ImportPolygonError(_('The package has no tests. Export a full package from Polygon.'))
 
-        if len(testset.find('tests').getchildren()) == 0:
-            raise ImportPolygonError('no testcases found')
+        try:
+            time_limit = float(self.testset.findtext('time-limit', '')) / 1000
+            memory_limit = int(self.testset.findtext('memory-limit', '')) // 1024
+        except ValueError:
+            raise ImportPolygonError(_('Check the time and memory limits in problem.xml.'))
+        if not math.isfinite(time_limit) or time_limit <= 0 or memory_limit < 0:
+            raise ImportPolygonError(_('Check the time and memory limits in problem.xml.'))
+        self.meta.update(time_limit=time_limit, memory_limit=memory_limit)
 
-        input_path_pattern = testset.find('input-path-pattern').text
-        input_path = input_path_pattern % 1
-        if input_path not in self.package.namelist():
-            raise ImportPolygonError('not full package')
+        for key in ('input-path-pattern', 'answer-path-pattern'):
+            pattern = self.testset.findtext(key, '')
+            if not re.fullmatch(r'[^%]*%[0-9]{0,2}[disu][^%]*', pattern):
+                raise ImportPolygonError(_('Check the test file paths in problem.xml.'))
+            self._member(pattern % 1)
+
+    def _member(self, path):
+        if not path:
+            raise ImportPolygonError(_('Check the file paths in problem.xml.'))
+        try:
+            info = self.package.getinfo(path)
+        except KeyError:
+            raise ImportPolygonError(_('File missing from the archive: %(name)s') % {'name': path})
+        if info.is_dir():
+            raise ImportPolygonError(_('Check the file paths in problem.xml.'))
+        return info
 
     def run(self):
         try:
@@ -341,12 +389,12 @@ class PolygonImporter:
             if source is None:
                 raise ImportPolygonError('interactor source not found. how possible?')
 
-            path = source.get('path')
+            path = source.get('path', '')
             if not path.lower().endswith('.cpp'):
                 raise ImportPolygonError('interactor must use C++')
 
             with open(self.meta['custom_grader'], 'wb') as f:
-                f.write(self.package.read(path))
+                f.write(self.package.read(self._member(path)))
 
             self.log('NOTE: checker is ignored when using interactive grader.')
             self.log('If you use custom checker, please merge it with the interactor.')
@@ -389,7 +437,7 @@ class PolygonImporter:
                 raise ImportPolygonError('checker source not found. how possible?')
 
             # TODO: support more checkers?
-            path = source.get('path')
+            path = source.get('path', '')
             if not path.lower().endswith('.cpp'):
                 raise ImportPolygonError('checker must use C++')
 
@@ -405,21 +453,10 @@ class PolygonImporter:
 
             self.meta['custom_checker'] = os.path.join(self.meta['tmp_dir'].name, 'checker.cpp')
             with open(self.meta['custom_checker'], 'wb') as f:
-                f.write(self.package.read(path))
+                f.write(self.package.read(self._member(path)))
 
     def parse_tests(self):
-        testset = self.root.find('.//testset[@name="tests"]')
-        if testset is None:
-            raise ImportPolygonError('testset tests not found')
-
-        if len(testset.find('tests').getchildren()) == 0:
-            raise ImportPolygonError('no testcases found')
-
-        # Polygon specifies the time limit in ms and memory limit in bytes,
-        # while DMOJ uses seconds and kilobytes.
-        self.meta['time_limit'] = float(testset.find('time-limit').text) / 1000
-        self.meta['memory_limit'] = int(testset.find('memory-limit').text) // 1024
-
+        testset = self.testset
         if hasattr(settings, 'DMOJ_PROBLEM_MIN_MEMORY_LIMIT'):
             self.meta['memory_limit'] = max(self.meta['memory_limit'], settings.DMOJ_PROBLEM_MIN_MEMORY_LIMIT)
         if hasattr(settings, 'DMOJ_PROBLEM_MAX_MEMORY_LIMIT'):
@@ -451,9 +488,9 @@ class PolygonImporter:
 
         groups = testset.find('groups')
         if groups is not None:
-            for group in groups.getchildren():
+            for group in groups.findall('group'):
                 name = group.get('name')
-                points = float(group.get('points', 0))
+                points = _points(group)
                 points_policy = group.get('points-policy')
                 dependencies = group.find('dependencies')
                 if dependencies is None:
@@ -461,7 +498,8 @@ class PolygonImporter:
                 else:
                     dependencies = [d.get('group') for d in dependencies.getchildren()]
 
-                assert points_policy in ['complete-group', 'each-test']
+                if not name or name in self.meta['batches'] or points_policy not in ('complete-group', 'each-test'):
+                    raise ImportPolygonError(_('Check the test groups and scoring rules in problem.xml.'))
                 if points_policy == 'each-test' and len(dependencies) > 0:
                     raise ImportPolygonError(
                         'dependencies are only supported for batches with complete-group point policy',
@@ -478,15 +516,15 @@ class PolygonImporter:
         with zipfile.ZipFile(self.meta['zipfile'], 'w') as tests_zip:
             input_path_pattern = testset.find('input-path-pattern').text
             answer_path_pattern = testset.find('answer-path-pattern').text
-            for i, test in enumerate(testset.find('tests').getchildren()):
-                points = float(test.get('points', 0))
+            for i, test in enumerate(testset.findall('tests/test')):
+                points = _points(test)
                 input_path = input_path_pattern % (i + 1)
                 answer_path = answer_path_pattern % (i + 1)
                 input_file = f'{(i + 1):02d}.inp'
                 output_file = f'{(i + 1):02d}.out'
 
-                tests_zip.writestr(input_file, self.package.read(input_path))
-                tests_zip.writestr(output_file, self.package.read(answer_path))
+                tests_zip.writestr(input_file, self.package.read(self._member(input_path)))
+                tests_zip.writestr(output_file, self.package.read(self._member(answer_path)))
 
                 self.meta['cases_data'].append({
                     'index': i,
@@ -686,24 +724,24 @@ class PolygonImporter:
             description += pandoc_tex_to_markdown(problem_properties['output'])
 
             # Interaction
-            if problem_properties['interaction'] is not None:
+            if problem_properties.get('interaction'):
                 description += '\n## Interaction\n\n'
                 description += pandoc_tex_to_markdown(problem_properties['interaction'])
 
             # Scoring
-            if problem_properties['scoring'] is not None:
+            if problem_properties.get('scoring'):
                 description += '\n## Scoring\n\n'
                 description += pandoc_tex_to_markdown(problem_properties['scoring'])
 
             # Sample tests
-            for i, sample in enumerate(problem_properties['sampleTests'], start=1):
+            for i, sample in enumerate(problem_properties.get('sampleTests', []), start=1):
                 description += f'\n## Sample Input {i}\n\n'
                 description += '```\n' + sample['input'].strip() + '\n```\n'
                 description += f'\n## Sample Output {i}\n\n'
                 description += '```\n' + sample['output'].strip() + '\n```\n'
 
             # Notes
-            if problem_properties['notes'] != '':
+            if problem_properties.get('notes'):
                 description += '\n## Notes\n\n'
                 description += pandoc_tex_to_markdown(problem_properties['notes'])
 
@@ -730,14 +768,20 @@ class PolygonImporter:
 
         translations = []
         tutorials = []
+        if not self.interactive and len(statements) > len(settings.LANGUAGES):
+            raise ImportPolygonError(_('The package contains more statements than the site has languages. '
+                                       'Keep one statement per site language and try again.'))
+        languages = set()
         for statement in statements:
-            language = statement.get('language', 'unknown')
+            language = statement.get('language') or 'unknown'
+            if language in languages:
+                raise ImportPolygonError(_('Choose each language only once.'))
+            languages.add(language)
+            if not statement.get('path'):
+                raise ImportPolygonError(_('Check the file paths in problem.xml.'))
             statement_folder = os.path.dirname(statement.get('path'))
             problem_properties_path = os.path.join(statement_folder, 'problem-properties.json')
-            if problem_properties_path not in self.package.namelist():
-                raise ImportPolygonError(f'problem-properties.json not found at path {problem_properties_path}')
-
-            problem_properties = json.loads(self.package.read(problem_properties_path).decode('utf-8'))
+            problem_properties = _statement_properties(self.package.read(self._member(problem_properties_path)))
 
             description = parse_problem_properties(problem_properties)
             translations.append({
@@ -745,7 +789,7 @@ class PolygonImporter:
                 'description': process_images(description, statement_folder),
             })
 
-            tutorial = problem_properties['tutorial']
+            tutorial = problem_properties.get('tutorial')
             if isinstance(tutorial, str) and tutorial != '':
                 tutorial = pandoc_tex_to_markdown(tutorial)
                 tutorials.append({
@@ -788,8 +832,10 @@ class PolygonImporter:
         for t in translations:
             language = t['language']
             description = t['description']
-            name_element = self.root.find(f'.//name[@language="{language}"]')
-            name = name_element.get('value') if name_element is not None else ''
+            name = next((node.get('value', '') for node in self.root.iter('name')
+                         if node.get('language') == language), '')
+            if len(name) > Problem._meta.get_field('name').max_length:
+                raise ImportPolygonError(_('The problem name is too long. Shorten it in Polygon.'))
 
             if language == main_statement_language:
                 self.meta['name'] = name
@@ -831,7 +877,7 @@ class PolygonImporter:
         source = main_solution.find('source')
         if source is None or not source.get('path'):
             return
-        source_code = self.package.read(source.get('path')).decode('utf-8').strip()
+        source_code = self.package.read(self._member(source.get('path'))).decode('utf-8').strip()
         source_lang = source.get('type') or ''
         markdown_lang = ''
         if source_lang.startswith('cpp'):

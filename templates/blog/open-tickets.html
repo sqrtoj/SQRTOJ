@@ -1,0 +1,23 @@
+{% macro ticket_group(tickets, title, show_author=false) %}
+    {% if tickets %}
+        <section class="home-panel home-tickets">
+            <header class="panel-heading">
+                <h2>{{ title }}</h2>
+                <a href="{{ url('ticket_list') }}?open=1{% if not show_author %}&amp;own=1{% endif %}">{{ _('View all') }}</a>
+            </header>
+            <ul>
+                {% for ticket in tickets %}
+                    <li>
+                        <a class="ticket-title" href="{{ url('ticket', ticket.id) }}">{{ ticket.title }}</a>
+                        {% if ticket.linked_item %}
+                            <a href="{{ ticket.linked_item.get_absolute_url() }}">{{ ticket.linked_item|item_title }}</a>
+                        {% endif %}
+                        {% if show_author %}{{ link_user(ticket.user) }}{% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+{% endmacro %}
+{{ ticket_group(own_open_tickets, _('My open tickets')) }}
+{{ ticket_group(open_tickets, _('New tickets'), true) }}

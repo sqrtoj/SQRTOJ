@@ -9,7 +9,7 @@ class LanguageList(TitleMixin, ListView):
     model = Language
     context_object_name = 'languages'
     template_name = 'status/language-list.html'
-    title = gettext_lazy('Runtimes')
+    title = gettext_lazy('Languages')
 
     def get_queryset(self):
         queryset = super().get_queryset().prefetch_related('runtimeversion_set')

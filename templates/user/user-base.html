@@ -1,91 +1,61 @@
 {% extends "base.html" %}
+{% set page_styles = page_styles|default(['users']) %}
+{% from "ui-icons.html" import icon %}
 
-{% block media %}
-{% block user_media %}{% endblock %}
-{% endblock %}
+{% block media %}{% block user_media %}{% endblock %}{% endblock %}
+{% block js_media %}{% block user_js_media %}{% endblock %}{% endblock %}
 
-{% block js_media %}
-{% block user_js_media %}{% endblock %}
+{% block title_row %}
+    <header class="profile-header">
+        <span class="profile-avatar" aria-hidden="true">
+            <img src="{{ gravatar(user, 128) }}" width="64" height="64" alt="">
+            <span hidden>{{ (user.user.first_name or user.display_name or user.user.username)|first|upper }}</span>
+        </span>
+        <div class="profile-identity">
+            <h1 class="{{ user.css_class }}">{{ user.display_name }}</h1>
+            {% if user.user.first_name %}<span>{{ user.user.first_name }}</span>{% endif %}
+            {% for org in user.organizations.filter(is_unlisted=False) %}
+                <a href="{{ org.get_absolute_url() }}">{{ org.name }}</a>
+            {% endfor %}
+        </div>
+        <a class="profile-submissions" href="{{ url('all_user_submissions', user.user.username) }}">
+            {{ _('View submissions') }} {{ icon('arrow', 18) }}
+        </a>
+    </header>
+    {% with tab='about', left_align_tabs=True %}
+        {% include "user/user-tabs.html" %}
+    {% endwith %}
 {% endblock %}
 
 {% block body %}
-<div class="user-profile">
-    {# Modern profile header: avatar, identity, and key metric tiles. #}
-    <header class="profile-header card">
-        <div class="profile-header__identity">
-            <img src="{{ gravatar(user, 135) }}" class="profile-avatar" alt="{{ user.user.username }}">
-            <div class="profile-header__meta">
-                {# Codeforces-style: rank title above the handle, handle colored by rating. #}
-                {% if rating %}
-                    <div class="profile-rank-title {{ rating_class(rating) }}">{{ rating_name(rating) }}</div>
-                {% endif %}
-                <h2 class="profile-name {{ rating_class(rating) if rating else '' }}">{{ user.user.username }}</h2>
-                {% if user.user.first_name %}
-                    <div class="profile-realname">{{ user.user.first_name }}</div>
-                {% endif %}
-                <div class="profile-tags">
-                    {% if rating %}
-                        <span class="profile-rank-pill {{ rating_class(rating) }}">
-                            <i class="fa fa-trophy" aria-hidden="true"></i> {{ rating_number(rating) }}
-                        </span>
-                    {% endif %}
-                    {% with orgs=user.organizations.filter(is_unlisted=False) %}
-                        {% for org in orgs %}
-                            <a class="profile-org-chip" href="{{ org.get_absolute_url() }}">
-                                <i class="fa fa-users" aria-hidden="true"></i> {{ org.name }}
-                            </a>
-                        {% endfor %}
-                    {% endwith %}
-                </div>
-                <div class="profile-header__actions">
-                    <a class="button btn-secondary" href="{{ url('all_user_submissions', user.user.username) }}">
-                        <i class="fa fa-list" aria-hidden="true"></i> {{ _('View submissions') }}
-                    </a>
-                    {% if user.user == request.user %}
-                        <a class="button btn-secondary" href="{{ url('user_edit_profile') }}">
-                            <i class="fa fa-pencil" aria-hidden="true"></i> {{ _('Edit profile') }}
+    <dl class="profile-stats profile-overview">
+        {% if user.rating is not none %}
+            <div>
+                <dt>{{ _('Current rating') }}</dt>
+                <dd>{{ rating_number(user) }}</dd>
+                <dd class="stat-detail">
+                    {% if rating_rank %}
+                        <a href="{{ url('user_ranking_redirect') }}?handle={{ user.user.username|urlencode }}">
+                            {{ rating_name(user) }} · <span class="visually-hidden">{{ _('Rank by rating') }}</span>
+                            #{{ rating_rank }} {{ icon('arrow', 14) }}
                         </a>
-                    {% endif %}
-                </div>
+                    {% else %}{{ rating_name(user) }}{% endif %}
+                </dd>
             </div>
+        {% endif %}
+        <div>
+            <dt>{{ _('Problems solved') }}</dt>
+            <dd>{{ user.problem_count }}</dd>
         </div>
-
-        <div class="profile-stats">
-            <div class="profile-stat">
-                <span class="profile-stat__value">{{ user.problem_count }}</span>
-                <span class="profile-stat__label">{{ _('Problems solved') }}</span>
-            </div>
-            <div class="profile-stat">
-                <span class="profile-stat__value" title="{{ user.performance_points|floatformat(2) }}">
-                    {{ user.performance_points|floatformat(0) }}
-                </span>
-                <span class="profile-stat__label">{{ _('Points') }}</span>
-            </div>
-            {% if not user.is_unlisted %}
-            <div class="profile-stat">
-                <span class="profile-stat__value">#{{ rank }}</span>
-                <span class="profile-stat__label">{{ _('Rank by points') }}</span>
-            </div>
-            {% endif %}
-            {% if rating %}
-            <div class="profile-stat">
-                <span class="profile-stat__value {{ rating_class(rating) }}">{{ rating_number(rating) }}</span>
-                <span class="profile-stat__label">{{ _('Rating') }}</span>
-            </div>
-            {% if not user.is_unlisted %}
-            <div class="profile-stat">
-                <span class="profile-stat__value">#{{ rating_rank }}</span>
-                <span class="profile-stat__label">{{ _('Rank by rating') }}</span>
-            </div>
-            {% endif %}
-            {% endif %}
-            <div class="profile-stat">
-                <span class="profile-stat__value">{{ user.contribution_points }}</span>
-                <span class="profile-stat__label">{{ _('Contribution') }}</span>
-            </div>
+        <div>
+            <dt>{{ _('Points') }}</dt>
+            <dd>{{ user.performance_points|floatformat(2) }}</dd>
+            {% if not user.is_unlisted %}<dd class="stat-detail">{{ _('Rank by points') }} #{{ rank }}</dd>{% endif %}
         </div>
-    </header>
-
-    <div class="user-content">{% block user_content %}{% endblock %}</div>
-</div>
+        <div>
+            <dt>{{ _('Contribution') }}</dt>
+            <dd>{{ user.contribution_points }}</dd>
+        </div>
+    </dl>
+    <div class="profile-body u-stack">{% block user_content %}{% endblock %}</div>
 {% endblock %}

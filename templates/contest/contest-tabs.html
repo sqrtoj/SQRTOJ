@@ -1,96 +1,93 @@
 {% extends "tabs-base.html" %}
 
+{% block tabs_class %} section-tabs round-nav{% endblock %}
+
 {% block tabs %}
-    {% if can_access_resolver %}
+    {{ make_tab('detail', 'fa-info-circle', url('contest_view', contest.key), _('Info')) }}
+    {% if tab == 'all' %}
+        {{ make_tab('all', 'fa-list', url('contest_all_problems', contest.key), _('All problems')) }}
+    {% endif %}
+    {% set started = contest.start_time <= now or perms.judge.see_private_contest %}
+    {% set show_ranking = started and contest.can_see_own_scoreboard(request.user) %}
+    {% if started %}
+        {% if show_ranking %}
+            {{ make_tab('ranking', 'fa-bar-chart', url('contest_ranking', contest.key), _('Rankings')) }}
+        {% else %}
+            {{ make_tab('ranking', 'fa-bar-chart', None, _('Hidden Rankings')) }}
+        {% endif %}
+        {{ make_tab('submissions', 'fa-bar-chart', url('contest_all_submissions', contest.key), _('Submissions')) }}
+    {% endif %}
+    {% set reports = [] %}
+    {% if show_ranking and contest.csv_ranking %}
+        {% set _added = reports.append(('official_ranking', url('contest_official_ranking', contest.key), _('Official Rankings'))) %}
+    {% endif %}
+    {% if contest.can_see_full_submission_list(request.user) %}
+        {% set _added = reports.append(('stats', url('contest_stats', contest.key), _('Statistics'))) %}
+    {% endif %}
+    {% if can_access_resolver and started %}
         {% set resolver_url = url('contest_resolver', contest.key) %}
         {% if request.GET.get('code') %}
             {% set resolver_url = resolver_url ~ '?code=' ~ request.GET.get('code')|urlencode %}
         {% endif %}
+        {% set _added = reports.append(('resolver', resolver_url, _('Resolver'))) %}
     {% endif %}
-    {{ make_tab('detail', 'fa-info-circle', url('contest_view', contest.key), _('Info')) }}
-    {% if contest.can_see_full_submission_list(request.user) %}
-        {{ make_tab('stats', 'fa-pie-chart', url('contest_stats', contest.key), _('Statistics')) }}
-    {% endif %}
-
-    {% if contest.start_time <= now or perms.judge.see_private_contest %}
-        {% if contest.can_see_own_scoreboard(request.user) %}
-            {{ make_tab('ranking', 'fa-bar-chart', url('contest_ranking', contest.key), _('Rankings')) }}
-            {% if can_access_resolver %}
-                {{ make_tab('resolver', 'fa-play-circle', resolver_url, _('Resolver')) }}
-            {% endif %}
-            {% if contest.csv_ranking %}
-                {{ make_tab('official_ranking', 'fa-bar-chart', url('contest_official_ranking', contest.key), _('Official Rankings')) }}
-            {% endif %}
-        {% else %}
-            {{ make_tab('ranking', 'fa-bar-chart', None, _('Hidden Rankings')) }}
-            {% if can_access_resolver %}
-                {{ make_tab('resolver', 'fa-play-circle', resolver_url, _('Resolver')) }}
-            {% endif %}
-        {% endif %}
-        {{ make_tab('submissions', 'fa-bar-chart', url('contest_all_submissions', contest.key), _('Submissions')) }}
-    {% endif %}
-    {% if can_edit %}
-        {% if perms.judge.moss_contest and has_moss_api_key %}
-            {{ make_tab('moss', 'fa-gavel', url('contest_moss', contest.key), _('MOSS')) }}
-        {% endif %}
-        {{ make_tab('edit', 'fa-edit', url('contest_edit', contest.key), _('Edit')) }}
-    {% endif %}
-    {% if perms.judge.clone_contest and can_edit %}
-        {{ make_tab('clone', 'fa-copy', url('contest_clone', contest.key), _('Clone')) }}
+    {% if reports|length == 1 %}
+        {{ make_tab(reports[0][0], '', reports[0][1], reports[0][2]) }}
+    {% elif reports %}
+        <li class="tab round-reports">
+            <details class="section-tools" data-open-when="(min-width: 62rem)">
+                <summary>{{ reports|selectattr('0', 'equalto', tab)|map(attribute='2')|first|default(_('More sections')) }}</summary>
+                <div>
+                    {% for key, href, label in reports %}
+                        <a href="{{ href }}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
+                    {% endfor %}
+                </div>
+                <script>setupResponsiveDisclosure(document.currentScript.parentElement, {pinned: true});</script>
+            </details>
+        </li>
     {% endif %}
 {% endblock %}
 
-{% block tab_actions %}
+{% block post_tab_spacer %}
     <div class="contest-tab-actions">
     {% if request.user.is_authenticated %}
-        {% if contest.can_join or contest.require_registration or is_editor or is_tester %}
+        {% if is_in_contest and (contest.can_join or contest.require_registration or is_editor or is_tester) %}
+            <form action="{{ url('contest_leave', contest.key) }}" method="post" class="contest-join-pseudotab contest-leave"
+                  data-confirm="{{ _('Are you sure you want to leave?') }}{% if contest.ended %} {{ _('You cannot come back to a virtual participation. You will have to start a new one.') }}{% endif %}">
+                {% csrf_token %}
+                <button type="submit" class="btn-ghost">
+                    {{ _('Stop spectating') if request.participation.spectate else _('Leave contest') }}
+                </button>
+            </form>
+        {% elif not is_in_contest and (contest.can_join or contest.require_registration or is_editor or is_tester) %}
             {% if contest.ended %}
-                {# Allow users to leave the virtual contest #}
-                {% if is_in_contest %}
-                    <form action="{{ url('contest_leave', contest.key) }}" method="post"
-                          class="contest-join-pseudotab unselectable button btn-secondary">
-                        {% csrf_token %}
-                        <input type="submit" class="leaving-forever" value="{{ _('Leave contest') }}">
-                    </form>
-                {% elif not contest.disallow_virtual %}
+                {% if not contest.disallow_virtual %}
                     {# Allow users to virtual join #}
                     <form action="{{ url('contest_join', contest.key) }}" method="post"
-                          class="contest-join-pseudotab unselectable button">
+                          class="contest-join-pseudotab">
                         {% csrf_token %}
-                        <input type="submit" value="{{ _('Virtual join') }}" class="contest-join">
+                        <input type="submit" value="{{ _('Virtual join') }}" class="contest-join first-join">
                     </form>
                 {% endif %}
             {% else %}
-                {# Allow users to leave the contest #}
-                {% if is_in_contest %}
-                    <form action="{{ url('contest_leave', contest.key) }}" method="post"
-                          class="contest-join-pseudotab unselectable button btn-secondary">
-                        {% csrf_token %}
-                        <input type="submit" value="
-                            {%- if request.participation.spectate %}
-                                {{- _('Stop spectating') -}}
-                            {% else %}
-                                {{- _('Leave contest') -}}
-                            {% endif %}">
-                    </form>
-                {% elif is_editor or is_tester or live_participation.ended %}
+                {% if is_editor or is_tester or live_participation.ended %}
                     <form action="{{ url('contest_join', contest.key) }}" method="post"
-                          class="contest-join-pseudotab unselectable button btn-secondary">
+                          class="contest-join-pseudotab">
                         {% csrf_token %}
-                        <input type="submit" value="{{ _('Spectate contest') }}" class="contest-join">
+                        <input type="submit" value="{{ _('Spectate contest') }}" class="contest-join btn-secondary">
                     </form>
                 {% else %}
                     {% if contest.can_join and (has_joined or not contest.require_registration or contest.can_register) %}
                         <form action="{{ url('contest_join', contest.key) }}" method="post"
-                            class="contest-join-pseudotab unselectable button">
+                            class="contest-join-pseudotab">
                             {% csrf_token %}
                             <input type="submit"
                                 class="contest-join{% if not has_joined %} first-join{% endif %}"
-                                value="{{ _('Join contest') }}">
+                                value="{{ _('Continue') if has_joined else _('Join contest') }}">
                         </form>
                     {% elif contest.can_register and not has_joined %}
                         <form action="{{ url('contest_register', contest.key) }}" method="post"
-                            class="contest-join-pseudotab unselectable button contest-register-tab">
+                            class="contest-join-pseudotab contest-register-tab">
                             {% csrf_token %}
                             <input type="submit"
                                 class="register-warning"
@@ -100,12 +97,28 @@
                 {% endif %}
             {% endif %}
         {% endif %}
-    {% elif (contest.can_join and not contest.require_registration) or contest.can_register %}
+    {% elif (contest.ended and not contest.disallow_virtual) or (not contest.ended and ((contest.can_join and not contest.require_registration) or contest.can_register)) %}
         <form action="{{ url('auth_login') }}" method="get"
-              class="contest-join-pseudotab unselectable button">
+              class="contest-join-pseudotab">
             <input type="hidden" name="next" value="{{ LOGIN_RETURN_PATH }}">
-            <input type="submit" value="{{ _('Log in to participate') }}">
+            <button type="submit">
+                {% if contest.ended %}{{ _('Log in to compete virtually') }}
+                {% elif not contest.can_join %}{{ _('Log in to register') }}
+                {% else %}{{ _('Log in to participate') }}{% endif %}
+            </button>
         </form>
+    {% endif %}
+    {% if can_edit %}
+        {% set links %}
+            <a href="{{ url('contest_edit', contest.key) }}">{{ _('Edit') }}</a>
+            {% if perms.judge.clone_contest %}
+                <a href="{{ url('contest_clone', contest.key) }}">{{ _('Clone') }}</a>
+            {% endif %}
+            {% if perms.judge.moss_contest and has_moss_api_key %}
+                <a href="{{ url('contest_moss', contest.key) }}"{% if tab == 'moss' %} aria-current="page"{% endif %}>{{ _('MOSS') }}</a>
+            {% endif %}
+        {% endset %}
+        {{ manage_links(links, _('MOSS') if tab == 'moss' else None) }}
     {% endif %}
     </div>
 {% endblock %}

@@ -5,7 +5,7 @@ from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db import transaction
-from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseRedirect, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404
 from django.template.defaultfilters import truncatechars
 from django.template.loader import get_template
@@ -28,13 +28,13 @@ from judge.utils.views import SingleObjectFormView, TitleMixin, paginate_query_c
 from judge.views.problem import ProblemMixin
 from judge.widgets import MartorWidget
 
-ticket_widget = MartorWidget(attrs={'data-markdownfy-url': reverse_lazy('ticket_preview')})
+ticket_editor_attrs = {'data-markdownfy-url': reverse_lazy('ticket_preview')}
 
 
 class TicketForm(forms.Form):
     title = forms.CharField(max_length=100, label=gettext_lazy('Ticket title'))
     issue_url = forms.URLField(max_length=200, required=False)
-    body = forms.CharField(widget=ticket_widget)
+    body = forms.CharField(widget=MartorWidget(attrs=ticket_editor_attrs))
 
     def __init__(self, request, issue_url=None, *args, **kwargs):
         self.request = request
@@ -53,7 +53,7 @@ class TicketForm(forms.Form):
             profile = self.request.profile
             if profile.mute:
                 suffix_msg = '' if profile.ban_reason is None else _(' Reason: ') + profile.ban_reason
-                raise ValidationError(_('Your part is silent, little toad.') + suffix_msg)
+                raise ValidationError(_('Your account cannot open tickets.') + suffix_msg)
         return super(TicketForm, self).clean()
 
 
@@ -122,7 +122,7 @@ class NewProblemTicketView(ProblemMixin, TitleMixin, NewTicketView):
 
 
 class TicketCommentForm(forms.Form):
-    body = forms.CharField(widget=ticket_widget)
+    body = forms.CharField(widget=MartorWidget(attrs=ticket_editor_attrs, defer_editor=True))
 
 
 class TicketMixin(LoginRequiredMixin):
@@ -172,8 +172,12 @@ class TicketView(TitleMixin, TicketMixin, SingleObjectFormView):
 
     def get_context_data(self, **kwargs):
         context = super(TicketView, self).get_context_data(**kwargs)
-        context['ticket_messages'] = self.object.messages.select_related('user__user')
+        context['ticket_messages'] = self.object.messages.select_related(
+            'user__user', 'user__display_badge',
+        ).order_by('id')
         context['assignees'] = self.object.assignees.select_related('user', 'display_badge')
+        if self.request.user.has_perm('judge.change_ticket') or self.request.profile in context['assignees']:
+            context['notes_form'] = TicketNotesForm(initial={'notes': self.object.notes})
         return context
 
 
@@ -187,7 +191,7 @@ class TicketStatusChangeView(TicketMixin, SingleObjectMixin, View):
         ticket = self.get_object()
         if self.open is not None and ticket.is_open != self.open:
             ticket.is_open = self.open
-            ticket.save()
+            ticket.save(update_fields=['is_open'])
             if event.real:
                 event.post('tickets', {
                     'type': 'ticket-status', 'id': ticket.id,
@@ -219,8 +223,9 @@ class TicketNotesForm(forms.Form):
     notes = forms.CharField(widget=forms.Textarea(), required=False)
 
 
-class TicketNotesEditView(TicketMixin, SingleObjectFormView):
-    template_name = 'ticket/edit-notes.html'
+class TicketNotesEditView(TitleMixin, TicketMixin, SingleObjectFormView):
+    title = gettext_lazy('Assignee notes')
+    template_name = 'ticket/notes.html'
     form_class = TicketNotesForm
     context_object_name = 'ticket'
 
@@ -232,12 +237,16 @@ class TicketNotesEditView(TicketMixin, SingleObjectFormView):
         return ticket
 
     def get_initial(self):
-        return {'notes': self.get_object().notes}
+        return {'notes': self.object.notes}
 
     def form_valid(self, form):
-        ticket = self.get_object()
+        ticket = self.object
         ticket.notes = notes = form.cleaned_data['notes']
-        ticket.save()
+        ticket.save(update_fields=['notes'])
+        if self.request.headers.get('Accept', '').startswith('application/json'):
+            return JsonResponse({'notes': notes})
+        if self.request.headers.get('Accept', '').startswith('text/html'):
+            return HttpResponseRedirect(reverse('ticket', args=[ticket.pk]) + '#ticket-notes')
         if notes:
             return HttpResponse(linebreaks(notes, autoescape=True))
         else:
@@ -297,10 +306,13 @@ class TicketList(LoginRequiredMixin, ListView):
         context = super(TicketList, self).get_context_data(**kwargs)
 
         page = context['page_obj']
-        context['title'] = _('Tickets - Page %(number)d of %(total)d') % {
-            'number': page.number,
-            'total': page.paginator.num_pages,
-        }
+        context['title'] = _('Tickets')
+        if page.has_other_pages():
+            context['title'] = _('Tickets - Page %(number)d of %(total)d') % {
+                'number': page.number,
+                'total': page.paginator.num_pages,
+            }
+        context['problem'] = getattr(self, 'problem', None)
         context['can_edit_all'] = self.can_edit_all
         context['filter_status'] = {
             'open': self.GET_with_session('open'),
@@ -317,19 +329,23 @@ class TicketList(LoginRequiredMixin, ListView):
         return context
 
     def post(self, request, *args, **kwargs):
-        to_update = ('open', 'own')
-        for key in to_update:
-            if key in request.GET:
-                val = request.GET.get(key) == '1'
-                request.session[key] = val
+        filters = QueryDict(mutable=True)
+        values = request.POST if 'apply' in request.POST else request.GET
+        if 'reset' not in request.POST:
+            for key in ('user', 'assignee', 'own', 'open'):
+                if key in values:
+                    filters.setlist(key, values.getlist(key))
+        for key in ('own', 'open'):
+            if filters.get(key) == '1':
+                request.session[key] = True
             else:
                 request.session.pop(key, None)
-        return HttpResponseRedirect(request.get_full_path())
+        return HttpResponseRedirect(request.path + ('?' + filters.urlencode() if filters else ''))
 
 
 class ProblemTicketListView(TicketList):
     def _get_queryset(self):
-        problem = get_object_or_404(Problem, code=self.kwargs.get('problem'))
+        problem = self.problem = get_object_or_404(Problem, code=self.kwargs.get('problem'))
         queryset = (
             problem.tickets
             .select_related('user__user', 'user__display_badge')
@@ -353,6 +369,8 @@ class TicketListDataAjax(TicketMixin, SingleObjectMixin, View):
         message = ticket.messages.first()
         return JsonResponse({
             'row': get_template('ticket/row.html').render({'ticket': ticket}, request),
+            'open': ticket.is_open,
+            'problem': ticket.linked_item.code if isinstance(ticket.linked_item, Problem) else None,
             'notification': {
                 'title': _('New Ticket: %s') % ticket.title,
                 'body': '%s\n%s' % (_('#%(id)d, assigned to: %(users)s') % {

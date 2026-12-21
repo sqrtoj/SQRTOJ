@@ -1,0 +1,34 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls admin_navigation static %}
+
+{% block title %}{% trans "Delete" %} · {% if object %}{{ object }}{% else %}{{ opts|admin_model_label }}{% endif %} · {{ SITE_NAME }}{% endblock %}
+
+{% block bodyclass %}app-{{ opts.app_label }} model-{{ opts.model_name }} delete-confirmation{% endblock %}
+{% block extrahead %}
+    {% staff_media media opts %}
+    {% if is_popup %}<script src="{% static 'admin/js/cancel.js' %}" defer></script>{% endif %}
+{% endblock %}
+{% block breadcrumbs %}
+    {% url opts|admin_urlname:'changelist' as list_url %}
+    <div class="breadcrumbs">
+        <a href="{% if action_checkbox_name %}{{ request.get_full_path }}{% else %}{% add_preserved_filters list_url %}{% endif %}">← {{ opts|admin_model_label }}</a>
+    </div>
+{% endblock %}
+{% block content_title %}
+    <h1>
+        {% if perms_lacking or protected %}{{ title }}
+        {% elif action_checkbox_name %}{% trans "Delete selected items?" %}
+        {% else %}{% blocktranslate with name=object %}Delete “{{ name }}”?{% endblocktranslate %}{% endif %}
+    </h1>
+{% endblock %}
+{% block content %}
+    {% if action_checkbox_name %}
+        {% with request.get_full_path as back_url %}
+            {% include "admin/delete_review.html" %}
+        {% endwith %}
+    {% else %}
+        {% url opts|admin_urlname:'change' object.pk|admin_urlquote as edit_url %}
+        {% add_preserved_filters edit_url is_popup to_field as back_url %}
+        {% include "admin/delete_review.html" %}
+    {% endif %}
+{% endblock %}

@@ -28,7 +28,9 @@
         },
         loader: {
             paths: {
-                'mathjax-newcm': mathjaxBase + '/mathjax-newcm'
+                'mathjax-newcm': mathjaxBase + '/mathjax-newcm',
+                sre: mathjaxBase + '/sre',
+                mathmaps: mathjaxBase + '/sre/mathmaps'
             },
             pathFilters: [
                 function (data) {

@@ -1,11 +1,13 @@
 import functools
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from urllib.parse import urljoin
 
 from ansi2html import Ansi2HTMLConverter
 from django.contrib.auth.models import AbstractUser
-from django.urls import reverse
+from django.contrib.flatpages.models import FlatPage
+from django.contrib.redirects.models import Redirect
+from django.urls import Resolver404, resolve, reverse
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from lxml.html import Element
@@ -132,6 +134,44 @@ def reference(text):
     return tree
 
 
+@registry.function
+def has_guide(site, path):
+    """Only look up optional writing guides when their editor is rendered."""
+    try:
+        resolve(path)
+    except Resolver404:
+        pages = FlatPage.objects.filter(sites=site, url=path).exclude(content='').values('pk')
+        redirects = Redirect.objects.filter(site=site, old_path=path).exclude(new_path='').values('pk')
+        return pages.order_by().union(redirects.order_by()).exists()
+    return True
+
+
+@registry.filter
+def indexed_article(content):
+    """Add jump targets only for long, already-rendered reading pages."""
+    article = lxml_tree.fromstring(content)
+    headings = [(node, node.text_content().strip()) for node in article.xpath('./h2')]
+    headings = [(node, title) for node, title in headings if title]
+    if len(headings) < 4:
+        return article, []
+    ids = Counter(article.xpath('.//@id'))
+    ids['article-title'] += 1
+    sections = []
+    for index, (node, title) in enumerate(headings, start=1):
+        target = node.get('id')
+        if not target or ids[target] != 1 or any(char.isspace() for char in target):
+            if target:
+                ids[target] -= 1
+            target = 'section-%d' % index
+            while target in ids:
+                target += '-'
+            ids[target] = 1
+            node.set('id', target)
+        node.set('tabindex', '-1')
+        sections.append((target, title))
+    return article, sections
+
+
 @registry.filter
 def item_title(item):
     if isinstance(item, Problem):
@@ -162,8 +202,7 @@ def link_user(user):
         display_badge_img = ''
 
     return mark_safe(f'<span class="{profile.css_class}">'
-                     f'<a href="{escape(reverse("user_page", args=[user.username]))}"'
-                     f' style="display: inline-block;">'
+                     f'<a class="user-link" href="{escape(reverse("user_page", args=[user.username]))}">'
                      f'{escape(profile.display_name)}</a>{display_badge_img}</span>')
 
 

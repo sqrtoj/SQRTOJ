@@ -1,15 +1,53 @@
-{% extends "admin/base_site.html" %}
-
-{% block pretitle %}{{ block.super }}
-    <form style="display: none" id="empty-action-form" method="post">
-        {% csrf_token %}
-    </form>
-    <script>
-        django.jQuery(function ($) {
-            $('.action-link').on('click', function () {
-                $('#empty-action-form').attr('action', this.href).trigger('submit');
-                return false;
-            });
-        });
-    </script>
-{% endblock %}
+{% load i18n static admin_navigation %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" data-theme="{{ SITE_THEME }}" data-palette="{{ SITE_PALETTE }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="robots" content="noindex,nofollow,noarchive">
+    <title>{% block title %}{% if subtitle %}{{ subtitle }} · {% endif %}{{ title }} · {{ SITE_NAME }} {% trans "Admin" %}{% endblock %}</title>
+    <link rel="icon" href="{% static 'icons/logo.svg' %}">
+    {% include "theme-preference.html" %}
+    <link rel="preload" href="{% static 'fonts/bricolage-grotesque/bricolage-grotesque-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+    {% if LANGUAGE_CODE == 'vi' %}
+        <link rel="preload" href="{% static 'fonts/bricolage-grotesque/bricolage-grotesque-vietnamese-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+    {% endif %}
+    {% block extrastyle %}{% endblock %}
+    {% block extrahead %}{% endblock %}
+    <link rel="stylesheet" href="{% if SITE_PALETTE == 'summer' %}{% static 'summer/administration.css' %}{% else %}{% static 'administration.css' %}{% endif %}">
+    <script src="{% static 'preferences.js' %}" defer></script>
+    <script src="{% static 'administration.js' %}" defer></script>
+</head>
+<body class="staff{% if is_popup %} popup{% endif %} {% block bodyclass %}{% endblock %}"
+      data-admin-utc-offset="{% now 'Z' %}" data-remove="{% trans 'Remove' %}" data-action="{% trans 'Choose an action' %}">
+    {% if not is_popup %}
+        <a href="#content" class="skip-link">{% trans "Skip to content" %}</a>
+        {% admin_navigation available_apps as navigation %}
+        {% include "admin/header.html" %}
+    {% endif %}
+    <main id="content" tabindex="-1">
+        <p id="staff-offline" class="errornote" role="alert" hidden>{% trans "You are offline. Your changes have not been sent. Reconnect and try again." %}</p>
+        {% if not is_popup %}
+            {% block breadcrumbs %}
+                <div class="breadcrumbs"><a href="{% url 'admin:index' %}">{% trans "Admin" %}</a>{% if title %} › {{ title }}{% endif %}</div>
+            {% endblock %}
+        {% endif %}
+        {% block messages %}
+            {% if messages %}
+                <ul class="messagelist" role="status">
+                    {% for message in messages %}<li class="{{ message.tags }}">{{ message|capfirst }}</li>{% endfor %}
+                </ul>
+            {% endif %}
+        {% endblock %}
+        {% if request.user.is_staff and not is_popup %}
+            {% block staff_actions %}{% endblock %}
+        {% endif %}
+        {% block pretitle %}{% endblock %}
+        {% block content_title %}{% if title %}<h1>{{ title }}</h1>{% endif %}{% endblock %}
+        {% block content_subtitle %}{% if subtitle %}<p class="subtitle">{{ subtitle }}</p>{% endif %}{% endblock %}
+        {% block content %}{{ content }}{% endblock %}
+        {% block sidebar %}{% endblock %}
+    </main>
+    {% block footer %}{% endblock %}
+</body>
+</html>

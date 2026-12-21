@@ -262,6 +262,7 @@ DMOJ_PASSWORD_RESET_LIMIT_COUNT = 10
 # This is the default (Warm Harvest) palette, kept as the canonical mapping for
 # backward compatibility.
 DMOJ_THEME_CSS = {
+    'auto': 'style.css',
     'light': 'style.css',
     'dark': 'dark/style.css',
 }
@@ -270,6 +271,7 @@ DMOJ_THEME_CSS = {
 DMOJ_THEME_PALETTE_CSS = {
     'warm': DMOJ_THEME_CSS,
     'summer': {
+        'auto': 'summer/style.css',
         'light': 'summer/style.css',
         'dark': 'summer/dark/style.css',
     },
@@ -313,101 +315,7 @@ DMOJ_CANONICAL = 'oj.vnoi.info'
 
 # Application definition
 
-INSTALLED_APPS = ()
-
-try:
-    import wpadmin
-except ImportError:
-    pass
-else:
-    del wpadmin
-    INSTALLED_APPS += ('wpadmin',)
-
-    WPADMIN = {
-        'admin': {
-            'title': 'DMOJ Admin',
-            'menu': {
-                'top': 'wpadmin.menu.menus.BasicTopMenu',
-                'left': 'wpadmin.menu.custom.CustomModelLeftMenuWithDashboard',
-            },
-            'custom_menu': [
-                {
-                    'model': 'judge.Problem',
-                    'icon': 'fa-question-circle',
-                    'children': [
-                        'judge.ProblemGroup',
-                        'judge.ProblemType',
-                        'judge.License',
-                    ],
-                },
-                {
-                    'model': 'judge.TagProblem',
-                    'icon': 'fa-tag',
-                    'children': [
-                        'judge.TagGroup',
-                        'judge.Tag',
-                    ],
-                },
-                ('judge.Submission', 'fa-check-square-o'),
-                {
-                    'model': 'judge.Language',
-                    'icon': 'fa-file-code-o',
-                    'children': [
-                        'judge.Judge',
-                    ],
-                },
-                {
-                    'model': 'judge.Contest',
-                    'icon': 'fa-bar-chart',
-                    'children': [
-                        'judge.ContestParticipation',
-                        'judge.ContestTag',
-                    ],
-                },
-                ('judge.Ticket', 'fa-bell'),
-                {
-                    'model': 'auth.User',
-                    'icon': 'fa-user',
-                    'children': [
-                        'judge.Profile',
-                        'judge.Badge',
-                        'auth.Group',
-                        'registration.RegistrationProfile',
-                    ],
-                },
-                {
-                    'model': 'judge.Organization',
-                    'icon': 'fa-users',
-                    'children': [
-                        'judge.OrganizationRequest',
-                    ],
-                },
-                {
-                    'model': 'judge.NavigationBar',
-                    'icon': 'fa-bars',
-                    'children': [
-                        'sites.Site',
-                        'redirects.Redirect',
-                    ],
-                },
-                ('judge.BlogPost', 'fa-rss-square'),
-                {
-                    'model': 'judge.Comment',
-                    'icon': 'fa-comment-o',
-                    'children': [
-                        'judge.CommentLock',
-                    ],
-                },
-                ('flatpages.FlatPage', 'fa-file-text-o'),
-                ('judge.MiscConfig', 'fa-question-circle'),
-            ],
-            'dashboard': {
-                'breadcrumbs': True,
-            },
-        },
-    }
-
-INSTALLED_APPS += (
+INSTALLED_APPS = (
     'django.contrib.admin',
     'judge',
     'django.contrib.auth',
@@ -494,7 +402,7 @@ TEMPLATES = [
         'APP_DIRS': False,
         'OPTIONS': {
             'match_extension': ('.html', '.txt'),
-            'match_regex': '^(?!admin/)',
+            'match_regex': '^(?!admin/|reversion/)',
             'context_processors': [
                 'django.template.context_processors.media',
                 'django.template.context_processors.tz',
@@ -535,6 +443,8 @@ TEMPLATES = [
         'OPTIONS': {
             'context_processors': [
                 'django.contrib.auth.context_processors.auth',
+                'judge.template_context.site_name',
+                'judge.template_context.site_theme',
                 'django.template.context_processors.media',
                 'django.template.context_processors.tz',
                 'django.template.context_processors.i18n',
@@ -568,7 +478,7 @@ BLEACH_USER_SAFE_TAGS = [
 
 BLEACH_USER_SAFE_ATTRS = {
     '*': ['id', 'class', 'style', 'height'],
-    'img': ['src', 'alt', 'title', 'width', 'height', 'data-src', 'align'],
+    'img': ['src', 'alt', 'title', 'width', 'height', 'data-src', 'loading', 'align'],
     'a': ['href', 'alt', 'title'],
     'abbr': ['title'],
     'dfn': ['title'],

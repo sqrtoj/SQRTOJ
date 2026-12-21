@@ -95,49 +95,70 @@
             toolbar = prev(widget),
             main_block = toolbar.parentNode;
 
+        var fullscreenButton = toolbar.querySelector('.django-ace-max_min');
         var isFullscreen = false;
-        var savedSize = null;
+        var input = editor.textInput.getElement();
+        var tabIndex = input.tabIndex;
+        var label = textarea.labels && textarea.labels[0];
+        var fieldName = textarea.getAttribute('aria-label') || (label && label.textContent.trim());
+        if (label) {
+            input.id = widget.id + '-input';
+            label.htmlFor = input.id;
+        }
+        if (fieldName) input.setAttribute('aria-label', fieldName);
+        if (textarea.hasAttribute('aria-invalid')) input.setAttribute('aria-invalid', textarea.getAttribute('aria-invalid'));
+        var description = textarea.getAttribute('aria-describedby') || '';
+        if (widget.dataset.exitHint) {
+            var hint = document.createElement('span');
+            hint.id = widget.id + '-hint';
+            hint.className = 'django-ace-hint';
+            hint.textContent = widget.dataset.exitHint;
+            toolbar.prepend(hint);
+            description = (description + ' ' + hint.id).trim();
+        }
+        if (description) input.setAttribute('aria-describedby', description);
 
         function minimizeMaximize() {
-            if (isFullscreen) {
-                main_block.className = 'django-ace-editor';
-
-                widget.style.width = savedSize ? savedSize.width : '';
-                widget.style.height = savedSize ? savedSize.height : '';
-                isFullscreen = false;
-            } else {
-                savedSize = {
-                    width: widget.style.width,
-                    height: widget.style.height
-                };
-
-                main_block.className = 'django-ace-editor-fullscreen';
-
-                widget.style.height = window.innerHeight + 'px';
-                widget.style.width = window.innerWidth + 'px';
-
-                isFullscreen = true;
-            }
-            min_max[0].setAttribute('aria-pressed', String(isFullscreen));
+            isFullscreen = !isFullscreen;
+            main_block.className = isFullscreen ? 'django-ace-editor-fullscreen' : 'django-ace-editor';
+            fullscreenButton.setAttribute('aria-pressed', String(isFullscreen));
             editor.resize();
         }
 
-        window.addEventListener('resize', function () {
-            if (isFullscreen) {
-                widget.style.height = window.innerHeight + 'px';
-                widget.style.width = window.innerWidth + 'px';
-                editor.resize();
+        // Escape returns to the toolbar. Skip Ace for one Tab so its indentation
+        // binding cannot send the keyboard back into the same field.
+        main_block.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (isFullscreen) minimizeMaximize();
+            if (event.target === input) input.tabIndex = -1;
+            fullscreenButton.focus();
+        });
+        main_block.addEventListener('focusout', function (event) {
+            if (isFullscreen && event.relatedTarget && !main_block.contains(event.relatedTarget)) {
+                minimizeMaximize();
             }
         });
+        window.addEventListener('resize', function () { editor.resize(); });
 
-        // Toolbar maximize/minimize button
-        var min_max = toolbar.getElementsByClassName('django-ace-max_min');
-        min_max[0].onclick = function () {
+        // Reopening fullscreen from the toolbar must allow Tab into Ace again.
+        fullscreenButton.hidden = false;
+        fullscreenButton.addEventListener('blur', function () { input.tabIndex = tabIndex; });
+        fullscreenButton.addEventListener('click', function () {
+            input.tabIndex = tabIndex;
             minimizeMaximize();
-            return false;
-        };
+        });
 
-        editor.getSession().setValue(textarea.value);
+        var session = editor.getSession();
+        session.setValue(textarea.value);
+        // Preserve a selection made in the plain field while Ace was loading.
+        if (textarea.selectionEnd) {
+            editor.selection.setRange({
+                start: session.doc.indexToPosition(textarea.selectionStart),
+                end: session.doc.indexToPosition(textarea.selectionEnd)
+            }, textarea.selectionDirection === 'backward');
+        }
 
         // the editor is initially absolute positioned
         textarea.style.display = "none";
@@ -209,11 +230,7 @@
                 bindKey: {win: 'Ctrl+Enter', mac: 'Command+Enter'},
                 exec: function (editor) {
                     if (textarea && textarea.form) {
-                        if (typeof $ === 'function') {
-                            $(textarea.form).submit();
-                        } else {
-                            textarea.form.submit();
-                        }
+                        textarea.form.requestSubmit();
                     }
                 },
                 readOnly: true
@@ -274,14 +291,27 @@
         $(widget).trigger('ace_load', [editor]);
     }
 
+    function enhance(widget) {
+        widget.classList.remove('loading');
+        apply_widget(widget);
+    }
+
     function init() {
         var widgets = document.getElementsByClassName('django-ace-widget');
 
         for (var i = 0; i < widgets.length; i++) {
             var widget = widgets[i];
-            widget.className = "django-ace-widget"; // remove `loading` class
-
-            apply_widget(widget);
+            if (typeof ace === 'undefined') {
+                prev(widget).hidden = true;
+                continue;
+            }
+            // Leave a field that is being edited alone, including during IME composition.
+            var field = next(widget);
+            if (field === document.activeElement) {
+                field.addEventListener('blur', enhance.bind(null, widget), {once: true});
+            } else {
+                enhance(widget);
+            }
         }
     }
 

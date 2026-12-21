@@ -1,0 +1,2 @@
+<script defer src="{{ static('copy-code.js') }}"{% if samples|default(false) %} data-samples data-wrap="{{ _('Wrap lines') }}"{% endif %}
+        data-copy="{{ _('Copy') }}" data-done="{{ _('Copied!') }}" data-failed="{{ _('Copy failed') }}"></script>

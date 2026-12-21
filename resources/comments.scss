@@ -1,292 +1,164 @@
 @import "vars";
 
-.comment-score {
-    font-weight: bold;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-    color: var(--color-text);
-    padding: 2px 0;
-}
-
-a {
-    &.upvote-link, &.downvote-link {
-        display: block;
-        color: var(--color-text-muted);
-        border-radius: var(--radius-sm);
-        transition: color var(--motion-fast) var(--ease-standard),
-            background-color var(--motion-fast) var(--ease-standard);
-
-        &:hover {
-            color: var(--color-accent);
-            background: var(--color-surface-alt);
-        }
-
-        &:focus-visible {
-            outline: 2px solid var(--color-focus-ring);
-            outline-offset: 2px;
-        }
-    }
-
-    &.voted {
-        color: var(--color-accent);
-        text-shadow: 0 0 7px var(--color-text), 0 0 15px $color_voted_mark;
-    }
-}
-
-.no-comments-message {
-    margin: var(--space-4) 0 var(--space-5);
-    padding: var(--space-5) var(--space-4);
-    text-align: center;
-    color: var(--color-text-muted);
-    font-style: italic;
-}
-
-.comments-heading-wrap {
+.clarifications-area, .comment-area { margin-top: var(--heading-gap); }
+.comments-heading-wrap, .comment-display > header, .comment-operation, .comment-edits, .comment-actions {
     display: flex;
-    justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--space-2);
-    margin-bottom: var(--space-3);
-
-    h2 {
-        margin: 0;
-    }
-
-    .clarify {
-        float: none;
-        margin: 0;
-    }
 }
-
-.comment-header-space {
-    height: 20px;
+.comments-heading-wrap, .comment-actions {
+    justify-content: space-between;
+    h2, h3 { margin: 0; }
 }
-
-.comment-lock {
-    margin: 0 0 5px;
-}
-
-.comments.top-level-comments {
+.no-comments-message { color: var(--color-text-muted); margin-block: var(--space-4); }
+.comments {
+    margin: 0;
     padding: 0;
-    margin: 0 0 5px;
-}
-
-.comment-spacer {
-    flex: 1;
-}
-
-.comment-edits:not(:empty) {
-    padding-right: 2px;
-    color: var(--color-text);
-}
-
-.comment-operation {
-    flex: auto;
-
-    .fa {
-        color: var(--color-text);
+    list-style: none;
+    .comments {
+        padding-left: var(--space-5);
+        border-left: 1px solid var(--color-border);
+        .comments .comments { border-left: 0; padding-left: 0; }
+        @media (max-width: 600px) { padding-left: var(--space-2); }
     }
-
-    // Interactive action icons (link/reply/edit/vote/hide). Padded hit area plus
-    // hover/focus affordance so the dense action row reads as interactive.
-    a {
-        display: inline-flex;
-        align-items: center;
-        padding: var(--space-1) var(--space-2);
-        border-radius: var(--radius-sm);
-        color: var(--color-text-secondary);
-        transition: background-color var(--motion-fast) var(--ease-standard),
-            color var(--motion-fast) var(--ease-standard);
-
-        &:hover {
-            background: var(--color-surface-alt);
-            color: var(--color-text);
+}
+.comment, .comment-submit {
+    margin-top: calc(2 * var(--row-padding));
+    scroll-margin-top: calc(var(--nav-height) + var(--space-7));
+}
+.comment-area > a.button { margin-top: var(--space-4); }
+.comment:target > .comment-display { border-color: var(--color-accent); }
+.comment-display {
+    padding: calc(2 * var(--row-padding)) 0 0;
+    border-top: 1px solid var(--color-border);
+    > header {
+        color: var(--color-text-muted);
+        font-size: var(--text-sm);
+        column-gap: var(--space-3);
+        overflow-wrap: anywhere;
+        a {
+            display: inline-flex;
+            align-items: center;
+            min-width: var(--target);
+            min-height: var(--target);
+            max-width: 100%;
         }
-
-        &:focus-visible {
-            outline: 2px solid var(--color-focus-ring);
-            outline-offset: 2px;
-        }
+        > a { text-decoration: underline; }
+        > span { min-width: 0; }
+        time { font-variant-numeric: tabular-nums; }
     }
-
-    a + a {
-        padding-left: var(--space-2);
-    }
+    > .field-error:empty { display: none; }
+    .comment-content { margin-block: calc(var(--row-padding) + var(--space-1)); overflow-wrap: anywhere; }
 }
-
-.form-area.comment-submit {
-    padding-left: 15px;
-    padding-right: 15px;
-    width: 100%;
-    box-sizing: border-box;
-}
-
-.comment-edit-form {
-    max-width: 100%;
-}
-
-.comment-post-wrapper {
-    padding-bottom: 5px;
-
-    input, textarea {
-        min-width: 100%;
-        max-width: 100%;
-
-        // Hack for 4k on Chrome
-        font-size: $base_font_size;
-    }
-}
-
-.comment {
-    list-style: none none;
-    border-radius: $widget_border_radius;
-    margin: 0 0 5px;
-    scroll-margin-top: calc(var(--nav-height) + var(--space-3));
-}
-
-.reply-comment {
-    margin: 0 0 5px;
-}
-
 .comment-body {
-    word-wrap: break-word;
-    word-break: break-word;
+    > :first-child { margin-top: 0; }
+    > :last-child { margin-bottom: 0; }
 }
-
-.previous-revision, .next-revision {
-    color: var(--color-text);
+.comment-obscured {
+    margin-block: var(--space-4);
+    summary {
+        min-height: var(--target);
+        align-content: center;
+        cursor: pointer;
+        color: var(--color-text-muted);
+        span { color: var(--color-accent); font-weight: var(--weight-semibold); }
+        &:hover span { text-decoration: underline; }
+    }
+    &[open] > summary span:first-child, &:not([open]) > summary span:last-child { display: none; }
 }
-
-.new-comments {
-    .comment-display {
+.comment-operation, .comment-edits {
+    gap: var(--space-1);
+    .button { padding-inline: var(--space-2); }
+}
+.comment-operation {
+    margin-top: var(--space-2);
+}
+.comment-edits {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    .btn-ghost:disabled { background: transparent; border-color: transparent; }
+}
+.comment-tools {
+    display: contents;
+    summary {
+        list-style: none;
+        &::-webkit-details-marker { display: none; }
+        .ui-icon { stroke-width: 3; }
+    }
+    &[open] summary { background: var(--color-accent-soft); }
+    > div {
+        flex-basis: 100%;
         display: flex;
-        padding-left: 1em;
-        padding-top: 0.5em !important;
-        border: 1px solid var(--color-border);
-        background: var(--color-surface);
-        border-radius: var(--radius-md);
-        box-shadow: var(--shadow-1);
-        transition: box-shadow var(--motion-fast) var(--ease-standard),
-            border-color var(--motion-fast) var(--ease-standard);
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: var(--space-1);
+        [data-hide] { color: var(--color-danger); }
     }
-
-    .comment-display:hover {
-        box-shadow: var(--shadow-2);
-        border-color: var(--color-border-strong);
+}
+.comment-display [aria-busy=true] .button, .comment-display button[aria-busy=true] { cursor: progress; }
+.comment-vote {
+    display: inline-flex;
+    align-items: center;
+    margin-right: auto;
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+}
+.comment-actions {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    a { text-decoration: underline; }
+    > button[type=submit] { margin-inline-start: auto; }
+    @media (max-width: 600px) {
+        > span { flex-basis: 100%; }
     }
+}
+.comment-submit, .comment-submit-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+}
+.comment-feedback {
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+    &:empty { display: none; }
+}
+.comment-submit h3 { overflow-wrap: anywhere; }
+.comment-votes {
+    .vote-list { margin-top: var(--space-4); min-height: calc(2 * var(--target)); }
+    .h-scrollable-table { overflow-x: auto; }
+    .table { width: 100%; }
+    th:last-child, td:last-child { text-align: right; }
+}
 
-    .comment .detail {
-        flex: 1 1 auto;
-        margin: 0px 15px 0px;
+// Replies stay ordinary form fields until their author asks for Markdown tools.
+.main-martor[data-deferred] {
+    min-width: 0;
+    > textarea.martor {
+        display: block;
         width: 100%;
-        min-width: 0;
-
-        .header {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: space-between;
-            padding: 2px 0px;
-            font-weight: normal;
-            border-bottom: 1px var(--color-border-strong) solid;
-            color: var(--color-text-muted);
-            text-align: right;
-        }
+        box-sizing: border-box;
+        min-height: 8rem;
+        height: 9rem;
+        resize: vertical;
+        font: var(--weight-regular) var(--text-base)/var(--leading-base) var(--font-ui);
     }
-
-    .comment:target > .comment-display {
-        border: 1px solid var(--color-accent);
-        border-left: 10px solid var(--color-accent);
-        padding-left: 5px;
-    }
-
-    .comment-edits {
-        padding-right: 0.75em;
-    }
-
-    .header i {
-        color: var(--color-text-muted) !important;
-    }
-
-    .info {
-        padding-top: 0.4em;
+    .markdown-actions {
         display: flex;
-    }
-
-    .gravatar-mobile {
-        display: none;
-    }
-
-    .gravatar-main {
-        display: unset;
-    }
-
-    .vote {
-        margin-right: 1em;
-        padding-top: 0.4em;
-        display: flex;
-        flex-direction: column;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 0.1em;
-
-        // The vote arrows are anchors that emit a trailing <br>; collapse those
-        // line breaks so the flex column controls spacing evenly.
-        br {
-            display: none;
-        }
-    }
-
-    @media (max-width: 760px) {
-        img.user-gravatar {
-            display: inline-block;
-            border-radius: 2px;
-        }
-
-        .gravatar-mobile {
-            display: unset;
-        }
-
-        .gravatar-main {
-            display: none;
-        }
-
-        .vote {
-            margin-right: 0em;
-        }
-
-        // Reclaim horizontal space on phones: trim the reading-column margins and
-        // let the body shrink instead of forcing the whole thread to overflow.
-        .comment .detail {
-            margin: 0 0 0 10px;
-            width: auto;
-        }
-
-        .comment-display {
-            padding-left: 0.5em;
-        }
-    }
-
-    // Deeply nested reply threads flatten their indentation on narrow screens so
-    // the innermost comments still have room to breathe.
-    @media (max-width: 768px) {
-        .comments {
-            padding-left: 1em;
-        }
-    }
-
-    @media (max-width: 480px) {
-        .comments {
-            padding-left: 0.5em;
-        }
+        gap: 0 var(--space-3);
+        font-size: var(--text-sm);
+        color: var(--color-text-secondary);
+        button { min-height: var(--target); padding-inline: var(--space-1); }
+        [role=status]:empty { display: none; }
+        &:has([data-retry]:not([hidden])) [role=status] { color: var(--color-danger); }
     }
 }
 
-.bad-comment {
-    opacity: 0.3;
-
-    &:hover {
-        opacity: 1;
-        /* This is necessary to prevent random flickering */
-        transform: translatez(0);
-    }
+.bulk-moderation {
+    margin-top: var(--section-gap);
+    font-size: var(--text-sm);
+    summary { width: fit-content; color: var(--color-text-secondary); }
+    p { max-width: 60ch; margin: var(--space-2) 0 var(--space-4); }
 }

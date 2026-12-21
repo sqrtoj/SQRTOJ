@@ -1,0 +1,49 @@
+{% from "ui-icons.html" import icon %}
+{% from "submission/verdict.html" import result_name %}
+
+{% macro bookmark_form(request, origin) %}
+    <form id="bookmark-form" method="post" action="{{ url('problem_bookmark') }}{% if origin == 'list' and request.GET %}?{{ request.GET.urlencode() }}{% endif %}"
+          data-save="{{ _('Save problem') }}" data-remove="{{ _('Remove from saved problems') }}"
+          data-undo="{{ _('Undo') }}"
+          data-saved="{{ _('Problem saved.') }}" data-removed="{{ _('Problem removed.') }}"
+          data-error="{{ _('Could not confirm the change. Try again.') }}"
+          data-offline="{{ _('You are offline. Reconnect and try again.') }}"
+          data-expired="{{ _('Reload the page to check your account.') }}"
+          data-missing="{{ _('This problem is no longer available.') }}">
+        {% csrf_token %}
+        <input type="hidden" name="owner" value="{{ request.profile.pk }}">
+        <input type="hidden" name="origin" value="{{ origin }}">
+        <span role="status" aria-atomic="true" class="visually-hidden"></span>
+        <template>{{ icon('undo', 18) }}</template>
+    </form>
+    <script src="{{ static('problem-bookmarks.js') }}" defer></script>
+{% endmacro %}
+
+{% macro bookmark(problem, saved) %}
+    <button type="submit" form="bookmark-form" name="{{ 'remove' if saved else 'save' }}" value="{{ problem.code }}"
+            class="btn-ghost bookmark" id="bookmark-{{ problem.code }}" aria-pressed="{{ 'true' if saved else 'false' }}"
+            title="{{ _('Remove from saved problems') if saved else _('Save problem') }}"
+            aria-label="{{ _('Save problem') }} · {{ problem.code }}">{{ icon('bookmark', 19) }}</button>
+{% endmacro %}
+
+{% macro score(attempt) -%}
+    {{ attempt.case_points|submission_points }}/<wbr>{{ attempt.case_total|submission_points }}
+{%- endmacro %}
+
+{% macro report(attempt) %}
+    {% set outcome = attempt.display_outcome %}
+    {% set verdict = result_name(attempt) if attempt.status == 'D' else attempt.get_status_display() %}
+    <a class="attempt-report case-{{ outcome }}" data-outcome="{{ outcome }}" href="{{ url('submission_status', attempt.pk) }}"
+       title="{{ _('Last attempt') }} #{{ attempt.pk }} · {{ verdict }}">
+        <span class="visually-hidden">{{ _('Last attempt') }} #{{ attempt.pk }} · {{ verdict }} </span>
+        {% if attempt.is_graded %}
+            <strong aria-hidden="true">{{ 'PA' if outcome == '_AC' else outcome }}</strong>
+        {% else %}
+            <strong class="pending-attempt" aria-hidden="true">{{ icon('clock', 18) }}<span>{{ verdict }}</span></strong>
+        {% endif %}
+        {% if attempt.has_case_score %}
+            {% set fraction = score(attempt) %}
+            <span class="attempt-score{% if fraction|striptags|length > 8 %} wide-score{% endif %}">{{ fraction }}</span>
+        {% endif %}
+    </a>
+{% endmacro %}

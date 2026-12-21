@@ -1,12 +1,25 @@
 {% extends "generic-message.html" %}
+{% set code = 403 %}
 
-{% block body %}
-    {{ (_('You are not allowed to create new organizations because you are the administrator of **more than %(limit)s** organizations. Please use your existing organizations.', limit=admin_limit))|markdown('default', strip_paragraphs=True) }}
-    <br><br>
-    {{ _('Below are a list of organizations in which you are the administrator:') }}
-    <ul>
-        {% for org in admin_of %}
-            <li><a href="{{ org.get_absolute_url() }}">{{ org.name }}</a></li>
-        {% endfor %}
-    </ul>
+{% block message_body %}
+    <div class="message-body">
+        {% if admin_limit %}
+            <p>{{ ngettext('You’ve reached your limit of %(limit)s organization.',
+                           'You’ve reached your limit of %(limit)s organizations.', admin_limit, limit=admin_limit) }}</p>
+        {% else %}
+            <p>{{ _('Organization creation is disabled for this account.') }}</p>
+        {% endif %}
+        {% if admin_of %}
+            <h2>{{ _('Organizations you manage') }}</h2>
+            <ul class="message-links">
+                {% for org in admin_of %}
+                    <li><a href="{{ org.get_absolute_url() }}">{{ org.name }}</a></li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </div>
+{% endblock %}
+
+{% block message_actions %}
+    <a class="button" href="{{ url('organization_list') }}">{{ _('All organizations') }}</a>
 {% endblock %}

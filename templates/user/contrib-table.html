@@ -2,10 +2,10 @@
 
 {% block point_head %}
     {% if sort_links %}<a href="{{ sort_links.contribution_points }}">{% endif -%}
-    {{ _('Contribution points') }}
+    {{ _('Contribution') }}
     {%- if sort_links %}{{ sort_order.contribution_points }}</a>{% endif %}
 {% endblock %}
 
 {% block point %}
-    <td>{{ user.contribution_points }}</td>
+    <td class="user-points">{{ user.contribution_points }}</td>
 {% endblock %}

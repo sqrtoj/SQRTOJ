@@ -1,68 +1,8 @@
 {% extends "base.html" %}
-
-{% block media %}
-    <style>
-        .copy-clipboard {
-            margin-top: 0 !important;
-        }
-    </style>
-{% endblock %}
-
-{% block js_media %}
-    {% compress js %}
-        <script src="{{ static('libs/clipboard/clipboard.js') }}"></script>
-        <script src="{{ static('libs/clipboard/tooltip.js') }}"></script>
-        <script type="text/javascript">
-            $(function () {
-                var copyAriaLabel = {{ _('Click to copy')|htmltojs }};
-                $(document).find('pre code').each(function () {
-                    var copyButton;
-                    $(this).closest('.source-wrap').before($('<div>', {'class': 'copy-clipboard'})
-                        .append(copyButton = $('<button>', {
-                            'type': 'button',
-                            'class': 'btn-clipboard',
-                            'data-clipboard-text': $(this).text(),
-                            'title': copyAriaLabel,
-                            'aria-label': copyAriaLabel
-                        }).text({{ _('Copy')|htmltojs }})));
-
-                    $(copyButton.get(0)).on('mouseleave blur', function () {
-                        $(this).attr('class', 'btn-clipboard');
-                        $(this).attr('aria-label', copyAriaLabel);
-                    });
-
-                    var curClipboard = new Clipboard(copyButton.get(0));
-
-                    curClipboard.on('success', function (e) {
-                        e.clearSelection();
-                        showTooltip(e.trigger, {{ _('Copied!')|htmltojs }});
-                    });
-
-                    curClipboard.on('error', function (e) {
-                        showTooltip(e.trigger, fallbackMessage(e.action));
-                    });
-                });
-            });
-        </script>
-    {% endcompress %}
-    {% block content_js_media %}{% endblock %}
-{% endblock %}
+{% set page_styles = ['attempt'] %}
 
 {% block body %}
-    <div class="source-wrap">
-        <table>
-            <tr>
-                <td class="source-ln">
-                    <div>
-                        {% for line in raw_source.split('\n') %}
-                            <a href="#line-{{ loop.index }}" name="line-{{ loop.index }}">
-                                <pre>{{ loop.index }}</pre>
-                            </a>
-                        {% endfor %}
-                    </div>
-                </td>
-                <td class="source-code">{{ highlighted_source }}</td>
-            </tr>
-        </table>
-    </div>
+    {% with source_language="init.yml" %}
+        {% include "source-reader.html" %}
+    {% endwith %}
 {% endblock %}

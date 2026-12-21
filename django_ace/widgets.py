@@ -13,13 +13,14 @@ from django.utils.translation import gettext as _
 
 class AceWidget(forms.Textarea):
     def __init__(self, mode=None, theme=None, wordwrap=False, width='100%', height='300px',
-                 no_ace_media=False, *args, **kwargs):
+                 no_ace_media=False, *args, show_exit_hint=True, **kwargs):
         self.mode = mode
         self.theme = theme
         self.wordwrap = wordwrap
         self.width = width
         self.height = height
         self.ace_media = not no_ace_media
+        self.show_exit_hint = show_exit_hint
         super(AceWidget, self).__init__(*args, **kwargs)
 
     @property
@@ -42,6 +43,8 @@ class AceWidget(forms.Textarea):
         }
         if self.mode:
             ace_attrs['data-mode'] = self.mode
+        if self.show_exit_hint:
+            ace_attrs['data-exit-hint'] = _('Esc, then Tab to leave the editor.')
         if self.theme:
             ace_attrs['data-theme'] = self.theme
         ace_attrs['data-default-light-theme'] = settings.ACE_DEFAULT_LIGHT_THEME
@@ -56,7 +59,9 @@ class AceWidget(forms.Textarea):
 
         # add toolbar
         toggle_attrs = flatatt({'aria-label': _('Fullscreen editor'), 'aria-pressed': 'false'})
-        html = ('<div class="django-ace-editor"><div style="width: 100%%" class="django-ace-toolbar">'
-                '<button type="button" class="django-ace-max_min"%s></button></div>%s</div>') % (toggle_attrs, html)
+        html = (
+            '<div class="django-ace-editor"><div style="width: 100%%" class="django-ace-toolbar">'
+            '<button type="button" class="django-ace-max_min" hidden%s></button></div>%s</div>'
+        ) % (toggle_attrs, html)
 
         return mark_safe(html)

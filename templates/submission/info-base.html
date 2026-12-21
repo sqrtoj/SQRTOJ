@@ -1,20 +1,26 @@
 {% extends "base.html" %}
+{% set page_styles = ['attempt'] %}
+{% from "ui-icons.html" import icon %}
+
+{% block title_row %}
+    <a class="back-link" href="{{ url('problem_detail', submission.problem.code) }}">
+        {{ icon('back', 18) }} {{ submission.problem.translated_name(request.LANGUAGE_CODE) }}
+    </a>
+    <div class="submission-heading">
+        <h1>{{ _('Submission #%(id)s', id=submission.id) }}</h1>
+        <div class="submission-meta">
+            {{ link_user(submission.user) }}
+            <time datetime="{{ submission.date.isoformat() }}">{{ submission.date|date(_('N j, Y, g:i a')) }}</time>
+            {% if submission.problem.is_editable_by(request.user) %}
+                {% if submission.judged_on %}<span>{{ _('Judge') }} · {{ submission.judged_on.name }}</span>{% endif %}
+                {% if request.user.is_staff and (perms.judge.edit_all_problem or submission.problem.is_editor(request.profile)) %}
+                    <a href="{{ url('admin:judge_submission_change', submission.id) }}">{{ _('Admin') }}</a>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}
 
 {% block header %}
-    <span class="submission-info">
-        <span class="submission-date">
-            {% with date=submission.date|date(_('N j, Y, g:i a')), can_edit=submission.problem.is_editable_by(request.user) %}
-                {% if can_edit and submission.judged_on %}
-                    {{ _('%(date)s on judge %(judge)s', date=date, judge=submission.judged_on.name) }}
-                {% else %}
-                    {{ date }}
-                {% endif %}
-                <br>
-                <span>{{ submission.language }}</span>
-                {% if can_edit %}
-                    [<a href="{{ url('admin:judge_submission_change', submission.id) }}">{{ _('Admin') }}</a>]
-                {% endif %}
-            {% endwith %}
-        </span>
-    </span>
+    {% include "submission/actions.html" %}
 {% endblock %}

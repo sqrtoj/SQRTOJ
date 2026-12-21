@@ -1,0 +1,18 @@
+{# Apply the device override before paint. A changed profile preference takes precedence. #}
+<script>
+    (function (root) {
+        root.dataset.themeKey = 'sqrtoj.theme.{% if request.user.is_authenticated %}{{ request.user.pk }}{% else %}guest{% endif %}';
+        root.dataset.densityKey = 'sqrtoj.density.{% if request.user.is_authenticated %}{{ request.user.pk }}{% else %}guest{% endif %}';
+        var initial = root.dataset.theme;
+        root.dataset.defaultTheme = initial;
+        try {
+            root.toggleAttribute('data-compact', localStorage.getItem(root.dataset.densityKey) === 'compact');
+            var saved = localStorage.getItem(root.dataset.themeKey);
+            if (saved === initial + ':dark' || saved === initial + ':light') {
+                root.dataset.theme = saved.split(':')[1];
+            } else if (saved) {
+                localStorage.removeItem(root.dataset.themeKey);
+            }
+        } catch (error) { /* Storage is optional. */ }
+    })(document.documentElement);
+</script>

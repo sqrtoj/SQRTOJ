@@ -44,8 +44,12 @@ jobs:
         pip install -r requirements.txt
         pip install coverage
         cp .ci.settings.py dmoj/local_settings.py
-    - name: Collect jsi18n
-      run: python manage.py compilejsi18n
+    - name: Compile translations for unit tests
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends gettext
+        python manage.py compilemessages
+        python manage.py compilejsi18n
     - name: Run unit tests
       run: coverage run --source=. manage.py test judge
     - name: Generate coverage report

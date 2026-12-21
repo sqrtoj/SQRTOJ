@@ -1,0 +1,10 @@
+{% load i18n admin_urls %}
+{% if has_add_permission %}
+    {% url cl.opts|admin_urlname:'add' as add_url %}
+    <li>
+        <a href="{% add_preserved_filters add_url is_popup to_field %}" class="addlink">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+            {% trans "Add" %}
+        </a>
+    </li>
+{% endif %}

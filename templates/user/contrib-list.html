@@ -1,12 +1,5 @@
 {% extends "user/base-users.html" %}
 
-{% block search_result_extra %}
-    var profileUrl = {{ url('user_page', '__handle__')|htmltojs }}.replace('__handle__', encodeURIComponent(data.id));
-    $result.append($('<a>', {href: profileUrl, 'class': 'user-redirect', 'aria-label': data.text})
-        .append($('<i>', {'class': 'fa fa-mail-forward', 'aria-hidden': 'true'}))
-        .on('mouseup', function (event) { event.stopPropagation(); }));
-{% endblock %}
-
 {% block title_ruler %}{% endblock %}
 
 {% block title_row %}

@@ -1,3 +1,6 @@
+from collections import Counter
+from math import isfinite
+
 from django.db.models import Prefetch
 
 from judge.jinja2.gravatar import gravatar
@@ -7,6 +10,122 @@ from judge.ratings import rating_class
 
 def supports_resolver(contest):
     return contest.format_name in ('icpc', 'vnoj')
+
+
+class InvalidStandings(ValueError):
+    """The saved records cannot be displayed without guessing a score."""
+
+
+def _number(value):
+    if type(value) not in (int, float) or not isfinite(value):
+        raise InvalidStandings
+    return value
+
+
+def _problem_cell(record, problem, first, frozen, icpc):
+    if record is None:
+        return None
+    if not isinstance(record, dict):
+        raise InvalidStandings
+
+    pending = False
+    if frozen:
+        pending = record.get('is_frozen' if icpc else 'pending')
+        if icpc and not isinstance(pending, bool):
+            raise InvalidStandings
+        if not icpc and (type(pending) is not int or pending < 0):
+            raise InvalidStandings
+    prefix = 'frozen_' if frozen and (icpc or pending) else ''
+    points = _number(record.get(prefix + 'points'))
+    attempts = _number(record.get(prefix + ('tries' if icpc else 'penalty')))
+    if attempts < 0 or int(attempts) != attempts:
+        raise InvalidStandings
+    if icpc and not attempts and not pending:
+        return None
+    if pending and points < problem.points:
+        # A pending attempt must never expose its final solve time or penalty.
+        return {'pending': True, 'points': points}
+    cell = {'points': points, 'first': first}
+    if points:
+        elapsed = record.get(prefix + 'time')
+        if elapsed is None and not pending:
+            elapsed = record.get('time')
+        cell['time'] = int(_number(elapsed))
+    if attempts:
+        cell['tries' if icpc else 'penalty'] = attempts
+    return cell
+
+
+def _snapshot(entry, problems, first_solves, frozen, icpc):
+    records = entry.format_data or {}
+    if not isinstance(records, dict):
+        raise InvalidStandings
+    return {
+        'points': _number(entry.frozen_score if frozen else entry.score),
+        'penalty': _number(entry.frozen_cumtime if frozen else entry.cumtime),
+        'tie': _number(entry.frozen_tiebreaker if frozen else entry.tiebreaker),
+        'cells': [
+            _problem_cell(records.get(str(problem.pk)), problem, first_solves.get(str(problem.pk)) == entry.pk,
+                          frozen, icpc)
+            for problem in problems
+        ],
+    }
+
+
+def _first_solves(contest, problems, entries, frozen):
+    try:
+        first, _ = contest.format.get_first_solves_and_total_ac(problems, entries, frozen)
+    except (KeyError, TypeError, AttributeError) as error:
+        raise InvalidStandings from error
+    return first
+
+
+def build_resolver_standings(contest, queryset, reveal=False):
+    """Project the stored standings. Never replay judging or derive penalties from a submission log."""
+    problems = list(contest.contest_problems.only('contest_id', 'points', 'order').order_by('order', 'pk'))
+    frozen = contest.frozen_last_minutes > 0
+    icpc = contest.format_name == 'icpc'
+    entries = list(
+        queryset.filter(virtual=ContestParticipation.LIVE, is_disqualified=False)
+        .select_related('user__user').only(
+            'user__user__username', 'user__rating', 'user__username_display_override', 'format_data',
+            'contest_id', 'virtual', 'is_disqualified', 'score', 'cumtime', 'tiebreaker',
+            'frozen_score', 'frozen_cumtime', 'frozen_tiebreaker',
+        ),
+    )
+    names = Counter(entry.user.display_name for entry in entries)
+    first = _first_solves(contest, problems, entries, frozen)
+    rows = []
+    for entry in entries:
+        name = entry.user.display_name
+        if names[name] > 1:
+            name = f'{name} ({entry.user.username})'
+        rows.append({
+            'name': name,
+            'rating': rating_class(entry.user.rating) if entry.user.rating is not None else 'rate-none',
+            'standing': _snapshot(entry, problems, first, frozen, icpc),
+        })
+    data = {
+        'format': contest.format_name,
+        'precision': contest.points_precision,
+        'problems': [
+            {'label': str(contest.get_label_for_problem(index)), 'points': problem.points}
+            for index, problem in enumerate(problems)
+        ],
+        'rows': rows,
+    }
+    # Fetch final scores only on an explicit reveal. The initial response contains no hidden cells.
+    if reveal and frozen:
+        official = sorted(entries, key=lambda entry: (
+            -entry.score, entry.cumtime, entry.tiebreaker, -entry.submission_count, entry.pk,
+        ))
+        final_first = _first_solves(contest, problems, official, False)
+        order = {entry.pk: index for index, entry in enumerate(official)}
+        data['results'] = [
+            dict(_snapshot(entry, problems, final_first, False, icpc), order=order[entry.pk])
+            for entry in entries
+        ]
+    return data
 
 
 def build_resolver_payload(contest, show_virtual=False):

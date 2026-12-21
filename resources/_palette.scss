@@ -1,0 +1,113 @@
+// Compatibility values for Sass consumers (Martor, Select2, activity graphs).
+// Every theme has exactly five inputs. Mix at build time for older browsers.
+@use "sass:color";
+
+$color_primary0: $surface;
+$color_primary5: $canvas;
+$color_primary10: color.mix($ink, $surface, 4%);
+$color_primary25: color.mix($ink, $surface, 15%);
+$color_primary33: color.mix($ink, $surface, 58%);
+$color_primary50: color.mix($ink, $surface, 70%);
+$color_primary66: color.mix($ink, $surface, 79%);
+$color_primary75: $action;
+$color_primary90: $ink;
+$color_primary100: $ink;
+$color_pageBg: $canvas;
+$color_link75: $action;
+$color_link100: color.mix($ink, $action, 24%);
+$color_link200: color.mix($ink, $action, 40%);
+$color_contest_ranking_disqualified: color.mix($error, $surface, 12%);
+$color_user_submission_activity0: color.mix($ink, $canvas, 9%);
+$color_user_submission_activity1: color.mix($action, $canvas, 34%);
+$color_user_submission_activity2: color.mix($action, $canvas, 56%);
+$color_user_submission_activity3: color.mix($action, $canvas, 78%);
+$color_user_submission_activity4: $action;
+$color_voted_mark: $action;
+$color_navbar_bg: $ink;
+$highlight_blue: $action;
+$announcement_red: $error;
+
+@mixin theme-colors {
+    color-scheme: if($is_light_theme, light, dark);
+
+    --color-canvas: #{$canvas};
+    --color-surface: #{$surface};
+    --color-text: #{$ink};
+    --color-accent: #{$action};
+    --color-danger: #{$error};
+
+    // Semantic aliases and tonal steps. No extra palette inputs.
+    --dialog-backdrop: #{if($is_light_theme, $ink, color.mix($surface, $ink, 95%))};
+    --color-surface-raised: var(--color-surface);
+    --color-surface-alt: #{$color_primary10};
+    --color-surface-hover: #{color.mix($action, $surface, 6%)};
+    --color-border: #{color.mix($ink, $surface, 21%)};
+    --color-rule: #{color.mix($ink, $surface, 34%)};
+    --color-border-strong: #{$color_primary33};
+    --color-text-secondary: #{$color_primary66};
+    --color-text-muted: #{$color_primary50};
+    --color-text-inverse: var(--color-surface);
+    --color-accent-hover: #{$color_link100};
+    --color-accent-pressed: #{$color_link200};
+    --color-accent-contrast: var(--color-surface);
+    --color-accent-soft: #{color.mix($action, $surface, 9%)};
+    --color-accent-2: var(--color-accent);
+    --color-link: var(--color-accent);
+    --color-link-hover: var(--color-accent-hover);
+    --color-navbar: var(--color-text);
+    --color-focus-ring: var(--color-accent);
+    --color-focus-ring-soft: #{rgba($action, .16)};
+    --color-success-bg: var(--color-accent-soft);
+    --color-success-fg: var(--color-accent);
+    --color-info-bg: var(--color-surface-alt);
+    --color-info-fg: var(--color-text);
+    --color-warning-bg: var(--color-accent-soft);
+    --color-warning-fg: var(--color-text);
+    --color-danger-bg: #{color.mix($error, $surface, 7%)};
+    --color-danger-fg: var(--color-danger);
+    --color-on-danger: var(--color-surface);
+
+    // Code literals are split from keywords without introducing a second UI palette.
+    --syntax-literal: #{color.mix($ink, color.adjust($action, $hue: 185deg), 42%)};
+    --syntax-function: #{color.mix($ink, color.adjust($error, $hue: -60deg), 30%)};
+
+    // Mix the fill separately from the ink so that yellow and orange stay distinct.
+    @each $name, $hue, $lightness, $strength in
+        (ac 146deg 19% 34%), (partial 53deg 18% 56%), (wa 354deg 31% 33%),
+        (tle 215deg 30% 32%), (mle 265deg 34% 30%), (ole 187deg 19% 33%),
+        (rte 18deg 27% 40%), (ir 302deg 27% 28%), (ie 332deg 30% 28%) {
+        $tone: color.change($action, $hue: $hue, $lightness: if($is_light_theme, $lightness, 81%));
+        $fill: color.change($action, $hue: $hue, $lightness: 51%);
+        --verdict-#{$name}: #{color.mix($ink, $tone, 8%)};
+        --verdict-#{$name}-bg: #{color.mix($fill, $surface, if($is_light_theme, $strength, 27%))};
+    }
+    --verdict-ce: #{color.mix($ink, color.change($action, $hue: 225deg), 58%)};
+    --verdict-ce-bg: #{color.mix(color.change($action, $hue: 225deg), $color_primary10, 20%)};
+    --verdict-progress: #{color.mix($ink, color.change($action, $hue: 198deg), 48%)};
+    --verdict-progress-bg: #{color.mix(color.change($action, $hue: 198deg), $surface, 12%)};
+
+    // Only scored cells use this continuous scale.
+    $strength: if($is_light_theme, 44%, 28%);
+    --result-low: #{color.mix(color.change($error, $hue: 3deg), $surface, $strength)};
+    --result-mid: #{color.mix(color.change($action, $hue: 46deg, $lightness: 54%), $surface, $strength)};
+    --result-high: #{color.mix(color.change($action, $hue: 149deg), $surface, $strength)};
+
+    // Rating hues mean the same thing in both seasons. Darken light-mode
+    // handles enough to read them on highlighted and accepted rows too.
+    --rating-none: var(--color-text-muted);
+    --rating-newbie: #{color.mix($ink, $surface, 74%)};
+    @each $rank, $hue, $light, $dark in
+        (pupil 124deg 22% 69%), (specialist 177deg 21% 67%), (expert 227deg 45% 75%),
+        (candidate-master 296deg 34% 73%), (master 29deg 31% 66%), (grandmaster 357deg 40% 72%) {
+        --rating-#{$rank}: #{color.change($action, $hue: $hue, $saturation: 90%, $lightness: if($is_light_theme, $light, $dark))};
+    }
+
+    --shadow-2: 0 4px 16px #{rgba($ink, .10)};
+    --shadow-3: 0 12px 32px #{rgba($ink, .16)};
+
+    --icon-filter: #{if($is_light_theme, invert(0), invert(1) hue-rotate(180deg))};
+    @each $level, $tone in (0: $color_user_submission_activity0, 1: $color_user_submission_activity1,
+        2: $color_user_submission_activity2, 3: $color_user_submission_activity3, 4: $color_user_submission_activity4) {
+        --activity-#{$level}: #{$tone};
+    }
+}

@@ -1,49 +1,10 @@
 {% extends "common-content.html" %}
+{% set page_styles = page_styles|default(['users']) %}
+{% from "ui-icons.html" import icon %}
 
 {% block js_media %}
     {% block users_js_media %}{% endblock %}
-    <script>
-        $(function () {
-            var input = document.getElementById('search-handle');
-            if (input && $.fn.select2) {
-                var $select = $('<select>', {id: input.id, name: input.name, 'aria-label': input.getAttribute('aria-label')});
-                $(input).replaceWith($select);
-                $select.select2({
-                    theme: '{{ DMOJ_SELECT2_THEME }}',
-                    placeholder: {{ _('Search by handle...')|htmltojs }},
-                    width: '100%',
-                    ajax: {
-                        url: '{{ url('user_search_select2_ajax') }}',
-                        delay: 300,
-                        processResults: function (data) {
-                            return {results: data.results, pagination: {more: data.more}};
-                        }
-                    },
-                    minimumInputLength: 1,
-                    templateResult: function (data) {
-                        if (!data.id) return data.text;
-                        var $result = $('<span>')
-                            .append($('<img>', {alt: '', 'class': 'user-search-image', src: data.gravatar_url, width: 24, height: 24}))
-                            .append($('<span>', {'class': data.display_rank + ' user-search-name'}).text(data.text));
-                        {% block search_result_extra %}{% endblock %}
-                        return $result;
-                    }
-                }).on('select2:select', function () {
-                    this.form.submit();
-                });
-                $select.next('.select2').find('[role="combobox"]')
-                    .removeAttr('aria-labelledby').attr('aria-label', input.getAttribute('aria-label'));
-                $select.closest('form').find('button[type=submit]').hide();
-            }
-
-            $(window).on('hashchange', function () {
-                var hash = window.location.hash;
-                if (hash.startsWith('#!')) {
-                    window.location.replace('#user-' + hash.slice(2));
-                }
-            }).trigger('hashchange');
-        });
-    </script>
+    <script src="{{ static('user-search.js') }}" defer></script>
 {% endblock %}
 
 {% block media %}
@@ -51,30 +12,50 @@
 {% endblock %}
 
 {% block body %}
-    {% if (page_obj and page_obj.has_other_pages()) or not organization %}
-        <div class="top-pagination-bar">
+    {% set search_here = contest or ranking %}
+    {% if (page_obj and page_obj.has_other_pages()) or rank_search or search_here %}
+        <div class="ranking-toolbar">
+            {% if rank_search or search_here %}
+                {% set search_label = _('Find a participant') if search_here else _('Find a member') if organization else _('Find user') %}
+                {% set missing = not search_here and 'missing' in request.GET %}
+                {% set handle = request.GET.get('missing' if missing else 'handle', '') %}
+                <form class="inline-search" id="user-search" role="search" aria-label="{{ search_label }}"
+                      {% if search_here %}hidden data-local="true" data-missing="{{ _('No matching participant.') }}"
+                      data-filtered="{{ _('This participant is hidden by the organization filter.') }}"
+                      {% else %}data-url="{{ rank_suggestions }}"
+                      action="{{ rank_search }}"{% endif %}>
+                    {% if rank_search %}<input type="hidden" name="return_page" value="{{ page_obj.number }}">{% endif %}
+                    {% if rank_order %}<input type="hidden" name="order" value="{{ rank_order }}">{% endif %}
+                    <label class="visually-hidden" for="search-handle">{{ search_label }}</label>
+                    <input id="search-handle" type="search" name="handle" list="user-suggestions" required
+                           autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="{{ search_label }}" value="{{ handle }}"
+                           aria-describedby="search-feedback"{% if missing %} aria-invalid="true"{% endif %}>
+                    <datalist id="user-suggestions"></datalist>
+                    <button type="submit" aria-label="{{ _('Find') }}">{{ icon('search', 18) }} <span>{{ _('Find') }}</span></button>
+                </form>
+                {% if search_here and request.user.is_authenticated %}
+                    <button type="button" class="button btn-ghost" data-my-handle="{{ request.user.username }}" hidden>
+                        {{ _('My rank') }} <span></span>
+                    </button>
+                {% elif my_rank_url %}
+                    <a class="my-rank" href="{{ my_rank_url }}">{{ icon('user', 18) }} {{ _('My rank') }}</a>
+                {% endif %}
+                {% include "user/search-feedback.html" %}
+                {% if search_here %}
+                    <button type="button" id="reveal-participant" class="button btn-secondary" hidden>{{ _('Clear filter and find') }}</button>
+                    <noscript>{{ _('Use your browser’s Find command to locate a participant in the standings.') }}</noscript>
+                {% endif %}
+            {% endif %}
             {% if page_obj and page_obj.has_other_pages() %}
                 {% include "list-pages.html" %}
-            {% endif %}
-            {% if not organization %}
-                <form id="search-form" action="{{ url(handle_search_route|default('user_ranking_redirect')) }}" method="get" role="search">
-                    {% if request.GET.get('order') %}<input type="hidden" name="order" value="{{ request.GET.get('order') }}">{% endif %}
-                    <input id="search-handle" type="search" name="handle" required autocomplete="off"
-                           autocapitalize="none" spellcheck="false"
-                           aria-label="{{ _('Find a user by handle') }}" placeholder="{{ _('Search by handle...') }}">
-                    <button type="submit" class="button">{{ _('Find') }}</button>
-                </form>
             {% endif %}
         </div>
     {% endif %}
 
-    <div id="common-content">
-        <div id="content-left" class="users">
-            {% block before_users_table %}{% endblock %}
-
-            <div class="h-scrollable-table">
-                {% block users_table %}{% endblock %}
-            </div>
+    <div class="users{% if not search_here %} member-list{% endif %}">
+        {% block before_users_table %}{% endblock %}
+        <div class="h-scrollable-table" role="region" aria-label="{{ title }}" data-rankings tabindex="0">
+            {% block users_table %}{% endblock %}
         </div>
     </div>
     {% if page_obj and page_obj.has_other_pages() %}

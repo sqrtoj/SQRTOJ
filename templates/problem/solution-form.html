@@ -1,0 +1,135 @@
+{% from "ui-icons.html" import icon %}
+<form id="problem_submit" method="post" class="solution-form" enctype="multipart/form-data"
+      data-bound="{{ 'true' if form.is_bound else 'false' }}"
+      {% if is_resubmission and not form.is_bound %}data-resubmission{% endif %}
+      data-problem="{{ problem.code }}"
+      data-template-url="{{ url('language_template_ajax') }}"
+      data-template-key="sqrtoj.template.{{ request.user.pk }}."
+      data-empty="{{ _('Enter source code or load a file.') }}"
+      data-too-long="{{ _('Your source code must contain at most 1048576 characters.') }}"
+      data-choose="{{ _('Please select a file to submit.') }}"
+      data-file-help="{{ _('Choose a %(ext)s file up to %(limit)s MB.', ext='%(ext)s', limit='%(limit)s') }}"
+      data-offline="{{ _('You are offline. Reconnect before submitting.') }}"
+      data-reading="{{ _('Reading file…') }}"
+      data-read-error="{{ _('Could not read this file. Choose another file.') }}"
+      data-one-file="{{ _('Choose one file at a time.') }}"
+      data-imported="{{ _('Loaded %(filename)s', filename='%(filename)s') }}"
+      data-restore="{{ _('Discard edits made after import and restore your previous code?') }}"
+      data-replace="{{ _('Replace your current code with this file?') }}"
+      data-discard="{{ _('Discard your unsent solution?') }}"
+      data-sending="{{ _('Submitting...') }}"
+      data-unknown="{{ _('Could not confirm delivery. Check your submissions before trying again.') }}"
+      data-rejected="{{ _('Submission was rejected. Please check your input.') }}"
+      data-store="{{ _('Save this code as a language template on this device?') }}"
+      data-remove-template="{{ _('Remove the saved template for this language? Your current code will stay in the editor.') }}"
+      data-saved="{{ _('Template saved on this device.') }}"
+      data-removed="{{ _('Template removed. The next solution will use the default template.') }}"
+      data-remove-error="{{ _('Could not remove the template on this device.') }}"
+      data-save-error="{{ _('Could not save the template on this device.') }}">
+    {% csrf_token %}
+    {% if submissions_left == 0 and not form.is_bound %}
+        <p role="status">{{ _('You have exceeded the submission limit for this problem.') }}</p>
+        <div class="u-cluster">
+            <a class="button" href="{{ url('user_submissions', problem.code, request.user.username) }}">{{ _('My submissions') }}</a>
+            <a class="button btn-secondary" href="{{ url('problem_detail', problem.code) }}">{{ _('Back to problem') }}</a>
+        </div>
+    {% elif no_judges %}
+        <p role="status">{{ _('No judge is available for this problem.') }}</p>
+        {% if form.is_bound and form.source.value() %}
+            <label for="retained-source">{{ _('Source code') }}</label>
+            <textarea id="retained-source" rows="12" readonly spellcheck="false">{{ form.source.value() }}</textarea>
+        {% endif %}
+        <div class="u-cluster">
+            <a class="button" href="{{ url('status_all') }}">{{ _('Judge status') }}</a>
+            <a class="button btn-secondary" href="{{ url('problem_detail', problem.code) }}">{{ _('Back to problem') }}</a>
+        </div>
+    {% else %}
+        {% if form.non_field_errors() %}
+            <div role="alert">
+                {{ form.non_field_errors() }}
+                <a href="{{ url('user_submissions', problem.code, request.user.username) }}" target="_blank" rel="noopener">{{ _('My submissions') }}</a>
+            </div>
+        {% endif %}
+        {% if not form.is_bound and default_lang not in form.fields.language.queryset %}
+            <p class="alert alert-warning">{{ _('Your default language, %(language)s, is unavailable for this problem and has been deselected.', language=bold(default_lang.name)) }}</p>
+        {% endif %}
+        {% if request.in_contest and submission_limit is not none %}
+            <p class="alert alert-warning">
+                {% trans trimmed left=submissions_left %}
+                    You have {{ left }} submission left
+                {% pluralize %}
+                    You have {{ left }} submissions left
+                {% endtrans %}
+            </p>
+        {% endif %}
+        <div class="solution-fields">
+            <div class="solution-language">
+                <label for="id_language">{{ _('Language') }}</label>
+                <select id="id_language" name="language" required
+                        aria-describedby="runtime-details{% if form.language.errors %} language-error{% endif %}"
+                        {% if form.language.errors %}aria-invalid="true"{% endif %}>
+                    {% for lang in form.fields.language.queryset %}
+                        {% set limit = language_limits.get(lang.id, problem) %}
+                        <option value="{{ lang.id }}" data-info="{{ lang.info or runtime_versions(lang.runtime_versions()) }}"
+                                data-time="{{ limit.time_limit|time_limit_s }}" data-memory="{{ limit.memory_limit|memory_mb(plain=true) }}"
+                                data-kib="{{ limit.memory_limit }} KiB"
+                                data-ace="{{ lang.ace }}" data-fileonly="{{ lang.file_only }}"
+                                data-ext="{{ lang.extension }}" data-file-size="{{ lang.file_size_limit }}"
+                                {% if lang.id|string == form.language.value()|string %}selected{% endif %}>{{ lang.name }}</option>
+                    {% endfor %}
+                </select>
+                <span id="runtime-details" class="runtime-details" role="status" aria-atomic="true" hidden>
+                    <span class="runtime-version"></span>
+                    <span title="{{ _('Time limit') }}">{{ icon('clock', 16) }}<span class="visually-hidden">{{ _('Time limit:') }}</span> <span data-time></span></span>
+                    <span>{{ icon('memory', 16) }}<span class="visually-hidden">{{ _('Memory limit:') }}</span> <span data-memory></span></span>
+                </span>
+                {% if form.language.errors %}<div id="language-error" role="alert">{{ form.language.errors }}</div>{% endif %}
+                <noscript>
+                    <details>
+                        <summary>{{ _('Language-specific resource limit') }}</summary>
+                        <dl>
+                            {% for lang in form.fields.language.queryset %}
+                                {% set limit = language_limits.get(lang.id, problem) %}
+                                <dt>{{ lang.name }}</dt>
+                                <dd>{{ limit.time_limit|time_limit_s }} · {{ limit.memory_limit|memory_mb }}</dd>
+                            {% endfor %}
+                        </dl>
+                    </details>
+                </noscript>
+            </div>
+            <label for="file_select" class="file-label button btn-secondary" hidden>
+                {{ icon('file', 18) }} {{ _('Load from file') }}
+                <input id="file_select" class="source-picker" type="file">
+            </label>
+            <div class="source-entry">
+                <div class="source-import" hidden>
+                    <span role="status"></span>
+                    <button class="btn-ghost" type="button">{{ _('Undo import') }}</button>
+                </div>
+                {% include "problem/source-tools.html" %}
+                {% if form.source.errors %}<div id="source-error" role="alert">{{ form.source.errors }}</div>{% endif %}
+                {{ form.source.as_widget(attrs={'aria-invalid': 'true', 'aria-describedby': 'source-error'} if form.source.errors else {}) }}
+            </div>
+            <div class="file-entry">
+                <label for="file_upload">{{ _('Source file') }}</label>
+                <input id="file_upload" type="file" name="submission_file" aria-describedby="file_drag{% if form.submission_file.errors %} file-error{% endif %}"
+                       {% if form.submission_file.errors %}aria-invalid="true"{% endif %}>
+                <label for="file_upload" id="file_drag" class="file-drop">{{ _('Choose a file or drop it here.') }}</label>
+                {% if form.submission_file.errors %}<div id="file-error" role="alert">{{ form.submission_file.errors }}</div>{% endif %}
+            </div>
+        </div>
+        <p class="solution-feedback field-error" id="solution-feedback" tabindex="-1" role="alert" hidden></p>
+        <div class="submit-bar">
+            <div>
+                {% if not form.judge.is_hidden %}<label for="id_judge">{{ _('Judge') }}</label>{% endif %}
+                {{ form.judge }}{{ form.judge.errors }}
+            </div>
+            <p class="editor-help" id="editor-help" hidden>
+                {{ icon('keyboard') }} {{ _('Esc to go forward, Shift + Esc to go back. Ctrl or Command + Enter to submit.') }}
+            </p>
+            <button type="submit" {% if request.in_contest and submissions_left == 0 %}disabled{% endif %}>
+                {{ icon('send', 18) }} <span>{{ _('Submit solution') }}</span>
+            </button>
+        </div>
+    {% endif %}
+</form>

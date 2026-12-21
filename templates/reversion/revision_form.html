@@ -1,0 +1,26 @@
+{% extends "admin/change_form.html" %}
+{% load i18n admin_urls %}
+
+{% block breadcrumbs %}
+    <div class="breadcrumbs">
+        {% if recover %}
+            {% url opts|admin_urlname:'recoverlist' as recovery_url %}
+            <a href="{% add_preserved_filters recovery_url %}">← {% trans "Deleted items" %}</a>
+        {% else %}
+            {% url opts|admin_urlname:'history' original.pk|admin_urlquote as history_url %}
+            <a href="{% add_preserved_filters history_url %}">← {% trans "History" %}</a>
+        {% endif %}
+    </div>
+{% endblock %}
+{% block object-tools %}{% endblock %}
+{% block content_title %}
+    <h1>{{ original }}</h1>
+    {% if has_change_permission %}
+        <p class="revision-notice">
+            {% if recover %}{% trans "Save to restore this deleted record." %}
+            {% else %}{% trans "Saving replaces the current record with this version." %}{% endif %}
+        </p>
+    {% endif %}
+{% endblock %}
+{% block submit_buttons_top %}{% with is_popup=1 %}{{ block.super }}{% endwith %}{% endblock %}
+{% block submit_buttons_bottom %}{% with is_popup=1 %}{{ block.super }}{% endwith %}{% endblock %}

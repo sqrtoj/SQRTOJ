@@ -1,0 +1,13 @@
+{% extends "task-form.html" %}
+{% set native_controls = true %}
+{% from "form-fields.html" import field_row with context %}
+
+{% block body %}
+    <form class="editor-form task-form" method="get" action="{{ url('tagproblem_find') }}" role="search">
+        {{ field_row(form.problem_url) }}
+        <div class="editor-actions">
+            <button type="submit">{{ _('Search') }}</button>
+            <a class="button btn-ghost" href="{{ url('tagproblem_list') }}">{{ _('Problems by tag') }}</a>
+        </div>
+    </form>
+{% endblock %}

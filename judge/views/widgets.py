@@ -11,6 +11,8 @@ from django.core.exceptions import ValidationError
 from django.core.files.storage import default_storage
 from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, \
     HttpResponseRedirect, HttpResponseServerError
+from django.shortcuts import render
+from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 try:
     from django.utils.http import url_has_allowed_host_and_scheme as is_safe_url
@@ -20,6 +22,8 @@ from martor.api import imgur_uploader
 
 from judge.models import Submission
 from judge.utils.upload_security import validate_image_upload
+from judge.utils.views import generic_message
+from judge.views.error import error_response
 
 __all__ = ['rejudge_submission']
 
@@ -38,14 +42,18 @@ def rejudge_submission(request):
         return HttpResponseBadRequest()
 
     try:
-        submission = Submission.objects.get(id=submission_id)
+        submission = Submission.objects.select_related('problem', 'source').get(id=submission_id)
     except Submission.DoesNotExist:
         return HttpResponseBadRequest()
 
     if not submission.problem.is_rejudgeable_by(request.user):
         return HttpResponseForbidden()
 
-    submission.judge(rejudge=True, rejudge_user=request.user)
+    if submission.is_locked or not submission.is_graded or not hasattr(submission, 'source'):
+        return generic_message(request, _('Rejudge'), _('This submission cannot be rejudged right now.'), status=409)
+    if not submission.judge(rejudge=True, rejudge_user=request.user):
+        return generic_message(request, _('Rejudge'),
+                               _('The judge did not accept the submission. Rejudging stopped.'), status=503)
 
     redirect = request.POST.get('path', None)
     if redirect and is_safe_url(redirect, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
@@ -155,10 +163,13 @@ def csrf_failure(request: HttpRequest, reason=''):
             content_type='application/json',
         )
 
-    # Redirect to the same page in case of CSRF failure
-    # So that we can turn on cloudflare DDOS protection without
-    # showing the CSRF failure page to user
-    redirect_url = request.path
-    if not is_safe_url(redirect_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
-        redirect_url = '/'
-    return HttpResponseRedirect(redirect_url)
+    # Staff action URLs accept POST only. Redirecting to them would replace the failure with a 405.
+    if request.resolver_match and request.resolver_match.namespace == 'admin':
+        return render(request, 'admin/csrf_failure.html', {
+            'title': _('Action not performed'),
+            'available_apps': [],
+        }, status=403)
+
+    return error_response(request, 403, _('Action not performed'),
+                          _('We could not verify this request. Go back and copy any unsaved changes before '
+                            'reloading the form.'))

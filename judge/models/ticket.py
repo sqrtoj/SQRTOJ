@@ -32,6 +32,9 @@ class Ticket(models.Model):
     is_contributive = models.BooleanField(verbose_name=_('is ticket contributive?'), default=False)
     is_open = models.BooleanField(verbose_name=_('is ticket open?'), default=True)
 
+    def __str__(self):
+        return f'#{self.pk} · {self.title}' if self.pk else self.title
+
 
 class TicketMessage(models.Model):
     ticket = models.ForeignKey(Ticket, verbose_name=_('ticket'), related_name='messages',
@@ -40,3 +43,6 @@ class TicketMessage(models.Model):
                              on_delete=models.CASCADE)
     body = models.TextField(verbose_name=_('message body'))
     time = models.DateTimeField(verbose_name=_('message time'), auto_now_add=True)
+
+    def __str__(self):
+        return f'#{self.pk}' if self.pk else ''

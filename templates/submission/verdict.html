@@ -1,0 +1,23 @@
+{% from "ui-icons.html" import icon %}
+
+{% macro result_name(result) -%}
+    {%- if result.is_graded is defined and not result.is_graded -%}
+        {{ result.get_status_display() }}
+    {%- else -%}
+        {{ _('Partial score') if result.result_class == '_AC' else result.long_status }}
+    {%- endif -%}
+{%- endmacro %}
+
+{% macro result_icon(result, size=18) -%}
+    {% if result.status in ('QU', 'P', 'G') %}
+        {{ icon('clock', size) }}
+    {% elif result.result_class == 'AC' %}
+        {{ icon('check', size) }}
+    {% elif result.result_class == '_AC' %}
+        {{ icon('partial', size) }}
+    {% elif not result.result_class and result.status == 'D' or result.result_class in ('SC', 'AB', 'IE') %}
+        {{ icon('about', size) }}
+    {% else %}
+        {{ icon('failed', size) }}
+    {% endif %}
+{%- endmacro %}

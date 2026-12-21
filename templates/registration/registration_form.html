@@ -1,254 +1,67 @@
 {% extends "base.html" %}
+{% set page_styles = ['auth'] %}
+{% from "registration/fields.html" import auth_field %}
+
+{% block title_row %}{% endblock %}
 
 {% block media %}
-    {% include "timezone/media-css.html" %}
     {{ form.media.css }}
-    <style>
-        .sortedm2m-container, .sortedm2m-container p.selector-filter {
-            width: 300px;
-        }
-
-        .sortedm2m-container p.selector-filter input {
-            width: 262px;
-        }
-
-        ul.sortedm2m {
-            width: 284px;
-            min-height: 70px;
-            max-height: 200px;
-            height: 70px;
-        }
-
-        .inline-header {
-            float: left;
-            font-size: 1.1em;
-            padding: 4px 8px;
-            padding-left: 0;
-        }
-
-        .block-header {
-            color: var(--color-text-secondary, #555);
-            font-size: 1.1em;
-            font-weight: 600;
-            padding-bottom: 0.2em;
-            padding-left: 2px;
-            margin-top: 0.75em
-        }
-
-        .fullwidth {
-            display: block;
-            overflow: hidden;
-        }
-
-        .fullwidth input {
-            width: 100%;
-        }
-
-        .fullwidth-error input {
-            width: 100%;
-            border-color: var(--color-danger-fg);
-        }
-
-        .form-field-error {
-            color: var(--color-danger-fg);
-        }
-
-        small {
-            font-size: 0.7em;
-            padding-left: 0.6em;
-        }
-
-        #edit-form {
-            border: unset;
-            background: unset;
-        }
-
-        #content-body {
-            text-align: center;
-        }
-
-        #center-float {
-            display: inline-block;
-            text-align: initial;
-            max-width: 620px;
-            width: 100%;
-            margin: 0 auto;
-        }
-
-        ul.errorlist {
-            margin: 0px;
-            text-align: right;
-            list-style: none;
-        }
-
-        .full-textfield {
-            padding-top: 0.5em;
-        }
-
-        .tos-section {
-            display: inline-block;
-            padding-right: 1em;
-        }
-
-        .pass-req {
-            padding: 0;
-        }
-
-        h4 {
-            padding-top: 1em;
-        }
-
-        .social {
-            display: inline;
-            font-size: 2.3em;
-            float: none;
-        }
-
-        .google-icon i {
-            color: #DD4B38;
-        }
-
-        .facebook-icon i {
-            color: #133783;
-        }
-
-        .github-icon i {
-            color: var(--color-text);
-        }
-    </style>
 {% endblock %}
 
 {% block js_media %}
-    {% include "timezone/media-js.html" %}
     {{ form.media.js }}
-    <script type="text/javascript">
-        $(function () {
-            $('.pass-req-link').click(function () {
-                $('.pass-req').toggle('fast');
-                return false;
-            });
-            try {
-                var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-                if (typeof tz === 'string' && $('#id_timezone option[value="' + tz + '"]').length) {
-                    $('#id_timezone').val(tz).change();
-                }
-            } catch (e) {}
-        });
-    </script>
-    {% if form.captcha %}
-        {{ recaptcha_init(LANGUAGE_CODE) }}
+    {% if not oauth_only %}
+        <script src="{{ static('registration.js') }}" defer></script>
     {% endif %}
+    {% if form.captcha %}{{ recaptcha_init(LANGUAGE_CODE) }}{% endif %}
 {% endblock %}
 
 {% block body %}
-<div class="auth-page auth-page--wide">
-<div id="center-float">
-            <div class="auth-brand">
-                <img src="{{ static('icons/logo.svg') }}" alt="{{ SITE_NAME }}" width="72" height="72"
-                     onerror="this.src='{{ static('icons/logo.png') }}'; this.onerror=null">
-                <h1 class="auth-title">{{ _('Create your %(sitename)s account', sitename=SITE_NAME) }}</h1>
-                <p class="auth-subtitle">{{ _('Join the community and start solving.') }}</p>
-            </div>
+    <div class="auth-page auth-page--wide">
+        <section class="auth-card">
+            <h1>{{ _('Create your %(sitename)s account', sitename=SITE_NAME) }}</h1>
             {% if not oauth_only %}
-            <form id="edit-form" action="" method="post" class="form-area">
-                {% csrf_token %}
-                {% if form.non_field_errors() %}
-                    <div class="form-field-error">{{ form.non_field_errors() }}</div>
-                {% endif %}
-
-                <div class="block-header"><label for="{{ form.full_name.id_for_label }}">{{ _('Full name') }}</label><small>({{ _('can be blank') }})</small></div>
-                <div class="fullwidth{% if form.full_name.errors %}-error{% endif %}">{{ form.full_name }}</div>
-                {% if form.full_name.errors %}
-                    <div class="form-field-error">{{ form.full_name.errors }}</div>
-                {% endif %}
-
-
-                <div class="block-header"><label for="{{ form.username.id_for_label }}">{{ _('Username') }}</label></div>
-                <div class="fullwidth{% if form.username.errors %}-error{% endif %}">{{ form.username }}</div>
-                {% if form.username.errors %}
-                    <div class="form-field-error">{{ form.username.errors }}</div>
-                {% endif %}
-
-                <div class="block-header"><label for="{{ form.email.id_for_label }}">{{ _('Email') }}</label><small>({{ _('please choose a popular email provider, e.g. gmail') }})</small></div>
-                <div class="fullwidth{% if form.email.errors %}-error{% endif %}">{{ form.email }}</div>
-                {% if form.email.errors %}
-                    <div class="form-field-error">{{ form.email.errors }}</div>
-                {% endif %}
-
-                <div class="block-header"><label for="{{ form.password1.id_for_label }}">{{ _('Password') }}</label>{#- -#}
-                    <small>(<a href="#" class="pass-req-link">?</a>)</small>
-                </div>
-                <div style="display: none" class="pass-req alert alert-info">
-                    <ul>
-                        {% for validator in password_validators %}
-                            <li>{{ validator.get_help_text() }}</li>
-                        {% endfor %}
-                    </ul>
-                </div>
-                <div class="fullwidth{% if form.password1.errors %}-error{% endif %}">{{ form.password1 }}</div>
-                {% if form.password1.errors %}
-                    <div class="form-field-error">{{ form.password1.errors }}</div>
-                {% endif %}
-                <div class="block-header"><label for="{{ form.password2.id_for_label }}">{{ _('Password') }}<sup style="font-size: 0.7em;padding-left: 0.2em;">2</sup></label>{# -#}
-                    <small>{{ _('(again, for confirmation)') }}</small>
-                </div>
-                <div class="fullwidth{% if form.password2.errors %}-error{% endif %}">{{ form.password2 }}</div>
-                {% if form.password2.errors %}
-                    <div class="form-field-error">{{ form.password2.errors }}</div>
-                {% endif %}
-
-                <div class="block-header"><label for="{{ form.timezone.id_for_label }}">{{ _('Timezone') }}</label><small>{{ _('(select your closest major city)') }}</small></div>
-                <div class="fullwidth">
-                    <div>{{ form.timezone }}
-                        <div style="float: right">
-                            {{ _('or') }}
-                            <a id="open-map" href="#" data-featherlight=".map-wrap">{{ _('pick from map') }}</a>
-                        </div>
+                <form id="edit-form" method="post" class="auth-form" data-guard-submit>
+                    {% csrf_token %}
+                    {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
+                    {{ auth_field(form.username, _('Username'), 'username') }}
+                    {{ auth_field(form.email, _('Email'), 'email') }}
+                    {{ auth_field(form.full_name, _('Full name'), 'name', _('Optional')) }}
+                    <div>
+                        {{ auth_field(form.password1, _('Password'), 'new-password') }}
+                        {% if password_validators %}
+                            <details{% if form.password1.errors or form.password2.errors %} open{% endif %}>
+                                <summary>{{ _('Password requirements') }}</summary>
+                                <ul>
+                                    {% for validator in password_validators %}
+                                        <li>{{ validator.get_help_text() }}</li>
+                                    {% endfor %}
+                                </ul>
+                            </details>
+                        {% endif %}
                     </div>
-                </div>
-
-                <div class="block-header"><label for="{{ form.language.id_for_label }}">{{ _('Default language') }}</label></div>
-                <div class="fullwidth">{{ form.language }}</div>
-
-                <div class="block-header">{{ _('Affiliated organizations') }}<small>({{ _('can be blank') }})</small></div>
-                {{ form.organizations }}
-                {% if form.organizations.errors %}
-                    <div class="form-field-error">{{ form.organizations.errors }}</div>
-                {% endif %}
-
-                {% if form.newsletter %}
-                    <div style="padding-top: 0.5em;">{{ form.newsletter }}
-                        <label for="id_newsletter" style="float: unset;"
-                            class="inline-header grayed">{{ _('Notify me about upcoming contests') }}</label>
-                    </div>
-                {% endif %}
-
-                {% if form.captcha %}
-                    <div style="margin-top: 0.5em">{{ form.captcha }}</div>
-                    {% if form.captcha.errors %}
-                        <div class="form-field-error">{{ form.captcha.errors }}</div>
+                    {{ auth_field(form.password2, _('Confirm password'), 'new-password') }}
+                    {% include "registration/preferences.html" %}
+                    {% if form.newsletter %}
+                        <label class="auth-newsletter">{{ form.newsletter }} {{ _('Notify me about upcoming contests') }}</label>
+                        {{ form.newsletter.errors }}
                     {% endif %}
-                {% endif %}
-
-                <hr>
-                <div style="display: flex; justify-content: flex-end; margin-top: 1em;">
-                    <button type="submit">{{ _('Register!') }}</button>
-                </div>
-            </form>
+                    {% if form.captcha %}
+                        <div>{{ form.captcha }}{{ form.captcha.errors }}</div>
+                    {% endif %}
+                    {% if tos_url %}
+                        <div class="tos-section">
+                            {{ (_('By registering, you agree to our [Terms & Conditions][0].') + '\n\n  [0]: ' + tos_url)|markdown('flatpage', strip_paragraphs=True) }}
+                        </div>
+                    {% endif %}
+                    <button type="submit">{{ _('Create an account') }}</button>
+                </form>
             {% endif %}
+            <div class="auth-links"><a href="{{ url('auth_login') }}">{{ _('Log in') }}</a></div>
             {% include "registration/oauth.html" %}
-            {% if tos_url %}
-                <div class="tos-section">
-                    {{ (_('By registering, you agree to our [Terms & Conditions][0].') + '\n\n  [0]: ' + tos_url)|markdown('flatpage', strip_paragraphs=True) }}
-                </div>
+            {% if oauth_only and tos_url %}
+                <a href="{{ tos_url }}">{{ _('Terms and conditions') }}</a>
             {% endif %}
-        </div>
-
-        <div class="map-wrap">
-            <div class="map-inset">
-                <div class="map-axis-x"></div>
-                <div class="map-axis-y"></div>
-            </div>
-        </div>
-</div>
+        </section>
+    </div>
 {% endblock %}

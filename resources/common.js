@@ -61,6 +61,64 @@ $(function () {
         onchange({type: document[hidden] ? 'blur' : 'focus'});
 });
 
+// Run as soon as the summary is parsed, before the rest of the page can move.
+function setupResponsiveDisclosure(panel, options) {
+    var layout = window.matchMedia(panel.dataset.openWhen);
+    var summary = panel.querySelector('summary');
+    function fit() {
+        if (options && options.pinned) {
+            var focused = panel.contains(document.activeElement);
+            summary.hidden = layout.matches;
+            panel.open = layout.matches;
+            if (focused) {
+                var link = panel.querySelector('a[aria-current]') || panel.querySelector('a');
+                (layout.matches ? link : summary).focus();
+            }
+            return;
+        }
+        if (!layout.matches && panel.contains(document.activeElement) && document.activeElement !== summary) return;
+        panel.open = layout.matches;
+    }
+    if (!options || !options.pinned) {
+        summary.addEventListener('click', function () { layout.removeEventListener('change', fit); }, {once: true});
+    }
+    layout.addEventListener('change', fit);
+    fit();
+}
+
+// A search within a list of choices must never submit the surrounding form.
+function setupChoiceSearch(search, list, empty) {
+    function key(value) {
+        return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
+    }
+    function filter() {
+        var term = key(search.value);
+        var found = false;
+        list.querySelectorAll('label').forEach(function (label) {
+            var input = label.querySelector('input');
+            label.hidden = !key(label.textContent + ' ' + input.value).includes(term);
+            if (!label.hidden) found = true;
+        });
+        empty.hidden = found;
+    }
+    search.hidden = false;
+    search.addEventListener('input', function (event) { if (!event.isComposing) filter(); });
+    search.addEventListener('compositionend', filter);
+    search.addEventListener('keydown', function (event) {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === 'Escape' && search.value) {
+            event.preventDefault();
+            search.value = '';
+            filter();
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            var first = list.querySelector('label:not([hidden]) input:enabled');
+            if (first) first.focus();
+        }
+    });
+    if (search.value) filter();
+}
+
 function register_toggle(link) {
     link.click(function () {
         var toggled = link.next('.toggled');
@@ -82,117 +140,178 @@ $(function register_all_toggles() {
     });
 });
 
-function featureTest(property, value, noPrefixes) {
-    var prop = property + ':',
-        el = document.createElement('test'),
-        mStyle = el.style;
-
-    if (!noPrefixes) {
-        mStyle.cssText = prop + ['-webkit-', '-moz-', '-ms-', '-o-', ''].join(value + ';' + prop) + value + ';';
-    } else {
-        mStyle.cssText = prop + value;
-    }
-    return !!mStyle[property];
-}
-
-window.fix_div = function (div, height) {
-    var div_offset = div.offset().top - $('html').offset().top;
-    var is_moving;
-    var moving = function () {
-        div.css('position', 'absolute').css('top', div_offset);
-        is_moving = true;
-    };
-    var fix = function () {
-        div.css('position', 'fixed').css('top', height);
-        is_moving = false;
-    };
-    ($(window).scrollTop() - div_offset > -height) ? fix() : moving();
-    $(window).scroll(function () {
-        if (($(window).scrollTop() - div_offset > -height) == is_moving)
-            is_moving ? fix() : moving();
-    });
-};
-
 $(function () {
-    var $nav_list = $('#nav-list');
-    var $navicon = $('#navicon');
-    var $user_menu = $('#user-menu');
-    var $user_menu_toggle = $('#user-menu-toggle');
-
-    var close_nav_menus = function () {
-        $nav_list.removeClass('show-list');
-        $nav_list.find('ul').removeClass('show-list');
-        $nav_list.find('.nav-expand').removeClass('expanded');
-        $navicon.removeClass('hover').attr('aria-expanded', 'false');
-        $user_menu.removeClass('show-list');
-        $user_menu_toggle.attr('aria-expanded', 'false');
-    };
-
-    $navicon.click(function (event) {
-        event.stopPropagation();
-        var is_open = !$nav_list.hasClass('show-list');
-        $user_menu.removeClass('show-list');
-        $user_menu_toggle.attr('aria-expanded', 'false');
-        $nav_list.toggleClass('show-list', is_open);
-        $(this).toggleClass('hover', is_open).attr('aria-expanded', is_open ? 'true' : 'false');
-    }).hover(function () {
-        $(this).addClass('hover');
-    }, function () {
-        if (!$nav_list.hasClass('show-list'))
-            $(this).removeClass('hover');
+    document.querySelectorAll('#user-menu-toggle img, .profile-avatar img').forEach(function (avatar) {
+        function showInitial() {
+            avatar.hidden = true;
+            avatar.nextElementSibling.hidden = false;
+        }
+        avatar.addEventListener('error', showInitial);
+        if (avatar.complete && !avatar.naturalWidth) showInitial();
     });
 
-    $nav_list.find('li a .nav-expand').click(function (event) {
-        event.preventDefault();
-        event.stopPropagation();
-        $(this).toggleClass('expanded');
-        $(this).parent().siblings('ul').toggleClass('show-list');
-    });
+    var navigation = document.getElementById('navigation');
+    var directory = document.getElementById('nav-directory');
+    if (navigation && directory) {
+        // Keep one native menu until the responsive navigation can take over.
+        var directoryFocused = directory.contains(document.activeElement);
+        directory.replaceWith(directory.querySelector('.nav-pages'), document.getElementById('user-links'));
+        var toggles = navigation.querySelectorAll('button[aria-controls]');
+        var navList = document.getElementById('nav-list');
+        var navMore = document.getElementById('nav-more');
+        var menuButton = document.getElementById('navicon');
+        var items = Array.from(navList.children);
+        var pages = navList.parentElement;
+        var signup = navigation.querySelector('.anon-signup');
+        navMore.hidden = false;
 
-    $user_menu_toggle.click(function (event) {
-        event.stopPropagation();
-        var is_open = !$user_menu.hasClass('show-list');
-        $nav_list.removeClass('show-list');
-        $navicon.removeClass('hover').attr('aria-expanded', 'false');
-        $user_menu.toggleClass('show-list', is_open);
-        $(this).attr('aria-expanded', is_open ? 'true' : 'false');
-    });
+        function setExpanded(button, expanded) {
+            button.setAttribute('aria-expanded', String(expanded));
+            document.getElementById(button.getAttribute('aria-controls')).classList.toggle('show-list', expanded);
+        }
 
-    $nav_list.find('li a').each(function () {
-        if (!$(this).siblings('ul').length)
-            return;
-        $(this).on('contextmenu', function (event) {
-            event.preventDefault();
-        }).on('taphold', function () {
-            $(this).siblings('ul').css('display', 'block');
+        function closeOutside(target) {
+            toggles.forEach(function (button) {
+                var panel = document.getElementById(button.getAttribute('aria-controls'));
+                if (button.getAttribute('aria-expanded') === 'true' &&
+                    !button.contains(target) && !panel.contains(target)) setExpanded(button, false);
+            });
+        }
+
+        toggles.forEach(function (button) {
+            button.addEventListener('click', function () {
+                var opening = button.getAttribute('aria-expanded') !== 'true';
+                setExpanded(button, opening);
+                if (!opening) closeOutside(button);
+            });
         });
-    });
+        document.addEventListener('click', function (event) { closeOutside(event.target); });
+        document.addEventListener('focusin', function (event) { closeOutside(event.target); });
+        navigation.addEventListener('focusin', function (event) {
+            // Firefox can focus a partly visible action without scrolling its menu.
+            var menu = event.target.closest('#user-menu, #nav-more, #nav-list > li > ul');
+            if (!menu || menu.scrollHeight <= menu.clientHeight) return;
+            var top = menu.getBoundingClientRect().top + menu.clientTop;
+            var item = event.target.getBoundingClientRect();
+            if (item.top < top) menu.scrollTop += Math.floor(item.top - top);
+            else if (item.bottom > top + menu.clientHeight) {
+                menu.scrollTop += Math.ceil(item.bottom - top - menu.clientHeight);
+            }
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape' || !event.target.closest('#navigation, #user-links')) return;
+            var panel = event.target.closest('ul.show-list');
+            var last = event.target.closest('button[aria-expanded="true"]') ||
+                (panel && navigation.querySelector('[aria-controls="' + panel.id + '"]'));
+            if (last) {
+                setExpanded(last, false);
+                last.focus();
+            }
+        });
 
-    $nav_list.add($user_menu).click(function (event) {
-        event.stopPropagation();
-    });
-
-    $(document).on('keydown', function (event) {
-        if (event.key === 'Escape') {
-            var navWasOpen = $nav_list.hasClass('show-list');
-            var userMenuWasOpen = $user_menu.hasClass('show-list');
-            if (navWasOpen || userMenuWasOpen) {
-                close_nav_menus();
-                if (navWasOpen) {
-                    $navicon.trigger('focus');
-                } else {
-                    $user_menu_toggle.trigger('focus');
+        // Keep the configured order and move only the links that cannot fit.
+        function fitNavigation() {
+            var focus = document.activeElement;
+            var available = pages.clientWidth;
+            var focusedSection = focus.closest('#nav-list > li, #nav-more > li');
+            pages.querySelectorAll('button[aria-expanded="true"]').forEach(function (button) {
+                setExpanded(button, false);
+            });
+            items.slice(navList.childElementCount).forEach(function (item) { navList.appendChild(item); });
+            var widths = items.map(function (item) { return item.getBoundingClientRect().width; });
+            var total = widths.reduce(function (sum, width) { return sum + width; }, 0);
+            menuButton.hidden = total <= available && !(signup && !signup.offsetWidth);
+            if (!menuButton.hidden) {
+                available -= menuButton.offsetWidth;
+                for (var i = items.length - 1; i >= 0 && total > available; i--) {
+                    navMore.prepend(items[i]);
+                    total -= widths[i];
                 }
             }
+            pages.classList.add('nav-ready');
+            if (navMore.contains(focus)) menuButton.focus();
+            else if (navList.contains(focus)) {
+                // A nested link is now hidden. Return to the visible section opener.
+                if (focus.offsetWidth) focus.focus();
+                else focusedSection?.querySelector('.nav-expand')?.focus();
+            }
+            else if (menuButton.hidden && focus === menuButton) navList.querySelector('a')?.focus();
         }
+        if (window.ResizeObserver) {
+            var navObserver = new ResizeObserver(fitNavigation);
+            navObserver.observe(pages);
+            // This label stays in the bar and resizes with text-only zoom even when the bar does not.
+            var languageCode = navigation.querySelector('.language-code');
+            if (languageCode) navObserver.observe(languageCode);
+        } else {
+            window.addEventListener('resize', fitNavigation);
+        }
+        fitNavigation();
+        if (directoryFocused) (menuButton.hidden ? navList.querySelector('a') : menuButton)?.focus();
+        document.fonts.ready.then(fitNavigation);
+        document.getElementById('set_language').addEventListener('submit', function () {
+            if (!this.hasAttribute('data-private')) this.elements.next.value = location.pathname + location.search + location.hash;
+        });
+    }
+
+    document.addEventListener('submit', function (event) {
+        var form = event.target;
+        var prompt = form.dataset.confirm;
+        if (form.dataset.confirmDelete && form.querySelector('input[name$="-DELETE"]:checked')) {
+            prompt = form.dataset.confirmDelete;
+        }
+        if (prompt && (!navigator.onLine || !window.confirm(prompt))) event.preventDefault();
+    }, true);
+
+    document.querySelectorAll('.auth-password button').forEach(function (button) {
+        var input = document.getElementById(button.getAttribute('aria-controls'));
+        if (!input || input.type !== 'password') return;
+        function reveal(visible) {
+            input.type = visible ? 'text' : 'password';
+            button.setAttribute('aria-pressed', String(visible));
+        }
+        function mask() { reveal(false); }
+        button.hidden = false;
+        button.addEventListener('click', function () { reveal(input.type === 'password'); });
+        input.form.addEventListener('submit', mask);
+        input.form.addEventListener('reset', mask);
+        window.addEventListener('pagehide', mask);
+        document.addEventListener('visibilitychange', function () { if (document.hidden) mask(); });
     });
 
-    $(window).on('resize', function () {
-        if (window.innerWidth > 960)
-            close_nav_menus();
-    });
-
-    $('html').click(close_nav_menus);
+    var networkStatus = document.getElementById('network-status');
+    if (networkStatus) {
+        var interrupted = document.createElement('p');
+        interrupted.className = 'search-offline field-error';
+        interrupted.setAttribute('role', 'status');
+        function protectOffline(event, form) {
+            if (!form || navigator.onLine || event.defaultPrevented) return;
+            event.preventDefault();
+            form.append(interrupted);
+            interrupted.textContent = networkStatus.dataset.searchOffline;
+        }
+        document.addEventListener('submit', function (event) {
+            var form = event.target;
+            if (form.matches('form[role=search]:not(#user-search)') ||
+                (form.matches('.auth-form[data-guard-submit]') && !navigator.onLine &&
+                    networkStatus.getBoundingClientRect().bottom < 0)) {
+                protectOffline(event, form);
+            }
+        });
+        document.addEventListener('click', function (event) {
+            if (navigator.onLine || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            var link = event.target.closest('form[role=search] a, .submission-toolbar .applied-filters a, [data-search-tab]');
+            if (link) protectOffline(event, link.closest('form') || document.querySelector('.submission-filters'));
+        });
+        function updateNetworkStatus() {
+            networkStatus.hidden = navigator.onLine;
+            if (navigator.onLine) interrupted.remove();
+        }
+        window.addEventListener('online', updateNetworkStatus);
+        window.addEventListener('offline', updateNetworkStatus);
+        window.addEventListener('pageshow', updateNetworkStatus);
+        updateNetworkStatus();
+    }
 
     $.ajaxSetup({
         beforeSend: function (xhr, settings) {
@@ -208,16 +327,104 @@ if (!Date.now) {
     };
 }
 
+$(document).on('martor:preview', function (event, content) { registerScrollRegions(content[0]); });
+
+function prepareDiscussionContent(content) {
+    window.loadLegacyIcons?.(content);
+    registerScrollRegions(content);
+    if (window.add_code_copy_buttons) window.add_code_copy_buttons($(content));
+    window.sqrtojTypeset?.(content);
+}
+
+// Keep only a baseline in memory. FormData includes the values mirrored by Ace and Select2.
+var draftBaselines = new WeakMap();
+
+function draftSnapshot(form) {
+    return JSON.stringify(Array.from(new FormData(form), function (entry) {
+        var value = entry[1];
+        return [entry[0], value instanceof File ? [value.name, value.size, value.name ? value.lastModified : 0] : value];
+    }));
+}
+
+function trackDraft(form, snapshot) {
+    draftBaselines.set(form, snapshot || draftSnapshot(form));
+}
+
+function hasUnsentDraft() {
+    if (document.querySelector('[data-guard-leave]:not([hidden])')) return true;
+    return Array.from(document.querySelectorAll('form[data-guard-draft]:not([data-posting])')).some(function (form) {
+        return form.hasAttribute('data-unsaved') ||
+            (draftBaselines.has(form) && draftBaselines.get(form) !== draftSnapshot(form));
+    });
+}
+
+function focusFormError(alerts) {
+    var active = document.activeElement;
+    if (active !== document.body && !active?.matches(':target:is(h1, h2, h3, summary, section, form, fieldset)')) return;
+    var error = Array.from(alerts).find(function (alert) {
+        return alert.textContent.trim() && !alert.closest('[hidden], [inert], [aria-hidden=true]') &&
+            alert.getClientRects().length && getComputedStyle(alert).visibility === 'visible';
+    });
+    if (!error) return;
+    var form = error.closest('form');
+    // Enhanced controls inherit the error description from the hidden native field.
+    var fields = error.id ? form.querySelectorAll('[aria-invalid=true][aria-describedby]') : [];
+    for (var field of fields) {
+        if (!field.getAttribute('aria-describedby').split(/\s+/).includes(error.id)) continue;
+        var controls = field.querySelectorAll('input:not([type=hidden]):enabled, select:enabled, textarea:enabled');
+        for (var target of controls.length ? controls : [field]) {
+            if (target.closest('[inert], [aria-hidden=true]') || target.disabled || !target.getClientRects().length) continue;
+            target.focus();
+            if (document.activeElement !== target) continue;
+            // The editor caret may be in view while the correction is still offscreen.
+            var group = target.closest('.form-field, .auth-field');
+            if (group && group.clientHeight < window.innerHeight) group.scrollIntoView({block: 'nearest'});
+            return;
+        }
+    }
+    error.tabIndex = -1;
+    error.focus();
+}
+
+$(function () {
+    // Let the editor and picker ready handlers replace their controls first.
+    var alerts = document.querySelectorAll('form:is([data-guard-draft], .task-form) [role=alert]:not([hidden]):not(:empty)');
+    if (alerts.length) setTimeout(focusFormError, 0, alerts);
+    var forms = document.querySelectorAll('form[data-guard-draft]');
+    if (!forms.length) return;
+    forms.forEach(function (form) { trackDraft(form); });
+    window.addEventListener('beforeunload', function (event) {
+        if (!hasUnsentDraft()) return;
+        event.preventDefault();
+        event.returnValue = '';
+        // A cancelled navigation must not strand a different form in its sending state.
+        document.querySelectorAll('form[data-posting]').forEach(function (form) {
+            form.removeAttribute('data-posting');
+            $(form).find('[data-sending]').prop('disabled', false).removeAttr('data-sending');
+        });
+    });
+});
+
 function count_down(label) {
-    var initial = parseInt(label.attr('data-secs'));
+    var initial = parseInt(label.attr('data-secs'), 10);
+    if (!Number.isFinite(initial) || label.data('counting')) return;
+    label.data('counting', true);
     var start = Date.now();
 
-    var timer = setInterval(function () {
+    var timer = setInterval(update, 1000);
+    update();
+
+    function update() {
         var time = Math.max(0, Math.round(initial - (Date.now() - start) / 1000));
         if (time <= 0) {
             clearInterval(timer);
             setTimeout(function() {
-                window.location.reload();
+                if (navigator.onLine && !document.querySelector('.solution-form, [aria-busy=true], [data-posting]') &&
+                        !hasUnsentDraft() &&
+                        !window.documentPictureInPicture?.window) {
+                    // Always navigate with GET, even when a server-rendered form returned this page.
+                    window.location.replace(window.location.href.split('#')[0]);
+                }
             }, 2000);
         }
         var d = Math.floor(time / 86400);
@@ -230,33 +437,34 @@ function count_down(label) {
         } else {
             label.text(('0' + h).slice(-2) + ':' + ('0' + m).slice(-2) + ':' + ('0' + s).slice(-2));
         }
-    }, 1000);
+    }
 }
 
 function register_time(elems, limit) {
+    if (!elems.length || !window.Intl || !Intl.RelativeTimeFormat) return;
+    var relative = new Intl.RelativeTimeFormat(document.documentElement.lang, {numeric: 'auto'});
     limit = limit || 60;
     elems.each(function () {
-        var outdated = false;
         var $this = $(this);
-        var time = moment($this.attr('data-iso'));
-        var rel_format = $this.attr('data-format');
+        var time = Date.parse(this.dateTime || $this.attr('data-iso'));
+        if (!Number.isFinite(time)) return;
+        var absolute = $this.text();
+        var rel_format = $this.attr('data-format') || '{time}';
 
         function update() {
-            if ($('body').hasClass('window-hidden'))
-                return outdated = true;
-            outdated = false;
-            if (moment().diff(time, 'seconds') < limit) {
-                $this.text(rel_format.replace('{time}', time.fromNow()));
-            } else {
-                $this.text(rel_format.replace('{time}', time.format("h:mm:ss a, DD/MM/YYYY")));
+            if (!$this[0].isConnected) return;
+            if ($('body').hasClass('window-hidden')) {
+                $(window).one('dmoj:window-visible', update);
+                return;
             }
+            var seconds = Math.round((time - Date.now()) / 1000);
+            if (Math.abs(seconds) >= limit) {
+                $this.text(absolute);
+                return;
+            }
+            $this.text(rel_format.replace('{time}', relative.format(seconds, 'second')));
             setTimeout(update, 10000);
         }
-
-        $(window).on('dmoj:window-visible', function () {
-            if (outdated)
-                update();
-        });
 
         update();
     });
@@ -265,106 +473,54 @@ function register_time(elems, limit) {
 $(function () {
     register_time($('.time-with-rel'));
 
-    $('form').submit(function (evt) {
-        // Prevent multiple submissions of forms, see #565
-        var $form = $(this);
+    // Listen after form-specific handlers so a cancelled confirmation never locks the form.
+    window.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (event.defaultPrevented || form.matches('.solution-form, [method=dialog]')) return;
+        var guarded = form.matches('[data-guard-draft], [data-guard-submit]');
+        if (form.hasAttribute('data-posting') || (guarded && !navigator.onLine)) {
+            event.preventDefault();
+            return;
+        }
+        if (guarded) form.setAttribute('data-posting', '');
+        // Wait for the submitter's name and value to be included in the request.
         setTimeout(function () {
-            if (!evt.isDefaultPrevented()) {
-                $form.find('button[type=submit], input[type=submit]').prop('disabled', true);
+            if (event.defaultPrevented) {
+                form.removeAttribute('data-posting');
+                return;
             }
+            $(form).find('button[type=submit], input[type=submit]').filter(':enabled')
+                .attr('data-sending', '').prop('disabled', true);
         }, 0);
     });
 
-    // Bring the active tab into view on horizontally-scrollable tab strips so it
-    // isn't left offscreen on narrow viewports. Scroll the strip itself instead
-    // of the whole page to avoid unwanted vertical jumps.
-    $('.tabs > ul').each(function () {
-        var strip = this;
-        var active = $(strip).children('li.active')[0];
-        if (!active || strip.scrollWidth <= strip.clientWidth)
-            return;
-        if (active.offsetLeft >= strip.scrollLeft &&
-            active.offsetLeft + active.offsetWidth <= strip.scrollLeft + strip.clientWidth)
-            return;
-        var target = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
-        strip.scrollLeft = Math.max(0, target);
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) {
+            $('[data-sending]:not(form)').prop('disabled', false).removeAttr('data-sending');
+            $('form[data-posting]').removeAttr('data-posting');
+        }
+    });
+
+    document.querySelectorAll('.section-tools').forEach(function (panel) {
+        var summary = panel.querySelector('summary');
+        function dismiss(event) {
+            if (!summary.hidden && !panel.contains(event.target)) panel.open = false;
+        }
+        panel.addEventListener('toggle', function () {
+            var listen = panel.open ? 'addEventListener' : 'removeEventListener';
+            document[listen]('click', dismiss);
+            document[listen]('focusin', dismiss);
+        });
+        panel.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape' || !panel.open || summary.hidden) return;
+            panel.open = false;
+            summary.focus();
+        });
     });
 
     // Keep the footer copyright year current without a template rebuild.
     $('.js-current-year').text(new Date().getFullYear());
 });
-
-window.notification_template = {
-    icon: '/logo.png'
-};
-window.notification_timeout = 5000;
-
-window.notify = function (type, title, data, timeout) {
-    if (localStorage[type + '_notification'] != 'true') return;
-    var template = window[type + '_notification_template'] || window.notification_template;
-    var data = (typeof data !== 'undefined' ? $.extend({}, template, data) : template);
-    var object = new Notification(title, data);
-    if (typeof timeout === 'undefined')
-        timeout = window.notification_timeout;
-    if (timeout)
-        setTimeout(function () {
-            object.close();
-        }, timeout);
-    return object;
-};
-
-window.register_notify = function (type, options) {
-    if (typeof options === 'undefined')
-        options = {};
-
-    function status_change() {
-        if ('change' in options)
-            options.change(localStorage[key] == 'true');
-    }
-
-    var key = type + '_notification';
-    if ('Notification' in window) {
-        if (!(key in localStorage) || Notification.permission !== 'granted')
-            localStorage[key] = 'false';
-
-        if ('$checkbox' in options) {
-            options.$checkbox.change(function () {
-                var status = $(this).is(':checked');
-                if (status) {
-                    if (Notification.permission === 'granted') {
-                        localStorage[key] = 'true';
-                        notify(type, 'Notification enabled!');
-                        status_change();
-                    } else
-                        Notification.requestPermission(function (permission) {
-                            if (permission === 'granted') {
-                                localStorage[key] = 'true';
-                                notify(type, 'Notification enabled!');
-                            } else localStorage[key] = 'false';
-                            status_change();
-                        });
-                } else {
-                    localStorage[key] = 'false';
-                    status_change();
-                }
-            }).prop('checked', localStorage[key] == 'true');
-        }
-
-        $(window).on('storage', function (e) {
-            e = e.originalEvent;
-            if (e.key === key) {
-                if ('$checkbox' in options)
-                    options.$checkbox.prop('checked', e.newValue == 'true');
-                status_change();
-            }
-        });
-    } else {
-        if ('$checkbox' in options) options.$checkbox.hide();
-        localStorage[key] = 'false';
-    }
-    status_change();
-};
-
 
 $(function () {
     // Close dismissable boxes
@@ -372,12 +528,4 @@ $(function () {
         var $closer = $(this);
         $closer.parent().fadeOut(200);
     });
-});
-
-$(function () {
-    // Reveal spoiler
-    $(document).on('click', 'blockquote.spoiler', function (e) {
-        $(this).addClass("is-visible");
-        e.stopPropagation();
-    } );
 });

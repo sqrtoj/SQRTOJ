@@ -1,5 +1,7 @@
 @import "vars";
 
+:where(.user-link) { display: inline-block; }
+
 .admin a, .admin {
     color: var(--color-text) !important;
     font-weight: bold !important;
@@ -11,42 +13,13 @@
     text-decoration: line-through !important;
 }
 
-.banned a::before {
-    content: "🚫";
-    margin-right: 0.3rem;
-}
-
-.staff a, .staff {
-    @if $is_light_theme {
-        color: #c92a2a !important;
-    } @else {
-        color: #ff888a !important;
-    }
-    font-weight: bold !important;
-}
-
-.staff a::before {
-    content: "🔥";
-    margin-right: 0.3rem;
-}
-
-.daor a, .daor {
-    color: #ff0066 !important;
-    font-weight: bold !important;
-}
-
-.daor a::before {
-    content: "🌸";
-    margin-right: 0.3rem;
-}
-
-.teacher a::before {
-    content: "🧑‍🏫";
-    margin-right: 0.3rem;
+.staff a, .staff, .daor a, .daor, .teacher a {
+    color: var(--color-accent) !important;
+    font-weight: var(--weight-bold);
 }
 
 .deleted-user, .deleted-user a {
-    color: #999;
+    color: var(--color-text-muted);
     font-weight: normal;
     text-decoration: line-through var(--color-text);
 }

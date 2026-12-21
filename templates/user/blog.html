@@ -1,4 +1,7 @@
 {% extends "base.html" %}
+{% set page_styles = ['blog'] %}
+
+{% block title %}{{ user.username }} · {{ super() }}{% endblock %}
 
 {% block js_media %}
     {% include "blog/media-js.html" %}
@@ -14,21 +17,17 @@
 {% block body %}
     {% block before_posts %}{% endblock %}
     <div id="blog-container">
-        <div class="blog-content sidebox">
-            <div class="sidebox-content" style="border: unset;">
-                {% for post in posts %}
-                    {% include "blog/blog-post.html" %}
-                {% else %}
-                    <div class="empty-state">
-                        <i class="empty-state-icon fa fa-rss" aria-hidden="true"></i>
-                        <div class="empty-state-message">{{ _('No blog posts yet.') }}</div>
-                    </div>
-                {% endfor %}
-            </div>
+        <section class="blog-content" aria-labelledby="user-blog-title">
+            <h2 class="visually-hidden" id="user-blog-title">{{ _('Blogs') }}</h2>
+            {% for post in posts %}
+                {% include "blog/blog-post.html" %}
+            {% else %}
+                <p class="feed-empty">{{ _('No blog posts yet.') }}</p>
+            {% endfor %}
             {% if page_obj.has_other_pages() %}
                 <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>
             {% endif %}
-        </div>
+        </section>
     </div>
     {% block after_posts %}{% endblock %}
 {% endblock %}

@@ -1,39 +1,36 @@
-<html>
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}" data-palette="{{ SITE_PALETTE }}" data-theme="{{ SITE_THEME }}">
 <head>
-    <title>{{ code }} - {{ id }}</title>
-    <style>
-        body {
-            color: #000000;
-            background-color: #ffffff;
-            font-family: Lucida Console, Monospace, serif;
-            font-size: 14px;
-            font-smooth: never;
-            -webkit-font-smoothing: none;
-            margin-left: 50px;
-            margin-top: 20px;
-        }
-
-        a {
-            color: #000000;
-            font-weight: bold
-        }
-
-        pre {
-            font-family: Lucida Console, Monospace, serif;
-            line-height: 1.3;
-            font-smooth: never;
-            -webkit-font-smoothing: none;
-            white-space: pre-wrap;
-        }
-    </style>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="color-scheme" content="light dark">
+    <title>{{ title }} ({{ code }}) · {{ SITE_NAME }}</title>
+    {% include "theme-preference.html" %}
+    <link rel="stylesheet" href="{{ static(LIGHT_STYLE_CSS) }}">
+    <script src="{{ static('preferences.js') }}" defer></script>
 </head>
 <body>
-<h2>SIGSEGV: {{ id }}</h2>
-<pre>{{ description }}
-site: fatal signal: Segmentation fault
-site died (signal <b>{{ code }}</b>, exit -11)<br><br>panic: <a href="javascript:history.back()">go back</a></pre>
-{% if request.user.is_superuser and traceback %}
-    <pre>{{ traceback }}</pre>
-{% endif %}
+    <main class="message-page">
+        <div class="message-brand">
+            <a href="{{ url('home') }}"><img src="{{ static('icons/logo.svg') }}" width="48" height="44" alt="{{ SITE_NAME }}"></a>
+            {% include "theme-toggle.html" %}
+        </div>
+        <p class="message-code">HTTP {{ code }}</p>
+        <h1>{{ title }}</h1>
+        <div class="message-body">
+            <p>{{ description }}</p>
+            {% if code == 500 %}
+                <p>{{ _('If you just submitted a solution, check your submissions before trying again.') }}</p>
+            {% endif %}
+        </div>
+        {% include "recovery-actions.html" %}
+        {% if diagnostics %}
+            <details>
+                <summary>{{ _('Details') }}</summary>
+                <pre>{{ diagnostics }}</pre>
+            </details>
+        {% endif %}
+    </main>
 </body>
 </html>

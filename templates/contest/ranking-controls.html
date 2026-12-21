@@ -1,0 +1,69 @@
+{% from "ui-icons.html" import icon %}
+<div class="contest-ranking-controls" hidden data-key="{{ ranking.key if combined else contest.key }}"
+     data-other="{{ _('Other') }}" data-full-name="{{ _('Full Name') }}"
+     {% if combined %}data-combined{% elif not contest.ended %}
+     data-live="contest_{{ contest.id_secret }}" data-cache="{{ cache_timeout or 0 }}"
+     {% endif %}
+     {% if result_hidden or is_frozen %}data-restricted{% endif %}>
+    {% if tab != 'official_ranking' %}
+        <details class="ranking-options">
+            <summary>{{ icon('filters', 18) }} {{ _('Display options') }}<span></span></summary>
+            <div class="ranking-options-body">
+                <label><input type="checkbox" id="show-personal-info-checkbox"> {{ _('Show full name/organization') }}</label>
+                {% if not combined %}
+                    <label>
+                        <input id="show-virtual-participations-checkbox" type="checkbox"{% if show_virtual %} checked{% endif %}>
+                        {{ _('Show virtual participations') }}
+                    </label>
+                    <span role="status" data-virtual-offline hidden>{{ _('You are offline. Reconnect and try again.') }}</span>
+                    {% if not contest.ended and not is_frozen and not result_hidden %}
+                        <label><input id="show-ranking-notifications-checkbox" type="checkbox" checked> {{ _('Show notifications') }}</label>
+                    {% endif %}
+                {% endif %}
+                <fieldset hidden>
+                    <legend>{{ _('Organizations') }}</legend>
+                    <input type="search" aria-label="{{ _('Search organizations') }}" placeholder="{{ _('Search organizations') }}">
+                    <div class="ranking-organizations"></div>
+                    <p role="status" data-no-organizations hidden>{{ _('No matching organizations.') }}</p>
+                    <div class="u-cluster">
+                        <button type="button" class="button" data-apply>{{ _('Apply') }}</button>
+                        <button type="button" class="button btn-secondary" data-clear>{{ _('Clear') }}</button>
+                    </div>
+                </fieldset>
+            </div>
+        </details>
+        {% if combined or not is_ICPC_format %}
+            <button type="button" class="button btn-ghost" data-export title="{{ _('Download as CSV') }}" aria-label="{{ _('Download CSV') }}">
+                {{ icon('download', 16) }} <span>{{ _('Download CSV') }}</span><span aria-hidden="true">CSV</span>
+            </button>
+        {% endif %}
+    {% endif %}
+    {% if not combined and not contest.ended %}
+        <div class="ranking-connection">
+            <span role="status" hidden>{{ _('Updates paused. Showing the last available standings.') }}</span>
+            <button type="button" class="button btn-secondary" data-refresh>{{ _('Refresh') }}</button>
+        </div>
+    {% endif %}
+    <div class="ranking-scroll" hidden>
+        <button type="button" class="button btn-ghost" data-previous aria-label="{{ _('Previous columns') }}"
+                title="{{ _('Previous columns') }}">{{ icon('back') }}</button>
+        <button type="button" class="button btn-ghost" data-next aria-label="{{ _('Next columns') }}"
+                title="{{ _('Next columns') }}">{{ icon('arrow') }}</button>
+    </div>
+</div>
+{% if tab != 'official_ranking' %}
+    <div class="ranking-applied applied-filters" data-remove="{{ _('Remove filter') }}" role="group" aria-label="{{ _('Organizations') }}" hidden>
+        <template><button class="button btn-ghost" type="button"><span></span>{{ icon('close', 16) }}</button></template>
+    </div>
+{% endif %}
+{% if not combined and tab != 'official_ranking' %}
+    <noscript>
+        <a href="?show_virtual={{ 'false' if show_virtual else 'true' }}{% if request.GET.get('code') %}&amp;code={{ request.GET.get('code')|urlencode }}{% endif %}">
+            {{ _('Hide virtual participations') if show_virtual else _('Show virtual participations') }}
+        </a>
+    </noscript>
+{% endif %}
+<div class="ranking-update" hidden>
+    <span role="status"></span>
+    <button class="button btn-ghost" type="button" aria-label="{{ _('Close') }}">{{ icon('close', 16) }}</button>
+</div>

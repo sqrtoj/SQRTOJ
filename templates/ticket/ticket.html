@@ -1,294 +1,108 @@
 {% extends "base.html" %}
-{% block media %}
-    {{ form.media.css }}
-    <style>
-        span.ticket-title {
-            display: inline-flex;
-            align-items: center;
-            column-gap: 0.3em;
-        }
-        span.ticket-title .fa-check-circle-o,
-        span.ticket-title .fa-arrow-up {
-            color: var(--color-success-fg);
-        }
-        span.ticket-title .fa-exclamation-circle {
-            color: var(--color-danger-fg);
-        }
-        span.ticket-title small {
-            color: var(--color-text-muted);
-            font-size: 0.9em;
-        }
-    </style>
-{% endblock %}
+{% set page_styles = ['ticket'] %}
+{% from "form-fields.html" import field_row %}
+{% from "ui-icons.html" import icon %}
 
 {% block js_media %}
-    {{ form.media.js }}
-    <script src="{{ static('libs/featherlight/featherlight.min.js') }}" type="text/javascript"></script>
-    <script type="text/javascript">
-        $(function () {
-            var $ticket_title = $('#content .ticket-title').first();
-            var $vote_status = $ticket_title.find('.vote-status i'), $status = $ticket_title.find('.status i'), $title = $ticket_title.find('.title');
-
-            function update_ticket_state(open) {
-                if (open)
-                    $status.removeClass('fa-check-circle-o').addClass('fa-exclamation-circle');
-                else
-                    $status.removeClass('fa-exclamation-circle').addClass('fa-check-circle-o');
-                $('.close-ticket').toggle(open);
-                $('.open-ticket').toggle(!open);
-            }
-
-            function update_ticket_vote(contributive) {
-                if (contributive)
-                    $vote_status.removeClass('fa-minus').addClass('fa-arrow-up');
-                else
-                    $vote_status.removeClass('fa-arrow-up').addClass('fa-minus');
-                $('.vote-norm').toggle(contributive);
-                $('.vote-good').toggle(!contributive);
-            }
-
-            $('.close-ticket, .open-ticket').click(function () {
-                var open = $(this).attr('data-open') == '1';
-                $.ajax({
-                    url: $(this).attr('data-ajax'), type: 'POST',
-                    success: function () {
-                        update_ticket_state(open);
-                    },
-                    error: function (data) {
-                        alert({{ _('Could not change ticket: {error}')|htmltojs }}.replace('{error}', data.responseText));
-                    }
-                });
-            });
-
-            $('.vote-good, .vote-norm').click(function () {
-                var contributive = $(this).attr('data-contributive') == '1';
-                $.ajax({
-                    url: $(this).attr('data-ajax'), type: 'POST',
-                    success: function () {
-                        update_ticket_vote(contributive);
-                    },
-                    error: function (data) {
-                        alert({{ _('Could not change ticket: {error}')|htmltojs }}.replace('{error}', data.responseText));
-                    }
-                });
-            });
-
-            $('.edit-notes').featherlight({
-                afterOpen: function () {
-                    var $form = $('#edit-notes');
-                    $form.find('.submit').click(function () {
-                        $.post($form.attr('action'), $form.serialize()).done(function (data) {
-                            $('#ticket-notes').find('.info-empty').toggle(!data).end().find('.info-real').html(data);
-                            $.featherlight.current().close();
-                        }).fail(function (data) {
-                            alert({{ _('Could not change ticket: {error}')|htmltojs }}.replace('{error}', data.responseText || data.statusText));
-                        });
-                        return false;
-                    });
-                }
-            });
-
-            var page_ref_key = 'ticket:open:{{ ticket.id }}', page_close_key = page_ref_key + ':close';
-            var page_ref;
-
-            function increase_page_ref() {
-                var cur = parseInt(localStorage[page_ref_key], 10);
-                if (isNaN(cur) || cur < 0) cur = 0;
-                localStorage[page_ref_key] = page_ref = cur + 1;
-            }
-
-            function decrease_page_ref() {
-                if (page_ref != null && page_ref_key in localStorage) {
-                    localStorage[page_close_key] = page_ref;
-                    delete localStorage[page_close_key];
-                    var cur = parseInt(localStorage[page_ref_key], 10);
-                    localStorage[page_ref_key] = (!isNaN(cur) && cur > 0) ? cur - 1 : 0;
-                }
-                page_ref = null;
-            }
-
-            function is_highest_ref() {
-                if (page_ref_key in localStorage)
-                    return parseInt(localStorage[page_ref_key], 10) == page_ref;
-                return true;
-            }
-
-            $(window).on('storage', function (e) {
-                e = e.originalEvent;
-                if (e.key == page_close_key && e.newValue !== null)
-                    if (page_ref != null && page_ref > +e.newValue)
-                        --page_ref;
-            });
-
-            register_notify('ticket', {
-                change: function (enabled) {
-                    if (enabled)
-                        increase_page_ref();
-                }
-            });
-
-            $(window).on('beforeunload', function () {
-                decrease_page_ref();
-            });
-
-            function ticket_status(ticket) {
-                update_ticket_state(ticket.open);
-                if (is_highest_ref())
-                    notify('ticket', (ticket.open ? {{ _('Reopened: ')|htmltojs }} :
-                        {{ _('Closed: ')|htmltojs }}) + $title.text());
-            }
-
-            function ticket_message(ticket) {
-                $.ajax({
-                    url: '{{ url('ticket_message_ajax', ticket.id) }}',
-                    data: {message: ticket.message},
-                    success: function (data) {
-                        var $msg = $(data.message);
-                        $('#messages').append($msg);
-                        if (typeof register_time === 'function') {
-                            register_time($msg.find('.time-with-rel'));
-                        }
-                        if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
-                            window.MathJax.typesetPromise($msg.toArray()).then(function () {
-                                $msg.find('.tex-image').hide();
-                                $msg.find('.tex-text').show();
-                            });
-                        }
-                        if (data.notification && is_highest_ref()) {
-                            notify('ticket', data.notification.title, {
-                                body: data.notification.body
-                            });
-                        }
-                    }
-                });
-            }
-
-            window.load_dynamic_update = function () {
-                event_dispatcher.auto_reconnect = true;
-                event_dispatcher.on('ticket-{{ ticket.id }}', function (message) {
-                        switch (message.type) {
-                            case 'ticket-status':
-                                ticket_status(message);
-                                break;
-                            case 'ticket-message':
-                                ticket_message(message);
-                                break;
-                        }
-                    }
-                );
-            }
-        });
-    </script>
-
-    {% if EVENT_LAST_MSG %}
-        <script type="text/javascript">
-            $(function () {
-                load_dynamic_update();
-            });
-        </script>
+    {% if not request.profile.mute %}
+        {% with media=form.media %}{% include "markdown-media.html" %}{% endwith %}
     {% endif %}
+    {% if EVENT_LAST_MSG %}<script defer src="{{ static('ticket-alerts.js') }}"></script>{% endif %}
+    <script defer src="{{ static('ticket.js') }}"></script>
 {% endblock %}
 
-{% block content_title %}
-    <span class="ticket-title">
-        <span class="vote-status">
-            <i class="fa {% if ticket.is_contributive %}fa-arrow-up{% else %}fa-minus{% endif %}"></i>
-        </span>
-        <span class="status">
-            <i class="fa {% if ticket.is_open %}fa-exclamation-circle{% else %}fa-check-circle-o{% endif %}"></i>
-        </span>
-        <span class="title">{{ ticket.title }}</span>
-        <small>#{{ ticket.id }}</small>
-    </span>
+{% block title_row %}
+    <a class="back-link" href="{{ url('ticket_list') }}">{{ icon('back', 18) }} {{ _('Tickets') }}</a>
+    <div class="ticket-heading">
+        <h1>{{ ticket.title }} <small class="ticket-number">#{{ ticket.id }}</small></h1>
+        {% if not request.profile.mute %}
+            <a class="button btn-secondary" href="#ticket-reply">{{ _('Reply') }} {{ icon('down', 16) }}</a>
+        {% endif %}
+    </div>
 {% endblock %}
 
 {% block body %}
-    <div class="ticket-container">
-        <div class="ticket-messages">
-            <div id="messages">
-                {% for message in ticket_messages %}
-                    {% include "ticket/message.html" %}
-                {% endfor %}
-            </div>
-            <hr>
-            <section class="ticket-message new-message">
-                <div class="info">
-                    <a href="{{ url('user_page', request.user.username) }}" class="user">
-                        <img src="{{ gravatar(request.user, 80) }}" class="user-gravatar">
-                    </a>
-                </div>
-                <div class="detail">
-                    <form action="" method="post">
-                        {% csrf_token %}
-                        {% if form.non_field_errors() or form.body.errors %}
-                            <div class="form-errors">
-                                {{ form.non_field_errors() }}
-                                {{ form.body.errors }}
-                            </div>
-                        {% endif %}
-                        <div class="body-block">{{ form.body }}</div>
-                        <input style="float:right" type="submit" value="{{ _('Post!') }}" class="button">
-                    </form>
-                </div>
-            </section>
-        </div>
-        <aside class="ticket-sidebar">
-            <div class="ticket-info">
-                <div class="info-box">
-                    <div class="info-title">{{ _('Associated object') }}</div>
-                    <div class="info-data">
+    <div class="ticket-container" data-id="{{ ticket.id }}" data-open="{{ _('Open') }}" data-closed="{{ _('Closed') }}"
+         data-title="{{ ticket.title }}" data-reopened="{{ _('Reopened: ') }}" data-resolved="{{ _('Closed: ') }}"
+         data-failure="{{ _('Could not update the ticket. Check your connection and try again.') }}"
+         data-message-url="{{ url('ticket_message_ajax', ticket.id) }}">
+        <details class="ticket-info" open data-open-when="(min-width: 761px)">
+            <summary>
+                <span class="ticket-meta" role="status">
+                    <strong class="ticket-state">{{ _('Open') if ticket.is_open else _('Closed') }}</strong>
+                    <span class="ticket-contribution"{% if not ticket.is_contributive %} hidden{% endif %}>{{ _('Contributive') }}</span>
+                </span>
+                <span>{{ _('Details') }} {{ icon('down', 16) }}</span>
+            </summary>
+            <script>setupResponsiveDisclosure(document.currentScript.parentElement);</script>
+            <dl>
+                <dt>{{ _('Associated object') }}</dt>
+                <dd>
+                    {% if ticket.linked_item and ticket.linked_item.get_absolute_url is defined %}
                         <a href="{{ ticket.linked_item.get_absolute_url() }}">{{ ticket.linked_item }}</a>
-                    </div>
-                </div>
-                <div class="info-box">
-                    <div class="info-title">
-                        {% trans trimmed count=assignees|length %}
-                            Assignee
-                        {% pluralize %}
-                            Assignees
-                        {% endtrans %}
-                    </div>
-                    <div class="info-data">
-                        {% if assignees %}
-                            {{ link_users(assignees) }}
-                        {% else %}
-                            <div class="info-empty">{{ _('No one is assigned.') }}</div>
-                        {% endif %}
-                    </div>
-                </div>
-
-                {% if perms.judge.change_ticket or request.profile in assignees %}
-                    <div class="info-box">
-                        <div class="info-title">{{ _('Assignee notes') }}
-                            <a href="#" data-featherlight="{{ url('ticket_notes', ticket.id) }}" class="edit-notes">
-                                <i class="fa fa-pencil"></i>
-                            </a>
-                        </div>
-                        <div id="ticket-notes" class="info-data">
-                            <div{% if ticket.notes %} style="display: none"{% endif %} class="info-empty">
-                                {{ _('Nothing here.') }}
-                            </div>
-                            <div class="info-real">{{ ticket.notes|linebreaks }}</div>
-                        </div>
-                    </div>
-
-                    <button data-ajax="{{ url('ticket_good', ticket.id) }}" data-contributive="1" class="vote-good"
-                        {% if ticket.is_contributive %}style="display: none"{% endif %}>{{ _('Upvote') }}</button>
-                    <button data-ajax="{{ url('ticket_norm', ticket.id) }}" data-contributive="0" class="vote-norm"
-                        {% if not ticket.is_contributive %}style="display: none"{% endif %}>{{ _('Undo vote') }}</button>
+                    {% else %}
+                        {{ ticket.linked_item or _('Unavailable') }}
+                    {% endif %}
+                </dd>
+                <dt>{{ _('Assignees') }}</dt>
+                <dd>{% if assignees %}{{ link_users(assignees) }}{% else %}{{ _('No one is assigned.') }}{% endif %}</dd>
+                {% if notes_form %}
+                    <dt>{{ _('Assignee notes') }}</dt>
+                    <dd>
+                        <div id="ticket-notes" data-empty="{{ _('Nothing here.') }}">{{ ticket.notes if ticket.notes else _('Nothing here.') }}</div>
+                        <a href="{{ url('ticket_notes', ticket.id) }}" class="button btn-ghost" id="edit-ticket-notes">{{ _('Edit') }}</a>
+                    </dd>
                 {% endif %}
-
-                <button data-ajax="{{ url('ticket_close', ticket.id) }}" data-open="0" class="close-ticket"
-                        {% if not ticket.is_open %}style="display: none"{% endif %}>{{ _('Close ticket') }}</button>
-                <button data-ajax="{{ url('ticket_open', ticket.id) }}" data-open="1" class="open-ticket"
-                        {% if ticket.is_open %}style="display: none"{% endif %}>{{ _('Reopen ticket') }}</button>
+            </dl>
+            <div class="ticket-actions">
+                <button type="button" class="button btn-secondary" data-state="open" hidden
+                    data-yes="{{ url('ticket_close', ticket.id) }}" data-no="{{ url('ticket_open', ticket.id) }}"
+                    data-yes-label="{{ _('Close ticket') }}" data-no-label="{{ _('Reopen ticket') }}"
+                    data-value="{{ 'yes' if ticket.is_open else 'no' }}">{{ _('Close ticket') if ticket.is_open else _('Reopen ticket') }}</button>
+                {% if notes_form and (perms.judge.change_ticket or request.profile != ticket.user) %}
+                    <button type="button" class="button btn-secondary" data-state="vote" hidden
+                        data-yes="{{ url('ticket_norm', ticket.id) }}" data-no="{{ url('ticket_good', ticket.id) }}"
+                        data-yes-label="{{ _('Undo vote') }}" data-no-label="{{ _('Upvote') }}"
+                        data-value="{{ 'yes' if ticket.is_contributive else 'no' }}">{{ _('Undo vote') if ticket.is_contributive else _('Upvote') }}</button>
+                {% endif %}
+                {% if request.user.is_staff and perms.judge.change_ticket and perms.judge.change_ticketmessage %}
+                    <a class="button btn-ghost" href="{{ url('admin:judge_ticket_change', ticket.id) }}">{{ _('Admin') }}</a>
+                {% endif %}
             </div>
-        </aside>
+            <p class="field-error" role="alert"></p>
+        </details>
+        <div class="ticket-messages">
+            {% if EVENT_LAST_MSG %}
+                <p class="ticket-disconnected field-help" role="status" hidden>{{ _('Connection lost. Retrying…') }}</p>
+            {% endif %}
+            <div id="messages" role="log" aria-label="{{ _('Messages') }}">
+                {% for message in ticket_messages %}{% include "ticket/message.html" %}{% endfor %}
+            </div>
+            {% if EVENT_LAST_MSG %}
+                <div id="message-reload" hidden>
+                    <span role="alert">{{ _('Some replies could not be loaded. Your draft is unchanged.') }}</span>
+                    <button type="button" class="btn-secondary">{{ _('Try again') }}</button>
+                </div>
+            {% endif %}
+            {% if not request.profile.mute %}
+                <form data-guard-draft method="post" id="ticket-reply" class="ticket-reply" tabindex="-1"
+                      {% if form.is_bound and (form.body.value() or '')|trim %}data-unsaved{% endif %}>
+                    {% csrf_token %}
+                    {% if form.non_field_errors() %}<div role="alert">{{ form.non_field_errors() }}</div>{% endif %}
+                    {{ field_row(form.body, _('Reply')) }}
+                    <div class="editor-actions"><button type="submit">{{ _('Reply') }}</button></div>
+                </form>
+            {% endif %}
+        </div>
+        {% if notes_form %}
+            <dialog class="ticket-notes" aria-labelledby="notes-label">
+                {% with form=notes_form %}{% include "ticket/edit-notes.html" %}{% endwith %}
+            </dialog>
+        {% endif %}
     </div>
 {% endblock %}
 
 {% block bodyend %}
-    {% if REQUIRE_JAX %}
-        {% include "mathjax-load.html" %}
-    {% endif %}
+    {{ super() }}
+    {% if REQUIRE_JAX %}{% include "mathjax-load.html" %}{% endif %}
 {% endblock %}

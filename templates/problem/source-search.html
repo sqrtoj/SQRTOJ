@@ -1,0 +1,48 @@
+{% from "ui-icons.html" import icon %}
+<div class="source-find" id="find-panel" role="group" aria-label="{{ _('Find in code') }}" hidden
+     data-pattern-worker="{{ static('source-pattern-worker.js') }}" data-empty="{{ _('No matches') }}"
+     data-invalid="{{ _('Invalid regular expression.') }}"
+     data-unavailable="{{ _('Pattern search unavailable. Turn off regular expressions to search as text.') }}"
+     data-limit="{{ _('Too many matches. Narrow your search.') }}"
+     data-too-long="{{ _('Search for up to 8192 characters at a time.') }}"
+     data-replaced="{{ _('Replaced %(count)s', count='%(count)s') }}">
+    <div class="find-query">
+        <input type="text" data-query aria-label="{{ _('Find in code') }}" placeholder="{{ _('Find in code') }}"
+               spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="find-count">
+        <div class="find-steps">
+            {% for step, name, glyph in [(-1, _('Previous result'), 'up'), (1, _('Next result'), 'down')] %}
+                <button type="button" class="btn-ghost" data-step="{{ step }}" title="{{ name }}"
+                        aria-label="{{ name }}" disabled>{{ icon(glyph, 18) }}</button>
+            {% endfor %}
+            <button type="button" class="btn-ghost" data-close-find aria-label="{{ _('Close') }}"
+                    title="{{ _('Close') }}">{{ icon('close', 18) }}</button>
+        </div>
+    </div>
+    <div class="find-options">
+        <span id="find-count" role="status" aria-atomic="true" data-count></span>
+        <button type="button" class="btn-ghost" aria-pressed="false" data-case
+                aria-label="Aa · {{ _('Match case') }}" title="{{ _('Match case') }}">Aa</button>
+        <button type="button" class="btn-ghost" aria-pressed="false" data-word
+                aria-label="ab · {{ _('Whole words') }}" title="{{ _('Whole words') }}"><span>ab</span></button>
+        <button type="button" class="btn-ghost" aria-pressed="false" data-pattern
+                aria-label=".* · {{ _('Regular expression') }}" title="{{ _('Regular expression') }}">.*</button>
+        <button type="button" class="btn-ghost" aria-pressed="false" data-scope hidden>{{ _('In selection') }}</button>
+        <button type="button" class="btn-ghost" data-select-matches aria-keyshortcuts="Alt+Enter"
+                title="{{ _('Select matches') }}" aria-label="{{ _('Select matches') }}" hidden disabled>
+            {{ icon('matches', 18) }}<span>{{ _('Select matches') }}</span>
+        </button>
+        <button type="button" class="btn-ghost" data-toggle-replace aria-controls="replace-panel"
+                aria-expanded="false">{{ _('Replace') }} {{ icon('down', 16) }}</button>
+    </div>
+    <div id="replace-panel" class="find-replace" hidden>
+        <input type="text" data-replacement aria-label="{{ _('Replace with') }}" placeholder="{{ _('Replace with') }}"
+               spellcheck="false" autocomplete="off" autocapitalize="off">
+        <button type="button" class="btn-secondary" data-replace aria-label="{{ _('Replace current match') }}" disabled>{{ _('Replace') }}</button>
+        <button type="button" class="btn-secondary" data-replace-all disabled>{{ _('Replace all') }}</button>
+    </div>
+    <div class="find-feedback">
+        <span role="alert"></span>
+        <span role="status" data-changes></span>
+        <button type="button" class="btn-ghost" data-undo-replace hidden>{{ icon('undo', 16) }} {{ _('Undo') }}</button>
+    </div>
+</div>

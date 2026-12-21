@@ -1,0 +1,77 @@
+{% from "ui-icons.html" import icon %}
+{% set signed = request.user.is_authenticated %}
+{% set obscured = node.score <= vote_hide_threshold %}
+{% set moderator = perms.judge.change_comment %}
+{% set can_vote = signed and node.author_id != request.profile.id and not request.profile.mute and not is_new_user %}
+{% set can_reply = signed and not history and not comment_lock and not request.profile.mute and not is_new_user and comment_form and (moderator or node.time > reply_cutoff) %}
+{% set can_edit = signed and not history and not comment_lock and (moderator or (node.author_id == request.profile.id and not request.profile.mute)) %}
+{% set link = node.get_absolute_url() if history else '#comment-' ~ node.id %}
+<article class="comment-display" data-comment="{{ node.id }}" data-failure="{{ _('Failed to contact server.') }}"
+         data-offline="{{ _('You are offline. Reconnect and try again.') }}">
+    <header>
+        {{ link_user(node.author) }}
+        {{ relative_time(node.time, abs=_('{time}')) }}
+        {% if history %}<a href="{{ link }}">{{ node.page_title }}</a>{% endif %}
+        {% if node.revisions > 1 %}
+            <div class="comment-edits" data-revision="{{ node.revisions - 1 }}" data-max="{{ node.revisions - 1 }}"
+                 data-url="{{ url('comment_revision_ajax', node.id) }}" hidden>
+                <button type="button" class="button btn-ghost" data-offset="-1" aria-label="{{ _('Previous revision') }}">{{ icon('back', 18) }}</button>
+                <span role="status">{{ _('Version') }} <span data-current>{{ node.revisions }}</span>/{{ node.revisions }}</span>
+                <button type="button" class="button btn-ghost" data-offset="1" aria-label="{{ _('Next revision') }}" disabled>{{ icon('arrow', 18) }}</button>
+            </div>
+        {% endif %}
+    </header>
+    {% if obscured %}
+        <details class="comment-obscured">
+            <summary>
+                {{ _('This comment is hidden due to too much negative feedback.') }}
+                <span>{{ _('Show it anyway.') }}</span>
+                <span>{{ _('Collapse') }}</span>
+            </summary>
+    {% endif %}
+    <div class="comment-content content-description" tabindex="-1">
+        <div class="comment-body">{{ node.body|markdown('comment', MATH_ENGINE, True, first_heading=3)|reference|str|safe }}</div>
+    </div>
+    {% if obscured %}</details>{% endif %}
+    <footer class="comment-operation">
+        <div class="comment-vote" data-uncertain="{{ _('Vote not confirmed. Refresh to check the score.') }}">
+            {% if can_vote %}
+                <button type="button" class="button btn-ghost" disabled data-vote="{{ url('comment_upvote') }}"
+                        title="{{ _('Upvote') }}" aria-label="{{ _('Upvote') }}" aria-pressed="{{ 'true' if node.vote_score == 1 else 'false' }}"{% if node.vote_score %} aria-disabled="true"{% endif %}>
+                    {{ icon('up', 28) }}
+                </button>
+            {% endif %}
+            <span class="comment-score" role="status" aria-label="{{ _('Score') }}">{{ node.score }}</span>
+            {% if can_vote %}
+                <button type="button" class="button btn-ghost" disabled data-vote="{{ url('comment_downvote') }}"
+                        title="{{ _('Downvote') }}" aria-label="{{ _('Downvote') }}" aria-pressed="{{ 'true' if node.vote_score == -1 else 'false' }}"{% if node.vote_score %} aria-disabled="true"{% endif %}>
+                    {{ icon('down', 28) }}
+                </button>
+            {% endif %}
+        </div>
+        <a href="{{ link }}" class="button btn-ghost" aria-label="{{ _('Link') }}" title="{{ _('Link') }}">{{ icon('link', 18) }}</a>
+        {% if can_reply %}
+            <button type="button" class="button btn-ghost" hidden aria-expanded="false" aria-controls="comment-{{ node.id }}-reply"
+                    data-reply="{{ _('Replying to %(author)s', author=node.author.display_name) }}" data-cancel="{{ _('Cancel') }}">{{ _('Reply') }}</button>
+        {% endif %}
+        {% if can_edit and moderator %}
+            <details class="comment-tools">
+                <summary class="button btn-ghost" aria-label="{{ _('Actions') }} #{{ node.id }}" title="{{ _('Actions') }}">{{ icon('more') }}</summary>
+                <div>
+                    <a class="button btn-ghost" href="{{ url('comment_edit', node.id) }}">{{ _('Edit') }}</a>
+                    <button type="button" class="button btn-ghost" hidden data-votes="{{ url('comment_votes_ajax', node.id) }}" aria-haspopup="dialog">{{ _('Votes') }}</button>
+                    {% if request.user.is_staff %}
+                        <a class="button btn-ghost" href="{{ url('admin:judge_comment_change', node.id) }}">{{ _('Admin') }}</a>
+                    {% endif %}
+                    <button type="button" class="button btn-ghost" hidden data-hide="{{ url('comment_hide') }}"
+                            data-confirm="{{ _('Hide this comment and all its replies?') }}"
+                            data-draft="{{ _('This thread has an unsent reply. Post it or clear the draft before hiding the thread.') }}"
+                            data-error="{{ _('Could not hide comment.') }}">{{ _('Hide') }}</button>
+                </div>
+            </details>
+        {% elif can_edit %}
+            <a class="button btn-ghost" href="{{ url('comment_edit', node.id) }}">{{ _('Edit') }}</a>
+        {% endif %}
+    </footer>
+    <div class="field-error" role="alert"></div>
+</article>

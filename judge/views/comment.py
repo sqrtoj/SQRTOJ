@@ -41,7 +41,7 @@ def vote_comment(request, delta):
 
     if request.profile.mute:
         suffix_msg = '' if request.profile.ban_reason is None else _(' Reason: ') + request.profile.ban_reason
-        return HttpResponseBadRequest(_('Your part is silent, little toad.') + suffix_msg, content_type='text/plain')
+        return HttpResponseBadRequest(_('Your account cannot vote.') + suffix_msg, content_type='text/plain')
 
     try:
         comment_id = int(request.POST['id'])
@@ -70,7 +70,8 @@ def vote_comment(request, delta):
     except Comment.DoesNotExist:
         return HttpResponseNotFound(_('Comment not found.'), content_type='text/plain')
 
-    return HttpResponse('success', content_type='text/plain')
+    # Preserve the existing response body for older clients.
+    return HttpResponse('success', content_type='text/plain', headers={'X-Comment-Score': str(comment.score)})
 
 
 def upvote_comment(request):
@@ -98,7 +99,7 @@ class CommentRevisionAjax(CommentMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super(CommentRevisionAjax, self).get_context_data(**kwargs)
-        versions = Version.objects.get_for_object(self.object).order_by('revision')
+        versions = Version.objects.get_for_object(self.object).order_by('revision_id')
         count = versions.count()
         if count == 0:
             raise Http404()

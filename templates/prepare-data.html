@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "ui-icons.html" import icon %}
+{% from "form-fields.html" import field_row, hidden_fields with context %}
+
+{% set return_url = url('contest_view', contest.key) if contest else url('user_edit_profile') %}
+{% set download_url = url('contest_download_data', contest.key) if contest else url('user_download_data') %}
+
+{% block title_row %}
+    <header class="task-heading">
+        <a href="{{ return_url }}" class="back-link">{{ icon('back', 18) }} {{ contest.name if contest else _('Edit profile') }}</a>
+        <h1>{{ title }}</h1>
+    </header>
+{% endblock %}
+
+{% block js_media %}
+    <script src="{{ static('prepare-data.js') }}" defer></script>
+{% endblock %}
+
+{% block body %}
+    <div class="task-form u-stack">
+        {% if in_progress_url %}
+            <p role="status">{{ _('We are currently preparing the contest data.') if contest else _('We are currently preparing your data.') }}</p>
+            <div class="u-cluster">
+                <a class="button" href="{{ in_progress_url }}">{{ _('Track progress') }}</a>
+                {% if can_download_data %}
+                    <a class="button btn-ghost" href="{{ download_url }}">{{ _('Download previous archive') }}</a>
+                {% endif %}
+            </div>
+        {% elif time_until_can_prepare %}
+            <div class="u-cluster">
+                <a class="button" href="{{ download_url }}">{{ icon('download', 18) }} {{ _('Download data') }}</a>
+                <a class="button btn-ghost" href="{{ request.path }}">{{ _('Refresh') }}</a>
+            </div>
+            <p>{{ _('You will need to wait %(countdown)s to prepare a new data download.', countdown=as_countdown(time_until_can_prepare)) }}</p>
+        {% else %}
+            {% if can_download_data %}
+                <div class="u-cluster">
+                    <a class="button" href="{{ download_url }}">{{ icon('download', 18) }} {{ _('Download prepared data') }}</a>
+                </div>
+            {% endif %}
+            <form id="download-data-form" method="post" class="editor-form" data-guard-submit
+                  data-confirm="{{ _('Are you sure you want to prepare a download?') }}">
+                {% csrf_token %}
+                {{ hidden_fields(form) }}
+                {% if form.comment_download %}
+                    <div class="u-cluster">
+                        {{ field_row(form.comment_download) }}
+                        {{ field_row(form.submission_download) }}
+                    </div>
+                    <p class="field-error" id="export-empty" role="alert" hidden>{{ _('Please select at least one thing to download.') }}</p>
+                {% endif %}
+                <fieldset class="export-options u-stack" id="submission-options">
+                    <legend class="visually-hidden">{{ _('Submissions') }}</legend>
+                    {{ field_row(form.submission_problem_glob) }}
+                    <fieldset class="export-options">
+                        <legend>{{ form.submission_results.label }}</legend>
+                        <p class="field-help">{{ _('Leave empty to include all submissions') }}</p>
+                        {% if form.submission_results.errors %}<div role="alert">{{ form.submission_results.errors }}</div>{% endif %}
+                        <div class="export-results">
+                            {% for option in form.submission_results %}
+                                <label class="check-field">
+                                    {{ option.tag() }} <strong>{{ option.data.value }}</strong>
+                                    {{ option.choice_label|string|replace(' (' ~ option.data.value ~ ')', '') }}
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                </fieldset>
+                <p class="field-help">{{ _('You may only prepare a new data download once every %(duration)s.', duration=ratelimit|timedelta('localized-duration')) }}</p>
+                <div class="editor-actions">
+                    <button type="submit" class="{{ 'btn-secondary' if can_download_data else 'button' }}">
+                        {{ _('Prepare new download') if can_download_data else _('Prepare download') }}
+                    </button>
+                    <a href="{{ return_url }}" class="button btn-ghost">{{ _('Cancel') }}</a>
+                </div>
+            </form>
+        {% endif %}
+    </div>
+{% endblock %}

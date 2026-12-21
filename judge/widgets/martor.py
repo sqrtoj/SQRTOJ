@@ -7,9 +7,6 @@ class MartorWidget(OldMartorWidget):
     UPLOADS_ENABLED = True
 
     class Media:
-        css = {
-            'all': ['martor/css/martor-theme.css', 'martor-description.css'],
-        }
         js = ['martor-mathjax.js']
 
 
@@ -17,5 +14,4 @@ class AdminMartorWidget(OldAdminMartorWidget):
     UPLOADS_ENABLED = True
 
     class Media:
-        css = MartorWidget.Media.css
         js = ['admin/js/jquery.init.js', 'martor-mathjax.js']

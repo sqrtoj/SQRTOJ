@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.db import transaction
 from django.db.models import F
 from django.forms import ModelForm
 from django.urls import reverse_lazy
@@ -6,7 +7,7 @@ from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _, ngettext
 from reversion.admin import VersionAdmin
 
-from judge.models import Comment
+from judge.models import Comment, Profile
 from judge.widgets import AdminHeavySelect2Widget, AdminMartorWidget
 
 
@@ -36,18 +37,28 @@ class CommentAdmin(VersionAdmin):
     def get_queryset(self, request):
         return Comment.objects.order_by('-time')
 
-    @admin.display(description=_('Hide comments'))
+    @transaction.atomic
+    def _set_visibility(self, queryset, hidden):
+        # Capture authors before the update changes the result of a visibility filter.
+        rows = queryset.filter(hidden=not hidden).order_by('pk').select_for_update().values_list('pk', 'author_id')
+        authors = {author for pk, author in rows}
+        if not authors:
+            return 0
+        count = Comment.objects.filter(pk__in=[pk for pk, author in rows]).update(hidden=hidden)
+        for author in Profile.objects.filter(pk__in=authors).order_by('pk').select_for_update():
+            author.calculate_contribution_points()
+        return count
+
+    @admin.action(permissions=['change'], description=_('Hide comments'))
     def hide_comment(self, request, queryset):
-        count = queryset.update(hidden=True)
-        queryset.author.calculate_contribution_points()
+        count = self._set_visibility(queryset, hidden=True)
         self.message_user(request, ngettext('%d comment successfully hidden.',
                                             '%d comments successfully hidden.',
                                             count) % count)
 
-    @admin.display(description=_('Unhide comments'))
+    @admin.action(permissions=['change'], description=_('Unhide comments'))
     def unhide_comment(self, request, queryset):
-        count = queryset.update(hidden=False)
-        queryset.author.calculate_contribution_points()
+        count = self._set_visibility(queryset, hidden=False)
         self.message_user(request, ngettext('%d comment successfully unhidden.',
                                             '%d comments successfully unhidden.',
                                             count) % count)

@@ -1,0 +1,9 @@
+{% from "ui-icons.html" import icon %}
+<li class="density-option">
+    <button id="compact-toggle" type="button" role="switch" aria-checked="false" hidden
+            aria-label="{{ _('Compact mode') }}" title="{{ _('Compact mode') }}">
+        {% if not signed_in %}{{ icon('compact') }}{% endif %}
+        <span>{{ _('Compact mode') }}</span>
+        <span class="switch-track" aria-hidden="true"></span>
+    </button>
+</li>

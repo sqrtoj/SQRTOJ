@@ -1,37 +1,19 @@
-{% macro make_tab(name, fa, url, text) %}
-    <li class="tab{% if tab == name %} active{% endif %}">
-        {%- if url %}<a href="{{ url }}">{% else %}<span>{% endif -%}
-        <i class="tab-icon fa {{ fa }}"></i> {{ text }}
-        {%- if url %}</a>{% else %}</span>{% endif -%}
-    </li>
-{% endmacro %}
+{% extends "tabs-base.html" %}
 
-<div class="page-title">
+{% block tabs_class %} section-tabs{% endblock %}
+
+{% block tabs %}
     {% if request.organization is not defined %}
-        <h2>{{ content_title or title }}</h2>
-        <br>
-        <div class="tabs">
-            <ul>
-                {{ make_tab('home', 'fa-info-circle', url('organization_home', organization.slug), _('Home')) }}
-                {{ make_tab('users', 'fa-university', organization.get_users_url(), _('Users')) }}
-                {{ make_tab('problem-list', 'fa-puzzle-piece', url('problem_list_organization', organization.slug), _('Problems list')) }}
-                {{ make_tab('contest-list', 'fa-trophy', url('contest_list_organization', organization.slug), _('Contests list')) }}
-                {{ make_tab('submission-list', 'fa-list', url('submission_list_organization', organization.slug), _('Submissions')) }}
-            </ul>
-    {% else %}
-        <div class="tabs">
-        <h2>{{ content_title or title }}</h2>
+        {{ make_tab('home', 'fa-info-circle', organization.get_absolute_url(), _('Home')) }}
+        {{ make_tab('users', 'fa-users', organization.get_users_url(), _('Members')) }}
+        {% if org_access.problems %}
+            {{ make_tab('problem-list', 'fa-puzzle-piece', url('problem_list_organization', organization.slug), _('Problems')) }}
+        {% endif %}
+        {% if org_access.contests %}
+            {{ make_tab('contest-list', 'fa-trophy', url('contest_list_organization', organization.slug), _('Contests')) }}
+        {% endif %}
+        {% if org_access.submissions %}
+            {{ make_tab('submission-list', 'fa-list', url('submission_list_organization', organization.slug), _('Submissions')) }}
+        {% endif %}
     {% endif %}
-        <span class="spacer"></span>
-        <ul>
-            {% if organization.is_admin(request.profile) %}
-                {% if request.user.has_perm('judge.create_organization_problem') %}
-                    {{ make_tab('create_problem', 'fa-plus', url('problem_create_organization', organization.slug), _('Create new problem')) }}
-                {% endif %}
-                {% if request.user.has_perm('judge.create_private_contest') %}
-                    {{ make_tab('create_contest', 'fa-plus', url('contest_create_organization', organization.slug), _('Create new contest')) }}
-                {% endif %}
-            {% endif %}
-        </ul>
-    </div>
-</div>
+{% endblock %}

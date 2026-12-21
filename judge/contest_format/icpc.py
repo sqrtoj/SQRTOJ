@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import connection
-from django.template.defaultfilters import floatformat, pluralize
+from django.template.defaultfilters import floatformat
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
@@ -211,12 +211,6 @@ class ICPCContestFormat(DefaultContestFormat):
             if submissions_count == 0:
                 return mark_safe('<td></td>')
 
-            tries = format_html(
-                '{tries} {msg}',
-                tries=submissions_count,
-                msg=pluralize(submissions_count, 'try,tries'),
-            )
-
             # The cell will have `pending` css class if there is a new score-changing submission after the frozen time
             state = (('pending ' if frozen and format_data['is_frozen'] else '') +
                      ('pretest-' if self.contest.run_pretests_only and contest_problem.is_pretested else '') +
@@ -224,6 +218,20 @@ class ICPCContestFormat(DefaultContestFormat):
                      self.best_solution_state(format_data[prefix + 'points'], contest_problem.points))
             url = reverse('contest_user_submissions',
                           args=[self.contest.key, participation.user.user.username, contest_problem.problem.code])
+
+            if frozen and format_data['is_frozen']:
+                marker, label = '?', _('Tried, pending')
+            elif first_solves.get(str(contest_problem.id)) == participation.id:
+                marker, label = '★', _('Solved first')
+            elif format_data[prefix + 'points']:
+                marker, label = '✓', _('Solved')
+            else:
+                marker, label = '×', _('Tried, incorrect')
+            attempts = ngettext('%(count)d try', '%(count)d tries', submissions_count) % {'count': submissions_count}
+            tries = format_html(
+                '<span><span aria-hidden="true">{0} </span><span class="visually-hidden">{1}, </span>{2}</span>',
+                marker, label, attempts,
+            )
 
             if not format_data[prefix + 'points']:
                 return format_html(
@@ -236,7 +244,7 @@ class ICPCContestFormat(DefaultContestFormat):
             display_time = format_data.get('frozen_time', format_data['time']) if frozen else format_data['time']
             return format_html(
                 ('<td class="{state}">'
-                 '<a href="{url}"><div class="solving-time-minute">{minute}</div>'
+                 '<a href="{url}"><div class="solving-time-minute">{minute}′</div>'
                  '<div class="solving-time">{time}</div>{tries}</a></td>'),
                 state=state,
                 url=url,

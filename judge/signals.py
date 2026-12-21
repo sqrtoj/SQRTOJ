@@ -12,7 +12,7 @@ from django.dispatch import receiver
 from registration.models import RegistrationProfile
 from registration.signals import user_registered
 
-from judge.caching import finished_submission
+from judge.caching import STATEMENT_FRAGMENT, finished_submission
 from judge.models import BlogPost, Comment, Contest, ContestAnnouncement, ContestParticipation, ContestSubmission, \
     EFFECTIVE_MATH_ENGINES, Judge, Language, License, MiscConfig, Organization, Problem, ProblemTranslation, Profile, \
     Submission, WebAuthnCredential
@@ -35,14 +35,20 @@ def unlink_if_exists(file):
             raise
 
 
+def clear_markdown_cache(fragment, key, *, with_math=True):
+    # Spoiler labels are localized even when the document itself isn't translated.
+    variants = [(key, engine) for engine in EFFECTIVE_MATH_ENGINES] if with_math else [(key,)]
+    cache.delete_many([make_template_fragment_key(fragment, variant + (language,))
+                       for variant in variants for language, _ in settings.LANGUAGES])
+
+
 def clear_problem_cache(problem_id, problem_code):
     cache.delete_many([
         make_template_fragment_key('submission_problem', (problem_id,)),
         make_template_fragment_key('problem_feed', (problem_id,)),
         'problem_tls:%s' % problem_id, 'problem_mls:%s' % problem_id,
     ])
-    cache.delete_many([make_template_fragment_key('problem_html', (problem_id, engine, lang))
-                       for lang, _ in settings.LANGUAGES for engine in EFFECTIVE_MATH_ENGINES])
+    clear_markdown_cache(STATEMENT_FRAGMENT, problem_id)
     cache.delete_many([make_template_fragment_key('problem_authors', (problem_id, lang))
                        for lang, _ in settings.LANGUAGES])
     cache.delete_many(['generated-meta-problem:%s:%d' % (lang, problem_id) for lang, _ in settings.LANGUAGES])
@@ -63,7 +69,7 @@ def problem_update(sender, instance, **kwargs):
 
 def _invalidate_problem_translation_cache(instance):
     cache.delete_many([
-        make_template_fragment_key('problem_html', (instance.problem_id, engine, instance.language))
+        make_template_fragment_key(STATEMENT_FRAGMENT, (instance.problem_id, engine, instance.language))
         for engine in EFFECTIVE_MATH_ENGINES
     ])
     cache.delete('generated-meta-problem:%s:%d' % (instance.language, instance.problem_id))
@@ -91,8 +97,7 @@ def profile_update(sender, instance, **kwargs):
     if hasattr(instance, '_updating_stats_only'):
         return
 
-    cache.delete_many([make_template_fragment_key('user_about', (instance.id, engine))
-                       for engine in EFFECTIVE_MATH_ENGINES])
+    clear_markdown_cache('user_about', instance.id)
 
 
 @receiver(post_delete, sender=WebAuthnCredential)
@@ -111,20 +116,19 @@ def contest_update(sender, instance, **kwargs):
     if hasattr(instance, '_updating_stats_only'):
         return
 
-    cache.delete_many(['generated-meta-contest:%d' % instance.id] +
-                      [make_template_fragment_key('contest_html', (instance.id, engine))
-                       for engine in EFFECTIVE_MATH_ENGINES])
+    cache.delete('generated-meta-contest:%d' % instance.id)
+    clear_markdown_cache('contest_html', instance.id)
 
 
 @receiver(post_save, sender=License)
 def license_update(sender, instance, **kwargs):
-    cache.delete(make_template_fragment_key('license_html', (instance.id,)))
+    clear_markdown_cache('license_html', instance.id, with_math=False)
 
 
 @receiver(post_save, sender=Language)
 def language_update(sender, instance, **kwargs):
-    cache.delete_many([make_template_fragment_key('language_html', (instance.id,)),
-                       'lang:cn_map'])
+    clear_markdown_cache('language_html', instance.id, with_math=False)
+    cache.delete('lang:cn_map')
 
 
 @receiver(post_save, sender=Judge)
@@ -143,12 +147,11 @@ def comment_update(sender, instance, created, **kwargs):
 @receiver(post_save, sender=BlogPost)
 def post_update(sender, instance, **kwargs):
     cache.delete_many([
-        make_template_fragment_key('post_summary', (instance.id,)),
         'blog_slug:%d' % instance.id,
         'blog_feed:%d' % instance.id,
     ])
-    cache.delete_many([make_template_fragment_key('post_content', (instance.id, engine))
-                       for engine in EFFECTIVE_MATH_ENGINES])
+    clear_markdown_cache('post_summary', instance.id, with_math=False)
+    clear_markdown_cache('post_content', instance.id)
 
 
 @receiver(post_delete, sender=Submission)
@@ -183,8 +186,7 @@ def contest_submission_delete(sender, instance, **kwargs):
 
 @receiver(post_save, sender=Organization)
 def organization_update(sender, instance, **kwargs):
-    cache.delete_many([make_template_fragment_key('organization_html', (instance.id, engine))
-                       for engine in EFFECTIVE_MATH_ENGINES])
+    clear_markdown_cache('organization_html', instance.id)
 
 
 @receiver(m2m_changed, sender=Organization.admins.through)
@@ -212,7 +214,7 @@ def contest_submission_update(sender, instance, **kwargs):
 
 @receiver(post_save, sender=FlatPage)
 def flatpage_update(sender, instance, **kwargs):
-    cache.delete(make_template_fragment_key('flatpage', (instance.url, )))
+    clear_markdown_cache('flatpage', instance.url, with_math=False)
 
 
 @receiver(m2m_changed, sender=Profile.organizations.through)

@@ -1,12 +1,6 @@
 {% extends "base.html" %}
-{% block js_media %}
-    <script src="{{ static('libs/tablesorter.js') }}" type="text/javascript"></script>
-    <script type="text/javascript">
-        $(function () {
-            $('.organization-table').tablesorter({sortList: [[1, 1]]});
-        });
-    </script>
-{% endblock %}
+{% from "ui-icons.html" import icon %}
+{% set page_styles = ['users'] %}
 
 {% block title_ruler %}{% endblock %}
 
@@ -15,48 +9,69 @@
     {% include "organization/list-tabs.html" %}
 {% endblock %}
 
-{% macro org_table(name, queryset) %}
-    <h4>{{ name }}</h4>
-    <div class="h-scrollable-table">
-    <table class="organization-table table striped">
-        <thead>
-            <tr>
-                <th style="width:70%">{{ _('Name') }}</th>
-                <th style="width:15%">{{ _('Points') }}</th>
-                <th>{{ _('Members') }}</th>
-            </tr>
-        </thead>
-        <tbody>
-        {% for org in queryset %}
-            <tr>
-                <td class="organization-name"><a href="{{ org.get_absolute_url() }}">{{ org.name }}</a></td>
-                <td><a href="{{ org.get_users_url() }}">{{ org.performance_points|floatformat(2) }}</a></td>
-                <td><a href="{{ org.get_users_url() }}">{{ org.member_count }}</a></td>
-            </tr>
-        {% else %}
-            <tr>
-                <td colspan="3">
-                    <div class="empty-state">
-                        <i class="empty-state-icon fa fa-users" aria-hidden="true"></i>
-                        <span class="empty-state-message">{{ _('No organizations here yet.') }}</span>
-                    </div>
-                </td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
+{% macro org_table(section, heading, organizations) %}
+    <section aria-labelledby="{{ section }}">
+        <h2 id="{{ section }}"{% if not my_organizations %} class="visually-hidden"{% endif %}>{{ heading }}</h2>
+        <div class="h-scrollable-table">
+            <table class="organization-table table" aria-labelledby="{{ section }}">
+                <thead>
+                    <tr>
+                        {% for key, label in [('name', _('Name')), ('performance_points', _('Points')), ('member_count', _('Members'))] %}
+                            <th scope="col"{% if sort_order[key] %} aria-sort="{{ 'descending' if '▾' in sort_order[key] else 'ascending' }}"{% endif %}>
+                                <a href="{{ sort_links[key] }}#{{ section }}">{{ label }}{{ sort_order[key] }}</a>
+                            </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for org in organizations %}
+                        <tr>
+                            <td class="organization-name">
+                                <a href="{{ org.get_absolute_url() }}">
+                                    <span>{{ org.name }}</span>
+                                    <small>
+                                        {% if section == 'memberships' %}{{ _('Joined') }}
+                                        {% elif org.is_open %}{{ _('Open enrollment') }}
+                                        {% elif org.has_pending_request %}{{ _('Awaiting approval') }}
+                                        {% else %}{{ _('Approval required') }}{% endif %}
+                                    </small>
+                                </a>
+                            </td>
+                            <td>{{ org.performance_points|floatformat(2) }}</td>
+                            <td>
+                                <a href="{{ org.get_users_url() }}">
+                                    {{ org.member_count }} <span class="visually-hidden">{{ _('Members') }} · {{ org.name }}</span>
+                                </a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
 {% endmacro %}
 
 {% block body %}
-    <div class="content-description">
-        {% if request.user.is_authenticated %}
-            {% with orgs=request.profile.organizations.all() %}
-                {% if orgs %}
-                    {{ org_table(_('Your organizations'), orgs) }}
-                {% endif %}
-            {% endwith %}
+    <div class="organization-index u-stack">
+        <form role="search" class="inline-search" action="{{ url('organization_list') }}" aria-label="{{ _('Search organizations') }}">
+            {% if order %}<input type="hidden" name="order" value="{{ order }}">{% endif %}
+            <label for="organization-search" class="visually-hidden">{{ _('Search organizations') }}</label>
+            <input type="search" id="organization-search" name="search" value="{{ search }}"
+                   placeholder="{{ _('Name or code') }}" autocomplete="off">
+            <button type="submit" aria-label="{{ _('Find') }}">{{ icon('search', 18) }} <span>{{ _('Find') }}</span></button>
+            {% if search %}
+                <a href="{{ url('organization_list') }}{% if order %}?order={{ order }}{% endif %}" class="button btn-ghost">
+                    {{ _('Clear search') }}
+                </a>
+            {% endif %}
+        </form>
+        {% if my_organizations %}
+            {{ org_table('memberships', _('Your organizations'), my_organizations) }}
         {% endif %}
-        {{ org_table(_('All organizations'), organizations) }}
+        {% if organizations %}
+            {{ org_table('organizations', _('Other organizations') if my_organizations else _('All organizations'), organizations) }}
+        {% elif not my_organizations %}
+            <p class="empty-state">{{ _('No matching organizations.') if search else _('No organizations here yet.') }}</p>
+        {% endif %}
     </div>
 {% endblock %}

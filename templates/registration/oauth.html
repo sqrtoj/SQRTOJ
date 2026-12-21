@@ -1,6 +1,6 @@
 {% if oauth.has_google_auth or oauth.has_facebook_auth or oauth.has_github_auth %}
     <div class="auth-oauth">
-        <div class="auth-divider"><span>{{ _('Or continue with') }}</span></div>
+        {% if not oauth_only %}<div class="auth-divider"><span>{{ _('Or continue with') }}</span></div>{% endif %}
         <div class="auth-oauth-buttons">
             {% if next is not defined %}
                 {% set next = '' %}

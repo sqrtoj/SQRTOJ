@@ -1,0 +1,118 @@
+#problem-data {
+    --case-order-width: var(--target);
+    h2 { font-size: var(--text-lg); }
+    .dataset-settings {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--section-gap);
+        align-items: start;
+        overflow-wrap: anywhere;
+        > section {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: var(--space-4);
+        }
+        .form-field { font-size: var(--text-sm); }
+        .form-field > :is(select, input, textarea) { font-size: var(--text-base); }
+        .form-field > br { display: none; }
+        .form-field:has(input[type=file]):has(input[type=checkbox]) {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            align-items: center;
+            > * { grid-column: 1 / -1; }
+            > input[type=checkbox] {
+                grid-column: 1;
+                margin: 0;
+            }
+            > label:not(:first-child) {
+                grid-column: 2;
+                display: flex;
+                align-items: center;
+                min-height: var(--target);
+                cursor: pointer;
+            }
+        }
+        #checker-guide, .form-field > a { display: flex; align-items: center; min-height: var(--target); }
+        @media (max-width: 960px) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            > section:first-child { grid-column: 1 / -1; }
+        }
+        @media (max-width: 680px) {
+            grid-template-columns: minmax(0, 1fr);
+            > section { gap: var(--space-3); }
+        }
+    }
+    .dataset-cases {
+        margin-top: var(--space-3);
+        min-width: 0;
+        .submission-heading { margin-bottom: var(--space-3); }
+        #case-count {
+            font-size: var(--text-base);
+            font-weight: var(--weight-medium);
+            color: var(--color-text-muted);
+            &:not(:empty)::before { content: "("; }
+            &:not(:empty)::after { content: ")"; }
+        }
+        @media (max-width: 380px) {
+            .submission-heading { gap: var(--space-2); }
+            h2 { font-size: var(--text-md); }
+            #add-case-row { padding-inline: var(--space-2); }
+        }
+        #case-feedback:not(:empty) { margin-bottom: var(--space-3); color: var(--color-accent); }
+        #case-error:empty { display: none; }
+        .h-scrollable-table { scroll-padding-inline-start: calc(var(--case-order-width) + var(--space-2)); }
+    }
+}
+
+#problem-data #case-table {
+    margin: 0;
+    min-width: 56rem;
+    th, td { padding: var(--space-1); }
+    th:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        width: var(--case-order-width);
+        padding-inline: 0;
+        background: var(--color-canvas);
+        border-right: 1px solid var(--color-border);
+    }
+    input[name$="-order"] { min-width: 4.5rem; }
+    .case-number, .case-check, button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: var(--target);
+        min-height: var(--target);
+        gap: var(--space-2);
+        cursor: pointer;
+    }
+    .case-number { cursor: grab; }
+    .case-number:active { cursor: grabbing; }
+    .case-check input { margin: 0; }
+    .case-options {
+        width: 1%;
+        white-space: nowrap;
+        > button { padding: 0; }
+        > button:disabled { background: transparent; border-color: transparent; }
+    }
+    .case-type { min-width: 9rem; width: 14%; }
+    .case-file {
+        min-width: 10rem;
+        @media (max-width: 480px) {
+            width: calc((100vw - var(--gutter) * 2 - var(--case-order-width)) / 2 - var(--space-3));
+            min-width: 0;
+            input { min-width: 0; }
+        }
+    }
+    .case-points { width: 5rem; min-width: 5rem; }
+    input:not([type=checkbox]), select { width: 100%; padding-inline: var(--space-2); }
+    input:not([type=checkbox]), select, button {
+        &:focus-visible { outline-offset: -3px; }
+    }
+    .case-deleted, .case-deleted > th { background-color: var(--color-danger-bg); }
+    .case-deleted .case-number { text-decoration: line-through; color: var(--color-danger); }
+    .case-boundary:not(.case-deleted) { background-color: var(--color-surface-alt); }
+    .case-destination > * { box-shadow: inset 0 2px var(--color-accent); }
+    .field-error, .errorlist { overflow-wrap: anywhere; }
+}

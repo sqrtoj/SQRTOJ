@@ -1,42 +1,40 @@
-{% extends "base.html" %}
-{% block title %}Newsletter list - {{ SITE_LONG_NAME }}{% endblock %}
-{% block content_title %}Newsletter list{% endblock %}
+{% extends "newsletter/common.html" %}
+{% from "form-fields.html" import hidden_fields %}
+{% set heading = _('Newsletters') %}
+{% set directory_page = true %}
 
-{% block body %}
-    {% if request.user.is_authenticated %}
-        <form method="POST" action="" class="form-area">
+{% block newsletter_body %}
+    {% if request.user.is_authenticated and formset and formset.forms %}
+        <form method="post" class="u-stack" data-guard-draft>
             {% csrf_token %}
             {{ formset.management_form }}
-            <table>
-                <tr>
-                    <th>Newsletter</th>
-                    <th>Subscribe</th>
-                </tr>
+            {% if formset.non_form_errors() %}<div role="alert">{{ formset.non_form_errors() }}</div>{% endif %}
+            <fieldset class="newsletter-options">
+                <legend>{{ _('Choose which newsletters to receive by email.') }}</legend>
                 {% for form in formset.forms %}
-                    <tr>
-                        <td>{{ form.id }}{{ form.newsletter }}
-                            <a href="{{ url('newsletter_archive', form.instance.newsletter.slug) }}">
-                                {{ form.instance.newsletter.title }}</a>
-                        </td>
-                        <td>{{ form.subscribed }}</td>
-                    </tr>
+                    {% set item = form.instance.newsletter %}
+                    <div class="newsletter-row">
+                        {{ hidden_fields(form) }}
+                        <label class="check-field" for="{{ form.subscribed.id_for_label }}">
+                            {{ form.subscribed }} {{ item.title }}
+                        </label>
+                        <a href="{{ url('newsletter_archive', item.slug) }}" aria-label="{{ _('Archive for %(name)s', name=item.title) }}">{{ _('Archive') }}</a>
+                        {% if form.subscribed.errors %}<div role="alert">{{ form.subscribed.errors }}</div>{% endif %}
+                    </div>
                 {% endfor %}
-            </table>
-            <hr>
-            <p>
-                <input id="id_submit" name="submit" value="Update subscriptions" type="submit" style="float: right">
-            </p>
+            </fieldset>
+            <div><button type="submit" name="submit" value="1">{{ _('Save changes') }}</button></div>
         </form>
-    {% else %}
-        <table class="form-area">
-            <tr>
-                <th>Newsletter</th>
-            </tr>
-            {% for newsletter in object_list %}
-                <tr>
-                    <td><a href="{{ url('newsletter_detail', newsletter.slug) }}">{{ newsletter.title }}</a></td>
-                </tr>
+    {% elif object_list %}
+        <ul class="newsletter-list">
+            {% for item in object_list %}
+                <li class="newsletter-row">
+                    <a href="{{ url('newsletter_detail', item.slug) }}">{{ item.title }}</a>
+                    <a href="{{ url('newsletter_archive', item.slug) }}" aria-label="{{ _('Archive for %(name)s', name=item.title) }}">{{ _('Archive') }}</a>
+                </li>
             {% endfor %}
-        </table>
+        </ul>
+    {% else %}
+        <p>{{ _('There are no newsletters yet.') }}</p>
     {% endif %}
 {% endblock %}

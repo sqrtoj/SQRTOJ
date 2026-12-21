@@ -111,6 +111,7 @@ urlpatterns = [
     path('problems', include([
         path('/', problem.ProblemList.as_view(), name='problem_list'),
         path('/random/', problem.RandomProblem.as_view(), name='problem_random'),
+        path('/bookmark/', problem.problem_bookmark, name='problem_bookmark'),
         path('/suggest_list/', problem.SuggestList.as_view(), name='problem_suggest_list'),
         path('/suggest', problem.ProblemSuggest.as_view(), name='problem_suggest'),
         path('/create', problem.ProblemCreate.as_view(), name='problem_create'),
@@ -283,6 +284,9 @@ urlpatterns = [
         path('', organization.OrganizationHome.as_view(), name='organization_home'),
         path('/<int:page>', organization.OrganizationHome.as_view(), name='organization_home'),
         path('/users/', organization.OrganizationUsers.as_view(), name='organization_users'),
+        path('/users/find', organization.OrganizationMemberLookup.as_view(), name='organization_member_find'),
+        path('/users/suggestions', organization.OrganizationMemberLookup.as_view(suggestions=True),
+             name='organization_member_suggestions'),
         path('/join', organization.JoinOrganization.as_view(), name='join_organization'),
         path('/leave', organization.LeaveOrganization.as_view(), name='leave_organization'),
         path('/edit', organization.EditOrganization.as_view(), name='edit_organization'),
@@ -440,12 +444,13 @@ for favicon in favicon_paths:
         url=static_lazy('icons/' + favicon),
     )))
 
+handler400 = 'judge.views.error.error400'
 handler404 = 'judge.views.error.error404'
 handler403 = 'judge.views.error.error403'
 handler500 = 'judge.views.error.error500'
 
 if 'newsletter' in settings.INSTALLED_APPS:
-    urlpatterns.append(path('newsletter/', include('newsletter.urls')))
+    urlpatterns.append(path('newsletter/', include('judge.newsletter_urls')))
 if 'impersonate' in settings.INSTALLED_APPS:
     urlpatterns.append(path('impersonate/', include('impersonate.urls')))
 

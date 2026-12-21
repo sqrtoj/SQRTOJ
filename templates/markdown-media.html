@@ -1,0 +1,6 @@
+{# Keep the configured widget media, including compressed production URLs, inert until requested. #}
+<template id="markdown-media">
+    {% compress css %}{{ media.css }}{% endcompress %}
+    {% compress js %}{{ media.js }}{% endcompress %}
+</template>
+<script src="{{ static('markdown-on-demand.js') }}" defer></script>

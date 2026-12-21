@@ -1,27 +1,4 @@
-@import "vars";
-
-$is_light_theme: true !default;
-
-// Collapsible section headers on the contest list (Active / Ongoing). Click or
-// keyboard-toggle to expand/collapse; state persists in localStorage.
-.contest-section-toggle {
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    user-select: none;
-
-    &:focus-visible {
-        outline: 2px solid var(--color-focus-ring);
-        outline-offset: 2px;
-    }
-
-    .contest-section-toggle__chevron {
-        color: var(--color-accent);
-        font-size: 0.8em;
-        transition: transform var(--motion-fast) var(--ease-standard);
-    }
-}
+@use "samples";
 
 // Section header for contest detail blocks: title left, action button right, and
 // wraps instead of colliding on narrow screens (replaces the old float layout).
@@ -48,598 +25,610 @@ $is_light_theme: true !default;
 // Space out the contest detail sections so problems / announcements /
 // clarifications read as distinct blocks.
 .contest-problems,
-.contest-announcements,
-.contest-clarifications {
-    margin-bottom: var(--space-6);
+.contest-notices {
+    margin-bottom: var(--section-gap);
+}
+
+.calendar-layout {
+    display: grid;
+    grid-template-columns: minmax(21rem, 35%) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-7);
+    @media (max-width: 860px) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-5);
+    }
 }
 
 #contest-calendar {
-    border-collapse: collapse;
+    table-layout: fixed;
     width: 100%;
+    max-width: 30rem;
+    justify-self: center;
+    border-spacing: 0;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: var(--color-text-muted);
 
-    th {
-        border: 1px solid var(--color-border);
-        background: var(--color-surface-alt);
+    @media (min-width: 861px) and (min-height: 600px) {
+        position: sticky;
+        top: calc(var(--nav-height) + var(--space-4));
     }
-
-    td {
-        height: 110px;
-        width: 170px;
-        vertical-align: top;
-        border: 1px solid var(--color-border);
-        transition-duration: 0.2s;
-
-        .num {
-            text-align: right;
-            font-weight: bold;
-            display: block;
-            border-bottom: 1px dashed var(--color-border);
-            padding-right: 0.2em;
-            margin-bottom: 0.4em;
-        }
-
-        ul {
-            font-size: 0.75em;
-            padding: 0;
-            margin: 0;
-
-            li {
-                margin: 0 0 0.2em 17px;
-
-                i.fa {
-                    color: var(--color-link);
-                }
-
-                a {
-                    color: var(--color-text);
-
-                    &:hover {
-                        text-decoration: underline;
-                    }
-
-                    &:focus-visible {
-                        outline: 2px solid var(--color-focus-ring);
-                        outline-offset: 2px;
-                    }
-                }
-            }
-        }
-
-        &:hover {
-            background: rgba($color_link100, 0.2);
-        }
+    th { font-size: var(--text-xs); padding-block: var(--space-3); }
+    td { padding: 0; border-top: 1px solid var(--color-border); }
+    .noday > * { visibility: hidden; }
+    td > * {
+        display: grid;
+        align-content: center;
+        min-height: var(--target);
+        margin-block: var(--space-1);
+        border-radius: var(--radius-md);
     }
-
-    .noday {
-        background: var(--color-surface-alt);
-    }
-
-    .today {
-        background: rgba($color_link200, 0.2);
-    }
-
-    // On small screens the 7-column grid can't keep 170px cells; let them shrink
-    // and rely on the .h-scrollable-table wrapper for any residual overflow.
-    @media (max-width: 700px) {
-        td {
-            width: auto;
-            height: 80px;
-            font-size: 0.9em;
-        }
-    }
-}
-
-// Contest detail banner (modernized): a branded accent card with a prominent
-// countdown, the time window below it, and the contest-rules details in a
-// clean, tokenized panel. Presentation only -- countdown JS/markup unchanged.
-#banner {
-    margin-bottom: var(--space-5);
-    color: var(--color-text);
-    font-size: $base_font_size;
-
-    // Countdown + time window sit on a brand accent band, like the home hero.
-    .contest-countdown {
+    a {
         position: relative;
-        overflow: hidden;
-        max-width: 100%;
-        box-sizing: border-box;
-        border-radius: var(--radius-lg);
-        padding: clamp(var(--space-4), 4vw, var(--space-6)) var(--space-5);
-        background:
-            radial-gradient(circle at 85% -20%, rgba(255, 255, 255, 0.25), transparent 45%),
-            linear-gradient(135deg, var(--color-accent), var(--color-accent-hover));
-        box-shadow: var(--shadow-2);
-        text-align: center;
-    }
-
-    a.date {
-        display: block;
-        text-decoration: none;
-        line-height: 1.2;
-        font-size: clamp(1.6rem, 4vw, 2.4rem);
         font-weight: var(--weight-bold);
-        letter-spacing: -0.02em;
-        color: var(--color-accent-contrast);
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
-        overflow-wrap: anywhere;
-        word-break: break-word;
-
-        &:hover {
-            color: var(--color-accent-contrast);
-            opacity: 0.92;
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
+        margin-inline: 1px;
+        &::after {
+            content: "";
+            position: absolute;
+            bottom: var(--space-1);
+            left: 50%;
+            transform: translateX(-50%);
+            width: var(--space-1);
+            height: var(--space-1);
+            border-radius: 50%;
+            background: currentColor;
         }
-
-        &:focus-visible {
-            outline: 2px solid var(--color-accent-contrast);
-            outline-offset: 3px;
-            border-radius: var(--radius-sm);
-        }
+        &:hover { text-decoration: underline; }
+        &:focus-visible { z-index: 1; }
     }
+    .today > * { box-shadow: inset 0 0 0 2px var(--color-accent); color: var(--color-accent); }
+    @media (max-width: 600px) {
+        td > * { margin-block: 0; }
+        td { font-size: var(--text-sm); }
+    }
+}
 
-    #time {
-        display: block;
-        margin-top: var(--space-2);
-        color: var(--color-accent-contrast);
-        opacity: 0.95;
+.calendar-agenda {
+    display: grid;
+    gap: var(--space-5);
+    section { min-width: 0; }
+    section:target h2, [aria-current], h2 span { color: var(--color-accent); }
+    h2 {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-3);
+        margin: 0;
+        padding-block: var(--space-2);
+        font-size: var(--text-md);
+        border-bottom: 1px solid var(--color-rule);
+        span { font-size: var(--text-sm); }
+    }
+    ul { margin: 0; padding: 0; list-style: none; }
+    li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        &:hover, &:focus-within { background: var(--color-surface-hover); }
+    }
+    li + li { border-top: 1px solid var(--color-border); }
+}
+
+.calendar-entry {
+    flex: 1;
+    display: grid;
+    align-items: center;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    gap: var(--space-3);
+    min-height: var(--target);
+    padding-block: var(--space-2);
+    color: var(--color-text);
+    font-weight: var(--weight-semibold);
+    line-height: var(--leading-sm);
+    overflow-wrap: anywhere;
+    span {
+        color: var(--color-text-secondary);
         font-size: var(--text-sm);
-
-        b {
-            font-weight: var(--weight-semibold);
-        }
+        font-variant-numeric: tabular-nums;
+        font-weight: var(--weight-medium);
     }
-
-    // Rules/details panel below the accent band.
-    div#details {
-        margin-top: var(--space-4);
-
-        > ul {
-            margin: 0;
-            padding: var(--space-4) var(--space-5);
-            list-style: none;
-            background: var(--color-surface);
-            border: 1px solid var(--color-border);
-            border-radius: var(--radius-lg);
-            box-shadow: var(--shadow-1);
-
-            > li {
-                position: relative;
-                padding: var(--space-1) 0 var(--space-1) var(--space-5);
-                line-height: 1.5;
-
-                &::before {
-                    content: "\f058"; // fa-check-circle
-                    font-family: FontAwesome;
-                    position: absolute;
-                    left: 0;
-                    top: var(--space-1);
-                    color: var(--color-accent);
-                }
-            }
-
-            ul {
-                margin: var(--space-2) 0 0;
-                padding-left: var(--space-4);
-                list-style: none;
-
-                li {
-                    position: relative;
-                    padding: 2px 0 2px var(--space-4);
-                    color: var(--color-text-secondary);
-
-                    &::before {
-                        content: "\f105"; // fa-angle-right
-                        font-family: FontAwesome;
-                        position: absolute;
-                        left: 0;
-                        color: var(--color-text-muted);
-                    }
-                }
-            }
-        }
-
-        p {
-            margin: 0;
-            display: inline;
-        }
+    &:hover { color: var(--color-accent); }
+    @media (max-width: 600px) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-1);
     }
 }
 
-.top-pagination-bar {
-    justify-content: space-between;
+.calendar-add {
+    display: inline-grid;
+    place-items: center;
+    color: var(--color-text-secondary);
+    min-width: var(--target);
+    min-height: var(--target);
+    border-radius: var(--radius-md);
+    &:hover, &:focus-visible { color: var(--color-accent); background: var(--color-accent-soft); }
+    &:active { background: var(--color-surface-alt); }
 }
 
-.contest-filter-bar {
+.contest-stats {
+    display: grid;
+    gap: var(--space-6);
+    min-width: 0;
+    section { min-width: 0; }
+    h2 { margin-bottom: var(--space-3); }
+    .table {
+        font-variant-numeric: tabular-nums;
+        td, th { text-align: right; }
+        th:not(:first-child), td { white-space: nowrap; }
+        th:first-child {
+            position: sticky;
+            left: 0;
+            text-align: left;
+            min-width: 9rem;
+            max-width: min(24rem, 36vw);
+            background: var(--color-canvas);
+        }
+        tbody th { color: var(--color-text); }
+    }
+    .acceptance { justify-content: end; }
+    .h-scrollable-table:focus-visible { outline-offset: 2px; }
+    @media (max-width: 600px) {
+        .table td, .table th { padding: var(--space-3) var(--space-2); }
+        .table th:first-child { min-width: 7rem; }
+        .acceptance meter { display: none; }
+    }
+}
+
+.calendar-nav, .contest-filter-bar, .contest-sort, .contest-window, .contest-tags, .contest-section-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--space-2) var(--space-3);
-    margin: 0 0 var(--space-5);
-    padding: var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface-alt);
+    gap: var(--space-2) var(--space-4);
+}
 
-    label {
-        color: var(--color-text-secondary);
-        font-weight: 600;
+.calendar-nav a, .contest-sort a, .contest-tags a {
+    min-width: var(--target);
+    justify-content: center;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target);
+    font-weight: var(--weight-bold);
+}
+
+.tabs:has(.calendar-nav) h1 { text-wrap: balance; }
+
+.calendar-nav {
+    flex: 1 0 100%;
+    font-size: var(--text-sm);
+    a { gap: var(--space-2); }
+    .calendar-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2) var(--space-4);
+        margin-inline-start: auto;
+        max-width: 100%;
+        @media (max-width: 760px) {
+            &:has(a + a) { flex: 1 0 max-content; justify-content: space-between; }
+        }
+        @media (max-width: 360px) {
+            gap: var(--space-2);
+            a + a .ui-icon { display: none; }
+        }
     }
-
-    select {
-        min-width: 12rem;
-        margin: 0;
-    }
-
-    .button {
-        margin: 0;
-    }
-
     @media (max-width: 600px) {
-        align-items: stretch;
-        flex-direction: column;
-
-        select,
-        .button {
-            width: 100%;
+        gap: var(--space-1);
+        &:has(> a + a) [rel] {
+            border-radius: var(--radius-md);
+            background: var(--color-surface-alt);
+            &:hover { background: var(--color-surface-hover); }
+            span { display: none; }
         }
     }
 }
 
+.contest-filter-bar {
+    margin-bottom: var(--heading-gap);
+    .search-input { flex: 1 1 15rem; }
+    select { min-width: 0; }
+    .contest-filter-actions {
+        display: flex;
+        gap: var(--space-2);
+        flex: none;
+        max-width: 100%;
+        flex-wrap: wrap;
+    }
+    .private-filter {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--target);
+        gap: var(--space-2);
+        font-size: var(--text-sm);
+        cursor: pointer;
+        margin-inline-end: auto;
+    }
+    @media (max-width: 960px) {
+        gap: var(--space-2);
+        select { flex: 1 1 14rem; }
+        &:has(select) .search-input { flex-basis: 100%; }
+    }
+    @media (max-width: 680px) {
+        &:has(.private-filter, select, .btn-secondary) .search-input, select { flex-basis: 100%; }
+        .contest-filter-actions > * { padding-inline: var(--space-2); }
+    }
+    @media (max-width: 380px) {
+        &:not(:has(.private-filter, select, .btn-secondary)) {
+            .search-input { flex-basis: 12.5rem; }
+            .search-input .ui-icon { display: none; }
+            input[type=search] { padding-left: var(--space-3); }
+        }
+    }
+}
+
+.contest-group { margin-bottom: var(--section-gap); }
+.contest-sort, .contest-tags { color: var(--color-text-muted); font-size: var(--text-sm); }
 .contest-list {
-    td {
-        vertical-align: middle !important;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-block: 1px solid var(--color-rule);
+}
 
-        &:nth-child(2) {
-            min-width: 4em;
-        }
-
-        &:nth-child(3) {
-            min-width: 6em;
-        }
+.contest-row {
+    display: grid;
+    grid-template-columns: 5rem 8rem minmax(0, 1fr) 7rem minmax(0, 15rem);
+    overflow-wrap: anywhere;
+    align-items: center;
+    gap: var(--space-1) var(--space-5);
+    padding: var(--space-3) var(--space-1) var(--space-4);
+    [data-compact] & { padding-block: var(--space-1) var(--space-2); row-gap: 0; }
+    & + & { border-top: 1px solid var(--color-border); }
+    &:hover, &:focus-within { background: var(--color-surface-hover); }
+    .contest-list-title {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--target);
+        color: var(--color-text);
+        font: var(--weight-semibold) var(--text-lg)/var(--leading-lg) var(--font-display);
+        letter-spacing: -.015em;
+        &:hover { color: var(--color-accent); }
     }
-
-    tbody tr {
-        height: 4em;
-    }
-
-    .time-left {
-        text-align: left;
-        color: var(--color-text-muted);
-        padding-top: 0.5em;
-    }
-
-    .contest-tags {
-        padding-left: 0.75em;
-        vertical-align: top;
-    }
-
-    // Join / Spectate / Virtual join / Register actions. Size to their label
-    // (not the whole column) so they read as compact pills, centered in the
-    // action cell instead of stretching into an over-long bar.
     .contest-action {
-        min-width: 6.5em;
-        text-align: center;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: end;
+        gap: var(--space-2);
+        font-size: var(--text-sm);
+        form { max-width: 100%; }
     }
+    .contest-login {
+        display: inline-flex;
+        align-items: center;
+        min-height: var(--target);
+        gap: var(--space-2);
+        font: var(--weight-semibold) var(--text-base)/var(--leading-sm) var(--font-display);
+    }
+    .contest-tags { gap: 0 var(--space-3); }
+    .contest-tags:has(> *) { margin-top: var(--space-1); }
+}
 
-    .participate-button {
-        display: inline-block;
-        width: auto;
-        box-sizing: border-box;
-        padding: var(--space-2) var(--space-4);
-        border-radius: var(--radius-md);
+.date-tile {
+    display: grid;
+    align-content: center;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    font-variant-numeric: tabular-nums;
+    strong { color: var(--color-text); font-size: var(--text-lg); }
+}
+
+.contest-group--current .date-tile strong, .contest-group--active .date-tile strong { color: var(--color-accent); }
+.contest-entries, .contest-window, .contest-schedule {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    strong { color: var(--color-accent); }
+    strong, a { display: inline-flex; align-items: center; gap: var(--space-2); }
+    a { min-width: var(--target); min-height: var(--target); color: var(--color-text); }
+}
+.contest-entries { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+
+.contest-schedule {
+    display: grid;
+    align-content: center;
+    line-height: var(--leading-sm);
+    time { font-weight: var(--weight-semibold); font-size: var(--text-md); color: var(--color-text); }
+}
+
+@media (max-width: 1080px) {
+    .contest-row {
+        grid-template-columns: 4.5rem 6rem minmax(0, 1fr) 5rem minmax(0, 11rem);
+        column-gap: var(--space-3);
+    }
+}
+
+#banner { margin-bottom: var(--space-5); }
+.contest-countdown {
+    display: flex;
+    gap: var(--space-2) var(--space-5);
+    align-items: center;
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+    .ui-icon { color: var(--color-text-muted); flex: none; }
+    .date {
+        flex: 1;
+        color: inherit;
+        font-family: var(--font-display);
+        font-size: var(--text-lg);
+        font-weight: var(--weight-bold);
+        overflow-wrap: anywhere;
+    }
+    .time-remaining {
+        font: var(--weight-bold) var(--text-xl)/var(--leading-lg) var(--font-mono);
+        vertical-align: middle;
+        color: var(--color-accent);
         white-space: nowrap;
     }
-
-    .contest-block {
-        text-align: left;
-        padding: 0.5em 0.5em 0.5em 1em;
+    .round-window {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        justify-content: space-between;
+        min-width: 0;
+        max-width: 60%;
+        &:only-child { width: 100%; max-width: none; }
     }
-
-    a.contest-sort-link {
-        color: var(--color-text-inverse);
-    }
-
-    // On phones the user-count column is the least important; drop it so the
-    // title and the primary action button keep their room.
-    @media (max-width: 600px) {
-        .contest-users {
-            display: none;
-        }
-    }
-}
-
-.contest-tag {
-    box-shadow: inset 0 -0.1em 0 rgba(0, 0, 0, 0.12);
-    padding: 0.15em 0.4em;
-    border-radius: var(--radius-sm);
-    font-weight: 600;
-    margin-right: 0.45em;
-    position: relative;
-    background: var(--color-surface-alt);
-    color: var(--color-text-secondary);
-
-    a {
-        color: inherit;
-    }
-
-    .fa {
-        margin-right: 0.15em;
-    }
-
-    // Semantic tag variants (replace per-tag inline hex in contest/list.html).
-    &--hidden {
-        background: var(--color-warning-bg);
-        border: 1px solid var(--color-warning-fg);
-        color: var(--color-warning-fg);
-    }
-
-    &--private {
-        background: var(--color-surface-alt);
-        border: 1px solid var(--color-border-strong);
+    .round-dates {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 var(--space-2);
+        font-variant-numeric: tabular-nums;
         color: var(--color-text);
     }
-
-    &--organization {
-        background: var(--color-surface-alt);
-        color: var(--color-text-secondary);
-    }
-
-    &--rated {
-        background: var(--color-accent);
-        color: var(--color-accent-contrast);
-    }
-}
-
-.contest-list-title {
-    font-size: 18px;
-    font-weight: 600;
-}
-
-// Time/Memory-limit columns on the contest problem list are secondary; hide
-// them on very narrow screens so the problem name + points stay legible.
-@media (max-width: 480px) {
-    .contest-problem-limit {
-        display: none;
-    }
-}
-
-// "Already registered" confirmation label (was inline sage-green hex).
-.contest-registered-label {
-    color: var(--color-success-fg);
-    font-weight: var(--weight-semibold);
-}
-
-.contest-tab-actions {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: flex-end;
-    margin-left: var(--space-2);
-}
-
-form.contest-join-pseudotab {
-    display: inline;
-    padding: 6px 8px !important;
-    line-height: 1.7em;
-    margin-left: 0.5em;
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
-
-    input {
-        display: inline;
-        border: none !important;
-        padding: 0 !important;
-        background: none !important;
-        box-shadow: none !important;
-        font-weight: 600;
-        color: inherit !important;
-    }
-
-    &.btn-secondary {
-        background: var(--color-surface-raised) !important;
-        color: var(--color-text) !important;
-        border: 1px solid var(--color-border);
-        border-bottom: 0;
-
-        &:hover {
-            background: var(--color-surface-alt) !important;
-        }
-
-        input {
-            color: var(--color-text) !important;
-        }
-    }
-}
-
-@media (max-width: 960px) {
-    .contest-tab-actions {
-        flex-basis: 100%;
-        justify-content: flex-end;
-        margin: var(--space-2) 0 0;
-    }
-}
-
-// Register pseudo-tab: use the brand accent instead of the legacy green gradient
-// so it matches the tokenized button system in both palettes/themes.
-form.contest-register-tab {
-    background: var(--color-accent) !important;
-
-    &:hover {
-        background: var(--color-accent-hover) !important;
-    }
-
-    input.register-warning {
-        color: var(--color-accent-contrast) !important;
-    }
-}
-
-.contest-participation-operation {
-    float: right;
-    display: flex;
-
-    .fa {
-        color: var(--color-text);
-    }
-
-    a + a {
-        padding-left: 1px;
-    }
-
-    padding: 0 5px;
-}
-
-#ranking-table {
-    font-size: 14px;
-
-    .user-name {
-        min-width: 20em;
-        position: relative;
-    }
-
-    .userinfo a, .user-name a, .user-name form {
-        display: inline-block !important;
-    }
-
-    .rating-column {
-        min-width: 3em;
-    }
-
-    td {
-        height: 2.5em;
-    }
-
-    td:not(.user-name, .personal-info) a:hover {
-        text-decoration: underline;
-    }
-
-    a {
-        display: block;
-    }
-
-    a:focus-visible {
-        outline: 2px solid var(--color-focus-ring);
-        outline-offset: 2px;
-    }
-
-    th a:hover {
-        color: var(--color-accent-2);
-    }
-
-    th a, th a:link, th a:visited {
-        color: var(--color-text-inverse);
-    }
-
-    .rank {
-        min-width: 2.4em;
-        text-align: center;
-        font-variant-numeric: tabular-nums;
-    }
-
-    .points {
-        min-width: 2.4em;
-        text-align: right;
-        font-variant-numeric: tabular-nums;
-    }
-
-    // Problem-column headers (A/B/C/D ...) read as centered labels above their
-    // right-aligned score cells.
-    th.points {
-        text-align: center;
-
-        a {
-            text-align: center;
-        }
-    }
-
-    .disqualified {
-        background-color: $color_contest_ranking_disqualified !important;
-    }
-
-    .point-denominator {
-        border-top: 1px solid var(--color-border-strong);
-        font-size: 0.7em;
-    }
-
-    .start-time {
-        display: none;
-    }
-
-    .virtual-participation {
+    #time {
+        min-width: 0;
+        min-height: var(--target);
         color: var(--color-text-muted);
-        float: right
-    }
-
-    .user-points, .user-points a {
-        color: var(--color-text);
-        font-variant-numeric: tabular-nums;
-    }
-
-    // The 20em name column is comfortable on desktop but forces the horizontal
-    // scroll to start almost immediately on phones; tighten it there. The table
-    // is wrapped in .h-scrollable-table, so any residual width scrolls internally.
-    @media (max-width: 700px) {
-        .user-name {
-            min-width: 12em;
-        }
+        display: flex;
+        gap: var(--space-3);
+        font-size: var(--text-sm);
+        align-items: center;
+        overflow-wrap: anywhere;
+        &:hover .round-dates { color: var(--color-accent); }
     }
 }
+.contest-rules {
+    margin-top: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+    ul { padding-left: var(--space-5); margin: 0 0 var(--space-3); }
+    li { padding-top: var(--space-1); }
+}
+.round-heading, .round-progress {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-4);
+}
+.round-progress {
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    strong { color: var(--color-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
+.contest-limits { display: none; }
+.contest-booklet .is-solved, #contest-problems-table .is-solved { color: var(--verdict-ac); }
+#contest-problems-table {
+    font-variant-numeric: tabular-nums;
+    .contest-problem-title {
+        text-align: left;
+        width: 42%;
+        overflow-wrap: anywhere;
+        a { color: var(--color-text); font: var(--weight-semibold) var(--text-md)/var(--leading-sm) var(--font-display); }
+        a:hover { color: var(--color-accent); }
+    }
+    td.contest-problem-limit, .contest-problem-points { white-space: nowrap; }
+    .contest-problem-number, .contest-problem-points { font-weight: var(--weight-bold); }
+    a { display: inline-flex; min-height: var(--target); min-width: var(--target); align-items: center; }
+    .contest-problem-status a { justify-content: center; }
+    .contest-problem-status a:hover { background: var(--color-accent-soft); border-radius: var(--radius-sm); }
+    th, td { padding-block: var(--row-padding); }
+}
+.contest-notices {
+    article { padding-block: var(--space-3); border-top: 1px solid var(--color-border); overflow-wrap: anywhere; }
+    header {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: var(--space-1) var(--space-4);
+        margin-bottom: var(--space-2);
+    }
+    h3 { font-size: var(--text-md); margin: 0; }
+    h3 a { display: inline-flex; min-height: var(--target); align-items: center; }
+    time { font-size: var(--text-sm); color: var(--color-text-secondary); }
+    .content-description > :last-child { margin-bottom: 0; }
+}
 
-#ranking-table,
-#combined-ranking-table {
-    thead th {
+body:has(#quick-submit[open]) { overflow: hidden; }
+#quick-submit {
+    padding: 0;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+    width: min(48rem, 100% - var(--space-6));
+    max-height: calc(100dvh - var(--space-6));
+    box-shadow: var(--shadow-3);
+    &::backdrop { background: color-mix(in srgb, var(--dialog-backdrop) 62%, transparent); }
+}
+.quick-submit-content {
+    box-sizing: border-box;
+    background: var(--color-surface);
+    > header, > footer {
+        display: flex;
+        align-items: center;
+        padding: var(--space-2) var(--card-pad);
+        gap: var(--space-2);
+        background: var(--color-surface);
+    }
+    > header {
         position: sticky;
         top: 0;
-        z-index: 3;
-    }
-
-    .personal-info {
-        display: none;
-    }
-}
-
-#org-dropdown-check-list {
-    display: inline-block;
-    position: relative;
-}
-
-#org-check-list-wrapper {
-    display: none;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-2);
-    padding: 10px;
-    max-width: calc(100vw - 2rem);
-    box-sizing: border-box;
-
-    left: 0;
-    right: auto;
-    position: absolute;
-    z-index: 50;
-
-    > div:first-child {
-        overflow: hidden;
-    }
-
-    button {
-        margin-bottom: 5px;
-        margin-left: 5px;
-    }
-
-    .filter-checklist-button {
-        float: right;
-    }
-
-    #org-check-list {
+        z-index: 2;
         border-bottom: 1px solid var(--color-border);
-        color: var(--color-text);
-        text-align: left;
-        font-weight: normal;
+        button { padding: 0; flex: none; }
+        @media (max-height: 32rem) { position: static; }
+    }
+    > footer {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        border-top: 1px solid var(--color-border);
+        font-size: var(--text-sm);
+        a { min-height: var(--target); display: inline-flex; align-items: center; gap: var(--space-2); }
+    }
+    h2 { margin-right: auto; font-size: var(--text-md); }
+    #quick-submit-body { padding: var(--card-pad); }
+    .skeleton { margin-block: var(--space-4); }
+    .solution-form :focus { scroll-margin-top: var(--space-8); }
+}
 
-        li {
-            list-style: none;
+@media (max-width: 880px) {
+    .contest-row {
+        grid-template-columns: 4.5rem 6rem minmax(0, 1fr) auto;
+        .contest-entries { grid-column: 1 / 3; }
+        .contest-action { grid-column: 3 / -1; }
+        .contest-summary { grid-column: 3 / -1; }
+        &:has(.calendar-only) {
+            .contest-summary { grid-column-end: 4; }
+            .calendar-only { grid-column: 4; grid-row: 1; }
+            .contest-entries:not(:has(*)) { display: none; }
         }
     }
-
-    .select2-selection__rendered {
-        width: min(260px, calc(100vw - 3rem)) !important;
+    .contest-countdown {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-1);
+        padding-bottom: var(--space-3);
+        .round-window { max-width: none; }
+        #time { gap: var(--space-2); }
+        .date { font-size: var(--text-md); }
+        .time-remaining { font-size: var(--text-lg); white-space: normal; }
     }
+    #contest-problems-table {
+        .contest-problem-limit { display: none; }
+        .contest-limits {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-1) var(--space-3);
+            color: var(--color-text-secondary);
+            font-size: var(--text-xs);
+            > span { display: inline-flex; align-items: center; gap: var(--space-1); }
+        }
+        th, td { padding-inline: var(--space-1); }
+    }
+}
+@media (max-width: 600px) {
+    .contest-sort { gap: var(--space-2); }
+    .contest-problems .contest-section-head { gap: var(--space-1); }
+    .round-heading { flex-direction: column; }
+    .round-progress { font-size: var(--text-xs); gap: var(--space-1); }
+    .contest-my-submissions { padding-inline: 0; }
+    .contest-row {
+        grid-template-columns: 4rem minmax(0, 1fr);
+        grid-template-areas: "date title" "date schedule" "people action";
+        padding-inline: 0;
+        &:has(.calendar-only) {
+            grid-template-columns: 4rem minmax(0, 1fr) var(--target);
+            grid-template-areas: "date title action" "date schedule action" "people people people";
+            .contest-summary { grid-area: title; }
+            .calendar-only { grid-area: action; }
+        }
+        .date-tile { grid-area: date; align-self: start; padding-top: var(--space-1); font-size: var(--text-xs); }
+        .date-tile strong { font-size: var(--text-md); }
+        .contest-summary { grid-area: title; }
+        .contest-list-title { font-size: var(--text-md); }
+        .contest-entries { grid-area: people; gap: var(--space-1); }
+        .contest-action { grid-area: action; justify-content: start; }
+        .contest-schedule {
+            grid-area: schedule;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: var(--space-1) var(--space-3);
+            time { font-size: var(--text-sm); }
+        }
+        .contest-window { gap: var(--space-1); }
+    }
+    #contest-problems-table {
+        .contest-quick-submit { padding: 0; }
+        .contest-quick-submit span { display: none; }
+        .contest-problem-title { width: auto; }
+        .contest-problem-title a { font-size: var(--text-base); }
+        .contest-limits .ui-icon { display: none; }
+    }
+}
+
+// The window is opened explicitly. Without PiP support the same markup is
+// available from the contest URL in its own tab.
+.widget-popup body:has(#contest-widget) > :not(#contest-widget) { display: none; }
+#contest-widget {
+    margin: auto;
+    max-width: 36rem;
+    padding: var(--space-4);
+    overflow-wrap: anywhere;
+    header, .widget-nav, li a {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+    }
+    header { justify-content: space-between; margin-bottom: var(--space-3); }
+    .widget-nav { gap: var(--space-1); margin-bottom: var(--space-3); }
+    .widget-nav button {
+        flex: 1;
+        min-height: var(--target);
+        padding-inline: var(--space-2);
+        color: var(--color-text);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border-strong);
+        &[aria-pressed=true] { color: var(--color-accent); background: var(--color-accent-soft); border-color: currentColor; }
+    }
+    h2 { font-size: var(--text-md); }
+    #widget-compose h2 { margin: var(--space-2) 0 var(--space-4); }
+    ul { margin: var(--space-3) 0; list-style: none; padding: 0; }
+    li + li { border-top: 1px solid var(--color-border); }
+    li a {
+        min-height: var(--target);
+        padding: var(--space-2);
+        background: var(--color-surface);
+        color: var(--color-text);
+        font-size: var(--text-sm);
+        font-weight: var(--weight-bold);
+        strong { color: var(--color-accent); min-width: var(--space-5); }
+        &:hover { background: var(--color-surface-hover); }
+    }
+    input[type=search] { width: 100%; }
+    #widget-history {
+        li a {
+            justify-content: space-between;
+            background: transparent;
+            &:hover, &:focus-visible { background: var(--color-surface-hover); }
+        }
+        small {
+            display: block;
+            margin-top: var(--space-1);
+            font-size: var(--text-xs);
+            color: var(--color-text-secondary);
+            font-weight: var(--weight-regular);
+        }
+        strong {
+            color: var(--verdict-ink);
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+            flex: 0 0 40%;
+        }
+    }
+    #widget-slot { margin-bottom: var(--space-5); }
+    .skeleton + .skeleton { margin-top: var(--space-3); }
 }

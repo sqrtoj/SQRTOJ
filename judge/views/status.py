@@ -1,13 +1,14 @@
 from collections import defaultdict
 from functools import partial
 
-from django.http import HttpResponseForbidden
 from django.shortcuts import render
 from django.utils.translation import gettext as _
 from packaging import version
 from packaging.version import InvalidVersion
 
 from judge.models import Judge, Language, RuntimeVersion
+from judge.views.error import error403
+from judge.views.stats import MAX_STATS_SPAN
 
 __all__ = ['status_all', 'status_table']
 
@@ -31,10 +32,11 @@ def status_all(request):
 
 def status_oj(request):
     if not request.user.is_superuser:
-        return HttpResponseForbidden(_('You must be admin to view this content.'), content_type='text/plain')
+        return error403(request)
 
     return render(request, 'status/oj-status.html', {
-        'title': _('OJ Status'),
+        'title': _('Statistics'),
+        'max_span_days': MAX_STATS_SPAN.days,
     })
 
 
@@ -125,7 +127,7 @@ def version_matrix(request):
 
     languages = sorted(languages, key=lambda lang: (lang.name or '').casefold())
     return render(request, 'status/versions.html', {
-        'title': _('Version'),
+        'title': _('Versions'),
         'judges': sorted(matrix.keys()),
         'languages': languages,
         'matrix': matrix,

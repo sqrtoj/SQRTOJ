@@ -1,20 +1,17 @@
 {% extends "common-content.html" %}
-
-{% block title_ruler %}{% endblock %}
+{% set page_styles = ['contest'] %}
+{% from "ui-icons.html" import icon %}
+{% from "contest/problem-progress.html" import history, limits, progress with context %}
 
 {% block title_row %}
-    {% set tab = '' %}
+    {% set tab = 'all' %}
     {% include "contest/contest-tabs.html" %}
     {% if contest.is_organization_private %}
-        <span class="organization-tags">
+        <div class="organization-tags">
             {% for org in contest.organizations.all() %}
-                <span class="organization-tag">
-                    <a href="{{ org.get_absolute_url() }}">
-                        <i class="fa fa-lock"></i> {{ org.name }}
-                    </a>
-                </span>
+                <a class="organization-tag" href="{{ org.get_absolute_url() }}">{{ icon('lock', 16) }} {{ org.name }}</a>
             {% endfor %}
-        </span>
+        </div>
     {% endif %}
 {% endblock %}
 
@@ -23,43 +20,64 @@
 {% endblock %}
 
 {% block body %}
-    {% for problem in contest_problems %}
-        <div style="display: flex; flex-direction: column; align-items: center;">
-            <div class="content-description" style="width: 100%; max-width: 900px; box-sizing: border-box;">
-                <div class="problem_container">
-                    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2);">
-                        <h2 style="margin: 0.5em 0;">
-                            {% if problem.id in completed_problem_ids %}
-                                <a href="{{ url('user_submissions', problem.code, request.user.username) }}">
-                                    <i class="solved-problem-color fa fa-check-circle"></i>
-                                </a>
-                            {% elif problem.id in attempted_problem_ids %}
-                                <a href="{{ url('user_submissions', problem.code, request.user.username) }}">
-                                    <i class="attempted-problem-color fa fa-frown-o"></i>
-                                </a>
-                            {% endif %}
-                            <a href="{{ url('problem_detail', problem.code) }}">{{ problem.i18n_name or problem.name }}</a>
-                        </h2>
-                        <a href="{{ url('problem_submit', problem.code) }}" class="button" style="display: inline-flex; align-items: center; margin: 0.5em 0;">
-                            {{ _('Submit') }}
-                        </a>
-                    </div>
-
-                    <div>
-                        <span><strong>{{ _('Time limit:') }}</strong> {{ problem.time_limit }}s /</span>
-                        <span><strong>{{ _('Memory limit:') }}</strong> {{ problem.memory_limit|kbsimpleformat }}</span>
-                        <p><strong>{{ _('Points:') }}</strong> {{ problem.points }}</p>
-                    </div>
-                </div>
-                {% include "problem/problem-detail.html" %}
-                <hr>
+    <div class="contest-booklet">
+        {% if progress_total %}
+            <div class="contest-section-head">
+                {{ progress() }}
+                <a class="button btn-ghost" href="{{ history() }}">{{ _('My submissions') }} {{ icon('arrow', 16) }}</a>
             </div>
-        </div>
-    {% endfor %}
-{% endblock %}
-
-{% block description_end %}{% endblock %}
-
-{% block bodyend %}
-    {{ super() }}
+        {% endif %}
+        {% if contest_problems|length > 1 %}
+            <nav class="booklet-index u-cluster" id="statements" aria-label="{{ _('All problems') }}" tabindex="-1">
+                {% for problem in contest_problems %}
+                    <a href="#task-{{ problem.code }}">
+                        <strong>{{ contest.get_label_for_problem(loop.index0) }}</strong> {{ problem.i18n_name or problem.name }}
+                    </a>
+                {% endfor %}
+            </nav>
+        {% endif %}
+        {% for problem in contest_problems %}
+            {% set name = problem.i18n_name or problem.name %}
+            {% set solved = problem.id in completed_problem_ids %}
+            {% set available = problem.id in linked_problem_ids %}
+            <article id="task-{{ problem.code }}" tabindex="-1" aria-labelledby="task-{{ problem.code }}-title">
+                <header class="booklet-header">
+                    <h2 id="task-{{ problem.code }}-title">
+                        {% if available %}<a href="{{ url('problem_detail', problem.code) }}">{% endif %}
+                        <span>{{ contest.get_label_for_problem(loop.index0) }}</span> {{ name }}
+                        {% if available %}</a>{% endif %}
+                    </h2>
+                    {% if available %}
+                        <a href="{{ url('problem_submit', problem.code) }}" class="button"
+                           aria-label="{{ _('Submit to %(problem)s', problem=name) }}">{{ _('Submit') }}</a>
+                    {% endif %}
+                </header>
+                <div class="booklet-meta u-cluster">
+                    {{ limits(problem) }}
+                    {% if not is_ICPC_format %}<span>{{ _('Points:') }} {{ problem.points|floatformat(-2) }}</span>{% endif %}
+                    {% if solved or problem.id in attempted_problem_ids %}
+                        <a href="{{ history(problem) }}" class="{{ 'is-solved' if solved else 'is-attempted' }}">
+                            {{ icon('check' if solved else 'partial', 16) }}
+                            {{ _('Solved') if solved else _('Attempted') }}
+                            <span class="visually-hidden"> · {{ name }} · {{ _('My submissions') }}</span>
+                        </a>
+                    {% endif %}
+                </div>
+                <div class="content-description">
+                    {% with sample_input=problem.sample_input, sample_output=problem.sample_output, compact_statement=true %}
+                        {% set statement, sample_anchor = statement_body(problem, problem.i18n_description or problem.description, MATH_ENGINE, LANGUAGE_CODE) %}
+                        {% include "problem/problem-detail.html" %}
+                    {% endwith %}
+                </div>
+                {% if contest_problems|length > 1 %}
+                    <a class="button btn-ghost booklet-back" href="#statements">{{ icon('up', 18) }} {{ _('All problems') }}</a>
+                {% endif %}
+            </article>
+        {% else %}
+            <div class="empty-state">
+                <p>{{ _('No problems available.') }}</p>
+                <a href="{{ url('contest_view', contest.key) }}">{{ _('Back to contest') }}</a>
+            </div>
+        {% endfor %}
+    </div>
 {% endblock %}

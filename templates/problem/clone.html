@@ -1,42 +1,9 @@
-{% extends "base.html" %}
+{% extends "task-form.html" %}
 
-{% block media %}
-    <style>
-        #problem-clone-panel {
-            max-width: 20em;
-            width: 100%;
-            margin: 3em auto;
-            box-sizing: border-box;
-        }
+{% set source_name = object.name %}
+{% set cancel_url = url('problem_detail', object.code) %}
+{% set submit_label = _('Clone problem') %}
 
-        #problem-code-container {
-            margin: 0.5em 0;
-        }
-
-        #id_code {
-            width: 100%;
-        }
-
-        ul.errorlist {
-            list-style-type: none;
-            padding-left: 0;
-            text-align: center;
-        }
-    </style>
-{% endblock %}
-
-{% block body %}
-    <form id="problem-clone-panel" action="" method="post" class="form-area">
-        {% csrf_token %}
-        {% if form.errors %}
-            <div id="form-errors">
-                {{ form.code.errors }}
-            </div>
-        {% endif %}
-
-        <div><label for="{{ form.code.id_for_label }}" class="inline-header grayed">{{ _('Enter a new code for the cloned problem:') }}</label></div>
-        <div id="problem-code-container"><span class="fullwidth">{{ form.code }}</span></div>
-        <hr>
-        <button style="float:right;" type="submit">{{ _('Clone!') }}</button>
-    </form>
+{% block after_fields %}
+    <p class="field-help">{{ _('The copy will be private. You can edit it before publishing.') }}</p>
 {% endblock %}

@@ -1,0 +1,27 @@
+<dialog id="quick-submit" aria-labelledby="quick-submit-title"
+        data-title="{{ _('Quick submit') }}"
+        data-open="{{ _('Open floating window') }}" data-close="{{ _('Close floating window') }}">
+    <div class="quick-submit-content">
+        <header>
+            <h2 id="quick-submit-title">{{ _('Quick submit') }}</h2>
+            <button type="button" class="button btn-ghost" id="quick-submit-float" aria-label="{{ _('Open floating window') }}">
+                {{ icon('expand') }}
+            </button>
+            <button type="button" class="button btn-ghost" id="quick-submit-close" aria-label="{{ _('Close') }}" autofocus>
+                {{ icon('close') }}
+            </button>
+        </header>
+        <div id="quick-submit-body"></div>
+        <footer>
+            <a id="quick-submit-full" target="_blank" rel="noopener noreferrer">{{ _('Open full submit page') }} {{ icon('arrow', 16) }}</a>
+            <a href="{{ url('all_user_submissions', request.user.username) }}" target="_blank" rel="noopener noreferrer">{{ _('My submissions') }}</a>
+        </footer>
+    </div>
+    <template id="quick-submit-loading" data-retry="{{ _('Try again') }}"
+              data-failed="{{ _('Unable to load the submit form. Please use the full submit page.') }}">
+        <p role="status">{{ _('Loading submit form...') }}</p>
+        <div class="skeleton" aria-hidden="true"></div>
+        <div class="skeleton skeleton--editor" aria-hidden="true"></div>
+    </template>
+</dialog>
+<script src="{{ static('quick-submit.js') }}" defer></script>

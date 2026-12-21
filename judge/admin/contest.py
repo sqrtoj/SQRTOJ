@@ -1,5 +1,5 @@
-from adminsortable2.admin import SortableAdminBase, SortableInlineAdminMixin
-from django.contrib import admin
+from adminsortable2.admin import SortableInlineAdminMixin
+from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q, TextField
@@ -17,6 +17,7 @@ from reversion.admin import VersionAdmin
 from django_ace import AceWidget
 from judge.models import Contest, ContestAnnouncement, ContestProblem, ContestSubmission, Profile, Rating, Submission
 from judge.ratings import rate_contest
+from judge.tasks.submission import apply_submission_filter
 from judge.utils.views import NoBatchDeleteMixin
 from judge.widgets import AdminHeavySelect2MultipleWidget, AdminHeavySelect2Widget, AdminMartorWidget, \
     AdminSelect2MultipleWidget, AdminSelect2Widget
@@ -84,10 +85,34 @@ class CombinedContestRankingAdmin(admin.ModelAdmin):
 
 class ContestProblemInlineForm(ModelForm):
     class Meta:
+        labels = {'problem': _('Problem'), 'max_submissions': _('Submission limit')}
         widgets = {
             'problem': AdminHeavySelect2Widget(data_view='problem_select2'),
             'frozen_subtasks': TextInput(attrs={'size': '3'}),
         }
+
+
+def can_edit_contest(user, contest):
+    return user.has_perm('judge.edit_own_contest') and (contest is None or contest.is_editable_by(user))
+
+
+def can_rejudge(user):
+    return user.has_perm('judge.rejudge_submission') or user.has_perm('judge.rejudge_submission_lot')
+
+
+def show_contest_tools(request, contest):
+    return (contest and request.resolver_match and request.resolver_match.url_name == 'judge_contest_change' and
+            '_popup' not in request.GET and can_edit_contest(request.user, contest))
+
+
+def contest_action(obj, view, label, target, question):
+    if not obj.pk:
+        return ''
+    return format_html(
+        '<button type="submit" form="empty-action-form" formaction="{}" aria-label="{} · {}" '
+        'data-confirm="{}">{}</button>',
+        reverse(view, args=(obj.contest_id, obj.pk)), label, target, question, label,
+    )
 
 
 class ContestProblemInline(SortableInlineAdminMixin, admin.TabularInline):
@@ -97,24 +122,37 @@ class ContestProblemInline(SortableInlineAdminMixin, admin.TabularInline):
     fields = (
         'problem', 'points', 'partial', 'is_pretested', 'max_submissions',
         'frozen_subtasks', 'output_prefix_override', 'order',
-        'rejudge_column', 'rescore_column',
     )
-    readonly_fields = ('rejudge_column', 'rescore_column')
+    readonly_fields = ('grading_actions', 'rescore_action')
     form = ContestProblemInlineForm
+    extra = 0
 
-    @admin.display(description='')
-    def rejudge_column(self, obj):
-        if obj.id is None:
-            return ''
-        return format_html('<a class="button rejudge-link action-link" href="{0}">{1}</a>',
-                           reverse('admin:judge_contest_rejudge', args=(obj.contest.id, obj.id)), _('Rejudge'))
+    def get_fields(self, request, obj=None):
+        if not show_contest_tools(request, obj):
+            return self.fields
+        column = 'grading_actions' if can_rejudge(request.user) else 'rescore_action'
+        return self.fields + (column,)
 
-    @admin.display(description='')
-    def rescore_column(self, obj):
-        if obj.id is None:
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('problem')
+
+    @admin.display(description=_('Actions'))
+    def grading_actions(self, obj):
+        return self.rescore_action(obj, include_rejudge=True)
+
+    @admin.display(description=_('Actions'))
+    def rescore_action(self, obj, *, include_rejudge=False):
+        if not obj.pk:
             return ''
-        return format_html('<a class="button rescore-link action-link" href="{}">Rescore</a>',
-                           reverse('admin:judge_contest_rescore', args=(obj.contest.id, obj.id)))
+        code = obj.problem.code
+        rejudge = ''
+        if include_rejudge:
+            rejudge = contest_action(obj, 'admin:judge_contest_rejudge', _('Rejudge'), code,
+                                     _('Rejudge eligible submissions for this problem in this contest?'))
+        rescore = contest_action(obj, 'admin:judge_contest_rescore', _('Rescore'), code,
+                                 _('Recalculate scores from the saved test results for this problem?'))
+        return format_html('<span class="problem-actions"><code>{}</code><span>{}{}</span></span>',
+                           code, rejudge, rescore)
 
 
 class ContestAnnouncementInlineForm(ModelForm):
@@ -124,17 +162,22 @@ class ContestAnnouncementInlineForm(ModelForm):
 
 class ContestAnnouncementInline(admin.StackedInline):
     model = ContestAnnouncement
+    verbose_name = _('Contest announcement')
+    verbose_name_plural = _('Contest announcements')
     fields = ('title', 'description', 'resend')
     readonly_fields = ('resend',)
     form = ContestAnnouncementInlineForm
     extra = 0
 
+    def get_fields(self, request, obj=None):
+        if show_contest_tools(request, obj) and obj.push_announcements:
+            return self.fields
+        return ('title', 'description')
+
     @admin.display(description=_('Resend announcement'))
     def resend(self, obj):
-        if obj.id is None:
-            return 'Not available'
-        return format_html('<a class="button resend-link action-link" href="{}">Resend</a>',
-                           reverse('admin:judge_contest_resend', args=(obj.contest.id, obj.id)))
+        return contest_action(obj, 'admin:judge_contest_resend', _('Resend'), obj.title,
+                              _('Send the saved announcement to contestants again?'))
 
 
 class ContestForm(ModelForm):
@@ -154,6 +197,11 @@ class ContestForm(ModelForm):
         return super(ContestForm, self).clean()
 
     class Meta:
+        labels = {
+            'authors': _('authors'), 'curators': _('curators'), 'testers': _('testers'),
+            'scoreboard_cache_timeout': _('Scoreboard cache duration'),
+            'show_submission_list': _('Show submissions during the contest'),
+        }
         widgets = {
             'authors': AdminHeavySelect2MultipleWidget(data_view='profile_select2'),
             'curators': AdminHeavySelect2MultipleWidget(data_view='profile_select2'),
@@ -171,7 +219,7 @@ class ContestForm(ModelForm):
         }
 
 
-class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
+class ContestAdmin(NoBatchDeleteMixin, VersionAdmin):
     fieldsets = (
         (None, {'fields': ('key', 'name', 'authors', 'curators', 'testers')}),
         (_('Settings'), {'fields': ('is_visible', 'use_clarifications', 'push_announcements', 'disallow_virtual',
@@ -186,7 +234,7 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
         (_('Rating'), {'fields': ('is_rated', 'rate_all', 'rating_floor', 'rating_ceiling', 'rate_exclude')}),
         (_('Access'), {'fields': ('access_code', 'is_private', 'private_contestants', 'is_organization_private',
                                   'organizations', 'view_contest_scoreboard')}),
-        (_('Justice'), {'fields': ('banned_users',)}),
+        (_('Banned users'), {'fields': ('banned_users',)}),
         (_('Ranking'), {'fields': ('csv_ranking',)}),
     )
     list_display = ('key', 'name', 'is_visible', 'is_rated', 'locked_after', 'start_time', 'end_time', 'time_limit',
@@ -267,11 +315,7 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
             self._rescore(form.instance.key)
 
     def has_change_permission(self, request, obj=None):
-        if not request.user.has_perm('judge.edit_own_contest'):
-            return False
-        if obj is None:
-            return True
-        return obj.is_editable_by(request.user)
+        return can_edit_contest(request.user, obj)
 
     def _rescore(self, contest_key):
         from judge.tasks import rescore_contest
@@ -321,34 +365,38 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
                                       contest__participation__virtual=0).update(locked_after=locked_after)
 
     def get_urls(self):
+        staff = self.admin_site.admin_view
         return [
-            path('rate/all/', self.rate_all_view, name='judge_contest_rate_all'),
-            path('<int:id>/rate/', self.rate_view, name='judge_contest_rate'),
-            path('<int:contest_id>/rejudge/<int:problem_id>/', self.rejudge_view, name='judge_contest_rejudge'),
-            path('<int:contest_id>/rescore/<int:problem_id>/', self.rescore_view, name='judge_contest_rescore'),
-            path('<int:contest_id>/resend/<int:announcement_id>/', self.resend_view, name='judge_contest_resend'),
+            path('rate/all/', staff(self.rate_all_view), name='judge_contest_rate_all'),
+            path('<int:id>/rate/', staff(self.rate_view), name='judge_contest_rate'),
+            path('<int:contest_id>/rejudge/<int:problem_id>/', staff(self.rejudge_view), name='judge_contest_rejudge'),
+            path('<int:contest_id>/rescore/<int:problem_id>/', staff(self.rescore_view), name='judge_contest_rescore'),
+            path('<int:contest_id>/resend/<int:announcement_id>/', staff(self.resend_view),
+                 name='judge_contest_resend'),
         ] + super(ContestAdmin, self).get_urls()
 
     @method_decorator(require_POST)
     def rejudge_view(self, request, contest_id, problem_id):
         contest = get_object_or_404(Contest, id=contest_id)
-        has_rejudge_perm = (
-            request.user.has_perm('judge.rejudge_submission') or
-            request.user.has_perm('judge.rejudge_submission_lot')
-        )
-        if not request.user.is_staff or not self.has_change_permission(request, contest) or not has_rejudge_perm:
+        if not self.has_change_permission(request, contest) or not can_rejudge(request.user):
             raise PermissionDenied()
-        queryset = ContestSubmission.objects.filter(participation__contest_id=contest_id,
-                                                    problem_id=problem_id).select_related('submission')
+        queryset = Submission.objects.filter(contest__participation__contest_id=contest_id,
+                                             contest__problem_id=problem_id, source__isnull=False)
         rejudged_count = 0
-        for model in queryset:
-            if not model.submission.is_locked:
-                model.submission.judge(rejudge=True, rejudge_user=request.user)
+        for submission in apply_submission_filter(queryset).iterator():
+            if submission.judge(rejudge=True, rejudge_user=request.user):
                 rejudged_count += 1
-
-        self.message_user(request, ngettext('%d submission was successfully scheduled for rejudging.',
-                                            '%d submissions were successfully scheduled for rejudging.',
-                                            rejudged_count) % rejudged_count)
+            elif submission.status == 'IE':
+                self.message_user(request, _('The judge did not accept the submission. Rejudging stopped.'),
+                                  level=messages.ERROR)
+                break
+        else:
+            if not rejudged_count:
+                self.message_user(request, _('No submissions are eligible for rejudging.'), level=messages.WARNING)
+        if rejudged_count:
+            self.message_user(request, ngettext('%d submission was successfully scheduled for rejudging.',
+                                                '%d submissions were successfully scheduled for rejudging.',
+                                                rejudged_count) % rejudged_count)
         return HttpResponseRedirect(reverse('admin:judge_contest_change', args=(contest_id,)))
 
     @method_decorator(require_POST)
@@ -419,7 +467,7 @@ class ContestAdmin(NoBatchDeleteMixin, SortableAdminBase, VersionAdmin):
             raise Http404()
         with transaction.atomic():
             contest.rate()
-        return HttpResponseRedirect(request.META.get('HTTP_REFERER', reverse('admin:judge_contest_changelist')))
+        return HttpResponseRedirect(reverse('admin:judge_contest_change', args=(contest.pk,)))
 
     def get_form(self, request, obj=None, **kwargs):
         form = super(ContestAdmin, self).get_form(request, obj, **kwargs)

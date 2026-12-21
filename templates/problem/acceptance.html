@@ -1,0 +1,10 @@
+{# Only show 0% or 100% when the actual rate reaches that endpoint. #}
+{% macro acceptance_rate(value) -%}
+    {%- if 0 < value < 0.1 -%}
+        &lt;{{ 0.1|floatformat(1) }}%
+    {%- elif 99.9 < value < 100 -%}
+        &gt;{{ 99.9|floatformat(1) }}%
+    {%- else -%}
+        {{ value|floatformat(-1) }}%
+    {%- endif -%}
+{%- endmacro %}

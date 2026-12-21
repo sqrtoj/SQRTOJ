@@ -5,57 +5,7 @@
 {% endblock %}
 
 {% block js_media %}
-    {% compress js %}
-        <script src="{{ static('libs/clipboard/clipboard.js') }}"></script>
-        <script src="{{ static('libs/clipboard/tooltip.js') }}"></script>
-        <script type="text/javascript">
-            $(function () {
-                var info_float = $('.info-float');
-                if (info_float.length) {
-                    var container = $('#content-right');
-                    if (!featureTest('position', 'sticky')) {
-                        fix_div(info_float, 55);
-                        $(window).resize(function () {
-                            info_float.width(container.width());
-                        });
-                        info_float.width(container.width());
-                    }
-                }
-
-                window.add_code_copy_buttons = function ($container) {
-                    var copyAriaLabel = {{ _('Click to copy')|htmltojs }};
-                    $container.find('pre code').each(function () {
-                        var copyButton;
-                        $(this).parent().before($('<div>', {'class': 'copy-clipboard'})
-                            .append(copyButton = $('<button>', {
-                                'type': 'button',
-                                'class': 'btn-clipboard',
-                                'data-clipboard-text': $(this).text(),
-                                'title': copyAriaLabel,
-                                'aria-label': copyAriaLabel
-                            }).text({{ _('Copy')|htmltojs }})));
-
-                        $(copyButton.get(0)).on('mouseleave blur', function () {
-                            $(this).attr('class', 'btn-clipboard');
-                            $(this).attr('aria-label', copyAriaLabel);
-                        });
-
-                        var curClipboard = new Clipboard(copyButton.get(0));
-
-                        curClipboard.on('success', function (e) {
-                            e.clearSelection();
-                            showTooltip(e.trigger, {{ _('Copied!')|htmltojs }});
-                        });
-
-                        curClipboard.on('error', function (e) {
-                            showTooltip(e.trigger, fallbackMessage(e.action));
-                        });
-                    });
-                };
-                window.add_code_copy_buttons($(document));
-            });
-        </script>
-    {% endcompress %}
+    {% with samples=true %}{% include "copy-code.html" %}{% endwith %}
     {% block content_js_media %}{% endblock %}
 {% endblock %}
 
@@ -67,9 +17,7 @@
         <div id="content-left" class="split-common-content">
             <div class="content-description screen">
                 {% block description %}{% endblock %}
-                {% block description_end %}
-                    <hr>
-                {% endblock %}
+                {% block description_end %}{% endblock %}
                 {% block post_description_end %}{% endblock %}
             </div>
             {% block comments %}{% endblock %}

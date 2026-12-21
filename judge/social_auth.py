@@ -2,12 +2,14 @@ import re
 from operator import itemgetter
 
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import password_validation
 from django.contrib.auth.models import User
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils.translation import gettext_lazy as _
 from requests import HTTPError
 from reversion import revisions
 from social_core.backends.github import GithubOAuth2
@@ -51,16 +53,21 @@ def verify_email(backend, details, *args, **kwargs):
 
 
 class SocialPostAuthForm(forms.Form):
-    username = forms.RegexField(regex=re.compile(r'^\w+$', re.ASCII), max_length=30, label='Username',
-                                error_messages={'invalid': 'A username must contain letters, numbers, or underscores.'})
-    password = forms.CharField(label='Password', strip=False, widget=forms.PasswordInput(),
-                               help_text=password_validation.password_validators_help_text_html(),
+    username = forms.RegexField(
+        regex=re.compile(r'^\w+$', re.ASCII), max_length=30, label=_('Username'),
+        error_messages={'invalid': _('A username must contain letters, numbers, or underscores.')},
+    )
+    password = forms.CharField(label=_('Password'), strip=False, widget=forms.PasswordInput(),
                                validators=[password_validation.validate_password])
-    password_confirm = forms.CharField(label='Retype password', widget=forms.PasswordInput(), strip=False)
+    password_confirm = forms.CharField(label=_('Confirm password'), widget=forms.PasswordInput(), strip=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['password'].help_text = password_validation.password_validators_help_text_html()
 
     def clean_username(self):
         if User.objects.filter(username=self.cleaned_data['username']).exists():
-            raise forms.ValidationError('Sorry, the username is taken.')
+            raise forms.ValidationError(_('This username is already taken.'))
         return self.cleaned_data['username']
 
     def clean(self):
@@ -68,7 +75,17 @@ class SocialPostAuthForm(forms.Form):
         password = cleaned_data.get('password')
         password_confirm = cleaned_data.get('password_confirm')
         if password and password_confirm and password != password_confirm:
-            self.add_error('password_confirm', "Passwords didn't match")
+            self.add_error('password_confirm', _('The passwords do not match.'))
+
+
+class SocialProfileForm(ProfileForm):
+    # Only ask for choices that this step actually saves on the new profile.
+    test_site = None
+    newsletter = None
+
+    class Meta(ProfileForm.Meta):
+        fields = [field for field in ProfileForm.Meta.fields if field not in ('about', 'display_badge')]
+        widgets = {'organizations': forms.CheckboxSelectMultiple}
 
 
 @partial
@@ -83,7 +100,7 @@ def get_username_password(backend, user, username=None, *args, **kwargs):
         else:
             form = SocialPostAuthForm(initial={'username': username})
         return render(request, 'registration/username_select.html', {
-            'title': 'Set up your account', 'form': form,
+            'title': _('Set up your account'), 'form': form,
         })
 
 
@@ -101,9 +118,9 @@ def make_profile(backend, user, response, is_new=False, *args, **kwargs):
             profile = Profile(user=user)
             profile.language = Language.get_default_language()
             profile.save()
-            form = ProfileForm(instance=profile, user=user)
-        elif request.method == 'POST':
-            form = ProfileForm(backend.strategy.request_data(), instance=user.profile, user=user)
+            form = SocialProfileForm(instance=profile, user=user)
+        elif request.method == 'POST' and 'timezone' in request.POST:
+            form = SocialProfileForm(request.POST, instance=user.profile, user=user)
             if form.is_valid():
                 with revisions.create_revision(atomic=True):
                     form.save()
@@ -111,9 +128,9 @@ def make_profile(backend, user, response, is_new=False, *args, **kwargs):
                     revisions.set_comment('Updated on registration')
                     return
         else:
-            form = ProfileForm(instance=user.profile, user=user)
+            form = SocialProfileForm(instance=user.profile, user=user)
         return render(request, 'registration/profile_creation.html', {
-            'title': 'Create your profile', 'form': form,
+            'title': _('Create your profile'), 'form': form, 'TIMEZONE_MAP': settings.TIMEZONE_MAP,
         })
 
 

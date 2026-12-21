@@ -6,6 +6,7 @@ import markdown2
 from bleach.css_sanitizer import CSSSanitizer
 from bleach.sanitizer import Cleaner
 from django.conf import settings
+from django.utils.translation import gettext as _
 from lxml import html
 from lxml.etree import ParserError, XMLSyntaxError
 from markupsafe import Markup
@@ -214,6 +215,19 @@ def fragment_tree_to_str(tree):
     return html.tostring(tree, encoding='unicode')[len('<div>'):-len('</div>')]
 
 
+def convert_spoilers(tree):
+    # Keep both Markdown's >! syntax and imported HTML usable without JavaScript.
+    for quote in tree.iter('blockquote'):
+        if 'spoiler' not in quote.get('class', '').split():
+            continue
+        quote.tag = 'details'
+        label = html.Element('summary')
+        label.text = _('Hidden content')
+        label.tail = quote.text
+        quote.text = None
+        quote.insert(0, label)
+
+
 def inc_header(text, level):
     return HEADER_TAG_RE.sub(
         lambda x: '<' + x.group(1) + 'h' + str(min(int(x.group(2)) + level, 6)) + x.group(3) + '>',
@@ -245,7 +259,7 @@ def add_table_class(text):
 
 
 @registry.filter
-def markdown(text, style, math_engine=None, lazy_load=False, strip_paragraphs=False):
+def markdown(text, style, math_engine=None, lazy_load=False, strip_paragraphs=False, first_heading=None):
     text = _normalize_math_delimiters(text or '')
 
     styles = settings.MARKDOWN_STYLES.get(style, settings.MARKDOWN_DEFAULT_STYLE)
@@ -268,8 +282,15 @@ def markdown(text, style, math_engine=None, lazy_load=False, strip_paragraphs=Fa
 
     result = markdown2.markdown(text, safe_mode=safe_mode, extras=extras)
 
+    if 'spoiler' in result and '<blockquote' in result:
+        post_processors.append(convert_spoilers)
     result = add_table_class(result)
-    result = inc_header(result, 2)
+    if first_heading is None:
+        result = inc_header(result, 2)
+    else:
+        # Statements may start with either # or ##. Preserve relative depth below their page title.
+        levels = (int(tag.group(2)) for tag in HEADER_TAG_RE.finditer(result))
+        result = inc_header(result, first_heading - min(levels, default=first_heading))
 
     if post_processors or strip_paragraphs:
         tree = fragments_to_tree(result)

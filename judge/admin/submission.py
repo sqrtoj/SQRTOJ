@@ -3,14 +3,17 @@ from operator import itemgetter
 
 from django.conf import settings
 from django.contrib import admin, messages
+from django.contrib.admin.views.main import ChangeList
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import F, Q
+from django.forms import ModelForm
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
 from django.utils.decorators import method_decorator
 from django.utils.html import format_html
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext, gettext_lazy as _, ngettext, pgettext
 from django.views.decorators.http import require_POST
 from reversion.admin import VersionAdmin
@@ -18,11 +21,24 @@ from reversion.admin import VersionAdmin
 from django_ace import AceWidget
 from judge.models import ContestParticipation, ContestProblem, ContestSubmission, Profile, Submission, \
     SubmissionSource, SubmissionTestCase
+from judge.tasks.submission import apply_submission_filter
 from judge.utils.raw_sql import use_straight_join
+from judge.utils.submission_metrics import execution_time_ms, memory_mb, submission_points
+
+
+class SubmissionChangeList(ChangeList):
+    def get_filters_params(self, params=None):
+        filters = super().get_filters_params(params)
+        # A native select submits an empty string for "All". RelatedFieldListFilter expects an ID.
+        for field in ('language__id__exact', 'status', 'result'):
+            if filters.get(field) == '':
+                del filters[field]
+        return filters
 
 
 class SubmissionStatusFilter(admin.SimpleListFilter):
-    parameter_name = title = 'status'
+    parameter_name = 'status'
+    title = _('Status')
     __lookups = (('None', _('None')), ('NotDone', _('Not done')), ('EX', _('Exceptional'))) + Submission.STATUS
     __handles = set(map(itemgetter(0), Submission.STATUS))
 
@@ -41,7 +57,8 @@ class SubmissionStatusFilter(admin.SimpleListFilter):
 
 
 class SubmissionResultFilter(admin.SimpleListFilter):
-    parameter_name = title = 'result'
+    parameter_name = 'result'
+    title = _('Result')
     __lookups = (('None', _('None')), ('BAD', _('Unaccepted'))) + Submission.RESULT
     __handles = set(map(itemgetter(0), Submission.RESULT))
 
@@ -57,12 +74,30 @@ class SubmissionResultFilter(admin.SimpleListFilter):
             return queryset.filter(result=self.value())
 
 
+class SubmissionTestCaseForm(ModelForm):
+    class Meta:
+        labels = {
+            'status': _('Result'), 'time': _('Execution time (s)'), 'memory': _('Memory (KiB)'), 'points': _('Points'),
+        }
+
+
 class SubmissionTestCaseInline(admin.TabularInline):
-    fields = ('case', 'batch', 'status', 'time', 'memory', 'points', 'total')
-    readonly_fields = ('case', 'batch', 'total')
+    form = SubmissionTestCaseForm
+    verbose_name_plural = _('Test cases')
+    template = 'admin/existing_inline.html'
+    empty_message = _('No test results available.')
+    fields = ('case_number', 'status', 'time', 'memory', 'points', 'total')
+    readonly_fields = ('case_number', 'total')
     model = SubmissionTestCase
     can_delete = False
     max_num = 0
+
+    @admin.display(description=_('Case'))
+    def case_number(self, obj):
+        if obj.batch is None:
+            return f'#{obj.case}'
+        batch = gettext('Batch %(number)d') % {'number': obj.batch}
+        return format_html('#{} <small>{}</small>', obj.case, batch)
 
 
 class ContestSubmissionInline(admin.StackedInline):
@@ -78,24 +113,26 @@ class ContestSubmissionInline(admin.StackedInline):
         label = None
         if submission:
             if db_field.name == 'participation':
-                kwargs['queryset'] = ContestParticipation.objects.filter(user=submission.user,
-                                                                         contest__problems=submission.problem) \
-                    .only('id', 'contest__name', 'virtual')
+                kwargs['queryset'] = ContestParticipation.objects.filter(
+                    user=submission.user, contest__problems=submission.problem,
+                ).select_related('contest').only('id', 'contest__key', 'contest__name', 'virtual')
 
                 def _label(obj):
+                    key = obj.contest.key
                     if obj.spectate:
-                        return gettext('%s (spectating)') % obj.contest.name
-                    if obj.virtual:
-                        return gettext('%s (virtual %d)') % (obj.contest.name, obj.virtual)
-                    return obj.contest.name
+                        key = gettext('%s (spectating)') % key
+                    elif obj.virtual:
+                        key = gettext('%s (virtual %d)') % (key, obj.virtual)
+                    return key if obj.contest.key == obj.contest.name else f'{key} · {obj.contest.name}'
                 label = _label
             elif db_field.name == 'problem':
-                kwargs['queryset'] = ContestProblem.objects.filter(problem=submission.problem) \
-                    .only('id', 'problem__name', 'contest__name')
+                kwargs['queryset'] = ContestProblem.objects.filter(
+                    problem=submission.problem,
+                ).select_related('contest').only('id', 'contest__key')
 
                 def _label(obj):
                     return pgettext('contest problem', '%(problem)s in %(contest)s') % {
-                        'problem': obj.problem.name, 'contest': obj.contest.name,
+                        'problem': submission.problem.code, 'contest': obj.contest.key,
                     }
                 label = _label
         field = super(ContestSubmissionInline, self).formfield_for_dbfield(db_field, **kwargs)
@@ -107,6 +144,7 @@ class ContestSubmissionInline(admin.StackedInline):
 class SubmissionSourceInline(admin.StackedInline):
     fields = ('source',)
     model = SubmissionSource
+    verbose_name = _('Source code')
     can_delete = False
     extra = 0
 
@@ -117,18 +155,48 @@ class SubmissionSourceInline(admin.StackedInline):
         return super().get_formset(request, obj, **kwargs)
 
 
+class SubmissionAdminForm(ModelForm):
+    class Meta:
+        labels = {
+            'user': _('User'), 'problem': _('Problem'),
+            'time': _('Execution time (s)'), 'memory': _('Memory (KiB)'),
+        }
+
+
 class SubmissionAdmin(VersionAdmin):
+    form = SubmissionAdminForm
+    change_list_template = 'admin/judge/submission/change_list.html'
     readonly_fields = ('user', 'problem', 'date', 'judged_date')
     fields = ('user', 'problem', 'date', 'judged_date', 'locked_after', 'time', 'memory', 'points', 'language',
               'status', 'result', 'case_points', 'case_total', 'judged_on', 'error')
     actions = ('judge', 'recalculate_score')
     list_display = ('id', 'problem_code', 'problem_name', 'user_column', 'execution_time', 'pretty_memory',
-                    'points', 'language_column', 'status', 'result', 'judge_column')
+                    'score', 'language_column', 'status', 'verdict', 'judge_column')
     list_filter = ('language', SubmissionStatusFilter, SubmissionResultFilter)
     search_fields = ('problem__code', 'problem__name', 'user__user__username')
     actions_on_top = True
-    actions_on_bottom = True
     inlines = [SubmissionSourceInline, SubmissionTestCaseInline, ContestSubmissionInline]
+
+    def get_action_choices(self, request, default_choices=None):
+        if default_choices is None:
+            default_choices = [('', _('Choose an action'))]
+        return super().get_action_choices(request, default_choices)
+
+    def get_changelist(self, request, **kwargs):
+        return SubmissionChangeList
+
+    def get_list_display(self, request):
+        fields = super().get_list_display(request)
+        if request.user.has_perms(('judge.edit_own_problem', 'judge.rejudge_submission')):
+            return fields
+        return [field for field in fields if field != 'judge_column']
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        if not request.user.has_perms(('judge.edit_own_problem', 'judge.rejudge_submission')):
+            actions.pop('judge', None)
+            actions.pop('recalculate_score', None)
+        return actions
 
     def get_readonly_fields(self, request, obj=None):
         fields = self.readonly_fields
@@ -139,8 +207,8 @@ class SubmissionAdmin(VersionAdmin):
     def get_queryset(self, request):
         queryset = Submission.objects.select_related('problem', 'user__user', 'language').only(
             'problem__code', 'problem__name', 'user__user__username', 'language__name',
-            'time', 'memory', 'points', 'status', 'result',
-        )
+            'time', 'memory', 'points', 'status', 'result', 'locked_after', 'case_points', 'case_total',
+        ).annotate(source_id=F('source__pk'))
         use_straight_join(queryset)
         if not request.user.has_perm('judge.edit_all_problem'):
             id = request.profile.id
@@ -162,7 +230,7 @@ class SubmissionAdmin(VersionAdmin):
 
     @admin.display(description=_('Rejudge the selected submissions'))
     def judge(self, request, queryset):
-        if not request.user.has_perm('judge.rejudge_submission') or not request.user.has_perm('judge.edit_own_problem'):
+        if not request.user.has_perms(('judge.edit_own_problem', 'judge.rejudge_submission')):
             self.message_user(request, gettext('You do not have the permission to rejudge submissions.'),
                               level=messages.ERROR)
             return
@@ -173,11 +241,21 @@ class SubmissionAdmin(VersionAdmin):
                               level=messages.ERROR)
             return
         if not request.user.has_perm('judge.edit_all_problem'):
-            id = request.profile.id
-            queryset = queryset.filter(Q(problem__authors__id=id) | Q(problem__curators__id=id))
-        judged = len(queryset)
-        for model in queryset:
-            model.judge(rejudge=True, batch_rejudge=True, rejudge_user=request.user)
+            queryset = queryset.filter(Q(problem__authors=request.profile) |
+                                       Q(problem__curators=request.profile)).distinct()
+        judged = 0
+        for submission in apply_submission_filter(queryset.filter(source__isnull=False)).iterator():
+            if submission.judge(rejudge=True, batch_rejudge=True, rejudge_user=request.user):
+                judged += 1
+            elif submission.status == 'IE':
+                self.message_user(request, gettext('The judge did not accept the submission. Rejudging stopped.'),
+                                  level=messages.ERROR)
+                if not judged:
+                    return
+                break
+        if not judged:
+            self.message_user(request, gettext('No submissions are eligible for rejudging.'), level=messages.WARNING)
+            return
         self.message_user(request, ngettext('%d submission was successfully scheduled for rejudging.',
                                             '%d submissions were successfully scheduled for rejudging.',
                                             judged) % judged)
@@ -225,42 +303,69 @@ class SubmissionAdmin(VersionAdmin):
 
     @admin.display(description=_('time'), ordering='time')
     def execution_time(self, obj):
-        return round(obj.time, 2) if obj.time is not None else 'None'
+        return execution_time_ms(obj.time)
 
     @admin.display(description=_('memory'), ordering='memory')
     def pretty_memory(self, obj):
-        memory = obj.memory
-        if memory is None:
-            return gettext('None')
-        if memory < 1000:
-            return gettext('%d KB') % memory
-        else:
-            return gettext('%.2f MB') % (memory / 1024)
+        return memory_mb(obj.memory)
+
+    @admin.display(description=_('Points'), ordering='points')
+    def score(self, obj):
+        return submission_points(obj.points)
+
+    @admin.display(description=_('Result'), ordering='result')
+    def verdict(self, obj):
+        outcome = obj.display_outcome
+        partial = outcome == '_AC'
+        if outcome in Submission.IN_PROGRESS_GRADING_STATUS or outcome == 'D':
+            return '—'
+        label = _('Partial score') if partial else Submission.USER_DISPLAY_CODES.get(outcome, outcome)
+        if not obj.has_case_score:
+            return label
+        return format_html(
+            '<span class="verdict" title="{}"><strong>{}</strong><span class="staff-sr-only">{}</span>'
+            '<span class="score">{} / {}</span></span>',
+            label, 'PA' if partial else outcome, label, submission_points(obj.case_points),
+            submission_points(obj.case_total),
+        )
 
     @admin.display(description=_('language'), ordering='language__name')
     def language_column(self, obj):
         return obj.language.name
 
-    @admin.display(description='')
+    @admin.display(description=_('Actions'))
     def judge_column(self, obj):
         if obj.is_locked:
-            return format_html('<input type="button" disabled value="{0}"/>', _('Locked'))
-        else:
-            return format_html('<input type="button" value="{0}" onclick="location.href=\'{1}\'"/>', _('Rejudge'),
-                               reverse('admin:judge_submission_rejudge', args=(obj.id,)))
+            return _('Locked')
+        if not obj.source_id:
+            return _('Source unavailable')
+        if not obj.is_graded:
+            return '—'
+        return format_html(
+            '<button type="submit" form="empty-action-form" formaction="{}" class="rejudge-button" '
+            'aria-label="{} #{}" data-confirm="{}">{}</button>',
+            reverse('admin:judge_submission_rejudge', args=(obj.id,)), _('Rejudge'), obj.id,
+            _('Are you sure you want to rejudge?'), _('Rejudge'),
+        )
 
     def get_urls(self):
         return [
-            path('<int:id>/judge/', self.judge_view, name='judge_submission_rejudge'),
+            path('<int:id>/judge/', self.admin_site.admin_view(self.judge_view), name='judge_submission_rejudge'),
         ] + super(SubmissionAdmin, self).get_urls()
 
     @method_decorator(require_POST)
     def judge_view(self, request, id):
-        if not request.user.has_perm('judge.rejudge_submission') or not request.user.has_perm('judge.edit_own_problem'):
+        if not request.user.has_perms(('judge.edit_own_problem', 'judge.rejudge_submission')):
             raise PermissionDenied()
-        submission = get_object_or_404(Submission, id=id)
-        if not request.user.has_perm('judge.edit_all_problem') and \
-                not submission.problem.is_editor(request.profile):
-            raise PermissionDenied()
-        submission.judge(rejudge=True, rejudge_user=request.user)
-        return HttpResponseRedirect(request.META.get('HTTP_REFERER', '/'))
+        submission = get_object_or_404(self.get_queryset(request), id=id)
+        if submission.is_locked or not submission.source_id or not submission.is_graded:
+            self.message_user(request, gettext('This submission cannot be rejudged right now.'), level=messages.ERROR)
+        elif not submission.judge(rejudge=True, rejudge_user=request.user):
+            self.message_user(request, gettext('The judge did not accept the submission. Rejudging stopped.'),
+                              level=messages.ERROR)
+        else:
+            self.message_user(request, gettext('Submission #%(id)s was queued for rejudging.') % {'id': id})
+        destination = request.META.get('HTTP_REFERER', '')
+        if not url_has_allowed_host_and_scheme(destination, {request.get_host()}, require_https=request.is_secure()):
+            destination = reverse('admin:judge_submission_changelist')
+        return HttpResponseRedirect(destination)

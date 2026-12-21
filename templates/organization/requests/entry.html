@@ -1,0 +1,11 @@
+{% macro request_summary(entry, detail=false, summary=false) %}
+    <header class="request-header">
+        {{ link_user(entry.user) }}
+        <time datetime="{{ entry.time.isoformat() }}">{{ entry.time|date(_("M j, Y, G:i")) }}</time>
+        {% if detail or summary %}<strong>{{ entry.get_state_display() }}</strong>{% endif %}
+        {% if not detail %}
+            <a href="{{ url('request_organization_detail', entry.organization.slug, entry.id) }}" aria-label="{{ _('Details') }} · {{ entry.user.user.username }}">{{ _('Details') }}</a>
+        {% endif %}
+    </header>
+    <p class="request-reason">{{ entry.reason|truncatechars(240) if summary else entry.reason }}</p>
+{% endmacro %}

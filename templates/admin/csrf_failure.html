@@ -1,0 +1,7 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block breadcrumbs %}{% endblock %}
+{% block content %}
+    <p class="errornote">{% trans "We could not verify this request. Go back and copy any unsaved changes before reloading the form." %}</p>
+    <a class="button" href="{% url 'admin:index' %}">{% trans "Back to administration" %}</a>
+{% endblock %}

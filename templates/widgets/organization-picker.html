@@ -1,0 +1,19 @@
+<div class="organization-picker" data-position="{{ _('Position') }}">
+    {{ select }}
+    <div class="organization-choices" role="group" aria-label="{{ _('Organizations') }}" hidden>
+        <input type="search" autocomplete="off" aria-label="{{ _('Search organizations') }}"
+               placeholder="{{ _('Search organizations') }}">
+        <ul tabindex="-1"></ul>
+        <p role="status" class="help" hidden>{{ _('No matches') }}</p>
+        <button type="button" class="show-more" hidden>{{ _('Show more organizations') }}</button>
+        <button type="button" class="clear-search" hidden>{{ _('Clear search') }}</button>
+        <span class="organization-position" role="status"></span>
+        <template>
+            <li>
+                <label><input type="checkbox"> <span></span></label>
+                <button type="button" data-step="-1" aria-label="{{ _('Move up') }}">↑</button>
+                <button type="button" data-step="1" aria-label="{{ _('Move down') }}">↓</button>
+            </li>
+        </template>
+    </div>
+</div>

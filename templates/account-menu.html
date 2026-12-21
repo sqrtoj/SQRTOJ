@@ -1,0 +1,59 @@
+<div id="user-links">
+    {% include "theme-toggle.html" %}
+    {% set vietnamese = request.LANGUAGE_CODE == 'vi' %}
+    <form id="set_language"{% if private_page|default(false) %} data-private{% endif %} action="{{ url('set_language') }}" method="post">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ url('home') if private_page|default(false) else request.get_full_path() }}">
+        <button type="submit" name="language" value="{{ 'en' if vietnamese else 'vi' }}"
+                title="{{ _('Switch language to English') if vietnamese else _('Switch language to Vietnamese') }}">
+            <span class="language-code">{{ 'EN' if vietnamese else 'VI' }}</span>
+            <span class="visually-hidden">{{ _('Switch language to English') if vietnamese else _('Switch language to Vietnamese') }}</span>
+        </button>
+    </form>
+    {% if request.user.is_authenticated %}
+        {% set account_name = request.user.first_name or request.profile.display_name or request.user.username %}
+        <button id="user-menu-toggle" type="button" aria-controls="user-menu" aria-expanded="false"
+                aria-label="{{ account_name }} · {{ _('Account menu') }}">
+            {% if request.user.email %}<img src="{{ gravatar(request.profile, 64) }}" height="32" width="32" alt="">{% endif %}
+            <span class="nav-initial" data-initial="{{ account_name|first|upper }}" aria-hidden="true"{% if request.user.email %} hidden{% endif %}></span>
+            <span class="nav-username {{ request.profile.css_class }}">{{ account_name }}</span>
+            {{ icon('down', 16) }}
+        </button>
+        <ul id="user-menu">
+            <li><a href="{{ url('user_page') }}">{{ _('Profile') }}</a></li>
+            {% if not request.in_contest and not org %}
+                <li><a href="{{ url('all_user_submissions', request.user.username) }}">{{ _('My submissions') }}</a></li>
+                <li><a href="{{ url('problem_list') }}?progress=attempted">{{ _('In progress') }}</a></li>
+                {% if not request.official_contest_mode %}
+                    <li><a href="{{ url('problem_list') }}?saved=1">{{ _('Saved problems') }}</a></li>
+                    <li><a href="{{ url('user_blog', request.user.username) }}">{{ _('My blog') }}</a></li>
+                {% endif %}
+                <li><a href="{{ url('organization_list') }}">{{ _('Organizations') }}</a></li>
+                <li><a href="{{ url('ticket_list') }}?own=1">{{ _('Tickets') }}</a></li>
+                {% if perms.judge.add_problem %}
+                    <li><a href="{{ url('problem_create') }}">{{ _('Create new problem') }}</a></li>
+                {% elif perms.judge.suggest_new_problem %}
+                    <li><a href="{{ url('problem_suggest') }}">{{ _('Suggest new problem') }}</a></li>
+                {% endif %}
+            {% endif %}
+            {% include "compact-toggle.html" %}
+            <li><a href="{{ url('user_edit_profile') }}">{{ _('Settings') }}</a></li>
+            {% if request.user.is_staff %}
+                <li><a href="{{ url('admin:index') }}">{{ _('Admin') }}</a></li>
+            {% endif %}
+            {% if request.user.is_impersonate %}
+                <li><a href="{{ url('impersonate-stop') }}">{{ _('Stop impersonating') }}</a></li>
+            {% else %}
+                <li>
+                    <form action="{{ url('auth_logout') }}" method="post">
+                        {% csrf_token %}
+                        <button type="submit">{{ _('Log out') }}</button>
+                    </form>
+                </li>
+            {% endif %}
+        </ul>
+    {% else %}
+        <a href="{{ url('auth_login') }}{% if not private_page|default(false) %}?next={{ LOGIN_RETURN_PATH|urlencode }}{% endif %}">{{ _('Log in') }}</a>
+        <a class="anon-signup" href="{{ url('registration_register') }}">{{ _('Sign up') }}</a>
+    {% endif %}
+</div>

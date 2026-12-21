@@ -24,6 +24,8 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
         }
     }
 
+    var connection = new Event();
+    var retry_delay = 1000;
     var poll_retry_timeout = null;
     var reconnect_timeout = null;
     var filter_timeout = null;
@@ -123,6 +125,11 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
             return;
         }
         clear_reconnect_timer();
+        window.removeEventListener('online', init_websocket);
+        if (!navigator.onLine) {
+            window.addEventListener('online', init_websocket, {once: true});
+            return;
+        }
         receiver.websocket = new WebSocket(websocket_path);
         receiver.websocket.onopen = function () {
             receiver.websocket.send(JSON.stringify({
@@ -131,6 +138,8 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
             }));
             clear_filter_timer();
             send_websocket_filters();
+            retry_delay = 1000;
+            connection.fire(true);
         };
         receiver.websocket.onmessage = function (event) {
             try {
@@ -142,12 +151,13 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
             receiver.websocket = null;
             clear_filter_timer();
             clear_reconnect_timer();
+            if (!is_closed) connection.fire(false);
             if (receiver.auto_reconnect && !is_closed) {
-                console.log('Lost websocket connection! Attempt reconnecting in 1 second...');
                 reconnect_timeout = setTimeout(function () {
                     reconnect_timeout = null;
                     init_websocket();
-                }, 1000);
+                }, retry_delay);
+                retry_delay = Math.min(retry_delay * 2, 30000);
             } else if (!is_closed && event.code !== 1000) {
                 receiver.dispatch(onwsclose_secret, event);
             }
@@ -188,6 +198,7 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
 
     this.close = function () {
         is_closed = true;
+        window.removeEventListener('online', init_websocket);
         this.auto_reconnect = false;
         clear_filter_timer();
         clear_reconnect_timer();
@@ -221,6 +232,10 @@ function WSEventDispatcher(websocket_path, polling_base, last_msg) {
             set_filters();
         }
         this.events[event_name].registerCallback(callback);
+    };
+
+    this.onconnectionchange = function (callback) {
+        connection.registerCallback(callback);
     };
 
     this.onwsclose = function (callback) {

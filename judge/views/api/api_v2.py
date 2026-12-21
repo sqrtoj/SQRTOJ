@@ -17,7 +17,8 @@ from judge.models.problem import ProblemTestcaseResultAccess
 from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.problems import user_editable_ids
 from judge.utils.raw_sql import join_sql_subquery, use_straight_join
-from judge.views.submission import get_visible_submission_contest_ids, group_test_cases
+from judge.utils.submission_visibility import get_visible_submission_contest_ids
+from judge.views.submission import group_test_cases
 
 
 class BaseSimpleFilter:
@@ -781,7 +782,7 @@ class APISubmissionDetail(APILoginRequiredMixin, APIDetailView):
 
         cases = []
         if can_view_testcase or can_view_batch:
-            for batch in group_test_cases(submission.test_cases.order_by('case'))[0]:
+            for batch in group_test_cases(submission.test_cases.order_by('case')):
                 if can_view_testcase:
                     batch_cases = [
                         {
