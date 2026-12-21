@@ -35,6 +35,8 @@ submission list and recovering a filtered view after a connection gap.
 copying judge feedback and recovering an interrupted result.
 [Review 37](40-compiler-navigation.md) covers opening compiler diagnostics
 in the source reader and correcting code in a resubmission.
+[Review 38](41-contest-statistics.md) covers comparing problems and languages
+and opening the submissions behind a contest statistic.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

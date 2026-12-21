@@ -172,6 +172,10 @@ for (const engine of [chromium, firefox]) {
         <script src="/libs/jquery-3.4.1.min.js"></script>
         <script>window.register_time = () => {};</script>
         <script defer src="/ranking.js"></script><script defer src="/user-search.js"></script>
+        <body class="in-contest">
+        <nav id="navigation"><div id="nav-container"></div></nav>
+        <nav id="contest-info"><a href="#">Round</a></nav>
+        <aside id="contest-updates" hidden><details><summary>Announcement</summary></details></aside>
         <div data-frozen-warning hidden></div>
         <form id="user-search" data-local data-missing="No match">
           <input id="search-handle" name="handle" type="search" required><button>Find</button>
@@ -203,6 +207,16 @@ for (const engine of [chromium, firefox]) {
       return link === document.activeElement && box.top > 0 && box.bottom < innerHeight;
     }));
     assert.equal(await region.evaluate((area) => area.scrollLeft), 0);
+    // The live banner can appear or be dismissed while the wide board is scrolled.
+    for (const hidden of [false, true]) {
+      await page.locator("#contest-updates").evaluate((banner, hidden) => { banner.hidden = hidden; }, hidden);
+      await page.waitForFunction(() => {
+        const banner = document.querySelector("#contest-updates:not([hidden])") || document.querySelector("#contest-info");
+        const table = document.querySelector("#ranking-table");
+        const gap = table.tHead.getBoundingClientRect().top - banner.getBoundingClientRect().bottom;
+        return gap >= 0 && gap <= table.clientTop + 1;
+      });
+    }
     const [download] = await Promise.all([page.waitForEvent("download"), page.locator("[data-export]").click()]);
     const csv = readFileSync(await download.path(), "utf8");
     assert(csv.includes('"participant30","","50 · 1 pending submission"'));

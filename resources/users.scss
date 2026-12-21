@@ -205,17 +205,15 @@ span.organization { font-size: var(--text-xs); }
 .member-list .users-table {
     @media (min-height: 32rem) {
         @container members (min-width: 18rem) {
-            --ranking-offset: var(--nav-height);
-            .in-contest & { --ranking-offset: calc(var(--nav-height) + var(--target)); }
             thead {
                 position: sticky;
-                top: var(--ranking-offset);
+                top: var(--sticky-inset);
                 z-index: 1;
                 background: var(--color-canvas);
                 box-shadow: 0 -1px var(--color-rule);
             }
             tbody :is(a, button, tr) {
-                scroll-margin-block-start: calc(var(--ranking-offset) + var(--target) + var(--space-2));
+                scroll-margin-block-start: calc(var(--nav-height) + var(--target) + var(--space-2));
             }
         }
     }

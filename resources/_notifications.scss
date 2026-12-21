@@ -49,10 +49,6 @@
     a { width: fit-content; color: var(--color-accent); }
 }
 
-.in-contest:has(#contest-updates:not([hidden])) :is(:focus, :target) {
-    scroll-margin-block-start: calc(2 * var(--target));
-}
-
 #verdict-notice {
     position: fixed;
     z-index: var(--z-toast);

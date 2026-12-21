@@ -3,7 +3,13 @@
 @import "vars";
 
 html {
-    scroll-padding-top: calc(var(--nav-height) + var(--space-4));
+    // Chromium checks viewport padding before considering the focused link's margin.
+    --sticky-inset: var(--nav-height);
+    &:has(> body.in-contest) { --sticky-inset: calc(var(--nav-height) + var(--target)); }
+    &:has(> body.in-contest > #contest-updates:not([hidden])) {
+        --sticky-inset: calc(var(--nav-height) + 2 * var(--target));
+    }
+    scroll-padding-top: calc(var(--sticky-inset) + var(--space-4));
     @media (min-width: 761px) { scrollbar-gutter: stable; }
     font-synthesis-weight: none;
 }
@@ -264,8 +270,9 @@ h1 .user-link:not(:hover, :focus-visible) { text-decoration: none; }
     font-weight: var(--weight-bold);
 }
 
-.in-contest :target, .in-contest :focus {
-    scroll-margin-block-start: var(--target);
+@supports not selector(:has(*)) {
+    .in-contest { --sticky-inset: calc(var(--nav-height) + var(--target)); }
+    .in-contest :is(:target, :focus) { scroll-margin-block-start: var(--target); }
 }
 
 .title-line-action {

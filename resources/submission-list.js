@@ -8,11 +8,11 @@
     var day = form.elements.date;
     var dayPanel = day.closest('.submission-day');
     var narrow = window.matchMedia('(max-width: 1120px)');
-    var unavailable = new Set(Array.from(form.querySelectorAll('input[type=hidden]'), function (item) {
+    var unavailable = new Set(Array.from(form.querySelectorAll('input[type=hidden]:not([name=stats_order])'), function (item) {
         return item.name;
     }));
     function updateCounts() {
-        if (dayPanel) dayPanel.toggleAttribute('data-selected', Boolean(day.value));
+        if (dayPanel) dayPanel.toggleAttribute('data-selected', Boolean(day.value || form.elements.since?.checked));
         if (toggle) {
             var count = facets.querySelectorAll('input:checked, option:checked:not([value=""])').length + unavailable.size;
             if (day.value || day.hasAttribute('aria-invalid')) count++;

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% set page_styles = ['contest'] %}
+{% from "ui-icons.html" import icon, sort_icon %}
 
 {% block title_row %}
     {% set tab = 'stats' %}
@@ -8,78 +9,127 @@
 
 {% block js_media %}{% include "contest/media-js.html" %}{% endblock %}
 
-{% macro rate(accepted, total) %}
-    {% if total %}
-        {% set percent = 100 * accepted / total %}
-        <span class="acceptance">
-            <meter aria-hidden="true" min="0" max="100" value="{{ percent }}"></meter>
-            {{ percent|floatformat(1) }}%
-        </span>
-    {% else %}—{% endif %}
+{% macro heading(text, field, sortable) -%}
+    {% set direction = sort_order[field] if sortable else '' %}
+    <th scope="col" role="columnheader" class="stat-{{ field }}"{% if direction %} aria-sort="{{ direction }}"{% endif %}>
+        {% if sortable %}
+            <a href="{{ sort_links[field] }}#problem-stats">
+                <span class="visually-hidden">{{ _('Sort by') }} </span>{{ text }}
+                {% if direction %}{{ sort_icon(direction) }}{% else %}<i class="fa fa-sort" aria-hidden="true"></i>{% endif %}
+            </a>
+        {% else %}
+            {{ text }}
+        {% endif %}
+    </th>
+{%- endmacro %}
+
+{% macro count_cell(row, code, label, value, href) -%}
+    <td role="cell" class="stat-count{% if code not in ('total', 'AC', 'PENDING') %} stat-extra{% endif %}{% if not value %} is-zero{% endif %}" data-verdict="{{ code }}">
+        {% if value %}
+            <a href="{{ href }}" aria-label="{{ label }} {{ value }} · {% if row.label %}{{ row.label }} · {% endif %}{{ row.name }}">
+                <span class="stat-label">{{ label }}</span> {{ value }}
+            </a>
+        {% else %}
+            <span class="stat-label" aria-hidden="true">{{ label }}</span> 0
+        {% endif %}
+    </td>
+{%- endmacro %}
+
+{% macro stats_row(row, overall=false) %}
+    <tr role="row"{% if overall %} class="stats-total"{% endif %}>
+        <th scope="row" role="rowheader">
+            <div class="stat-name">
+                {% if row.label %}<span>{{ row.label }}</span>{% endif %}
+                {% if row.statement %}<a href="{{ row.statement }}">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %}
+            </div>
+        </th>
+        <td role="cell" class="stat-rate">
+            {% if row.total %}
+                <span class="acceptance">
+                    <meter aria-hidden="true" min="0" max="{{ row.total }}" value="{{ row.accepted }}"></meter>
+                    {{ row.rate|floatformat(1) }}%<span class="stat-label" aria-hidden="true">AC</span>
+                </span>
+            {% else %}
+                <span aria-hidden="true">—</span><span class="visually-hidden">{{ _('No submissions') }}</span>
+            {% endif %}
+        </td>
+        {{ count_cell(row, 'total', _('Total'), row.total, row.href) }}
+        {% for column in columns %}
+            {% set entry = row.categories[column.code] %}
+            {{ count_cell(row, entry.code, label_for(entry), entry.count, entry.href) }}
+        {% endfor %}
+    </tr>
+{% endmacro %}
+
+{% macro label_for(entry) -%}
+    {{ _(entry.name) if entry.code in ('PENDING', 'OTHER') else entry.code }}
+{%- endmacro %}
+
+{% macro breakdown(rows, key, problems=false) %}
+    <table class="table contest-breakdown" role="table" aria-labelledby="{{ key }}-stats">
+        <thead role="rowgroup">
+            <tr role="row">
+                {{ heading(_('Problem') if problems else _('Language'), 'problem', problems) }}
+                {{ heading(_('%% AC'), 'rate', problems) }}
+                {{ heading(_('Total'), 'total', problems) }}
+                {% for column in columns %}
+                    {% if column.code == 'PENDING' %}
+                        {{ heading(label_for(column), 'pending', problems) }}
+                    {% else %}
+                        <th scope="col" role="columnheader" class="{{ 'stat-ac' if column.code == 'AC' else 'stat-extra' }}">
+                            <abbr title="{{ _(column.name) }}">{{ label_for(column) }}</abbr>
+                        </th>
+                    {% endif %}
+                {% endfor %}
+            </tr>
+        </thead>
+        <tbody role="rowgroup">
+            {% if problems or not problem_stats %}{{ stats_row(summary, true) }}{% endif %}
+            {% for row in rows %}{{ stats_row(row) }}{% endfor %}
+        </tbody>
+    </table>
 {% endmacro %}
 
 {% block body %}
     {% if language_stats %}
         <div class="contest-stats">
             {% if problem_stats %}
-            <section>
-                <h2 id="problem-stats">{{ _('Problem Status Distribution') }}</h2>
-                <div class="h-scrollable-table" data-scrollable role="region" aria-labelledby="problem-stats" tabindex="0">
-                    <table class="table" aria-labelledby="problem-stats">
-                        <thead>
-                            <tr>
-                                <th scope="col">{{ _('Problem') }}</th>
-                                <th scope="col">{{ _('Total') }}</th>
-                                <th scope="col">{{ _('%% AC') }}</th>
-                                {% for category in problem_stats[0].categories %}
-                                    <th scope="col"><abbr title="{{ _(category.name) }}">{{ category.code }}</abbr></th>
-                                {% endfor %}
-                                {% if has_short_circuits %}<th scope="col"><abbr title="{{ _('Short Circuited') }}">SC</abbr></th>{% endif %}
-                                <th scope="col">{{ _('Pending') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for row in problem_stats %}
-                                <tr>
-                                    <th scope="row">{{ row.name }}</th>
-                                    <td>{{ row.total }}</td>
-                                    <td>{{ rate(row.accepted, row.total) }}</td>
-                                    {% for category in row.categories %}<td>{{ category.count }}</td>{% endfor %}
-                                    {% if has_short_circuits %}<td>{{ row.short_circuited }}</td>{% endif %}
-                                    <td>{{ row.pending }}</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                <section>
+                    <div class="contest-section-head">
+                        <h2 id="problem-stats" tabindex="-1">{{ _('Problems') }}</h2>
+                        <a href="#language-stats">{{ _('Languages') }} {{ icon('down', 16) }}</a>
+                    </div>
+                    {{ breakdown(problem_stats, 'problem', true) }}
+                </section>
             {% endif %}
             <section>
-                <h2 id="language-stats">{{ _('Submissions by Language') }}</h2>
-                <div class="h-scrollable-table" data-scrollable role="region" aria-labelledby="language-stats" tabindex="0">
-                    <table class="table" aria-labelledby="language-stats">
-                        <thead>
-                            <tr>
-                                <th scope="col">{{ _('Language') }}</th>
-                                <th scope="col">{{ _('Total') }}</th>
-                                <th scope="col">{{ _('%% AC') }}</th>
-                                <th scope="col">AC</th>
-                                <th scope="col">{{ _('Pending') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for row in language_stats %}
-                                <tr>
-                                    <th scope="row">{{ row.language__name }}</th>
-                                    <td>{{ row.total }}</td>
-                                    <td>{{ rate(row.accepted, row.total) }}</td>
-                                    <td>{{ row.accepted }}</td>
-                                    <td>{{ row.pending }}</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+                <div class="contest-section-head">
+                    <h2 id="language-stats" tabindex="-1">{{ _('Languages') }}</h2>
+                    {% if problem_stats %}
+                        <a href="#problem-stats">{{ _('Problems') }} {{ icon('up', 16) }}</a>
+                    {% endif %}
                 </div>
+                {{ breakdown(language_stats, 'language') }}
+                <details class="stat-key">
+                    <summary>{{ _('Verdict codes') }}</summary>
+                    <dl>
+                        <div>
+                            <dt>{{ _('%% AC') }}</dt>
+                            <dd>{{ _('Full accepts divided by all submissions, including pending submissions.') }}</dd>
+                        </div>
+                        {% for column in columns %}
+                            <div>
+                                <dt>{{ label_for(column) }}</dt>
+                                <dd>
+                                    {% if column.code == 'OTHER' %}{{ _('Unclassified result') }}
+                                    {% elif column.code == 'PENDING' %}{{ _('Awaiting verdict') }} · {{ pending_statuses|join(', ') }}
+                                    {% else %}{{ _(column.name) }}{% if column.code == 'ERR' %} · {{ error_results|join(', ') }}{% endif %}
+                                    {% endif %}
+                                </dd>
+                            </div>
+                        {% endfor %}
+                    </dl>
+                </details>
             </section>
         </div>
     {% else %}

@@ -31,6 +31,9 @@ class RankedSubmissions(ProblemSubmissions):
             points = 'sub.points'
             constraint = ''
 
+        if self.since_start:
+            constraint += ' AND sub.date >= %s'
+            params.append(to_database_time(self.since_start))
         if self.day_bounds:
             constraint += ' AND sub.date >= %s AND sub.date < %s'
             params.extend(to_database_time(bound) for bound in self.day_bounds)

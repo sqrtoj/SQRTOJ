@@ -34,10 +34,8 @@
     nav a[aria-current] { box-shadow: inset 3px 0 var(--color-accent); color: var(--color-accent); }
     @media (min-width: 1000px) {
         position: sticky;
-        --editor-offset: var(--nav-height);
-        .in-contest & { --editor-offset: calc(var(--nav-height) + var(--target)); }
-        top: calc(var(--editor-offset) + var(--space-4));
-        max-height: calc(100vh - var(--editor-offset) - var(--space-6));
+        top: calc(var(--sticky-inset) + var(--space-4));
+        max-height: calc(100vh - var(--sticky-inset) - var(--space-6));
         overflow-y: auto;
     }
     @media (max-width: 999px) {

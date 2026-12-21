@@ -277,6 +277,66 @@ for (const engine of [chromium, firefox]) {
     }
   });
 
+  test(`contest totals reflow and stay visible on Tab and Shift+Tab in ${engine.name()}`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    await page.route("**/*", (route) => route.abort());
+    const count = (code) => `<td class="stat-count" data-verdict="${code}">
+      <a href="#results"><span class="stat-label">${code}</span> 123456</a></td>`;
+    const row = `<tr><th><div class="stat-name"><span>K</span><a href="#task">Dãy con tăng dài nhất</a></div></th>
+      <td class="stat-rate"><span class="acceptance">100,0%<span class="stat-label">AC</span></span></td>
+      ${count("total")}${count("AC")}${count("PENDING")}</tr>`;
+    await page.setContent(`<!doctype html><style>${styles.join("")}</style>
+      <nav id="navigation"><div id="nav-container"><a href="/">SQRTOJ</a></div></nav>
+      <div id="contest-info"><a href="#round">Round 42</a></div>
+      <aside id="contest-updates"><details><summary>Notice</summary></details></aside>
+      <main id="content"><div id="content-body">
+      <div class="contest-stats"><section><table class="table contest-breakdown">
+      <tbody>${row.repeat(48)}</tbody></table></section></div></div></main>`);
+    const tasks = page.locator(".stat-name a");
+    const layouts = [
+      [1440, 100], [1440, 100, "compact"], [1440, 100, "super-compact", "notice"],
+      [390, 100, null, "timer"], [390, 200, "compact", "notice"], [320, 200],
+    ];
+    for (const [width, scale, density, banner] of layouts) {
+      await page.setViewportSize({ width, height: 720 });
+      const inset = await page.evaluate(([size, density, banner]) => {
+        const root = document.documentElement;
+        root.style.fontSize = size + "%";
+        if (density) root.dataset.compact = density;
+        else delete root.dataset.compact;
+        document.body.classList.toggle("in-contest", Boolean(banner));
+        document.querySelector("#contest-info").hidden = !banner;
+        document.querySelector("#contest-updates").hidden = banner !== "notice";
+        return Math.max(...Array.from(document.querySelectorAll("#navigation, #contest-info, #contest-updates"),
+          (el) => el.getBoundingClientRect().bottom));
+      }, [scale, density, banner]);
+      assert(inset >= 48);
+      const table = page.locator(".contest-breakdown");
+      assert(await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollWidth <= innerWidth));
+      assert(await table.locator("td.stat-rate").first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        `Rate fits its column at ${width}px ${scale}%`);
+      assert.equal(await table.locator(".stat-rate .stat-label").first().isVisible(), width <= 390,
+        "Reflowed rates identify AC when the sortable headings no longer align with the counts");
+      for (const reverse of [false, true]) {
+        const target = tasks.nth(24);
+        const counts = page.locator("tr").nth(reverse ? 24 : 23).locator("td a");
+        await (reverse ? counts.first() : counts.last()).focus();
+        // Position the next task just under the navigation or partly below the viewport.
+        await target.evaluate((link, [inset, reverse]) => {
+          const box = link.getBoundingClientRect();
+          window.scrollBy(0, box.top - (reverse ? inset - 4 : innerHeight - box.height / 2));
+        }, [inset, reverse]);
+        await page.keyboard.press(reverse ? "Shift+Tab" : "Tab");
+        assert(await target.evaluate((link, inset) => {
+          const box = link.getBoundingClientRect();
+          return link.matches(":focus-visible") && box.top >= inset - 1 && box.bottom <= innerHeight + 1;
+        }, inset), `${width}px ${scale}% ${density || "default"} reverse=${reverse}`);
+      }
+    }
+  });
+
   test(`contest sections stay readable without scripting in ${engine.name()}`, async (t) => {
     const browser = await engine.launch();
     t.after(() => browser.close());

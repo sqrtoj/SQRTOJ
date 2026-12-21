@@ -1,5 +1,5 @@
 {% from "ui-icons.html" import icon %}
-{% from "submission/verdict.html" import result_name %}
+{% from "submission/verdict.html" import result_code, result_name %}
 {% set can_view, can_edit = submission_layout(submission, profile_id, request.user, completed_problem_ids, editor_problem_ids, tester_problem_ids) %}
 {% set show_resources = request.user.is_superuser or submission.problem.testcase_result_visibility_mode == 'A' %}
 {% set show_metrics = show_resources and submission.status == 'D' %}
@@ -30,7 +30,7 @@
         <td class="sub-main" role="cell">
             <div class="sub-problem">
                 <a class="name" href="{{ url('problem_detail', submission.problem.code) }}">{{ problem_name }} <code>({{ submission.problem.code }})</code></a>
-                {% if not request.in_contest and submission.contest_object_id %}
+                {% if not request.in_contest and not dynamic_contest_id and submission.contest_object_id %}
                     <a href="{{ url('contest_view', submission.contest_object.key) }}" class="submission-contest"
                        aria-label="{{ submission.contest_object.name }}" title="{{ submission.contest_object.name }}">
                         {{ icon('contest', 16) }}
@@ -49,7 +49,7 @@
             {% if can_view %}<span class="visually-hidden">{{ _('View submission') }} #{{ submission.id }} · </span>{% endif %}
             <span class="result-label">
                 {% if scored %}
-                    <span class="status">{{ 'PA' if outcome == '_AC' else submission.short_status }}</span>
+                    <span class="status">{{ result_code(outcome) }}</span>
                     <span class="visually-hidden">{{ verdict }}</span>
                     <span class="score">{{ submission.case_points|submission_points }} / {{ submission.case_total|submission_points }}</span>
                 {% else %}

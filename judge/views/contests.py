@@ -4,6 +4,7 @@ from collections import Counter, defaultdict, namedtuple
 from datetime import date, datetime, time, timedelta
 from functools import partial
 from operator import attrgetter, itemgetter
+from urllib.parse import urlencode
 
 from django import forms
 from django.conf import settings
@@ -40,16 +41,16 @@ from judge.contest_format import IOIContestFormat
 from judge.forms import ContestAnnouncementForm, ContestCloneForm, ContestDownloadDataForm, ContestForm, \
     ProposeContestProblemFormSet
 from judge.models import CombinedContestRanking, Contest, ContestAnnouncement, ContestMoss, ContestParticipation, \
-    ContestProblem, ContestSubmission, ContestTag, Organization, Problem, ProblemClarification, ProblemTranslation, \
-    Submission
+    ContestProblem, ContestSubmission, ContestTag, Language, Organization, Problem, ProblemClarification, \
+    ProblemTranslation, Submission
 from judge.tasks import on_new_contest, prepare_contest_data, rescore_contest, run_moss
 from judge.utils.celery import redirect_to_task_status
 from judge.utils.cms import parse_csv_ranking
 from judge.utils.file_cache import export_filename
 from judge.utils.opengraph import generate_opengraph
 from judge.utils.organization import organization_access
-from judge.utils.problems import _get_result_data, contest_attempted_ids, contest_completed_ids, user_attempted_ids, \
-    user_completed_ids
+from judge.utils.problems import ERROR_RESULTS, contest_attempted_ids, contest_completed_ids, result_data_from_counts, \
+    submission_outcome, user_attempted_ids, user_completed_ids
 from judge.utils.ranker import ranker
 from judge.utils.resolver import InvalidStandings, build_resolver_payload, build_resolver_standings, supports_resolver
 from judge.utils.views import DiggPaginatorMixin, DraftUpdateView, QueryStringSortMixin, SingleObjectFormView, \
@@ -910,40 +911,101 @@ class ContestICal(ContestListMixin, View):
         return cal.to_ical()
 
 
-class ContestStats(TitleMixin, ContestMixin, DetailView):
+class ContestStats(QueryStringSortMixin, TitleMixin, ContestMixin, DetailView):
     template_name = 'contest/stats.html'
+    all_sorts = ('problem', 'total', 'rate', 'pending')
+    default_sort = 'problem'
+    default_desc = ('total', 'rate', 'pending')
+    status_filters = {'AC': ('AC_ONLY',), 'ERR': ERROR_RESULTS, 'OTHER': ('UNCLASSIFIED',)}
 
     def get_title(self):
         return _('%s Statistics') % self.object.name
 
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
+    def get_content_title(self):
+        return self.object.name
 
+    def count_submissions(self):
+        # One snapshot for both tables, even when a run finishes during the request.
+        groups = Submission.objects.filter(contest_object=self.object, date__gte=self.object.start_time) \
+            .values('problem_id', 'language_id', outcome=submission_outcome()).annotate(total=Count('pk')).order_by()
+        total = Counter()
+        by_problem = defaultdict(Counter)
+        by_language = defaultdict(Counter)
+        for group in groups.iterator():
+            outcome, count = group['outcome'], group['total']
+            total[outcome] += count
+            by_problem[group['problem_id']][outcome] += count
+            by_language[group['language_id']][outcome] += count
+        return total, by_problem, by_language
+
+    @cached_property
+    def feed_url(self):
+        params = {'since': 'start'}
+        if self.order != self.default_sort:
+            params['stats_order'] = self.order
+        return reverse('contest_all_submissions', args=[self.object.key]) + '?' + urlencode(params)
+
+    def stats_row(self, name, counts, **filters):
+        data = result_data_from_counts(counts, split_short_circuits=True)
+        href = self.feed_url + ('&' + urlencode(filters) if filters else '')
+        categories = {entry['code']: entry for entry in data['categories']}
+        for code, category in categories.items():
+            if category['count']:
+                statuses = self.status_filters.get(code, (code,))
+                category['href'] = href + '&' + urlencode({'status': statuses}, doseq=True)
+        return {
+            'name': name, 'href': href, 'total': data['total'], 'categories': categories,
+            'accepted': counts['AC'], 'pending': counts['PENDING'],
+            'rate': 100 * counts['AC'] / data['total'] if data['total'] else None,
+        }
+
+    def problem_rows(self, counts):
+        problems = Problem.objects.filter(contests__contest=self.object).order_by('contests__order') \
+            .add_i18n_name(self.request.LANGUAGE_CODE).values_list('id', 'code', 'i18n_name')
+        rows = []
+        for index, (pk, code, name) in enumerate(problems):
+            row = self.stats_row(name, counts[pk], problem=code)
+            row['label'] = self.object.get_label_for_problem(index)
+            if pk in self.linked_problem_ids:
+                row['statement'] = reverse('problem_detail', args=[code])
+            rows.append(row)
+
+        field = self.order.lstrip('-')
+        descending = self.order.startswith('-')
+        if field == 'problem':
+            return rows[::-1] if descending else rows
+        if field == 'rate':
+            # A missing rate is different from a measured zero in either direction.
+            attempted = [row for row in rows if row['total']]
+            empty = [row for row in rows if not row['total']]
+            return sorted(attempted, key=itemgetter(field), reverse=descending) + empty
+        return sorted(rows, key=itemgetter(field), reverse=descending)
+
+    def language_rows(self, counts):
+        languages = Language.objects.filter(pk__in=counts).order_by('name', 'pk').values_list('id', 'key', 'name')
+        rows = [self.stats_row(name, counts[pk], language=key) for pk, key, name in languages]
+        return sorted(rows, key=itemgetter('total'), reverse=True)
+
+    def get_context_data(self, **kwargs):
         if not self.object.can_see_full_submission_list(self.request.user):
             raise Http404()
 
-        queryset = Submission.objects.filter(contest_object=self.object, date__gte=self.object.start_time)
+        context = super().get_context_data(**kwargs)
+        total, by_problem, by_language = self.count_submissions()
+        if not total:
+            return context
 
-        counts = defaultdict(lambda: defaultdict(int))
-        by_problem = queryset.values('problem_id', 'result').annotate(total=Count('pk')).order_by()
-        for row in by_problem:
-            counts[row['problem_id']][row['result']] = row['total']
-
-        problems = self.object.contest_problems.order_by('order').values_list('problem_id', 'problem__name')
-        context['problem_stats'] = []
-        for problem_id, name in problems:
-            results = counts[problem_id]
-            context['problem_stats'].append({
-                'name': name, 'accepted': results['AC'], 'pending': results[None],
-                'short_circuited': results['SC'], **_get_result_data(results),
-            })
-        context['has_short_circuits'] = any(row['short_circuited'] for row in context['problem_stats'])
-        context['language_stats'] = (
-            queryset.values('language_id', 'language__name')
-                    .annotate(total=Count('pk'), accepted=Count('pk', filter=Q(result='AC')),
-                              pending=Count('pk', filter=Q(result__isnull=True)))
-                    .order_by('-total', 'language__name', 'language_id')
-        )
+        summary = self.stats_row(_('Since contest start'), total)
+        context['summary'] = summary
+        categories = summary['categories']
+        columns = ('AC', 'PENDING', 'PA', 'WA', 'CE', 'TLE', 'ERR', 'SC', 'OTHER')
+        context['columns'] = [categories[code] for code in columns
+                              if categories[code]['count'] or code not in ('SC', 'OTHER')]
+        context['error_results'] = ERROR_RESULTS
+        context['pending_statuses'] = Submission.IN_PROGRESS_GRADING_STATUS
+        context['problem_stats'] = self.problem_rows(by_problem)
+        context['language_stats'] = self.language_rows(by_language)
+        context.update(self.get_sort_context())
         return context
 
 

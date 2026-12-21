@@ -7,6 +7,14 @@
 {% endblock %}
 
 {% block title_row %}
+    {% if feed_contest %}
+        <nav class="submission-trail" aria-label="{{ _('Contest') }}">
+            <a class="back-link" href="{{ url('contest_view', feed_contest.key) }}">{{ icon('back', 18) }} {{ feed_contest.name }}</a>
+            {% if contest_stats_url %}
+                <a class="back-link" href="{{ contest_stats_url }}">{{ icon('statistics', 16) }} {{ _('Contest statistics') }}</a>
+            {% endif %}
+        </nav>
+    {% endif %}
     {% if tab == 'all_submissions_list' and not (my_submissions_link or best_submissions_link or rejudge_url) %}
         {{ super() }}
     {% else %}
@@ -43,6 +51,7 @@
     <div class="submission-browser">
         <div class="submission-toolbar">
             <form class="submission-filters" id="submission-filter-form" action="{{ reset_url }}" method="get" role="search" aria-label="{{ _('Filter submissions') }}">
+                {% if stats_order %}<input type="hidden" name="stats_order" value="{{ stats_order }}">{% endif %}
                 {% for field, values in unavailable_filters.items() %}
                     {% for value in values %}
                         <input type="hidden" name="{{ field }}" value="{{ value }}">
@@ -69,18 +78,26 @@
                     {{ choices('status', _('Status'), all_statuses, selected_statuses) }}
                     {{ choices('language', _('Language'), all_languages, selected_languages) }}
                     {% if not day_error %}
-                    <details class="submission-options submission-day"{% if selected_day %} data-selected{% endif %}>
+                    <details class="submission-options submission-day"{% if selected_day or since_start %} data-selected{% endif %}>
                         <summary aria-label="{{ _('Submission date') }}" title="{{ _('Submission date') }}">
                             {{ icon('calendar', 18) }}
                             {{ icon('down', 16) }}
                         </summary>
                         <div class="submission-popover">
+                            {% if contest_start %}
+                                <label class="contest-start-filter">
+                                    <input type="checkbox" name="since" value="start"{% if since_start %} checked{% endif %}>
+                                    {{ _('Since contest start') }}
+                                </label>
+                            {% endif %}
                             <label for="submission-date">{{ _('Submission date') }} · {{ submission_timezone }}</label>
                             <input type="date" id="submission-date" name="date" value="{{ selected_day }}"
                                    min="1000-01-01" max="9999-12-30">
                             <button type="submit">{{ _('Apply') }}</button>
                         </div>
                     </details>
+                    {% elif since_start %}
+                        <input type="hidden" name="since" value="start">
                     {% endif %}
                     {% if not organization and all_organizations %}
                         <select name="organization" aria-label="{{ _('Organization') }}">
@@ -156,6 +173,9 @@
                                 </a>
                             {% endfor %}
                             <a class="button btn-ghost" href="{{ reset_url }}">{{ _('Clear filters') }}</a>
+                            {% if contest_stats_url and not feed_contest %}
+                                <a class="button btn-ghost" href="{{ contest_stats_url }}">{{ icon('statistics', 16) }} {{ _('Contest statistics') }}</a>
+                            {% endif %}
                         </div>
                     {% endif %}
                     {% if page_obj.has_other_pages() %}{% include "list-pages.html" %}{% endif %}

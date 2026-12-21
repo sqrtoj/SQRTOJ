@@ -12,8 +12,15 @@ const snapshot = (...ids) => ({ scope: "initial", ids: ids.map(String), rows: id
 const fixture = `<!doctype html><html lang="en"><a class="rejudge-all" href="?rejudge=all">Review</a>
 <main class="submission-browser">
   <form class="submission-filters"><input name="problem" value="prime">
-    <div id="submission-facets"><input type="date" name="date"></div>
+    <div id="submission-facets">
+      <details class="submission-options submission-day" data-selected>
+        <summary>Date</summary>
+        <label><input type="checkbox" name="since" value="start" checked>Since contest start</label>
+        <input type="date" name="date">
+      </details>
+    </div>
   </form>
+  <a data-remove-filter href="?problem=prime&since=start&status=PA">Remove pending</a>
   <details class="submission-stats"><summary>Statistics</summary>
     <strong id="total-submission-count">2</strong>
     <dl><div data-category="PENDING"><dt>Pending</dt><dd><meter></meter><span>2</span></dd></div></dl>
@@ -45,7 +52,7 @@ async function openFeed(t, engine) {
   t.after(() => assert.deepEqual(errors, []));
   await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: fixture }));
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
-  await page.goto("http://list.test/submissions/?problem=prime&status=PA&status=PENDING");
+  await page.goto("http://list.test/contest/round/submissions/?problem=prime&status=PA&status=PENDING&since=start");
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
   await page.evaluate(() => {
     window.event_dispatcher = {
@@ -56,7 +63,8 @@ async function openFeed(t, engine) {
     window.reads = [];
     window.fetch = (url, { signal }) => new Promise((resolve, reject) => {
       const query = url.searchParams;
-      if (query.get("problem") !== "prime" || query.getAll("status").join() !== "PA,PENDING") {
+      if (query.get("problem") !== "prime" || query.getAll("status").join() !== "PA,PENDING" ||
+          query.getAll("since").join() !== "start") {
         throw new Error("A draft or missing filter changed the request");
       }
       window.reads.push({ key: query.get("updates"), resolve, reject, signal });
@@ -75,7 +83,8 @@ async function openFeed(t, engine) {
   const ids = () => page.locator("tbody tr").evaluateAll((rows) => rows.map((r) => Number(r.id)));
   const state = () => page.locator("[data-feed-status]").textContent();
   const press = (selector) => page.locator(selector).press("Enter");
-  return { page, send, tick, reads, reply, ids, state, press };
+  const toggleStats = () => afterEvent(page, "toggle", () => press(".submission-stats > summary"));
+  return { page, send, tick, reads, reply, ids, state, press, toggleStats };
 }
 
 // Network and disclosure events run as browser tasks, independently of the feed timer.
@@ -90,6 +99,29 @@ async function afterEvent(page, name, action) {
 }
 
 for (const engine of [chromium, firefox]) {
+  test(`contest date edits keep the live scope until applied in ${engine.name()}`, async (t) => {
+    const { page, press, send, tick, reads } = await openFeed(t, engine);
+    const selected = () => page.locator(".submission-day").evaluate((panel) => panel.hasAttribute("data-selected"));
+    await press(".submission-day summary");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.locator(":focus").getAttribute("name"), "since");
+    await page.keyboard.press("Space");
+    assert.equal(await selected(), false);
+    await page.fill("[name=date]", "2025-10-10");
+    assert.equal(await selected(), true);
+    await page.keyboard.press("Escape");
+    assert(await page.locator(".submission-day summary:focus").count());
+    await send(12);
+    await tick();
+    assert.deepEqual(await reads(), ["12"]);
+    const remove = page.locator("[data-remove-filter]");
+    await remove.dispatchEvent("contextmenu");
+    const query = new URL(await remove.getAttribute("href")).searchParams;
+    assert.equal(query.get("date"), "2025-10-10");
+    assert.equal(query.has("since"), false);
+    assert.deepEqual(query.getAll("status"), ["PA"]);
+  });
+
   test(`keep selections and focus during live bursts in ${engine.name()}`, async (t) => {
     const { page, send, tick, reads, reply, ids, press } = await openFeed(t, engine);
     await page.fill("[name=problem]", "draft");
@@ -201,7 +233,7 @@ for (const engine of [chromium, firefox]) {
   });
 
   test(`complete a manual refresh once while paused in ${engine.name()}`, async (t) => {
-    const { page, send, tick, reads, reply, ids, state, press } = await openFeed(t, engine);
+    const { page, send, tick, reads, reply, ids, state, press, toggleStats } = await openFeed(t, engine);
     await press("[data-pause]");
     await press("[data-refresh]");
     await page.evaluate(() => {
@@ -226,7 +258,7 @@ for (const engine of [chromium, firefox]) {
     await send(16);
     await tick(6000);
     assert.deepEqual(await reads(), ["page", "page"]);
-    await afterEvent(page, "toggle", () => press("summary"));
+    await toggleStats();
     assert.equal((await reads()).at(-1), "stats");
     await reply({ scope: "initial", results: { total: 1, categories: [{ code: "PENDING", count: 1 }] } });
     assert.equal(await page.locator("#total-submission-count").innerText(), "1");
@@ -298,9 +330,8 @@ for (const engine of [chromium, firefox]) {
   });
 
   test(`refresh statistics only when open and recover separately in ${engine.name()}`, async (t) => {
-    const { page, send, tick, reads, reply, ids, state, press } = await openFeed(t, engine);
+    const { page, send, tick, reads, reply, ids, state, press, toggleStats } = await openFeed(t, engine);
     const stats = (total) => ({ scope: "initial", results: { total, categories: [{ code: "PENDING", count: 1 }] } });
-    const toggleStats = () => afterEvent(page, "toggle", () => press("summary"));
     await send(12);
     await tick();
     await reply(snapshot());

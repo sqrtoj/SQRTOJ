@@ -9,11 +9,9 @@
 
 .source-wrap {
     --reader-leading: 1.5rem;
-    --reader-inset: var(--nav-height);
-    .in-contest & { --reader-inset: calc(var(--nav-height) + var(--target)); }
     .reader-tools {
         position: sticky;
-        top: var(--reader-inset);
+        top: var(--sticky-inset);
         z-index: 2;
         background: var(--color-canvas);
         padding-block: var(--space-1);
@@ -343,19 +341,14 @@
     }
 }
 #case-report {
-    --case-inset: var(--nav-height);
-    .in-contest & { --case-inset: calc(var(--nav-height) + var(--target)); }
-    .in-contest:has(#contest-updates:not([hidden])) & {
-        --case-inset: calc(var(--nav-height) + 2 * var(--target));
-    }
     @media (min-height: 600px) {
         .case-tools.is-sticky {
             position: sticky;
-            top: var(--case-inset);
+            top: var(--sticky-inset);
             z-index: 2;
         }
         &:has(.case-tools.is-sticky) .testcase-table-scroll :is(button, .case-row) {
-            scroll-margin-block-start: calc(var(--case-tools-height) + var(--case-inset) - var(--nav-height));
+            scroll-margin-block-start: var(--case-tools-height);
         }
     }
 }

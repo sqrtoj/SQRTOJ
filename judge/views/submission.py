@@ -40,6 +40,7 @@ from judge.utils.problems import get_result_data, submission_status_filter, user
 from judge.utils.raw_sql import join_sql_subquery, use_straight_join
 from judge.utils.submission_visibility import visible_submission_list, visible_submission_organizations
 from judge.utils.views import DiggPaginatorMixin, TitleMixin, add_file_response, generic_message
+from judge.views.contests import ContestStats
 from judge.views.submission_rejudge import review_rejudge
 
 
@@ -412,6 +413,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     update_ids = None
     paginate_by = 50
     show_problem = True
+    show_contest_navigation = False
     problem_checked = False
     title = gettext_lazy('All submissions')
     content_title = gettext_lazy('Submissions')
@@ -420,7 +422,10 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     context_object_name = 'submissions'
     first_page_href = None
     stats_update_interval = 60
-    status_labels = {'AC': 'AC + PA', 'AC_ONLY': 'AC', 'PENDING': gettext_lazy('Awaiting verdict')}
+    status_labels = {
+        'AC': 'AC + PA', 'AC_ONLY': 'AC', 'PENDING': gettext_lazy('Awaiting verdict'),
+        'UNCLASSIFIED': gettext_lazy('Other'),
+    }
 
     @property
     def pending_only(self):
@@ -451,6 +456,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             sorted(self.selected_statuses),
             str(self.selected_organization or ''),
             self.selected_username, self.selected_problem, self.selected_day,
+            self.since_start.isoformat() if self.since_start else '',
             timezone.get_current_timezone_name(), self.request.LANGUAGE_CODE,
         ]
         return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
@@ -459,8 +465,9 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         if queryset is not None:
             return get_result_data(queryset.order_by())
         matches = (self.object_list if hasattr(self, 'object_list') else self.get_queryset()).order_by()
-        if self.selected_day or self.pending_only or self.selected_username or hasattr(self, 'profile'):
-            # Personal histories, the activity calendar and the queue follow individual verdicts.
+        if any((self.since_start, self.selected_day, self.pending_only, self.selected_username,
+                hasattr(self, 'profile'))):
+            # Drill-downs from statistics and personal histories need current verdicts.
             return get_result_data(matches)
 
         # The list query already contains the visible contest and problem IDs. A freeze or
@@ -508,6 +515,8 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             queryset, self.request.user, contest=self.contest if self.in_contest else None,
             problem_checked=self.problem_checked, limit_to_batch=self.update_ids is not None,
         )
+        if self.since_start:
+            queryset = queryset.filter(date__gte=self.since_start)
         if self.day_bounds:
             queryset = queryset.filter(date__gte=self.day_bounds[0], date__lt=self.day_bounds[1])
         if self.selected_username:
@@ -592,6 +601,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             (_('Member organization'), self.filtered_organization.name if self.selected_organization else None),
             (_('Username'), getattr(self, 'username', self.selected_username)),
             (_('Problem code'), self.problem.code if hasattr(self, 'problem') else self.selected_problem),
+            (_('Since contest start'), timezone.localtime(self.since_start).isoformat() if self.since_start else None),
             (_('Submission date'), self.day_label),
             (_('Status'), ', '.join(str(self.status_labels.get(key, key)) for key in sorted(self.selected_statuses))),
             (_('Language'), ', '.join(sorted(self.selected_languages))),
@@ -602,10 +612,33 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         if not self.request.user.is_superuser and not self.request.user.is_staff:
             hidden_codes += ['IE', 'QU', 'P', 'G', 'D']
         choices = [('AC_ONLY', _('Accepted')), ('PA', _('Partial score')), ('PENDING', self.status_labels['PENDING'])]
+        if 'UNCLASSIFIED' in self.selected_statuses:
+            choices.append(('UNCLASSIFIED', _('Unclassified result')))
         choices.extend((key, value) for key, value in Submission.SEARCHABLE_STATUS
                        if key not in hidden_codes or key in self.selected_statuses)
         # The menu already has a separate column for the code.
         return [(key, str(name).removesuffix(' (%s)' % ('AC' if key == 'AC_ONLY' else key))) for key, name in choices]
+
+    @cached_property
+    def stats_order(self):
+        order = self.request.GET.get('stats_order', '')
+        if self.since_start and order.removeprefix('-') in ContestStats.all_sorts:
+            return order
+        return ''
+
+    def contest_stats_url(self):
+        if not (self.show_contest_navigation or self.since_start):
+            return None
+        if not self.contest.can_see_full_submission_list(self.request.user):
+            return None
+        url = reverse('contest_stats', args=[self.contest.key])
+        if self.stats_order:
+            url += '?' + urlencode({'order': self.stats_order})
+        if self.since_start and self.selected_languages and not self.selected_problem:
+            return url + '#language-stats'
+        if self.stats_order or (self.since_start and self.selected_problem):
+            return url + '#problem-stats'
+        return url
 
     def filter_url(self, path, *, mine=False, contest_problem=False, remove=()):
         if not path:
@@ -615,15 +648,20 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             ('username', '' if mine else self.selected_username),
             ('problem', self.problem.code if contest_problem else self.selected_problem),
             ('organization', self.selected_organization),
+            ('since', 'start' if self.since_start else ''),
             ('date', self.selected_day),
         ]
         params = [pair for pair in optional if pair[1]]
+        if self.stats_order and ('since', 'start') not in remove:
+            params.append(('stats_order', self.stats_order))
         params.extend(('status', code) for code in sorted(self.selected_statuses))
         params.extend(('language', key) for key in sorted(self.selected_languages))
         query = urlencode([pair for pair in params if pair not in remove])
         return path + '?' + query if query else path
 
     def active_choices(self, context):
+        if self.since_start:
+            yield _('Since contest start'), _('Submission date'), self.filter_url('.', remove={('since', 'start')})
         if self.day_label:
             yield self.day_label, _('Submission date'), self.filter_url('.', remove={('date', self.selected_day)})
         for code, name in context['all_statuses']:
@@ -652,6 +690,12 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         context['show_username_filter'] = not hasattr(self, 'profile')
         context['selected_username'] = self.selected_username
         context['selected_problem'] = self.selected_problem
+        context['contest_start'] = self.contest.start_time if self.in_contest else None
+        context['since_start'] = self.since_start
+        context['stats_order'] = self.stats_order
+        context['contest_stats_url'] = self.contest_stats_url()
+        if self.show_contest_navigation:
+            context['feed_contest'] = self.contest
         context['selected_day'] = self.selected_day
         context['day_error'] = self.day_error
         context['filtered'] = self.has_filters
@@ -738,13 +782,14 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         data['ids'] = [str(submission.pk) for submission in submissions]
         data['rows'] = render_to_string('submission/rows.html', {
             **submission_row_context(request), 'submissions': submissions, 'show_problem': self.show_problem,
+            'dynamic_contest_id': self.contest.id if self.in_contest else None,
         }, request=request)
         return JsonResponse(data, headers=headers)
 
     @property
     def has_filters(self):
         return any((self.selected_username, self.selected_problem, self.selected_languages,
-                    self.selected_statuses, self.selected_organization, self.selected_day))
+                    self.selected_statuses, self.selected_organization, self.selected_day, self.since_start))
 
     @property
     def day_label(self):
@@ -763,6 +808,12 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         self.selected_problem = request.GET.get('problem', '').strip().lower() if self.show_problem else ''
         self.selected_languages = set(request.GET.getlist('language'))
         self.selected_statuses = set(request.GET.getlist('status'))
+        self.since_start = None
+        if 'since' in request.GET:
+            if not self.in_contest or request.GET.getlist('since') != ['start']:
+                return generic_message(request, _('Invalid date'),
+                                       _('Choose a valid contest start filter.'), status=400)
+            self.since_start = self.contest.start_time
         days = request.GET.getlist('date')
         self.selected_day = 'invalid' if len(days) > 1 else request.GET.get('date', '')
         self.day_bounds = None
@@ -1122,9 +1173,10 @@ class ForceContestMixin(object):
 
 
 class AllContestSubmissions(ForceContestMixin, AllSubmissions):
-    def get_content_title(self):
-        return format_html(_('All submissions in <a href="{1}">{0}</a>'),
-                           self.contest.name, reverse('contest_view', args=[self.contest.key]))
+    show_contest_navigation = True
+
+    def get_title(self):
+        return '%s · %s' % (self.contest.name, _('Submissions'))
 
     def get_my_submissions_page(self):
         if self.request.user.is_authenticated:

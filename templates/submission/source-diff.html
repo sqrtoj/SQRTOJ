@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set page_styles = ['source-diff'] %}
 {% from "ui-icons.html" import icon %}
-{% from "submission/verdict.html" import result_name %}
+{% from "submission/verdict.html" import result_code, result_name %}
 
 {% block js_media %}
     {% if not identical %}<script src="{{ static('source-diff.js') }}" defer></script>{% endif %}
@@ -33,7 +33,7 @@
                 <strong>#{{ sub.id }}</strong>
                 {% if first_sub.problem_id != second_sub.problem_id %}<span>{{ sub.problem.code }}</span>{% endif %}
                 <span>{{ sub.language.short_display_name }}</span>
-                <span title="{{ result_name(sub) }}">{{ 'PA' if sub.result_class == '_AC' else sub.short_status }}</span>
+                <span title="{{ result_name(sub) }}">{{ result_code(sub.display_outcome) }}</span>
             </a>
         {% endfor %}
     </div>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% set page_styles = ['source-diff'] %}
 {% from "ui-icons.html" import icon %}
-{% from "submission/verdict.html" import result_name %}
+{% from "submission/verdict.html" import result_code, result_name %}
 
 {% block body %}
     {% set selectable = submissions|length > 1 %}
@@ -64,7 +64,7 @@
                             <td>{{ link_user(sub.user) }}</td>
                             <td>
                                 <span class="case-result case-{{ sub.display_outcome }}" title="{{ result_name(sub) }}">
-                                    {{ 'PA' if sub.display_outcome == '_AC' else sub.display_outcome }}
+                                    {{ result_code(sub.display_outcome) }}
                                 </span>
                                 {% if sub.has_case_score %}{{ sub.case_points|submission_points }} / {{ sub.case_total|submission_points }}{% endif %}
                             </td>

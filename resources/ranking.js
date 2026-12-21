@@ -244,6 +244,7 @@
         var pinned = 0;
         var navigation = document.getElementById('navigation');
         var timer = document.getElementById('contest-info');
+        var announcements = document.getElementById('contest-updates');
         var topOffset = 0;
 
         // A horizontally scrolling parent prevents native sticky positioning
@@ -268,7 +269,7 @@
         function measure() {
             pinned = table.querySelector('th.username')?.offsetWidth || 0;
             region.style.setProperty('--pinned-width', pinned + 'px');
-            topOffset = (navigation?.offsetHeight || 0) + (timer?.offsetHeight || 0);
+            topOffset = (navigation?.offsetHeight || 0) + (timer?.offsetHeight || 0) + (announcements?.offsetHeight || 0);
             region.style.setProperty('--standings-top', topOffset + 'px');
             var fits = region.scrollWidth <= region.clientWidth;
             region.toggleAttribute('data-fit', fits);
@@ -318,6 +319,7 @@
                 observer.disconnect();
                 if (navigation) observer.observe(navigation);
                 if (timer) observer.observe(timer);
+                if (announcements) observer.observe(announcements);
                 observer.observe(region);
                 observer.observe(table);
                 if (table.tHead) observer.observe(table.tHead);

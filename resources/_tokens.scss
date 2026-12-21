@@ -124,7 +124,7 @@
         --nav-height: max(var(--space-7), 2.5rem);
         :where(#problem-table, #submissions-table, .users-table, .organization-table,
                #ranking-table, #combined-ranking-table, #result_list, #change-history, #recoverlist,
-               .submissions-status-table) {
+               .submissions-status-table, .contest-breakdown) {
             --target: var(--space-6);
         }
     }

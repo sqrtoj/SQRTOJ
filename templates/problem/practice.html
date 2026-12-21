@@ -1,5 +1,5 @@
 {% from "ui-icons.html" import icon %}
-{% from "submission/verdict.html" import result_name %}
+{% from "submission/verdict.html" import result_code, result_name %}
 
 {% macro bookmark_form(request, origin) %}
     <form id="bookmark-form" method="post" action="{{ url('problem_bookmark') }}{% if origin == 'list' and request.GET %}?{{ request.GET.urlencode() }}{% endif %}"
@@ -32,12 +32,12 @@
 
 {% macro report(attempt) %}
     {% set outcome = attempt.display_outcome %}
-    {% set verdict = result_name(attempt) if attempt.status == 'D' else attempt.get_status_display() %}
+    {% set verdict = result_name(attempt) %}
     <a class="attempt-report case-{{ outcome }}" data-outcome="{{ outcome }}" href="{{ url('submission_status', attempt.pk) }}"
        title="{{ _('Last attempt') }} #{{ attempt.pk }} · {{ verdict }}">
         <span class="visually-hidden">{{ _('Last attempt') }} #{{ attempt.pk }} · {{ verdict }} </span>
         {% if attempt.is_graded %}
-            <strong aria-hidden="true">{{ 'PA' if outcome == '_AC' else outcome }}</strong>
+            <strong aria-hidden="true">{{ result_code(outcome) }}</strong>
         {% else %}
             <strong class="pending-attempt" aria-hidden="true">{{ icon('clock', 18) }}<span>{{ verdict }}</span></strong>
         {% endif %}

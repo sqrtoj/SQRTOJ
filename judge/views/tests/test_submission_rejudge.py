@@ -317,6 +317,22 @@ class RejudgeAllTestCase(TestCase):
         self.queue.assert_called_with(args=([in_contest.pk], self.editor.pk),
                                       kwargs={'contest_id': contest.pk}, retry=False)
 
+    def test_contest_start_is_visible_in_review_and_excludes_early_runs(self):
+        contest = create_contest('round', is_visible=True, authors=['editor'])
+        create_contest_problem(contest, self.task)
+        early = self.attempt_for(self.task, contest_object=contest)
+        eligible = self.attempt_for(self.task, contest_object=contest)
+        Submission.objects.filter(pk=early.pk).update(date=contest.start_time - timedelta(seconds=1))
+        path = reverse('contest_all_submissions', args=[contest.key]) + '?rejudge=all&since=start'
+        response = self.client.get(path, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertContains(response, 'Since contest start')
+        self.assertContains(response, 'href="/contest/round/submissions/?since=start"')
+        self.assertEqual(self.client.get(path + '&since=start').status_code, 400)
+        self.queue.assert_not_called()
+        self.assertEqual(self.client.post(path, {'selection': self.token(path)}).status_code, 302)
+        self.queue.assert_called_once_with(args=([eligible.pk], self.editor.pk),
+                                           kwargs={'contest_id': contest.pk}, retry=False)
+
     def test_broker_failure_does_not_replay_an_uncertain_publish(self):
         token = self.token()
         self.queue.side_effect = OperationalError('unavailable')

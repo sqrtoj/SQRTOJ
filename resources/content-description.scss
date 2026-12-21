@@ -92,7 +92,7 @@
 
         .info-float {
             position: sticky;
-            top: calc(var(--nav-height) + var(--space-4));
+            top: calc(var(--sticky-inset) + var(--space-4));
         }
     }
 }
@@ -223,11 +223,9 @@
     .authors-value, .judges-value { padding: 0; }
 }
 
-.in-contest #content-right .info-float { top: calc(var(--nav-height) + var(--target) + var(--space-4)); }
-
 @media (min-width: 841px) {
     #content:has(.problem-title) #content-right .info-float {
-        max-height: calc(100vh - var(--nav-height) - var(--target) - var(--space-7));
+        max-height: calc(100vh - var(--sticky-inset) - var(--space-7));
         overflow-y: auto;
         padding: var(--space-2);
         width: calc(100% + var(--space-4));

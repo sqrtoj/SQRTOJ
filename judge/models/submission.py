@@ -50,6 +50,8 @@ SUBMISSION_SEARCHABLE_STATUS = \
 class Submission(models.Model):
     RESULT = SUBMISSION_RESULT
     STATUS = SUBMISSION_STATUS
+    RESULT_CODES = tuple(dict(RESULT))
+    STATUS_CODES = tuple(dict(STATUS))
     SEARCHABLE_STATUS = SUBMISSION_SEARCHABLE_STATUS
     IN_PROGRESS_GRADING_STATUS = ('QU', 'P', 'G')
     USER_DISPLAY_CODES = {
@@ -113,7 +115,9 @@ class Submission(models.Model):
     @property
     def display_outcome(self):
         # A rejudge can still carry the previous verdict while it is in progress.
-        return (self.result_class or 'D') if self.status == 'D' else self.status
+        if self.status == 'D':
+            return self.result_class if self.result in self.RESULT_CODES else 'D'
+        return self.status if self.status in self.STATUS_CODES else 'D'
 
     @property
     def has_case_score(self):

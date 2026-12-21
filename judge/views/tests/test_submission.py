@@ -962,6 +962,70 @@ class SubmissionHistoryTestCase(TestCase):
         self.assertEqual(self.client.get(path, {'results': ''}).json()['total'], 1)
         self.assertEqual(self.client.get(path, {'results': '', 'status': 'AC'}).json()['total'], 0)
 
+    def test_contest_start_filter_survives_paging_live_updates_tabs_and_ranked_selection(self):
+        self.solver.profile.timezone = 'Asia/Ho_Chi_Minh'
+        self.solver.profile.save(update_fields=['timezone'])
+        start = datetime(2025, 10, 10, 17, tzinfo=timezone.utc)
+        contest = create_contest('round', start_time=start, is_visible=True, show_submission_list=True)
+        task = create_contest_problem(contest, self.problem)
+        player = create_contest_participation(contest, self.solver.profile)
+        self.client.force_login(self.solver)
+        ids = []
+        for delta, score in [(-1, 100), (0, 75), (1, 50)]:
+            run = Submission.objects.create(
+                problem=self.problem, user=self.solver.profile, language=self.language, contest_object=contest,
+                status='D', result='WA', case_points=score, case_total=100, points=score, time=0.1,
+            )
+            Submission.objects.filter(pk=run.pk).update(date=start + timedelta(seconds=delta))
+            ContestSubmission.objects.create(submission=run, problem=task, participation=player, points=score)
+            ids.append(str(run.pk))
+        path = reverse('contest_all_submissions', args=[contest.key])
+        stats = self.client.get(reverse('contest_stats', args=[contest.key])).context_data
+        self.assertEqual(stats['summary']['total'], 2)
+        self.assertEqual(stats['problem_stats'][0]['total'], 2)
+        self.assertEqual(self.client.get(path, {'results': ''}).json()['total'], 3)
+        params = {'since': 'start', 'status': 'WA', 'problem': self.problem.code}
+        page = self.client.get(path, params)
+        self.assertContains(page, 'name="since" value="start" checked')
+        self.assertContains(page, reverse('contest_stats', args=[contest.key]))
+        remove = fromstring(page.content).xpath('//a[@data-remove-filter]/@href')
+        self.assertIn('.?problem=ranges&status=WA', remove)
+        self.assertIn('.?problem=ranges&since=start', remove)
+        self.assertEqual(page.context_data['results']['total'], 2)
+        self.assertEqual(self.client.get(page.context_data['my_submissions_link']).context_data['results']['total'], 2)
+        self.assertEqual(self.client.get(path, dict(params, date='2025-10-10', results='')).json()['total'], 0)
+        self.assertEqual(self.client.get(path, dict(params, date='2025-10-11', results='')).json()['total'], 2)
+        with patch('judge.views.submission.SubmissionsListBase.paginate_by', 1):
+            second = self.client.get(reverse('contest_all_submissions', args=[contest.key, 2]), params)
+            self.assertEqual(str(second.context_data['submissions'][0].pk), ids[1])
+            self.assertIn('since=start', second.context_data['first_page_href'])
+            self.assertIn('since=start', self.client.get(path, dict(params, updates='page')).json()['pagination'])
+        batch = self.client.get(path, dict(params, updates=','.join(ids))).json()
+        self.assertEqual(batch['ids'], [ids[2], ids[1]])
+        history = self.client.get(path, {'updates': 'page', 'status': 'WA', 'problem': self.problem.code}).json()
+        self.assertEqual(history['ids'], list(reversed(ids)))
+        self.assertNotEqual(batch['scope'], history['scope'])
+        best = reverse('contest_ranked_submissions', args=[contest.key, self.problem.code])
+        for filters, winner in [({}, ids[0]), (params, ids[1])]:
+            response = self.client.get(best, filters)
+            self.assertEqual(str(response.context_data['submissions'][0].pk), winner)
+        Submission.objects.filter(pk=ids[2]).update(status='G')
+        self.assertEqual(self.client.get(path, dict(params, updates='stats')).json()['results']['total'], 1)
+        contest.show_submission_list = False
+        contest.save(update_fields=['show_submission_list'])
+        self.client.logout()
+        self.assertEqual(self.client.get(path, dict(params, updates='stats')).json()['results']['total'], 0)
+        self.assertNotContains(self.client.get(path, params), reverse('contest_stats', args=[contest.key]))
+
+    def test_ambiguous_and_non_contest_start_filters_cannot_expand_the_search(self):
+        contest = create_contest('round', is_visible=True, show_submission_list=True)
+        path = reverse('contest_all_submissions', args=[contest.key])
+        for url, since in [(self.history, 'start'), (path, ['start', 'start']), (path, 'yesterday')]:
+            self.assertEqual(self.client.get(url, {'since': since}).status_code, 400)
+        page = self.client.get(path, {'since': 'start', 'date': 'incorrect'})
+        self.assertContains(page, 'type="hidden" name="since" value="start"')
+        self.assertContains(page, 'id="day-error"')
+
     def test_lookup_combines_with_facets_and_scopes_statistics(self):
         filters = {'username': ' River ', 'problem': ' RANGES ', 'status': ['WA', 'TLE'],
                    'language': ['CPP17', 'PY3'], 'organization': str(self.group.pk)}
@@ -1211,6 +1275,39 @@ class SubmissionHistoryTestCase(TestCase):
             self.assertContains(response, 'data-status="G" data-result=""')
             self.assertNotContains(response, '50 / 100')
             self.assertContains(response, 'data-verdict="Grading"')
+
+    def test_terminal_status_replaces_previous_result_in_feed_report_and_diff(self):
+        self.client.force_login(self.solver)
+        for status, label in [('AB', 'Aborted'), ('IE', 'Internal Error'), ('CE', 'Compile Error')]:
+            Submission.objects.filter(pk=self.partial.pk).update(status=status, result='AC')
+            response = self.client.get(self.fragment, {'id': self.partial.pk}, HTTP_ACCEPT_LANGUAGE='en')
+            self.assertContains(response, 'data-verdict="%s"' % label)
+            report = self.client.get(reverse('submission_status', args=[self.partial.pk]), HTTP_ACCEPT_LANGUAGE='en')
+            title = fromstring(report.content).get_element_by_id('verdict-title')
+            self.assertEqual(title.text_content().strip(), label)
+            diff = self.client.get(reverse('diff_submissions'), {'first_id': self.partial.pk,
+                                                                 'second_id': self.partial.pk},
+                                   HTTP_ACCEPT_LANGUAGE='en')
+            self.assertContains(diff, 'title="%s">%s</span>' % (label, status))
+
+    def test_missing_verdict_is_neither_pending_nor_a_scored_result(self):
+        self.client.force_login(self.solver)
+        status_url = reverse('submission_status', args=[self.partial.pk])
+        for status, result in [('D', None), ('D', ''), ('D', 'PA'), ('D', 'G'), ('WA', 'AC')]:
+            with self.subTest(status=status, result=result):
+                Submission.objects.filter(pk=self.partial.pk).update(status=status, result=result)
+                response = self.client.get(self.fragment, {'id': self.partial.pk}, HTTP_ACCEPT_LANGUAGE='en')
+                self.assertContains(response, 'data-graded="1"')
+                self.assertContains(response, 'data-outcome="D"')
+                self.assertContains(response, 'data-verdict="Unclassified result"')
+                self.assertNotContains(response, '--score:')
+                report = self.client.get(status_url, HTTP_ACCEPT_LANGUAGE='en')
+                title = fromstring(report.content).get_element_by_id('verdict-title')
+                self.assertEqual(title.text_content().strip(), 'Unclassified result')
+                diff = self.client.get(reverse('diff_submissions'), {'first_id': self.partial.pk,
+                                                                     'second_id': self.partial.pk},
+                                       HTTP_ACCEPT_LANGUAGE='en')
+                self.assertContains(diff, 'title="Unclassified result">Other</span>')
 
     def test_measurements_use_localised_units_in_cells_only(self):
         Submission.objects.filter(pk=self.partial.pk).update(memory=4, time=0.000125)

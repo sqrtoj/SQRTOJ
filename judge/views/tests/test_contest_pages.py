@@ -1,7 +1,10 @@
 from datetime import datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
 
 from django.core.cache import cache
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from lxml.html import fromstring
@@ -485,11 +488,133 @@ class ContestStatisticsTestCase(TestCase):
         cls.language = Language.objects.get(key='CPP17')
         cls.problem = create_problem('ranges')
 
-    def submit(self, result):
+    def submit(self, result, *, status=None, score=100, language=None, problem=None):
         return Submission.objects.create(
-            user=self.solver.profile, problem=self.problem, language=self.language,
-            contest_object=self.contest, result=result, status='D' if result else 'QU',
+            user=self.solver.profile, problem=problem or self.problem, language=language or self.language,
+            contest_object=self.contest, result=result, status=status or ('D' if result else 'QU'),
+            case_points=score, case_total=100,
         )
+
+    def test_each_nonzero_link_opens_its_actual_runs(self):
+        create_contest_problem(self.contest, self.problem)
+        first = {
+            'AC': [self.submit('AC')], 'PA': [self.submit('AC', score=60)], 'WA': [self.submit('WA', score=50)],
+            'CE': [self.submit(None, status='CE')], 'PENDING': [self.submit('AC', status='G')],
+        }
+        other = create_contest_problem(self.contest, 'second', order=2).problem
+        python = Language.objects.get(key='PY3')
+
+        def submit(result, status='D'):
+            return self.submit(result, status=status, language=python, problem=other)
+
+        second = {
+            'ERR': [submit(code) for code in ('IR', 'RTE', 'OLE', 'MLE')] + [submit('AC', 'IE'), submit(None, 'AB')],
+            'SC': [submit('SC')], 'TLE': [submit('TLE')], 'PENDING': [submit(None, 'QU'), submit('WA', 'P')],
+            # Invalid stored codes must not masquerade as a current verdict or a synthetic filter.
+            'OTHER': [submit(None), submit(''), submit('PA'), submit('QU'), submit('AC', 'WA')],
+        }
+        overall = {key: first.get(key, []) + second.get(key, []) for key in first.keys() | second.keys()}
+        response = self.client.get(self.url, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertEqual(response.context_data['problem_stats'][0]['rate'], 20)
+        self.assertEqual(response.context_data['summary']['pending'], 3)
+        expected = [overall, first, second, second, first]
+        doc = fromstring(response.content)
+        rows = doc.xpath('//table[contains(@class, "contest-breakdown")]/tbody/tr')
+        self.assertEqual(len(rows), len(expected))
+        for row, groups in zip(rows, expected):
+            links = {cell.get('data-verdict'): cell.find('a') for cell in row.xpath('./td[a]')}
+            self.assertEqual(set(links), set(groups) | {'total'})
+            all_runs = [run for runs in groups.values() for run in runs]
+            for code, runs in dict(groups, total=all_runs).items():
+                link = links[code]
+                href = link.get('href')
+                with self.subTest(url=href):
+                    self.assertEqual(urlsplit(href).path, reverse('contest_all_submissions', args=['round']))
+                    self.assertEqual(parse_qs(urlsplit(href).query)['since'], ['start'])
+                    self.assertIn(str(len(runs)), link.get('aria-label'))
+                    self.assertIn(str(len(runs)), link.text_content())
+                    feed = self.client.get(href, HTTP_ACCEPT_LANGUAGE='en')
+                    self.assertEqual(feed.status_code, 200)
+                    self.assertCountEqual([item.pk for item in feed.context_data['submissions']],
+                                          [item.pk for item in runs])
+                    self.assertEqual(feed.context_data['results']['total'], len(runs))
+                    self.assertFalse(any(feed.context_data['unavailable_filters'].values()))
+                    if code == 'OTHER':
+                        self.assertContains(feed, 'data-verdict="Unclassified result"', count=len(runs))
+                        self.assertNotContains(feed, '--score:')
+
+    def test_sorted_rows_preserve_contest_labels_and_translations(self):
+        self.contest.format_name = 'icpc'
+        self.contest.save(update_fields=['format_name'])
+        create_contest_problem(self.contest, self.problem, order=2)
+        other = create_contest_problem(self.contest, 'second', order=5).problem
+        create_contest_problem(self.contest, 'empty', order=6)
+        self.problem.translations.create(language='vi', name='Tổng đoạn', description='Test')
+        self.submit('AC')
+        self.submit('WA', problem=other)
+        self.submit(None, problem=other)
+        for order, labels in [('invalid', 'ABC'), ('-problem', 'CBA'), ('rate', 'BAC'), ('-rate', 'ABC'),
+                              ('-total', 'BAC'), ('total', 'CAB'), ('-pending', 'BAC'), ('pending', 'ACB')]:
+            with self.subTest(order=order):
+                page = self.client.get(self.url, {'order': order}, HTTP_ACCEPT_LANGUAGE='vi')
+                rows = page.context_data['problem_stats']
+                self.assertEqual(''.join(row['label'] for row in rows), labels)
+                self.assertEqual(rows[labels.index('A')]['name'], 'Tổng đoạn')
+                self.assertIsNone(rows[labels.index('C')]['rate'])
+                self.assertEqual(rows[labels.index('B')]['rate'], 0)
+                doc = fromstring(page.content)
+                self.assertFalse(doc.xpath('//tbody/th/a | //tbody/tr/th//a'))
+                self.assertEqual(len(doc.xpath('//thead//th[@aria-sort]')), 1)
+                self.assertEqual(len(doc.xpath('//thead//a[contains(@href,"#problem-stats")]')), 4)
+
+    def test_return_to_sorted_statistics_after_filtering(self):
+        create_contest_problem(self.contest, self.problem)
+        self.submit('WA')
+        self.client.force_login(self.solver)
+        stats = self.client.get(self.url, {'order': '-rate'}, HTTP_ACCEPT_LANGUAGE='en')
+        for table, anchor in [('problem_stats', 'problem-stats'), ('language_stats', 'language-stats')]:
+            with self.subTest(table=table):
+                link = stats.context_data[table][0]['categories']['WA']['href']
+                page = self.client.get(link, HTTP_ACCEPT_LANGUAGE='en')
+                doc = fromstring(page.content)
+                self.assertEqual(doc.xpath('//h1/text()')[0].strip(), 'Submissions')
+                self.assertEqual(doc.xpath('//form//input[@name="stats_order"]/@value'), ['-rate'])
+                target = self.url + '?order=-rate#' + anchor
+                self.assertEqual(doc.xpath('//nav[contains(@class,"submission-trail")]/a/@href'),
+                                 [reverse('contest_view', args=[self.contest.key]), target])
+                self.assertFalse(doc.xpath('//a[@class="submission-contest"]'))
+                mine = self.client.get(page.context_data['my_submissions_link'])
+                self.assertEqual(mine.context_data['contest_stats_url'], target)
+                clear_start, clear_status = doc.xpath('//a[@data-remove-filter]/@href')[:2]
+                self.assertNotIn('stats_order=', clear_start)
+                self.assertIn('stats_order=-rate', clear_status)
+
+        feed = reverse('contest_all_submissions', args=[self.contest.key])
+        for params in [{'stats_order': '-rate'}, {'since': 'start', 'stats_order': 'invalid'}]:
+            page = self.client.get(feed, params)
+            self.assertEqual(page.context_data['contest_stats_url'], self.url)
+            self.assertNotContains(page, 'name="stats_order"')
+
+    def test_only_available_statements_link_without_per_row_queries(self):
+        self.contest.end_time = timezone.now() - timedelta(days=1)
+        self.contest.save(update_fields=['end_time'])
+        self.problem.is_public = True
+        self.problem.save(update_fields=['is_public'])
+        create_contest_problem(self.contest, self.problem)
+        self.submit('AC')
+        self.client.get(self.url)
+        with CaptureQueriesContext(connection) as one_problem:
+            self.client.get(self.url)
+        for index in range(2, 9):
+            problem = create_problem('task%d' % index, is_public=index % 2 == 0)
+            create_contest_problem(self.contest, problem, order=index)
+            self.submit('WA', problem=problem)
+        with CaptureQueriesContext(connection) as many_problems:
+            page = self.client.get(self.url)
+        self.assertEqual(len(many_problems), len(one_problem))
+        self.assertEqual(fromstring(page.content).xpath('//tbody/tr/th//a/@href'),
+                         [reverse('problem_detail', args=[code]) for code in ('ranges', 'task2', 'task4', 'task6',
+                                                                              'task8')])
 
     def test_counts_include_pending_and_zero_ac(self):
         create_contest_problem(self.contest, self.problem)
