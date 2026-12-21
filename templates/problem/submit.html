@@ -232,6 +232,41 @@
         {% endif %}
     {% endif %}
 
+    {% if workspace %}
+    <div class="solve-workspace">
+        <details class="solve-workspace__statement" open>
+            <summary>{{ _('Problem statement') }}</summary>
+            <div class="content-description">
+                {% with problem=object %}
+                    {% include "problem/problem-detail.html" %}
+                {% endwith %}
+                {% for kind, title, copy_label, sample in [
+                    ('input', _('Sample input'), _('Copy sample input'), sample_input),
+                    ('output', _('Sample output'), _('Copy sample output'), sample_output)
+                ] if sample %}
+                    <section class="workspace-sample">
+                        <header>
+                            <h3 id="sample-{{ kind }}-title">{{ title }}</h3>
+                            <span data-sample-tools hidden>
+                                <button type="button" aria-controls="sample-{{ kind }}">{{ copy_label }}</button>
+                            </span>
+                        </header>
+                        <pre id="sample-{{ kind }}"><code>{{ sample }}</code></pre>
+                        <textarea hidden readonly rows="3" spellcheck="false" dir="ltr"
+                                  id="sample-{{ kind }}-selection" aria-labelledby="sample-{{ kind }}-title"></textarea>
+                        <span role="status"></span>
+                    </section>
+                {% endfor %}
+            </div>
+        </details>
+        <section class="solve-workspace__editor" aria-labelledby="workspace-editor-heading">
+            <header>
+                <h2 id="workspace-editor-heading">{{ _('Source code') }}</h2>
+                {% if latest_submission_id %}
+                    <a href="{{ url('submission_status', latest_submission_id) }}">{{ _('Latest submission') }}</a>
+                {% endif %}
+            </header>
+    {% endif %}
     <form id="problem_submit" data-template-url="{{ url('language_template_ajax') }}"
           data-draft-prefix="submit:v2:{{ request.user.pk }}:{{ object.pk }}:{{ draft_participation_id }}"
           {% if form.is_bound %}data-bound-source{% endif %} action="" method="post" class="form-area" enctype="multipart/form-data">
@@ -295,4 +330,42 @@
             </div>
         {% endif %}
     </form>
+    {% if workspace %}
+        </section>
+    </div>
+    {% endif %}
+{% endblock %}
+
+{% block bodyend %}
+    {{ super() }}
+    {% if workspace and (sample_input or sample_output) %}
+        <script>
+            document.querySelectorAll('.workspace-sample').forEach(function (section) {
+                var tools = section.querySelector('[data-sample-tools]');
+                var sample = section.querySelector('pre');
+                var status = section.querySelector('[role=status]');
+                tools.hidden = false;
+                tools.querySelector('button').addEventListener('click', async function () {
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        try {
+                            await navigator.clipboard.writeText(sample.textContent);
+                            status.textContent = {{ _('Copied!')|htmltojs }};
+                            return;
+                        } catch (error) {
+                            // Some browsers expose the API while blocking clipboard access.
+                        }
+                    }
+                    var manual = section.querySelector('textarea');
+                    manual.value = sample.textContent;
+                    manual.hidden = false;
+                    sample.hidden = true;
+                    this.setAttribute('aria-controls', manual.id);
+                    manual.focus();
+                    manual.select();
+                    status.textContent = {{ _('Sample selected. Use your device’s copy command.')|htmltojs }};
+                });
+            });
+        </script>
+    {% endif %}
+    {% if workspace and REQUIRE_JAX %}{% include "mathjax-load.html" %}{% endif %}
 {% endblock %}

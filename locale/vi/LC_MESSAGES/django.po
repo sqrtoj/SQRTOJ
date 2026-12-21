@@ -7338,6 +7338,31 @@ msgstr "Ngày"
 msgid "Diff source code"
 msgstr "So sánh mã nguồn"
 
+#: templates/problem/submit.html
+msgid "Problem statement"
+msgstr "Đề bài"
+
+#: templates/problem/submit.html
+msgid "Latest submission"
+msgstr "Lần nộp gần nhất"
+
+msgid "Copy sample input"
+msgstr "Sao chép đầu vào mẫu"
+
+msgid "Copy sample output"
+msgstr "Sao chép đầu ra mẫu"
+
+msgid "Sample selected. Use your device’s copy command."
+msgstr "Đã chọn dữ liệu mẫu. Hãy dùng lệnh sao chép trên thiết bị."
+
+#: templates/problem/submit.html
+msgid "Sample input"
+msgstr "Dữ liệu vào mẫu"
+
+#: templates/problem/submit.html
+msgid "Sample output"
+msgstr "Kết quả mẫu"
+
 #: templates/problem/submit.html:139
 msgid "Your source code must contain at most 1048576 characters."
 msgstr "Độ dài code không được vượt quá 1048576 ký tự."
