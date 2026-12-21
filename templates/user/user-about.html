@@ -31,12 +31,26 @@
                 {% endfor %}
             </select>
         </header>
+        <div class="activity-views" role="group" aria-label="{{ _('Submissions') }}" hidden>
+            <button type="button" data-activity-view="list" aria-controls="activity-days" aria-pressed="false">{{ _('Active days') }}</button>
+            <button type="button" data-activity-view="grid" aria-controls="submission-activity-display" aria-pressed="false">{{ _('Calendar') }}</button>
+            <button type="button" id="activity-pick" aria-expanded="false" aria-controls="activity-lookup">
+                {{ icon('calendar', 17) }} {{ _('Choose date') }}
+            </button>
+        </div>
         <form id="activity-lookup" action="{{ history }}" method="get">
             <label>{{ _('Submission date') }} <input type="date" name="date" min="1000-01-01" max="9999-12-30" required></label>
             <button type="submit">{{ _('View submissions') }}</button>
         </form>
         <div id="submission-activity" hidden>
-            <div id="submission-activity-display">
+            <div id="activity-days" hidden>
+                <ol class="activity-days"></ol>
+                <template>
+                    <li><a><time></time><strong></strong>{{ icon('arrow', 16) }}</a></li>
+                </template>
+                <button type="button" class="btn-ghost" id="activity-more" hidden>{{ _('Show more days') }} {{ icon('down', 16) }}</button>
+            </div>
+            <div id="submission-activity-display" hidden>
                 <div class="submission-activity-scroll" tabindex="-1">
                     <div class="activity-months" aria-hidden="true"></div>
                     <table id="submission-activity-table" aria-labelledby="submission-activity-header">

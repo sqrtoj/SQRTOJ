@@ -12130,3 +12130,69 @@ msgstr "Xem các kỳ thi có thẻ này"
 #: templates/tag/problem.html
 msgid "Added by"
 msgstr "Người gắn thẻ"
+
+#: templates/problem/problem.html templates/problem/submit.html
+msgid "Examples"
+msgstr "Ví dụ"
+
+#: templates/problem/submit.html
+msgid "Statement width"
+msgstr "Độ rộng đề bài"
+
+#: templates/problem/submit.html
+msgid "Drag or use the arrow keys to resize. Double-click or press Enter to reset."
+msgstr "Kéo hoặc dùng phím mũi tên để chỉnh độ rộng. Nhấp đúp hoặc nhấn Enter để đặt lại."
+
+#: templates/submission/status-testcases.html
+msgid "Test score"
+msgstr "Điểm test"
+
+#: templates/submission/status-testcases.html
+msgid "Pretest score"
+msgstr "Điểm pretest"
+
+#: templates/submission/status-testcases.html
+msgid "Contest score"
+msgstr "Điểm kỳ thi"
+
+#: templates/submission/status-testcases.html
+msgid "Failed only"
+msgstr "Chỉ test lỗi"
+
+#: templates/submission/status-testcases.html
+#, python-format
+msgid "%(count)s case"
+msgid_plural "%(count)s cases"
+msgstr[0] "%(count)s test"
+
+#: templates/contest/calendar-link.html
+msgid "Add to calendar"
+msgstr "Thêm vào lịch"
+
+#: templates/contest/calendar.html
+msgid "Tue"
+msgstr "T3"
+
+#: templates/contest/calendar.html
+msgid "Thu"
+msgstr "T5"
+
+#: templates/contest/problem-progress.html
+msgid "Solved in this contest"
+msgstr "Đã giải trong kỳ thi"
+
+#: templates/contest/problem-progress.html
+msgid "Solved in practice"
+msgstr "Đã giải khi luyện tập"
+
+#: templates/user/user-about.html
+msgid "Active days"
+msgstr "Ngày có bài nộp"
+
+#: templates/user/user-about.html
+msgid "Choose date"
+msgstr "Chọn ngày"
+
+#: templates/user/user-about.html
+msgid "Show more days"
+msgstr "Xem thêm ngày"

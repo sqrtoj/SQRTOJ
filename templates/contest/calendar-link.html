@@ -1,0 +1,9 @@
+{% from "ui-icons.html" import icon %}
+
+{% macro calendar_link(contest, organization=none) -%}
+    {% set label = _('Add to calendar') ~ ' · ' ~ contest.name ~ ' (.ics)' %}
+    <a class="calendar-add" download="{{ contest.key }}.ics" title="{{ label }}" aria-label="{{ label }}"
+       href="{{ url('contest_ical') }}?contest={{ contest.key|urlencode }}{% if organization %}&amp;organization={{ organization.slug|urlencode }}{% endif %}">
+        {{ icon('calendar-add', 19) }}
+    </a>
+{%- endmacro %}

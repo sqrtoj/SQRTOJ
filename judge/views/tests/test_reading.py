@@ -12,6 +12,7 @@ from django.urls import reverse
 from lxml.html import fromstring
 
 from judge.jinja2.reference import has_guide, indexed_article
+from judge.jinja2.statement import group_samples
 from judge.models import License, ProblemTranslation
 from judge.models.tests.util import create_problem, create_user
 from judge.utils.pdfoid import render_statement_pdf
@@ -37,6 +38,37 @@ class ArticleIndexTests(SimpleTestCase):
             self.assertNotIn(target, ('section-1', 'article-title'))
             nodes = article.xpath('./h2[@id=$id and @tabindex="-1"]', id=target)
             self.assertEqual([node.text_content() for node in nodes], [title])
+
+
+class StatementExampleTests(SimpleTestCase):
+    def test_matching_examples_preserve_text_anchors_and_order(self):
+        body = fromstring(
+            '<div><h2>Sample input 1</h2><pre>first</pre><p>Explanation</p>'
+            '<h3 id="case2">Dữ liệu vào mẫu #2:</h3><pre><code>  2\n 1  3 </code></pre>'
+            '<h3>Kết quả mẫu 2</h3><pre>4</pre>trailing text'
+            '<h4>Sample input</h4><pre>5</pre><h4>Sample output</h4><pre>6</pre></div>',
+        )
+        original = body.text_content()
+        self.assertEqual(group_samples(body, 'demo'), 'case2')
+        self.assertEqual(body.text_content(), original)
+        self.assertEqual(len(body.xpath('./div[@class="sample-pair"]')), 2)
+        self.assertEqual(body.xpath('.//h3[@tabindex="-1"]/@id'), ['case2'])
+        self.assertEqual(body.xpath('./div[1]/following-sibling::text()[1]'), ['trailing text'])
+        self.assertEqual(body.xpath('.//code/text()'), ['  2\n 1  3 '])
+
+    def test_skip_unrelated_code_and_do_not_merge_incomplete_pairs(self):
+        for html in [
+            '<h2>Input</h2><pre>1</pre><h2>Output</h2><pre>2</pre>',
+            '<blockquote><h2>Sample input</h2><pre>1</pre></blockquote>',
+            '<h2>Sample output</h2><p>Not a code block</p>',
+        ]:
+            self.assertIsNone(group_samples(fromstring('<div>%s</div>' % html), 'demo'))
+        for separator in ['<h3>Sample output #1</h3>', '<h2>Sample output #2</h2>',
+                          'Explanation<h2>Sample output #1</h2>']:
+            body = fromstring('<div id="other"><i id="examples-demo"></i>'
+                              '<h2>Sample input #1</h2><pre>1</pre>%s<pre>2</pre></div>' % separator)
+            self.assertEqual(group_samples(body, 'demo'), 'examples-demo-')
+            self.assertFalse(body.xpath('.//div[@class="sample-pair"]'))
 
 
 class ReadingPageTests(TestCase):
@@ -128,6 +160,36 @@ class ReadingPageTests(TestCase):
         self.license.link = ''
         self.license.save()
         self.assertNotContains(self.client.get(url), 'href="https://example.org/terms"')
+
+    def test_sample_link_and_columns_render_before_scripts_and_refresh_together(self):
+        url = self.problem.get_absolute_url()
+
+        def statement():
+            page = self.client.get(url, HTTP_ACCEPT_LANGUAGE='en')
+            self.assertNotContains(page, 'statement-samples.js')
+            return fromstring(page.content.decode())
+
+        fields = statement()
+        self.assertEqual(fields.xpath('//a[@data-jump-samples]/@href'), ['#sample-fields-demo'])
+        self.assertEqual(fields.xpath('//div[@class="sample-pair"]//code/text()'), ['2 < 3', '1'])
+        self.problem.sample_input = self.problem.sample_output = ''
+        self.problem.description = '# Sample input\n\n    42\n\n# Sample output\n\n    1'
+        self.problem.save()
+        for _ in range(2):
+            body = statement()
+            self.assertEqual(body.xpath('//a[@data-jump-samples]/@href'), ['#examples-demo'])
+            self.assertEqual(body.xpath('//div[@class="sample-pair"]//h2[@tabindex="-1"]/@id'), ['examples-demo'])
+        self.problem.description = '# Input\n\n    3'
+        self.problem.save()
+        self.assertFalse(statement().xpath('//*[@data-jump-samples]'))
+
+        translated = self.problem.translations.get(language='vi')
+        self.assertContains(self.client.get(url, HTTP_ACCEPT_LANGUAGE='vi'), '#sample-fields-demo')
+        translated.sample_output = ''
+        translated.description = '# Đầu vào mẫu\n\n    3'
+        translated.save()
+        self.assertContains(self.client.get(url, HTTP_ACCEPT_LANGUAGE='vi'), '#examples-demo')
+        self.assertFalse(statement().xpath('//*[@data-jump-samples]'))
 
     def test_print_statement_uses_the_same_samples_and_source_as_problem(self):
         with patch('judge.views.problem.PDF_RENDERING_ENABLED', False):

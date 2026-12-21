@@ -1,3 +1,5 @@
+@use "samples";
+
 // Section header for contest detail blocks: title left, action button right, and
 // wraps instead of colliding on narrow screens (replaces the old float layout).
 .contest-section-head {
@@ -27,56 +29,127 @@
     margin-bottom: var(--section-gap);
 }
 
+.calendar-layout {
+    display: grid;
+    grid-template-columns: minmax(21rem, 35%) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-7);
+    @media (max-width: 860px) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-5);
+    }
+}
+
 #contest-calendar {
     table-layout: fixed;
     width: 100%;
+    max-width: 30rem;
+    justify-self: center;
     border-spacing: 0;
-    background: var(--color-surface);
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--color-border);
-    font-size: var(--text-sm);
-    th { padding: var(--space-3); color: var(--color-text-muted); }
-    td {
-        height: 7rem;
-        vertical-align: top;
-        border-top: 1px solid var(--color-border);
-        padding: var(--space-2);
-        font-variant-numeric: tabular-nums;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: var(--color-text-muted);
+
+    @media (min-width: 861px) and (min-height: 600px) {
+        position: sticky;
+        top: calc(var(--nav-height) + var(--space-4));
     }
-    td + td { border-left: 1px solid var(--color-border); }
-    .noday { background: var(--color-surface-alt); color: var(--color-text-muted); }
-    .today { background: var(--color-accent-soft); }
-    .today > time { color: var(--color-accent); font-weight: var(--weight-bold); }
+    th { font-size: var(--text-xs); padding-block: var(--space-3); }
+    td { padding: 0; border-top: 1px solid var(--color-border); }
+    .noday > * { visibility: hidden; }
+    td > * {
+        display: grid;
+        align-content: center;
+        min-height: var(--target);
+        margin-block: var(--space-1);
+        border-radius: var(--radius-md);
+    }
+    a {
+        position: relative;
+        font-weight: var(--weight-bold);
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
+        margin-inline: 1px;
+        &::after {
+            content: "";
+            position: absolute;
+            bottom: var(--space-1);
+            left: 50%;
+            transform: translateX(-50%);
+            width: var(--space-1);
+            height: var(--space-1);
+            border-radius: 50%;
+            background: currentColor;
+        }
+        &:hover { text-decoration: underline; }
+        &:focus-visible { z-index: 1; }
+    }
+    .today > * { box-shadow: inset 0 0 0 2px var(--color-accent); color: var(--color-accent); }
+    @media (max-width: 600px) {
+        td > * { margin-block: 0; }
+        td { font-size: var(--text-sm); }
+    }
+}
+
+.calendar-agenda {
+    display: grid;
+    gap: var(--space-5);
+    section { min-width: 0; }
+    section:target h2, [aria-current], h2 span { color: var(--color-accent); }
+    h2 {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-3);
+        margin: 0;
+        padding-block: var(--space-2);
+        font-size: var(--text-md);
+        border-bottom: 1px solid var(--color-rule);
+        span { font-size: var(--text-sm); }
+    }
+    ul { margin: 0; padding: 0; list-style: none; }
+    li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        &:hover, &:focus-within { background: var(--color-surface-hover); }
+    }
+    li + li { border-top: 1px solid var(--color-border); }
 }
 
 .calendar-entry {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
+    flex: 1;
+    display: grid;
+    align-items: center;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    gap: var(--space-3);
     min-height: var(--target);
-    padding: var(--space-2);
-    margin-top: var(--space-1);
-    border-radius: var(--radius-md);
-    background: var(--color-surface-alt);
+    padding-block: var(--space-2);
     color: var(--color-text);
     font-weight: var(--weight-semibold);
     line-height: var(--leading-sm);
     overflow-wrap: anywhere;
-    span { font-size: var(--text-xs); color: var(--color-accent); }
-    &:hover { background: var(--color-accent-soft); }
-}
-.calendar-agenda { display: none; }
-@media (max-width: 960px) {
-    #contest-calendar { display: none; }
-    .calendar-agenda { display: grid; gap: var(--space-4); }
-    .calendar-agenda h2 { font-size: var(--text-base); }
-    .calendar-entry {
-        margin-top: var(--space-2);
-        background: var(--color-surface);
-        border: 1px solid var(--color-border);
-        padding: var(--space-3) var(--space-4);
+    span {
+        color: var(--color-text-secondary);
+        font-size: var(--text-sm);
+        font-variant-numeric: tabular-nums;
+        font-weight: var(--weight-medium);
+    }
+    &:hover { color: var(--color-accent); }
+    @media (max-width: 600px) {
+        grid-template-columns: minmax(0, 1fr);
         gap: var(--space-1);
     }
+}
+
+.calendar-add {
+    display: inline-grid;
+    place-items: center;
+    color: var(--color-text-secondary);
+    min-width: var(--target);
+    min-height: var(--target);
+    border-radius: var(--radius-md);
+    &:hover, &:focus-visible { color: var(--color-accent); background: var(--color-accent-soft); }
+    &:active { background: var(--color-surface-alt); }
 }
 
 .contest-stats {
@@ -108,7 +181,7 @@
     }
 }
 
-.calendar-nav, .contest-filter-bar, .contest-sort, .contest-schedule, .contest-tags, .contest-section-actions {
+.calendar-nav, .contest-filter-bar, .contest-sort, .contest-window, .contest-tags, .contest-section-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -204,7 +277,8 @@
 
 .contest-row {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 14rem);
+    grid-template-columns: 5rem 8rem minmax(0, 1fr) 7rem minmax(0, 15rem);
+    overflow-wrap: anywhere;
     align-items: center;
     gap: var(--space-1) var(--space-5);
     padding: var(--space-3) var(--space-1) var(--space-4);
@@ -220,7 +294,15 @@
         letter-spacing: -.015em;
         &:hover { color: var(--color-accent); }
     }
-    .contest-action { text-align: right; font-size: var(--text-sm); }
+    .contest-action {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: end;
+        gap: var(--space-2);
+        font-size: var(--text-sm);
+        form { max-width: 100%; }
+    }
     .contest-login {
         display: inline-flex;
         align-items: center;
@@ -235,16 +317,15 @@
 .date-tile {
     display: grid;
     align-content: center;
-    min-width: var(--space-8);
-    padding-right: var(--space-4);
-    text-align: center;
-    border-right: 1px solid var(--color-border-strong);
-    font: var(--weight-medium) var(--text-base)/var(--leading-lg) var(--font-display);
-    strong { font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-sm);
+    font-variant-numeric: tabular-nums;
+    strong { color: var(--color-text); font-size: var(--text-lg); }
 }
 
 .contest-group--current .date-tile strong, .contest-group--active .date-tile strong { color: var(--color-accent); }
-.contest-entries, .contest-schedule {
+.contest-entries, .contest-window, .contest-schedule {
     font-size: var(--text-sm);
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
@@ -255,8 +336,17 @@
 .contest-entries { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 
 .contest-schedule {
-    gap: var(--space-1) var(--space-3);
-    span + span { border-left: 1px solid var(--color-border-strong); padding-left: var(--space-3); }
+    display: grid;
+    align-content: center;
+    line-height: var(--leading-sm);
+    time { font-weight: var(--weight-semibold); font-size: var(--text-md); color: var(--color-text); }
+}
+
+@media (max-width: 1080px) {
+    .contest-row {
+        grid-template-columns: 4.5rem 6rem minmax(0, 1fr) 5rem minmax(0, 11rem);
+        column-gap: var(--space-3);
+    }
 }
 
 #banner { margin-bottom: var(--space-5); }
@@ -300,18 +390,35 @@
     ul { padding-left: var(--space-5); margin: 0 0 var(--space-3); }
     li { padding-top: var(--space-1); }
 }
+.round-heading, .round-progress {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-4);
+}
+.round-progress {
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    strong { color: var(--color-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+}
+.contest-limits { display: none; }
+.contest-booklet .is-solved, #contest-problems-table .is-solved { color: var(--verdict-ac); }
 #contest-problems-table {
+    font-variant-numeric: tabular-nums;
     .contest-problem-title {
         text-align: left;
-        width: 46%;
+        width: 42%;
+        overflow-wrap: anywhere;
         a { color: var(--color-text); font: var(--weight-semibold) var(--text-md)/var(--leading-sm) var(--font-display); }
         a:hover { color: var(--color-accent); }
     }
-    .contest-problem-limit, .contest-problem-points { white-space: nowrap; }
+    td.contest-problem-limit, .contest-problem-points { white-space: nowrap; }
     .contest-problem-number, .contest-problem-points { font-weight: var(--weight-bold); }
     a { display: inline-flex; min-height: var(--target); min-width: var(--target); align-items: center; }
     .contest-problem-status a { justify-content: center; }
-    th, td { padding-block: var(--space-2); }
+    .contest-problem-status a:hover { background: var(--color-accent-soft); border-radius: var(--radius-sm); }
+    th, td { padding-block: var(--row-padding); }
 }
 .contest-notices {
     article { padding-block: var(--space-3); border-top: 1px solid var(--color-border); overflow-wrap: anywhere; }
@@ -373,12 +480,16 @@ body:has(#quick-submit[open]) { overflow: hidden; }
 
 @media (max-width: 880px) {
     .contest-row {
-        grid-template-columns: auto minmax(0, 1fr) auto;
-        gap: var(--space-2) var(--space-3);
-        .contest-entries { grid-column: 2; }
-        .contest-action { grid-column: 3; }
+        grid-template-columns: 4.5rem 6rem minmax(0, 1fr) auto;
+        .contest-entries { grid-column: 1 / 3; }
+        .contest-action { grid-column: 3 / -1; }
+        .contest-summary { grid-column: 3 / -1; }
+        &:has(.calendar-only) {
+            .contest-summary { grid-column-end: 4; }
+            .calendar-only { grid-column: 4; grid-row: 1; }
+            .contest-entries:not(:has(*)) { display: none; }
+        }
     }
-    .contest-summary { grid-column: 2 / -1; }
     .contest-countdown {
         display: grid;
         gap: var(--space-1);
@@ -389,30 +500,55 @@ body:has(#quick-submit[open]) { overflow: hidden; }
     }
     #contest-problems-table {
         .contest-problem-limit { display: none; }
+        .contest-limits {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-1) var(--space-3);
+            color: var(--color-text-secondary);
+            font-size: var(--text-xs);
+            > span { display: inline-flex; align-items: center; gap: var(--space-1); }
+        }
         th, td { padding-inline: var(--space-1); }
     }
 }
 @media (max-width: 600px) {
     .contest-sort { gap: var(--space-2); }
+    .contest-problems .contest-section-head { gap: var(--space-1); }
+    .round-heading { flex-direction: column; }
+    .round-progress { font-size: var(--text-xs); gap: var(--space-1); }
+    .contest-my-submissions { padding-inline: 0; }
     .contest-row {
-        grid-template-columns: auto minmax(0, 1fr);
-        align-items: start;
+        grid-template-columns: 4rem minmax(0, 1fr);
+        grid-template-areas: "date title" "date schedule" "people action";
+        padding-inline: 0;
+        &:has(.calendar-only) {
+            grid-template-columns: 4rem minmax(0, 1fr) var(--target);
+            grid-template-areas: "date title action" "date schedule action" "people people people";
+            .contest-summary { grid-area: title; }
+            .calendar-only { grid-area: action; }
+        }
+        .date-tile { grid-area: date; align-self: start; padding-top: var(--space-1); font-size: var(--text-xs); }
+        .date-tile strong { font-size: var(--text-md); }
+        .contest-summary { grid-area: title; }
         .contest-list-title { font-size: var(--text-md); }
-        .contest-entries { grid-column: 1; justify-content: center; align-self: center; max-width: var(--space-8); }
-        .contest-action { grid-column: 2; text-align: left; }
-        .contest-entries:empty, .contest-action:empty { display: none; }
-        &:not(:has(.contest-action > *, .contest-entries > *)) { row-gap: 0; }
+        .contest-entries { grid-area: people; gap: var(--space-1); }
+        .contest-action { grid-area: action; justify-content: start; }
+        .contest-schedule {
+            grid-area: schedule;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: var(--space-1) var(--space-3);
+            time { font-size: var(--text-sm); }
+        }
+        .contest-window { gap: var(--space-1); }
     }
-    .contest-schedule {
-        display: grid;
-        span + span { padding-left: 0; border: 0; }
-    }
-    .date-tile { min-width: var(--space-7); font-size: var(--text-sm); padding-right: var(--space-3); }
     #contest-problems-table {
         .contest-quick-submit { padding: 0; }
         .contest-quick-submit span { display: none; }
         .contest-problem-title { width: auto; }
         .contest-problem-title a { font-size: var(--text-base); }
+        .contest-limits .ui-icon { display: none; }
     }
 }
 

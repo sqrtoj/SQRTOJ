@@ -12,7 +12,7 @@ from django.dispatch import receiver
 from registration.models import RegistrationProfile
 from registration.signals import user_registered
 
-from judge.caching import finished_submission
+from judge.caching import STATEMENT_FRAGMENT, finished_submission
 from judge.models import BlogPost, Comment, Contest, ContestAnnouncement, ContestParticipation, ContestSubmission, \
     EFFECTIVE_MATH_ENGINES, Judge, Language, License, MiscConfig, Organization, Problem, ProblemTranslation, Profile, \
     Submission, WebAuthnCredential
@@ -48,7 +48,7 @@ def clear_problem_cache(problem_id, problem_code):
         make_template_fragment_key('problem_feed', (problem_id,)),
         'problem_tls:%s' % problem_id, 'problem_mls:%s' % problem_id,
     ])
-    clear_markdown_cache('problem_statement', problem_id)
+    clear_markdown_cache(STATEMENT_FRAGMENT, problem_id)
     cache.delete_many([make_template_fragment_key('problem_authors', (problem_id, lang))
                        for lang, _ in settings.LANGUAGES])
     cache.delete_many(['generated-meta-problem:%s:%d' % (lang, problem_id) for lang, _ in settings.LANGUAGES])
@@ -69,7 +69,7 @@ def problem_update(sender, instance, **kwargs):
 
 def _invalidate_problem_translation_cache(instance):
     cache.delete_many([
-        make_template_fragment_key('problem_statement', (instance.problem_id, engine, instance.language))
+        make_template_fragment_key(STATEMENT_FRAGMENT, (instance.problem_id, engine, instance.language))
         for engine in EFFECTIVE_MATH_ENGINES
     ])
     cache.delete('generated-meta-problem:%s:%d' % (instance.language, instance.problem_id))

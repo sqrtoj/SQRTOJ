@@ -3,6 +3,7 @@ from unittest.mock import patch
 from django.test import TestCase
 from django.urls import reverse
 from django.utils.translation import override
+from lxml.html import fromstring
 
 from judge.contest_format.icpc import ICPCContestFormat
 from judge.models import CombinedContestRanking, Contest
@@ -114,6 +115,43 @@ class RankingDisplayTestCase(TestCase):
         response = self.client.get(reverse('user_search_select2_ajax'), {'term': 'unlisted'})
         self.assertEqual(response.json()['results'], [])
 
+    def test_my_rank_links_to_a_listed_profile_on_the_page_without_script(self):
+        solver = create_user('Runner')
+        for route in ('user_list', 'contributors_list'):
+            self.assertNotContains(self.client.get(reverse(route)), 'class="my-rank"')
+        self.client.force_login(solver)
+        for route in ('user_list', 'contributors_list'):
+            doc = fromstring(self.client.get(reverse(route)).content)
+            self.assertEqual(doc.xpath('//a[@class="my-rank"]/@href'), ['#user-Runner'])
+            self.assertEqual(doc.get_element_by_id('user-Runner').get('tabindex'), '-1')
+        solver.profile.is_unlisted = True
+        solver.profile.save(update_fields=['is_unlisted'])
+        for route in ('user_list', 'contributors_list'):
+            self.assertNotContains(self.client.get(reverse(route)), 'class="my-rank"')
+
+    @patch('judge.views.user.UserList.paginate_by', 1)
+    @patch('judge.views.user.ContribList.paginate_by', 1)
+    def test_rank_shortcuts_preserve_sort_and_null_order_across_pages(self):
+        solver = create_user('Runner')
+        solver.profile.rating = 2100
+        solver.profile.contribution_points = 20
+        solver.profile.save(update_fields=['rating', 'contribution_points'])
+        self.client.force_login(solver)
+        for route, finder, field in [('user_list', 'user_ranking_redirect', 'rating'),
+                                     ('contributors_list', 'user_contributor_redirect', 'contribution_points')]:
+            path = reverse(route)
+            doc = fromstring(self.client.get(path, {'order': field}).content)
+            shortcut, = doc.xpath('//a[@class="my-rank"]/@href')
+            self.assertEqual(shortcut, reverse(finder) + '?handle=Runner&order=' + field)
+            self.assertEqual(doc.xpath('//form[@id="user-search"]/input[@name="order"]/@value'), [field])
+            result = self.client.get(shortcut)
+            self.assertEqual(result.url, path + '?order=' + field + '&page=2#user-Runner')
+            self.assertContains(self.client.get(result.url), 'id="user-Runner"')
+            fallback = self.client.get(reverse(finder), {'order': '--' + field, 'handle': 'Runner'})
+            self.assertEqual(fallback.url, path + '#user-Runner')
+        result = self.client.get(reverse('user_ranking_redirect'), {'order': 'rating', 'handle': 'contestant'})
+        self.assertEqual(result.url, reverse('user_list') + '?order=rating#user-contestant')
+
     @patch('judge.views.user.UserList.paginate_by', 1)
     @patch('judge.views.user.ContribList.paginate_by', 1)
     def test_find_uses_the_canonical_handle_and_rank_order_for_ties(self):
@@ -122,11 +160,28 @@ class RankingDisplayTestCase(TestCase):
                                ('user_contributor_redirect', 'contributors_list')]:
             response = self.client.get(reverse(route), {'handle': '  newsolver '})
             self.assertEqual(response.url, '%s?page=2#user-NewSolver' % reverse(listing))
-            self.assertContains(self.client.get(response.url), 'id="user-NewSolver"')
+            doc = fromstring(self.client.get(response.url).content)
+            self.assertEqual(doc.get_element_by_id('user-NewSolver').xpath('td[@class="rank-cell"]/text()'), ['1'])
         solver.profile.rating = 0
         solver.profile.save(update_fields=['rating'])
         self.assertRedirects(self.client.get(reverse('user_ranking_redirect'), {'handle': 'NewSolver'}),
                              reverse('user_list') + '#user-NewSolver')
+
+    @patch('judge.views.user.UserList.paginate_by', 2)
+    def test_ties_carry_over_to_the_next_page_but_do_not_shift_the_next_score(self):
+        hidden = create_user('hidden')
+        hidden.profile.is_unlisted = True
+        hidden.profile.save(update_fields=['is_unlisted'])
+        create_user('tied')
+        create_user('another')
+        solver = create_user('rated')
+        solver.profile.rating = 1800
+        solver.profile.save(update_fields=['rating'])
+        page = self.client.get(reverse('user_list'), {'page': 2, 'order': 'rating'}, HTTP_ACCEPT_LANGUAGE='en')
+        doc = fromstring(page.content)
+        self.assertEqual(doc.xpath('//td[@class="rank-cell"]/text()'), ['1', '4'])
+        previous = doc.xpath('//a[@aria-label="Previous page"]/@href')
+        self.assertEqual(previous, [reverse('user_list') + '?order=rating'] * 2)
 
     def test_icpc_frozen_cell_only_uses_visible_attempts(self):
         scoring = ICPCContestFormat(self.contest, None)

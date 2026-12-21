@@ -1,6 +1,7 @@
 {% extends "common-content.html" %}
 {% set page_styles = ['contest', 'solution'] if is_in_contest else ['contest'] %}
 {% from "ui-icons.html" import icon %}
+{% from "contest/problem-progress.html" import history, limits, progress with context %}
 
 {% block title_ruler %}{% endblock %}
 
@@ -192,10 +193,13 @@
     {% if is_in_contest or contest.ended or request.user.is_superuser or is_editor or is_tester %}
         <div class="contest-problems">
             <div class="contest-section-head">
-                <h2>{{ _('Problems') }}</h2>
+                <div class="round-heading">
+                    <h2>{{ _('Problems') }}</h2>
+                    {{ progress() }}
+                </div>
                 <div class="contest-section-actions">
                     {% if request.user.is_authenticated %}
-                        <a class="button btn-ghost contest-my-submissions" href="{{ url('all_user_submissions', request.user.username) }}">
+                        <a class="button btn-ghost contest-my-submissions" href="{{ history() }}">
                             {{ _('My submissions') }} {{ icon('arrow', 16) }}
                         </a>
                     {% endif %}
@@ -206,6 +210,7 @@
                     {% endif %}
                 </div>
             </div>
+            {% if contest_problems %}
             <div class="h-scrollable-table">
             <table id="contest-problems-table" class="table" aria-label="{{ _('Problems') }}">
                 <thead>
@@ -215,8 +220,8 @@
                         <th scope="col" class="contest-problem-status"><span class="visually-hidden">{{ _('Status') }}</span>{{ icon('check', 16) }}</th>
                     {% endif %}
                     <th scope="col" class="contest-problem-title">{{ _('Problem') }}</th>
-                    <th scope="col" class="contest-problem-limit" title="{{ _('Time limit') }}"><abbr title="{{ _('Time limit') }}">{{ _('TL') }}</abbr></th>
-                    <th scope="col" class="contest-problem-limit" title="{{ _('Memory limit') }}"><abbr title="{{ _('Memory limit') }}">{{ _('ML') }}</abbr></th>
+                    <th scope="col" class="contest-problem-limit">{{ _('Time limit') }}</th>
+                    <th scope="col" class="contest-problem-limit">{{ _('Memory limit') }}</th>
                     {% if not is_ICPC_format %}
                         <th scope="col" class="contest-problem-points">{{ _('Points') }}</th>
                     {% endif %}
@@ -230,17 +235,18 @@
                 </thead>
                 <tbody>
                 {% for problem in contest_problems %}
+                    {% set available = problem.id in linked_problem_ids %}
                     <tr>
                         <td class="contest-problem-number">{{contest.get_label_for_problem(loop.index0)}}</td>
                         {% if request.user.is_authenticated %}
                             {% set solved = problem.id in completed_problem_ids %}
                             <td class="contest-problem-status">
                                 {% if solved or problem.id in attempted_problem_ids %}
-                                    <a href="{{ url('user_submissions', problem.code, request.user.username) }}"
+                                    <a href="{{ history(problem) }}" class="{{ 'is-solved' if solved else 'is-attempted' }}"
                                        aria-label="{{ _('Solved') if solved else _('Attempted') }} · {{ problem.i18n_name or problem.name }}">
-                                        {{ icon(('check' if solved else 'partial') if problem.is_public else 'lock', 18) }}
+                                        {{ icon('check' if solved else 'partial', 20) }}
                                     </a>
-                                {% elif problem.is_public %}
+                                {% elif available or can_view_all_problems %}
                                     <span aria-hidden="true">—</span><span class="visually-hidden">{{ _('Unsolved') }}</span>
                                 {% else %}
                                     <span role="img" aria-label="{{ _('Problem unavailable') }}">{{ icon('lock', 18) }}</span>
@@ -248,27 +254,30 @@
                             </td>
                         {% endif %}
                         <td class="contest-problem-title">
-                            {% if can_view_all_problems or problem.is_public %}
+                            {% if available %}
                                 <a href="{{ url('problem_detail', problem.code) }}">{{ problem.i18n_name or problem.name }}</a>
+                            {% elif can_view_all_problems %}
+                                <a href="{{ url('contest_all_problems', contest.key) }}#task-{{ problem.code }}">{{ problem.i18n_name or problem.name }}</a>
                             {% else %}
                                 {{ problem.i18n_name or problem.name }}
                             {% endif %}
+                            <span class="contest-limits">{{ limits(problem) }}</span>
                         </td>
-                        <td class="contest-problem-limit">{{ problem.time_limit }}s</td>
-                        <td class="contest-problem-limit">{{ problem.memory_limit|kbsimpleformat }}</td>
+                        <td class="contest-problem-limit">{{ problem.time_limit|floatformat(-3) }} s</td>
+                        <td class="contest-problem-limit">{{ problem.memory_limit|memory_mb }}</td>
                         {% if not is_ICPC_format %}
                             <td class="contest-problem-points">{{ problem.points|floatformat(-2) }}</td>
                         {% endif %}
                         {% if metadata.has_public_editorials %}
                             <td class="contest-problem-editorial">
-                                {% if problem.is_public and problem.has_public_editorial %}
+                                {% if problem.has_public_editorial %}
                                     <a href="{{ url('problem_editorial', problem.code) }}">{{ _('Editorial') }}</a>
                                 {% endif %}
                             </td>
                         {% endif %}
                         {% if request.user.is_authenticated and is_in_contest %}
                             <td class="contest-submit-cell">
-                                {% if problem.is_public or can_view_all_problems %}
+                                {% if available %}
                                     <button type="button" class="contest-quick-submit button btn-ghost" aria-haspopup="dialog"
                                             aria-label="{{ _('Submit to %(problem)s', problem=problem.i18n_name or problem.name) }}"
                                             data-submit-url="{{ url('problem_submit', problem.code) }}"
@@ -287,6 +296,9 @@
             </div>
             {% if can_view_all_problems %}
             <a class="button btn-ghost" href="{{ url('contest_all_problems', contest.key) }}">{{ _('All problems') }} {{ icon('arrow', 16) }}</a>
+            {% endif %}
+            {% else %}
+                <p class="empty-state">{{ _('No problems available.') }}</p>
             {% endif %}
         </div>
         {% for kind, heading, entries in [
@@ -307,7 +319,11 @@
                             <header>
                                 <h3>
                                     {% if kind == 'clarifications' %}
-                                        <a href="{{ url('problem_detail', entry.problem.code) }}">{{ entry.problem.name }}</a>
+                                        {% if entry.problem_id in linked_problem_ids %}
+                                            <a href="{{ url('problem_detail', entry.problem.code) }}">{{ entry.problem.name }}</a>
+                                        {% else %}
+                                            <a href="{{ url('contest_all_problems', contest.key) }}#task-{{ entry.problem.code }}">{{ entry.problem.name }}</a>
+                                        {% endif %}
                                     {% else %}
                                         {{ entry.title }}
                                     {% endif %}

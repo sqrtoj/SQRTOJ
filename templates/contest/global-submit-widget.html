@@ -17,7 +17,7 @@
             <input type="search" aria-label="{{ _('Search problems') }}" placeholder="{{ _('Search problems...') }}">
             <ul>
                 {% for problem in contest_problems %}
-                    {% if problem.is_public or can_view_all_problems %}
+                    {% if problem.id in linked_problem_ids %}
                     <li><a href="{{ url('problem_submit', problem.code) }}" data-code="{{ problem.code }}">
                         <strong>{{ contest.get_label_for_problem(loop.index0) }}</strong>
                         <span>{{ problem.i18n_name or problem.name }}</span>

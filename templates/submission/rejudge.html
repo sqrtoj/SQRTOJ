@@ -1,4 +1,5 @@
 <form method="post" action="{{ url('submission_rejudge') }}"
+      {% if full_report|default(false) %}data-rejudge{% if not submission.is_graded %} hidden{% endif %}{% endif %}
       data-confirm="{{ _('Are you sure you want to rejudge?') }}">
     {% csrf_token %}
     <input type="hidden" name="id" value="{{ submission.id }}">

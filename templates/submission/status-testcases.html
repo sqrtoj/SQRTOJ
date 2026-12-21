@@ -7,14 +7,15 @@
 {% set is_pretest = submission.is_pretested %}
 
 <section class="result-summary" aria-labelledby="verdict-title" data-id="{{ submission.id }}"
-         data-graded="{{ 1 if submission.is_graded else 0 }}" data-can-abort="{{ 1 if can_abort else 0 }}">
+         data-graded="{{ 1 if submission.is_graded else 0 }}" data-can-abort="{{ 1 if can_abort else 0 }}"
+         data-can-rejudge="{{ 1 if can_rejudge else 0 }}">
     <div class="verdict sub-result {{ submission.display_outcome }}">
         <h2 id="verdict-title" tabindex="-1">{{ result_icon(submission, 32) }} {{ result_name(submission) }}</h2>
         {% if show_score %}
-            <strong>
-                <span class="visually-hidden">{{ _('Final pretest score:') if is_pretest else _('Final score:') }}</span>
-                {{ submission.case_points|submission_points }} / {{ submission.case_total|submission_points }}
-            </strong>
+            <div class="verdict-score">
+                <span>{{ _('Pretest score') if is_pretest else _('Test score') }}</span>
+                <strong>{{ submission.case_points|submission_points }} / {{ submission.case_total|submission_points }}</strong>
+            </div>
         {% elif submission.has_case_score and submission.points is not none and not (contest_submission or is_pretest or request.in_contest) %}
             <strong>{{ _('Awarded points') }} · {{ submission.points|submission_points }}</strong>
         {% elif not submission.is_graded %}
@@ -33,15 +34,14 @@
                               or submission.points != submission.case_points or submission.problem.points != submission.case_total) %}
             <li>{{ icon('contest', 18) }}
                 {% if request.in_contest and contest_submission %}
-                    {{ _('%(points)s/%(total)s points', points=contest_submission.points|submission_points, total=contest_submission.problem.points|submission_points) }}
+                    {{ _('Contest score') }} <strong>{{ contest_submission.points|submission_points }} / {{ contest_submission.problem.points|submission_points }}</strong>
                 {% else %}
-                    {{ _('%(points)s/%(total)s points', points=submission.points|submission_points, total=submission.problem.points|submission_points) }}
+                    {{ _('Awarded points') }} <strong>{{ submission.points|submission_points }} / {{ submission.problem.points|submission_points }}</strong>
                 {% endif %}
             </li>
         {% endif %}
-        {% if can_view_testcase_status and statuses %}
-            {% set failed = statuses|rejectattr('status', 'in', ('AC', 'SC'))|first %}
-            {% if failed %}<li><a href="#case-{{ failed.id }}">{{ _('First failed case') }} {{ icon('down', 16) }}</a></li>{% endif %}
+        {% if first_failure %}
+            <li><a id="first-failure" href="#case-{{ first_failure }}">{{ _('First failed case') }} {{ icon('down', 16) }}</a></li>
         {% endif %}
     </ul>
     {% if not show_cases and submission.has_case_score %}
@@ -60,17 +60,31 @@
     {% endif %}
 </section>
 
+{% if full_report|default(false) %}{% include "submission/actions.html" %}{% endif %}
+
+<div id="case-report">
 {% if show_cases and (batches or submission.status == 'D') and submission.status not in ('IE', 'CE', 'QU', 'P') %}
-    <h2 class="case-heading">{{ _('Pretest Execution Results') if is_pretest else _('Execution Results') }}</h2>
+    <div class="case-tools">
+        <h2 class="case-heading">{{ _('Pretest Execution Results') if is_pretest else _('Execution Results') }}</h2>
+        {% if case_count %}
+            <span class="case-count">
+                {% trans trimmed count=case_count %}{{ count }} case{% pluralize %}{{ count }} cases{% endtrans %}
+            </span>
+            {% if failed_case_ids and failed_case_ids|length < case_count %}
+                <button type="button" id="failed-only" class="btn-ghost" aria-pressed="false" hidden>
+                    {{ icon('filters', 18) }} {{ _('Failed only') }} ({{ failed_case_ids|length }})
+                </button>
+            {% endif %}
+        {% endif %}
+    </div>
     {% if not batches and submission.is_graded %}
         <p>{{ _('Individual test results are unavailable for this submission.') }}</p>
     {% endif %}
-    {% set batch_number = counter() %}
     {% set case_number = counter() %}
     {% for batch in batches %}
-        {% if batch.id %}
+        {% if batch.id is not none %}
             <h3 class="batch-heading">
-                <span>{{ _('Batch #%(id)d', id=batch_number()) }}</span>
+                <span>{{ _('Batch #%(id)d', id=batch.id) }}</span>
                 {% if batch.not_graded %}
                     {{ _('Grading') }}
                 {% else %}
@@ -88,7 +102,7 @@
                             <th scope="col">{{ _('Result') }}</th>
                             <th scope="col">{{ _('Time') }}</th>
                             <th scope="col">{{ _('Memory') }}</th>
-                            {% if not batch.id %}<th scope="col">{{ _('Points') }}</th>{% endif %}
+                            {% if batch.id is none %}<th scope="col">{{ _('Points') }}</th>{% endif %}
                         </tr>
                     </thead>
                     <tbody>
@@ -98,15 +112,15 @@
                             {% set show_feedback = case.extended_feedback and ((not request.in_contest and number <= feedback_limit) or can_view_test or can_view_feedback) %}
                             {% set data = cases_data.get(case.case) if can_view_test else none %}
                             {% set expandable = show_output or show_feedback or data %}
-                            <tr class="case-row" id="case-{{ case.id }}" tabindex="-1">
+                            <tr class="case-row" id="case-{{ case.id }}" tabindex="-1"{% if failed_case_ids and case.id in failed_case_ids %} data-failed{% endif %}>
                                 <th scope="row">
                                     {% if expandable %}
                                         <button type="button" class="button btn-ghost" aria-expanded="false"
                                                 aria-controls="feedback-{{ case.id }}" id="expand-{{ case.id }}">
-                                            {{ icon('down', 16) }} #{{ loop.index }}
+                                            {{ icon('down', 16) }} #{{ case.case }}
                                         </button>
                                     {% else %}
-                                        #{{ loop.index }}
+                                        #{{ case.case }}
                                     {% endif %}
                                 </th>
                                 <td>
@@ -117,11 +131,11 @@
                                     {% if case.status == 'SC' %}—{% elif case.status == 'TLE' %}&gt;{{ time_limit|execution_time_ms }}{% else %}{{ case.time|execution_time_ms }}{% endif %}
                                 </td>
                                 <td>{{ case.memory|memory_mb if case.status != 'SC' else '—' }}</td>
-                                {% if not batch.id %}<td>{{ case.points|submission_points }} / {{ case.total|submission_points }}</td>{% endif %}
+                                {% if batch.id is none %}<td>{{ case.points|submission_points }} / {{ case.total|submission_points }}</td>{% endif %}
                             </tr>
                             {% if expandable %}
                                 <tr id="feedback-{{ case.id }}" class="case-feedback" hidden>
-                                    <td colspan="{{ 4 if batch.id else 5 }}">
+                                    <td colspan="{{ 4 if batch.id is not none else 5 }}">
                                         {% if data %}
                                             <strong>{{ _('Input:') }}</strong>
                                             <pre>{{ data['input']|linebreaksbr }}</pre>
@@ -147,3 +161,4 @@
         {% endif %}
     {% endfor %}
 {% endif %}
+</div>

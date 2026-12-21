@@ -1,0 +1,31 @@
+.button.sample-jump {
+    min-height: var(--target);
+    padding-inline: var(--space-2);
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+}
+
+.content-description .sample-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: var(--space-4);
+    margin-block: var(--space-5);
+    > div {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+    :is(h2, h3, h4, h5, h6) {
+        margin: 0 0 var(--space-2);
+        font-size: var(--text-md);
+        overflow-wrap: anywhere;
+    }
+    > div > pre, .copy-clipboard {
+        flex: 1;
+        min-width: 0;
+        align-content: start;
+        margin: 0;
+    }
+    > div > pre { padding: var(--space-3) var(--space-4); }
+    @media print { display: block; }
+}

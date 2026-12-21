@@ -14,7 +14,6 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.cache import cache
-from django.core.cache.utils import make_template_fragment_key
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
 from django.db import transaction
 from django.db.models import BooleanField, Case, IntegerField, OuterRef, Prefetch, Q, Subquery, Value, When
@@ -37,7 +36,7 @@ from reversion import revisions
 from judge.comments import CommentedDetailView
 from judge.forms import LanguageLimitFormSet, ProblemCloneForm, ProblemEditForm, ProblemImportPolygonForm, \
     ProblemImportPolygonStatementFormSet, ProblemSubmitForm, ProposeProblemSolutionFormSet
-from judge.models import ContestParticipation, ContestSubmission, EFFECTIVE_MATH_ENGINES, Judge, Language, \
+from judge.models import ContestParticipation, ContestSubmission, Judge, Language, \
     LanguageLimit, Problem, ProblemClarification, ProblemGroup, ProblemTranslation, ProblemType, RuntimeVersion, \
     Solution, Submission, SubmissionSource
 from judge.tasks import on_new_problem, rescore_problem
@@ -579,7 +578,7 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
                     values = [value for value in request.POST.getlist(key) if value]
                     if values:
                         query.setlist(key, values)
-                progress = request.POST.get('progress')
+                progress = request.POST.get('progress', request.POST.get('current_progress'))
                 if progress == 'unsolved':
                     query['hide_solved'] = '1'
                 elif progress in ('solved', 'attempted'):
@@ -1270,12 +1269,7 @@ class ProblemTranslationEdit(LoginRequiredMixin, TitleMixin, UpdateView):
             )
 
     def form_valid(self, form):
-        translation = form.save()
-        # Refresh translated statement immediately instead of waiting for fragment cache expiry.
-        cache.delete_many([
-            make_template_fragment_key('problem_statement', (translation.problem_id, engine, translation.language))
-            for engine in EFFECTIVE_MATH_ENGINES
-        ])
+        form.save()
         return HttpResponseRedirect(reverse('problem_detail', args=[self.get_problem().code]))
 
     def dispatch(self, request, *args, **kwargs):

@@ -32,6 +32,11 @@ async function inlinePage(engine, t, group) {
   return page;
 }
 
+function afterPaint(page) {
+  return page.evaluate(() => new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
 function problemRow(index, title, order = index + 1) {
   const prefix = `contest_problems-${index}`;
   return `<tr class="form-row has_original">
@@ -317,8 +322,12 @@ for (const engine of [chromium, firefox]) {
     await current("news");
     await page.locator('[name="points"]').focus();
     await current("problems");
+    // Firefox can finish scrolling to the focused input on the next paint.
+    await afterPaint(page);
     await page.evaluate(() => scrollTo(0, 0));
     await current("staff-section-0");
+    assert.equal(await page.evaluate(() => scrollY), 0);
+    assert.equal(await page.evaluate(() => document.activeElement.name), "points");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator(".section-picker:not([open]) summary").press("Space");
     await link("news").waitFor();
@@ -349,14 +358,12 @@ for (const engine of [chromium, firefox]) {
       <div style="height: 1200px"></div>
       <div class="submit-row"><input type="submit" name="_save" value="Save"></div>`);
     const score = page.locator("[name=score]");
-    const settle = () => page.evaluate(() => new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await page.setViewportSize({ width: 1000, height: 900 });
     await score.focus();
-    await settle();
+    await afterPaint(page);
     const checkScore = async (width, height) => {
       await page.setViewportSize({ width, height });
-      await settle();
+      await afterPaint(page);
       assert(await score.evaluate((field) => {
         const box = field.getBoundingClientRect();
         const save = document.querySelector(".submit-row").getBoundingClientRect();
@@ -372,9 +379,9 @@ for (const engine of [chromium, firefox]) {
     await checkScore(390, 550);
     await checkScore(390, 844);
     await page.evaluate(() => scrollTo(0, 0));
-    await settle();
+    await afterPaint(page);
     await page.setViewportSize({ width: 480, height: 844 });
-    await settle();
+    await afterPaint(page);
     assert.equal(await page.evaluate(() => scrollY), 0);
     assert.equal(await score.inputValue(), "6");
     assert.equal(await page.locator("form[data-edited]").count(), 1);

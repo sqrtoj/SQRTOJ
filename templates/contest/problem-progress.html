@@ -1,0 +1,25 @@
+{% from "ui-icons.html" import icon %}
+
+{% macro progress() -%}
+    {% if progress_total %}
+        <span class="round-progress">
+            {{ _('Solved in this contest') if progress_in_contest else _('Solved in practice') }}
+            <strong>{{ completed_problem_ids|length }} / {{ progress_total }}</strong>
+        </span>
+    {% endif %}
+{%- endmacro %}
+
+{% macro history(problem=none) -%}
+    {% if progress_in_contest -%}
+        {{ url('contest_user_submissions', contest.key, request.user.username, problem.code) if problem
+           else url('contest_all_user_submissions', contest.key, request.user.username) }}
+    {%- else -%}
+        {{ url('user_submissions', problem.code, request.user.username) if problem
+           else url('all_user_submissions', request.user.username) }}
+    {%- endif %}
+{%- endmacro %}
+
+{% macro limits(problem) -%}
+    <span>{{ icon('clock', 16) }} <span class="visually-hidden">{{ _('Time limit:') }}</span>{{ problem.time_limit|floatformat(-3) }} s</span>
+    <span>{{ icon('memory', 16) }} <span class="visually-hidden">{{ _('Memory limit:') }}</span>{{ problem.memory_limit|memory_mb }}</span>
+{%- endmacro %}

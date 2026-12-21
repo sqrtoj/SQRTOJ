@@ -46,6 +46,32 @@ class PracticeFilterTestCase(TestCase):
         self.assertRedirects(response, self.url)
         self.assertFalse(self.client.get(self.url).context_data['show_types'])
 
+    def test_progress_shortcuts_work_without_opening_filters_or_running_scripts(self):
+        self.assertNotContains(self.client.get(self.url), 'class="practice-progress"')
+        self.client.force_login(create_user('solver'))
+        filters = {'filter_form': '1', 'search': 'range', 'order': '-points',
+                   'type': [self.arrays.pk, self.graphs.pk], 'progress': 'unsolved'}
+        page = self.client.post(self.url, filters, follow=True)
+        form = fromstring(page.content).get_element_by_id('filter-form')
+        buttons = form.xpath('./*[@class="practice-progress"]/button')
+        self.assertEqual(len(buttons), 4)
+        self.assertEqual([b.get('value') for b in buttons if b.get('aria-pressed') == 'true'], ['unsolved'])
+        self.assertFalse(form.xpath('.//details//*[@name="progress"]'))
+        self.assertEqual(form.xpath('./input[@name="current_progress"]/@value'), ['unsolved'])
+        filters['current_progress'] = filters.pop('progress')
+        self.assertEqual(self.client.post(self.url, filters).url, page.redirect_chain[0][0])
+        attempted = self.client.post(self.url, {**filters, 'progress': 'attempted'}, follow=True)
+        self.assertEqual(parse_qs(urlparse(attempted.redirect_chain[0][0]).query), {
+            'type': [str(self.arrays.pk), str(self.graphs.pk)], 'search': ['range'],
+            'order': ['-points'], 'progress': ['attempted'],
+        })
+        self.assertNotIn('hide_solved', self.client.session)
+        self.assertContains(attempted, 'No problems match your filters.')
+        result = self.client.post(self.url, {**filters, 'remove': 'progress'}, follow=True)
+        self.assertEqual(result.context_data['paginator'].count, 2)
+        self.assertFalse(result.context_data['progress'])
+        self.assertFalse(result.context_data['hide_solved'])
+
     def test_remove_a_filter_retains_other_values_and_updates_remembered_choices(self):
         self.client.force_login(create_user('solver'))
         data = {

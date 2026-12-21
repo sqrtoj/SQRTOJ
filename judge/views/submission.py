@@ -1,7 +1,6 @@
 import hashlib
 import json
 import os
-from collections import namedtuple
 from itertools import groupby
 from operator import attrgetter
 from urllib.parse import urlencode
@@ -214,73 +213,29 @@ def SubmissionSourceDiff(request):
     })
 
 
-def make_batch(batch, cases, statuses=None):
+def case_failed(case):
+    return case.status not in ('AC', 'SC', 'AB')
+
+
+def make_batch(batch, cases):
     result = {'id': batch, 'cases': cases}
-    if batch:
-        points = [case.points for case in cases if case.points is not None]
-        totals = [case.total for case in cases if case.total is not None]
-        result['points'] = min(points) if points else 0
-        result['total'] = max(totals) if totals else 0
-        result['status'] = statuses[0].status if statuses else None
-        if result['status']:
-            result['long_status'] = Submission.USER_DISPLAY_CODES.get(result['status'], '')
-            result['result_class'] = Submission.result_class_from_code(
-                result['status'], result['points'], result['total'],
-            )
+    if batch is None:
+        return result
+
+    # A short-circuited case can precede the first actual failure.
+    status = next((case.status for case in cases if case_failed(case)), None)
+    if not status:
+        status = next((case.status for case in cases if case.status != 'AC'), 'AC')
+    result['points'] = min((case.points for case in cases if case.points is not None), default=0)
+    result['total'] = max((case.total for case in cases if case.total is not None), default=0)
+    result['status'] = status
+    result['long_status'] = Submission.USER_DISPLAY_CODES.get(status, '')
+    result['result_class'] = Submission.result_class_from_code(status, result['points'], result['total'])
     return result
 
 
-TestCase = namedtuple('TestCase', 'id status batch num_combined')
-
-
-def get_statuses(batch, cases):
-    cases = [TestCase(id=case.id, status=case.status, batch=batch, num_combined=1) for case in cases]
-    if batch:
-        # Get the first non-AC case if it exists.
-        return [next((case for case in cases if case.status != 'AC'), cases[0])]
-    else:
-        return cases
-
-
-def combine_statuses(status_cases, submission):
-    ret = []
-    # If the submission is not graded and the final case is a batch,
-    # we don't actually know if it is completed or not, so just remove it.
-    if not submission.is_graded and len(status_cases) > 0 and status_cases[-1].batch is not None:
-        status_cases.pop()
-
-    for key, group in groupby(status_cases, key=attrgetter('status')):
-        group = list(group)
-        if len(group) > 10:
-            # Grab the first case's id so the user can jump to that case, and combine the rest.
-            ret.append(TestCase(id=group[0].id, status=key, batch=None, num_combined=len(group)))
-        else:
-            ret.extend(group)
-    return ret
-
-
 def group_test_cases(cases):
-    result = []
-    status = []
-    buf = []
-    last = None
-    test_case_count = 0
-    for case in cases:
-        # Don't use test_case_count = len(cases) because cases is a queryset
-        # `cases` is not a list.
-        test_case_count += 1
-        if case.batch != last and buf:
-            statuses = get_statuses(last, buf)
-            result.append(make_batch(last, buf, statuses))
-            status.extend(statuses)
-            buf = []
-        buf.append(case)
-        last = case.batch
-    if buf:
-        statuses = get_statuses(last, buf)
-        result.append(make_batch(last, buf, statuses))
-        status.extend(statuses)
-    return result, status, test_case_count
+    return [make_batch(batch, list(group)) for batch, group in groupby(cases, key=attrgetter('batch'))]
 
 
 def can_abort_submission(request, submission):
@@ -300,30 +255,40 @@ class SubmissionStatus(SubmissionDetailBase):
         submission = self.object
         context['can_abort'] = can_abort_submission(self.request, submission)
 
-        context['batches'], statuses, test_case_count = group_test_cases(submission.test_cases.order_by('case'))
+        problem = submission.problem
+        can_edit_problem = problem.is_editable_by(self.request.user)
+        can_view_cases = (self.request.user.is_superuser or can_edit_problem or
+                          problem.testcase_result_visibility_mode == ProblemTestcaseResultAccess.ALL_TEST_CASE)
+        can_view_batches = problem.testcase_result_visibility_mode == ProblemTestcaseResultAccess.ONLY_BATCH_RESULT
+        context['can_view_testcase_status'] = can_view_cases
+        context['can_view_batch_status'] = can_view_batches
+        context['can_view_test'] = can_view_cases and problem.is_testcase_accessible_by(self.request.user)
+        context['can_rejudge'] = (can_edit_problem and self.request.user.has_perm('judge.rejudge_submission') and
+                                  not submission.is_locked)
 
-        context['feedback_limit'] = min(3, test_case_count - 1)
-        # In case the submission is in an on-going contest, we don't want to show any feedback.
-        # However, this can be override by setting `submission.problem.allow_view_feedback`.
+        cases = []
+        if (can_view_cases or can_view_batches) and submission.status not in ('IE', 'CE', 'QU', 'P'):
+            queryset = submission.test_cases.order_by('case')
+            if not can_view_cases:
+                queryset = queryset.only('batch', 'status', 'points', 'total')
+            cases = list(queryset)
+        context['cases_data'] = get_problem_testcases_data(problem) if cases and context['can_view_test'] else {}
+        batches = group_test_cases(cases)
+        if not submission.is_graded and batches and batches[-1]['id'] is not None:
+            batches[-1]['not_graded'] = True
+        context['batches'] = batches if can_view_cases else [batch for batch in batches if batch['id'] is not None]
+
+        # A batch may start with a short-circuited case. Its summary cannot
+        # tell us which individual cases the reader should investigate.
+        if can_view_cases and submission.status == 'D':
+            failed = [case.id for case in cases if case_failed(case)]
+            context['case_count'] = len(cases)
+            context['failed_case_ids'] = set(failed)
+            context['first_failure'] = failed[0] if failed else None
+
+        context['feedback_limit'] = min(3, len(cases) - 1)
         if submission.contest_object and not submission.contest_object.ended:
             context['feedback_limit'] = 0
-
-        # copy from combine_statuses
-        if not submission.is_graded and len(statuses) > 0 and statuses[-1].batch is not None:
-            context['batches'][-1]['not_graded'] = True
-
-        context['statuses'] = combine_statuses(statuses, submission)
-        context['can_view_test'] = submission.problem.is_testcase_accessible_by(self.request.user)
-        if context['can_view_test']:
-            context['cases_data'] = get_problem_testcases_data(submission.problem)
-        else:
-            context['cases_data'] = {}
-
-        can_edit_problem = submission.problem.is_editable_by(self.request.user)
-        context['can_view_testcase_status'] = self.request.user.is_superuser or can_edit_problem or \
-            submission.problem.testcase_result_visibility_mode == ProblemTestcaseResultAccess.ALL_TEST_CASE
-        context['can_view_batch_status'] = submission.problem.testcase_result_visibility_mode \
-            == ProblemTestcaseResultAccess.ONLY_BATCH_RESULT
 
         context['can_view_feedback'] = self.request.user.is_superuser or can_edit_problem or \
             submission.problem.allow_view_feedback

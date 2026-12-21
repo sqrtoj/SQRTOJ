@@ -1,0 +1,5 @@
+{% if sample_anchor or sample_input or sample_output %}
+    <a href="#{{ (sample_anchor or 'sample-fields-' ~ problem.code)|urlencode }}" class="button btn-ghost sample-jump" data-jump-samples>
+        {{ _('Examples') }} {{ icon('down', 16) }}
+    </a>
+{% endif %}

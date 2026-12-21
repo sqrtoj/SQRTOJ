@@ -1,5 +1,7 @@
 {% extends "submission/info-base.html" %}
 
+{% block header %}{% endblock %}
+
 {% block js_media %}
     <script src="{{ static('submission-status.js') }}" defer></script>
 {% endblock %}
@@ -14,7 +16,9 @@
             <span role="status"></span>
             <button type="button" class="button btn-secondary" hidden>{{ _('Refresh') }}</button>
         </div>
-        <div id="test-cases">{% include "submission/status-testcases.html" %}</div>
+        <div id="test-cases">
+            {% with full_report=true %}{% include "submission/status-testcases.html" %}{% endwith %}
+        </div>
         {% if can_abort %}
             <form id="abort-button" action="{{ url('submission_abort', submission.id) }}" method="post"
                   data-confirm="{{ _('Are you sure you want to abort this submission?') }}"{% if submission.is_graded %} hidden{% endif %}>

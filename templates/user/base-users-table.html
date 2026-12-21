@@ -3,7 +3,7 @@
     <thead>
         <tr>
             <th scope="col" class="header rank">{{ rank_header or _("Rank") }}</th>
-            <th scope="col" class="header username">{{ _('Username') }}</th>
+            <th scope="col" class="header username">{{ _('User') if rank_search else _('Username') }}</th>
             {% block after_rank_head %}{% endblock %}
             {% block before_point_head %}{% endblock %}
             <th scope="col" class="header points"{% if sort_order and (sort_order.performance_points or sort_order.contribution_points) %}
@@ -20,7 +20,8 @@
 
     <tbody>
     {% for rank, user in users %}
-        <tr id="user-{{ user.user.username }}{% if user.virtual %}-v{{ user.virtual }}{% endif %}" {% block row_extra scoped %}{% endblock %}>
+        <tr id="user-{{ user.user.username }}{% if user.virtual %}-v{{ user.virtual }}{% endif %}"
+            {% if rank_search %}tabindex="-1"{% endif %}{% block row_extra scoped %}{% endblock %}>
             <td class="rank-cell">{{ rank }}</td>
             <td class="user-name">
                 <div class="user-name-wrapper">
@@ -28,7 +29,7 @@
                         {% block user_name_display scoped %} {{ link_user(user) }} {% endblock %}
                         <div class="personal-info">
                             {% block personal_info_display scoped %}
-                                <span>{{ user.user.first_name }}</span>
+                                {% if user.user.first_name %}<span>{{ user.user.first_name }}</span>{% endif %}
                             {% endblock %}
                         </div>
                         {% block compact_stats scoped %}{% endblock %}

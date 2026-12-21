@@ -782,7 +782,7 @@ class APISubmissionDetail(APILoginRequiredMixin, APIDetailView):
 
         cases = []
         if can_view_testcase or can_view_batch:
-            for batch in group_test_cases(submission.test_cases.order_by('case'))[0]:
+            for batch in group_test_cases(submission.test_cases.order_by('case')):
                 if can_view_testcase:
                     batch_cases = [
                         {

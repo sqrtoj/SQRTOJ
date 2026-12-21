@@ -1,5 +1,6 @@
 {% extends "common-content.html" %}
 {% set page_styles = ['problem'] %}
+{% set statement, sample_anchor = statement_body(problem, description or problem.description, MATH_ENGINE, LANGUAGE_CODE) %}
 {% from "ui-icons.html" import icon %}
 {% set pdf_only = problem.pdf_url and not description|trim %}
 {% set browser_print = not pdf_only and not has_pdf_render %}
@@ -27,10 +28,11 @@
                     {% set solved = problem.id in completed_problem_ids %}
                     {% set history = url('contest_user_submissions', contest_problem.contest.key, request.user.username, problem.code)
                                      if request.in_contest and contest_problem else url('user_submissions', problem.code, request.user.username) %}
-                    <a href="{{ history }}">
+                    <a href="{{ history }}"{% if solved %} class="is-solved"{% endif %}>
                         {{ icon('check' if solved else 'partial', 16) }} {{ _('Solved') if solved else _('Attempted') }}
                     </a>
                 {% endif %}
+                {% include 'problem/sample-link.html' %}
             </div>
         </div>
         {% if problem.is_organization_private %}

@@ -5,6 +5,14 @@ function initSubmissionActivity(activity, metadata) {
     const heading = document.getElementById('submission-activity-header');
     const lookup = document.getElementById('activity-lookup');
     const period = document.getElementById('activity-period');
+    const views = document.querySelector('.activity-views');
+    const pick = document.getElementById('activity-pick');
+    const toggles = views.querySelectorAll('[data-activity-view]');
+    const calendar = document.getElementById('submission-activity-display');
+    const list = document.getElementById('activity-days');
+    const days = list.querySelector('ol');
+    const row = list.querySelector('template');
+    const more = document.getElementById('activity-more');
     const grid = document.getElementById('submission-activity-table');
     const months = section.querySelector('.activity-months');
     const output = document.getElementById('activity-day');
@@ -20,6 +28,14 @@ function initSubmissionActivity(activity, metadata) {
     const [currentYear, month, day] = metadata.today;
     const today = Date.UTC(currentYear, month - 1, day);
     const dayLength = 86400000;
+    const listSize = 7;
+    const todayKey = new Date(today).toISOString().slice(0, 10);
+    const dates = Object.keys(activity).filter(key => activity[key] > 0 && key <= todayKey).sort().reverse();
+    const saved = history.state?.activityDay;
+    let preference = saved?.view;
+    let activeDates;
+    let rangeStart;
+    let rangeEnd;
     let cells = [];
     let selected;
 
@@ -41,9 +57,29 @@ function initSubmissionActivity(activity, metadata) {
         });
     }
 
-    function rememberDay() {
-        const activityDay = {period: period.value, date: selected?.dataset.date};
+    function rememberDay(date) {
+        const activityDay = {period: period.value, date, view: list.hidden ? 'grid' : 'list'};
         history.replaceState({...history.state, activityDay}, '');
+    }
+
+    function countLabel(count) {
+        return ngettext('%(cnt)d submission', '%(cnt)d submissions', count).replace('%(cnt)d', count);
+    }
+
+    function appendDays(limit) {
+        const fragment = document.createDocumentFragment();
+        for (const date of activeDates.slice(days.childElementCount, limit)) {
+            const item = row.content.firstElementChild.cloneNode(true);
+            const link = item.querySelector('a');
+            link.href = lookup.action + '?date=' + date;
+            const time = link.querySelector('time');
+            time.dateTime = date;
+            time.textContent = dayFormat.format(new Date(date));
+            link.querySelector('strong').textContent = countLabel(activity[date]);
+            fragment.append(item);
+        }
+        days.append(fragment);
+        more.hidden = days.childElementCount >= activeDates.length;
     }
 
     function revealDay() {
@@ -55,46 +91,68 @@ function initSubmissionActivity(activity, metadata) {
         else if (bounds.right > viewport.right - 8) scroller.scrollLeft += bounds.right - viewport.right + 8;
     }
 
-    function render(savedDate) {
+    function showView(view, date) {
+        calendar.hidden = view !== 'grid';
+        list.hidden = !calendar.hidden;
+        toggles.forEach(button => {
+            button.setAttribute('aria-pressed', String(view === button.dataset.activityView));
+        });
+        if (list.hidden) {
+            if (!cells.length) renderGrid();
+            selectDay(cells.find(cell => cell.dataset.date === date) ||
+                cells.find(cell => cell.dataset.date === activeDates[0]));
+            revealDay();
+        } else {
+            const limit = Math.max(listSize, activeDates.indexOf(date) + 1);
+            if (days.childElementCount < limit) appendDays(limit);
+            for (const link of days.querySelectorAll('a')) {
+                if (link.querySelector('time').dateTime === date) link.setAttribute('aria-current', 'date');
+                else link.removeAttribute('aria-current');
+            }
+        }
+    }
+
+    function render(date) {
         const recent = period.value === 'recent';
         const year = recent ? currentYear : Number(period.value);
         const priorDay = Math.min(day, new Date(Date.UTC(year - 1, month, 0)).getUTCDate());
-        const start = recent ? Date.UTC(year - 1, month - 1, priorDay + 1) : Date.UTC(year, 0, 1);
-        const end = recent ? today : Date.UTC(year, 11, 31);
-        const days = [];
-        let total = 0;
-        let peak = 0;
-        let latest;
-        for (let time = start; time <= Math.min(end, today); time += dayLength) {
-            const date = new Date(time);
-            const key = date.toISOString().slice(0, 10);
-            const count = activity[key] || 0;
-            if (count) latest = days.length;
-            total += count;
-            peak = Math.max(peak, count);
-            days.push({date, key, count});
-        }
-        heading.textContent = ngettext('%(cnt)d submission', '%(cnt)d submissions', total).replace('%(cnt)d', total);
-        section.hidden = !total;
+        rangeStart = recent ? Date.UTC(year - 1, month - 1, priorDay + 1) : Date.UTC(year, 0, 1);
+        rangeEnd = recent ? today : Date.UTC(year, 11, 31);
+        const first = new Date(rangeStart).toISOString().slice(0, 10);
+        const last = new Date(rangeEnd).toISOString().slice(0, 10);
+        activeDates = dates.filter(key => key >= first && key <= last);
+        const total = activeDates.reduce((sum, key) => sum + activity[key], 0);
+        heading.textContent = countLabel(total);
+        section.hidden = views.hidden = !total;
+        lookup.hidden = true;
+        pick.setAttribute('aria-expanded', 'false');
+        days.replaceChildren();
         grid.querySelectorAll('td').forEach(cell => cell.remove());
         months.replaceChildren();
         cells = [];
         selected = null;
         if (!total) return;
+        const view = preference || (activeDates.length <= listSize ? 'list' : 'grid');
+        showView(view, date);
+    }
 
-        const offset = new Date(start).getUTCDay();
-        const weeks = Math.ceil(((end - start) / dayLength + 1 + offset) / 7);
+    function renderGrid() {
+        const peak = Math.max(...activeDates.map(key => activity[key]));
+        const offset = new Date(rangeStart).getUTCDay();
+        const weeks = Math.ceil(((rangeEnd - rangeStart) / dayLength + 1 + offset) / 7);
         const rows = Array.from(grid.rows, () => document.createDocumentFragment());
         section.style.setProperty('--weeks', weeks);
         for (let index = 0; index < weeks * 7; index++) {
             const cell = document.createElement('td');
             rows[index % 7].append(cell);
-            const entry = days[index - offset];
-            if (!entry) {
+            const time = rangeStart + (index - offset) * dayLength;
+            if (index < offset || time > Math.min(rangeEnd, today)) {
                 cell.setAttribute('aria-hidden', 'true');
                 continue;
             }
-            const {date, key, count} = entry;
+            const date = new Date(time);
+            const key = date.toISOString().slice(0, 10);
+            const count = activity[key] || 0;
             const week = Math.floor(index / 7);
             if (date.getUTCDate() === 1 && weeks - week >= 3) {
                 const label = document.createElement('span');
@@ -116,11 +174,32 @@ function initSubmissionActivity(activity, metadata) {
             cells.push(target);
         }
         rows.forEach((row, index) => grid.rows[index].append(row));
-        selectDay(cells.find(cell => cell.dataset.date === savedDate) || cells[latest]);
         scroller.scrollLeft = scroller.scrollWidth;
-        revealDay();
     }
 
+    toggles.forEach(button => button.addEventListener('click', function () {
+        preference = button.dataset.activityView;
+        if (button.getAttribute('aria-pressed') === 'true') return;
+        const date = list.hidden ? selected?.dataset.date : days.querySelector('[aria-current] time')?.dateTime;
+        showView(preference, date);
+    }));
+    pick.addEventListener('click', function () {
+        lookup.hidden = !lookup.hidden;
+        pick.setAttribute('aria-expanded', String(!lookup.hidden));
+        if (!lookup.hidden) lookup.elements.date.focus();
+    });
+    more.addEventListener('click', function () {
+        const next = days.childElementCount;
+        appendDays(next + listSize);
+        days.children[next]?.querySelector('a').focus();
+    });
+    days.addEventListener('click', function (event) {
+        const link = event.target.closest('a');
+        if (!link) return;
+        days.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        link.setAttribute('aria-current', 'date');
+        rememberDay(link.querySelector('time').dateTime);
+    });
     if (window.ResizeObserver) new ResizeObserver(revealDay).observe(scroller);
     else window.addEventListener('resize', revealDay);
     steps.forEach(button => button.addEventListener('click', function () {
@@ -135,9 +214,9 @@ function initSubmissionActivity(activity, metadata) {
     grid.addEventListener('click', function (event) {
         if (!event.target.hasAttribute('data-day')) return;
         selectDay(event.target);
-        if (event.target.href) rememberDay();
+        if (event.target.href) rememberDay(selected.dataset.date);
     });
-    output.addEventListener('click', rememberDay);
+    output.addEventListener('click', () => rememberDay(selected.dataset.date));
     grid.addEventListener('keydown', function (event) {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
         const index = Number(event.target.dataset.day);
@@ -148,12 +227,10 @@ function initSubmissionActivity(activity, metadata) {
         cells[target]?.focus();
     });
     period.addEventListener('change', () => render());
-    const saved = history.state?.activityDay;
     period.value = saved?.period || 'recent';
     if (!period.value) period.value = 'recent';
-    period.hidden = !Object.keys(activity).length;
+    period.hidden = !dates.length;
     render(saved?.date);
-    lookup.hidden = true;
 }
 
 // The linked table is also the chart's data source and no-script alternative.

@@ -573,12 +573,92 @@ function setupSolutionForm(form, useAce) {
     };
 }
 
+function setupStatementSplit(statement, resize) {
+    var workspace = statement.parentElement;
+    var handle = workspace.querySelector('.statement-splitter');
+    var layout = window.matchMedia(statement.dataset.openWhen);
+    var minimum = Number(handle.getAttribute('aria-valuemin'));
+    var maximum = Number(handle.getAttribute('aria-valuemax'));
+    var defaultWidth = Number(handle.getAttribute('aria-valuenow'));
+    var width = defaultWidth;
+    var drag;
+    var storageKey = 'sqrtoj:editor:statement-width';
+
+    function setWidth(value) {
+        value = Math.max(minimum, Math.min(maximum, Math.round(value)));
+        if (width === value) return;
+        width = value;
+        workspace.style.setProperty('--left-pane', width + 'fr');
+        workspace.style.setProperty('--right-pane', (100 - width) + 'fr');
+        handle.setAttribute('aria-valuenow', width);
+        handle.setAttribute('aria-valuetext', width + '%');
+        resize();
+    }
+
+    function save() {
+        try {
+            localStorage.setItem(storageKey, String(width));
+        } catch (error) { /* Keep the selected split for this page. */ }
+    }
+
+    function cancel() {
+        if (!drag) return;
+        var previous = drag;
+        drag = null;
+        if (handle.hasPointerCapture(previous.id)) handle.releasePointerCapture(previous.id);
+        setWidth(previous.width);
+    }
+
+    handle.addEventListener('pointerdown', function (event) {
+        if (drag || event.button !== 0 || !event.isPrimary) return;
+        handle.setPointerCapture(event.pointerId);
+        handle.focus({preventScroll: true});
+        drag = {id: event.pointerId, x: event.clientX, width: width, space: workspace.clientWidth - handle.offsetWidth};
+    });
+    handle.addEventListener('pointermove', function (event) {
+        if (drag && event.pointerId === drag.id) setWidth(drag.width + 100 * (event.clientX - drag.x) / drag.space);
+    });
+    handle.addEventListener('pointerup', function (event) {
+        if (!drag || event.pointerId !== drag.id) return;
+        drag = null;
+        save();
+    });
+    handle.addEventListener('lostpointercapture', cancel);
+    handle.addEventListener('dblclick', function () {
+        setWidth(defaultWidth);
+        save();
+    });
+    handle.addEventListener('keydown', function (event) {
+        if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === 'Escape') return cancel();
+        if (drag) return;
+        var step = event.shiftKey ? 1 : 5;
+        var values = {ArrowLeft: width - step, ArrowRight: width + step, Home: minimum, End: maximum, Enter: defaultWidth};
+        if (!Object.hasOwn(values, event.key)) return;
+        event.preventDefault();
+        setWidth(values[event.key]);
+        save();
+    });
+    try {
+        var saved = Number(localStorage.getItem(storageKey));
+        if (saved >= minimum && saved <= maximum) setWidth(saved);
+    } catch (error) { /* The default split works with storage disabled. */ }
+    handle.setAttribute('aria-valuetext', width + '%');
+    handle.hidden = false;
+    layout.addEventListener('change', function () {
+        cancel();
+        if (!layout.matches && document.activeElement === handle) statement.querySelector('summary').focus();
+        resize();
+    });
+}
+
 function setupSolutionPage(form) {
     var solution = setupSolutionForm(form, true);
     var submit = form.querySelector('button[type=submit]');
     var label = submit.querySelector('span');
     var originalLabel = label.textContent;
     var statement = document.querySelector('.solution-statement');
+    setupStatementSplit(statement, solution.resize);
     function fitStatement() {
         if (statement.open) window.sqrtojTypeset?.(statement, statement.dataset);
         solution.resize();

@@ -1,14 +1,15 @@
 from datetime import datetime, timedelta
 
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from lxml.html import fromstring
 
 from judge.forms import ContestForm
-from judge.models import Contest, ContestTag, Language, Submission
-from judge.models.tests.util import (create_contest, create_contest_problem, create_organization, create_problem,
-                                     create_user)
+from judge.models import Contest, ContestSubmission, ContestTag, Language, ProblemClarification, Submission
+from judge.models.tests.util import (create_contest, create_contest_participation, create_contest_problem,
+                                     create_organization, create_problem, create_solution, create_user)
 
 
 @override_settings(DEFAULT_USER_TIME_ZONE='Asia/Ho_Chi_Minh')
@@ -27,6 +28,43 @@ class ContestCalendarTestCase(TestCase):
         days = {day.date.day: day for week in response.context_data['calendar'] for day in week if not day.is_pad}
         self.assertEqual([event.kind for event in days[12].events], ['start'])
         self.assertEqual([event.kind for event in days[13].events], ['end'])
+        doc = fromstring(response.content)
+        self.assertEqual(doc.xpath('//table[@id="contest-calendar"]//a/@href'), ['#day-2025-01-12', '#day-2025-01-13'])
+        for label in ('12', '13'):
+            day = doc.get_element_by_id('day-2025-01-' + label)
+            self.assertEqual(len(day.xpath('.//a[@class="calendar-entry"]')), 1)
+            self.assertEqual(day.get('tabindex'), '-1')
+
+    def test_single_event_export_keeps_access_scope_and_utc_instants(self):
+        start = datetime(2028, 1, 12, 16, tzinfo=timezone.utc)
+        dates = {'start_time': start, 'end_time': start + timedelta(hours=2)}
+        create_contest('first', is_visible=True, **dates)
+        create_contest('second', is_visible=True, **dates)
+        create_contest('secret', is_visible=False, **dates)
+        create_contest('private', is_visible=True, is_private=True, **dates)
+        export = reverse('contest_ical')
+        for page in (reverse('contest_list'), reverse('contest_calendar', args=[2028, 1])):
+            doc = fromstring(self.client.get(page).content)
+            self.assertTrue(doc.xpath('//a[@href=$path]', path=export + '?contest=first'))
+        one = self.client.get(export, {'contest': 'first'})
+        self.assertIn('attachment', one['Content-Disposition'])
+        self.assertContains(one, 'BEGIN:VEVENT', count=1)
+        self.assertContains(one, 'UID:contest-first@')
+        self.assertContains(one, 'DTSTART:20280112T160000Z')
+        self.assertContains(one, 'DTEND:20280112T180000Z')
+        self.assertNotContains(one, 'second')
+        self.assertContains(self.client.get(export), 'BEGIN:VEVENT', count=2)
+        for key in ('', 'missing', 'secret', 'private', ['first', 'second']):
+            self.assertEqual(self.client.get(export, {'contest': key}).status_code, 404)
+
+    def test_calendar_index_never_links_to_a_padding_day(self):
+        start = datetime(2025, 1, 31, 12, tzinfo=timezone.utc)
+        create_contest('overnight', is_visible=True, start_time=start, end_time=start + timedelta(days=1))
+        for month, day in ((1, '2025-01-31'), (2, '2025-02-01')):
+            page = self.client.get(reverse('contest_calendar', args=[2025, month]))
+            doc = fromstring(page.content)
+            self.assertEqual(doc.xpath('//table[@id="contest-calendar"]//a/@href'), ['#day-' + day])
+            self.assertEqual(len(doc.xpath('//a[@class="calendar-entry"]')), 1)
 
     def test_agenda_shows_contest_spanning_month_and_empty_recovery(self):
         start = datetime(2025, 1, 1, tzinfo=timezone.utc)
@@ -48,6 +86,24 @@ class ContestCalendarTestCase(TestCase):
 
 
 class ContestDiscoveryTests(TestCase):
+    def test_club_download_does_not_change_listing_preference_or_expose_other_events(self):
+        club = create_organization('club')
+        member = create_user('member')
+        member.profile.organizations.add(club)
+        create_contest('clubround', is_visible=True, is_organization_private=True, organizations=[club.name])
+        create_contest('invite', is_visible=True, is_organization_private=True, is_private=True,
+                       organizations=[club.name])
+        export = reverse('contest_ical') + '?contest=clubround&organization=' + club.slug
+        self.client.force_login(member)
+        self.client.get(reverse('contest_list'), {'hide_private_contests': 'true'})
+        page = self.client.get(reverse('contest_list_organization', args=[club.slug]))
+        self.assertTrue(fromstring(page.content).xpath('//a[@href=$path]', path=export))
+        self.assertContains(self.client.get(export), 'UID:contest-clubround@')
+        self.assertNotContains(self.client.get(reverse('contest_ical')), 'UID:contest-clubround@')
+        self.assertEqual(self.client.get(export.replace('clubround', 'invite')).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(export).status_code, 404)
+
     def test_tag_detail_links_back_to_an_accessible_contest_list(self):
         club = create_organization('club')
         member = create_user('member', user_permissions=['change_contesttag'])
@@ -90,6 +146,7 @@ class ContestDiscoveryTests(TestCase):
         calendar = reverse('contest_calendar', args=[today.year, today.month])
         export = reverse('contest_ical')
         response = self.client.get(path, {'hide_private_contests': 'true'})
+        self.assertEqual(self.client.get(export, {'contest': 'byinvite'}).status_code, 404)
         self.assertEqual([tag.name for tag in response.context_data['tag_filter_options']], ['public'])
         month = self.client.get(calendar)
         for page in (response, month, self.client.get(export)):
@@ -103,6 +160,7 @@ class ContestDiscoveryTests(TestCase):
             self.assertContains(page, 'clubround')
             self.assertNotContains(page, 'unrelated')
             self.assertNotContains(page, 'Include private contests')
+        self.assertContains(self.client.get(export, {'contest': 'byinvite'}), 'UID:contest-byinvite@')
 
     def test_past_contest_paging_keeps_filters_and_returns_to_the_same_heading(self):
         end = timezone.now() - timedelta(days=1)
@@ -173,6 +231,133 @@ class ContestDiscoveryTests(TestCase):
         page = self.client.get(reset)
         self.assertNotContains(page, 'retired')
         self.assertFalse(page.context_data['hide_private_contests'])
+
+
+@override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
+class ContestProgressTests(TestCase):
+    fixtures = ['language_all.json']
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.solver = create_user('practice')
+        self.profile = self.solver.profile
+        self.contest = create_contest('round', is_visible=True)
+        self.public = create_problem('before', is_public=True)
+        self.hidden = create_problem('during', is_public=False)
+        create_contest_problem(self.contest, self.public, order=1)
+        self.task = create_contest_problem(self.contest, self.hidden, order=2)
+        self.url = self.contest.get_absolute_url()
+        self.client.force_login(self.solver)
+
+    def accepted(self, problem, contest=None):
+        return Submission.objects.create(
+            user=self.profile, problem=problem, language=Language.objects.first(), contest_object=contest,
+            result='AC', status='D', case_points=100, case_total=100, points=100,
+        )
+
+    def test_active_contest_ignores_previous_practice_and_uses_contest_links(self):
+        self.accepted(self.public)
+        self.assertNotContains(self.client.get(self.url), 'class="round-progress"')
+        entry = create_contest_participation(self.contest, self.profile)
+        self.profile.current_contest = entry
+        self.profile.save(update_fields=['current_contest'])
+        ContestSubmission.objects.create(participation=entry, problem=self.task, points=100,
+                                         submission=self.accepted(self.hidden, self.contest))
+        history = reverse('contest_user_submissions', args=['round', self.solver.username, 'during'])
+        for path in (self.url, reverse('contest_all_problems', args=['round'])):
+            page = self.client.get(path)
+            self.assertEqual(page.context_data['completed_problem_ids'], {self.hidden.pk})
+            self.assertEqual(page.context_data['progress_total'], 2)
+            self.assertContains(page, history)
+        page = self.client.get(self.url)
+        self.assertContains(page, reverse('contest_all_user_submissions', args=['round', self.solver.username]))
+        self.assertContains(page, 'class="round-progress"')
+        self.assertContains(page, '1 / 2')
+        self.assertContains(page, 'class="contest-limits"')
+
+    def test_closed_round_progress_only_counts_accessible_practice(self):
+        Contest.objects.filter(pk=self.contest.pk).update(end_time=timezone.now() - timedelta(days=1))
+        self.accepted(self.public)
+        self.accepted(self.hidden)
+        page = self.client.get(self.url)
+        self.assertEqual(page.context_data['completed_problem_ids'], {self.public.pk})
+        self.assertEqual(page.context_data['progress_total'], 1)
+        self.assertContains(page, '1 / 1')
+        self.assertNotContains(page, reverse('user_submissions', args=['during', self.solver.username]))
+        self.client.logout()
+        self.assertNotContains(self.client.get(self.url), 'class="round-progress"')
+
+    def test_closed_round_only_links_organization_problems_for_members(self):
+        Contest.objects.filter(pk=self.contest.pk).update(end_time=timezone.now() - timedelta(days=1))
+        school = create_organization('school', is_unlisted=False)
+        restricted = create_problem('clubtask', is_public=True, is_organization_private=True, organizations=['school'])
+        create_contest_problem(self.contest, restricted, order=3)
+        editorial = create_solution(restricted).get_absolute_url()
+        ProblemClarification.objects.create(problem=restricted, description='Club notice')
+        self.accepted(restricted)
+        path = reverse('problem_detail', args=[restricted.code])
+        history = reverse('user_submissions', args=[restricted.code, self.solver.username])
+        booklet = reverse('contest_all_problems', args=['round'])
+        page = self.client.get(self.url)
+        self.assertNotContains(page, path)
+        self.assertNotContains(page, history)
+        self.assertNotContains(page, editorial)
+        self.assertNotContains(page, 'Club notice')
+        self.assertNotContains(page, booklet)
+        self.assertEqual(self.client.get(booklet).status_code, 404)
+        self.assertEqual(page.context_data['progress_total'], 1)
+        self.assertEqual(page.context_data['completed_problem_ids'], set())
+        self.profile.organizations.add(school)
+        page = self.client.get(self.url)
+        self.assertContains(page, path)
+        self.assertContains(page, history)
+        self.assertContains(page, editorial)
+        self.assertContains(page, 'Club notice')
+        self.assertNotContains(page, booklet)
+        self.assertEqual(page.context_data['progress_total'], 2)
+        self.assertEqual(page.context_data['completed_problem_ids'], {restricted.pk})
+        self.hidden.testers.add(self.profile)
+        self.assertContains(self.client.get(self.url), booklet)
+        self.assertContains(self.client.get(booklet), path)
+        self.client.logout()
+        self.assertNotContains(self.client.get(self.url), path)
+        self.assertEqual(self.client.get(booklet).status_code, 404)
+
+    def test_editor_can_read_booklet_without_dead_links_to_private_problems(self):
+        self.contest.authors.add(self.profile)
+        booklet = reverse('contest_all_problems', args=['round'])
+        page = self.client.get(self.url)
+        self.assertContains(page, booklet + '#task-during')
+        self.assertNotContains(page, self.hidden.get_absolute_url())
+        self.assertContains(page, self.public.get_absolute_url())
+        statements = self.client.get(booklet)
+        self.assertContains(statements, 'id="task-during"')
+        self.assertNotContains(statements, self.hidden.get_absolute_url())
+        self.assertContains(statements, reverse('problem_submit', args=[self.public.code]))
+        self.assertNotContains(statements, reverse('problem_submit', args=[self.hidden.code]))
+
+    def test_virtual_participation_shows_all_problems_but_no_editorial_links(self):
+        Contest.objects.filter(pk=self.contest.pk).update(end_time=timezone.now() - timedelta(days=1))
+        editorial = create_solution(self.public).get_absolute_url()
+        self.assertContains(self.client.get(self.url), editorial)
+        self.profile.current_contest = create_contest_participation(self.contest, self.profile, virtual=1)
+        self.profile.save(update_fields=['current_contest'])
+        page = self.client.get(self.url)
+        self.assertNotContains(page, editorial)
+        self.assertContains(page, self.hidden.get_absolute_url())
+        self.assertContains(page, reverse('problem_submit', args=[self.hidden.code]))
+        self.assertEqual(page.context_data['progress_total'], 2)
+        self.assertTrue(page.context_data['progress_in_contest'])
+
+    def test_empty_round_has_no_false_progress_or_link_to_empty_booklet(self):
+        self.contest.contest_problems.all().delete()
+        Contest.objects.filter(pk=self.contest.pk).update(end_time=timezone.now() - timedelta(days=1))
+        page = self.client.get(self.url, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertContains(page, 'No problems available.')
+        self.assertNotContains(page, 'id="contest-problems-table"')
+        self.assertNotContains(page, 'class="round-progress"')
+        self.assertNotContains(page, reverse('contest_all_problems', args=['round']))
 
 
 class ContestEntryTests(TestCase):

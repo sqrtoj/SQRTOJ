@@ -94,10 +94,11 @@
                             {% set solved = problem.id in completed_problem_ids %}
                             <td class="solved">
                                 {% if solved or problem.id in attempted_problems %}
-                                    <a href="{{ url('user_submissions', problem.code, request.user.username) }}"
+                                    <a class="{{ 'is-solved' if solved else 'is-attempted' }}"
+                                       href="{{ url('user_submissions', problem.code, request.user.username) }}"
                                        title="{{ _('Solved') if solved else _('Attempted') }}"
                                        aria-label="{{ problem.code }} · {{ _('Solved') if solved else _('Attempted') }} · {{ _('My submissions') }}">
-                                        {{ icon('check' if solved else 'partial', 18) }}
+                                        {{ icon('check' if solved else 'partial', 20) }}
                                     </a>
                                 {% else %}
                                     <span aria-hidden="true">—</span><span class="visually-hidden">{{ _('Unsolved') }}</span>
@@ -107,7 +108,10 @@
                         <td class="problem-name">
                             <a href="{{ url('problem_detail', problem.code) }}">
                                 {{ problem.i18n_name or problem.name }}
-                                <code>{% if not problem.is_public and not request.in_contest %}<span role="img" aria-label="{{ _('Private') }}">{{ icon('lock', 16) }}</span> {% endif %}{{ problem.code }}</code>
+                                <span class="problem-meta">
+                                    <code>{% if not problem.is_public and not request.in_contest %}<span role="img" aria-label="{{ _('Private') }}">{{ icon('lock', 16) }}</span> {% endif %}{{ problem.code }}</code>
+                                    <span class="mobile-types"> · {{ problem.group.full_name }}</span>
+                                </span>
                             </a>
                             {% if show_types %}<span class="mobile-types">{{ problem.types_list|join(', ') }}</span>{% endif %}
                         </td>

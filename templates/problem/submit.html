@@ -1,17 +1,24 @@
 {% extends "base.html" %}
 {% set page_styles = ['solution'] %}
+{% set show_editor = not no_judges and (submissions_left != 0 or form.is_bound) %}
+{% if show_editor %}
+    {% set statement, sample_anchor = statement_body(problem, description or problem.description, MATH_ENGINE, LANGUAGE_CODE) %}
+{% endif %}
 
 {% from "ui-icons.html" import icon %}
 {% block title_row %}
-    <h1 class="solution-title">
-        <a href="{{ url('problem_detail', problem.code) }}" title="{{ _('Back to problem') }}">
-            {{ icon('back', 20) }} {{ problem_name or problem.translated_name(request.LANGUAGE_CODE) }}
-        </a>
+    <div class="solution-title">
+        <h1>
+            <a href="{{ url('problem_detail', problem.code) }}" title="{{ _('Back to problem') }}">
+                {{ icon('back', 20) }} {{ problem_name or problem.translated_name(request.LANGUAGE_CODE) }}
+            </a>
+        </h1>
         <code>{{ problem.code }}</code>
-    </h1>
+        {% if show_editor %}
+            {% include 'problem/sample-link.html' %}
+        {% endif %}
+    </div>
 {% endblock %}
-
-{% set show_editor = not no_judges and (submissions_left != 0 or form.is_bound) %}
 
 {% block media %}{% if show_editor %}{{ form.media.css }}{% endif %}{% endblock %}
 
@@ -26,7 +33,7 @@
 {% block body %}
     {% if show_editor %}
         <div class="solution-workspace">
-            <details class="solution-statement" data-open-when="(min-width: 64rem)" data-math-config="{{ static('mathjax_config.js') }}"
+            <details class="solution-statement" id="solution-statement" data-open-when="(min-width: 64rem)" data-math-config="{{ static('mathjax_config.js') }}"
                      data-math-library="{{ static('mathjax/tex-chtml.js') }}">
                 <summary>{{ icon('book', 18) }} {{ _('Statement') }} {{ icon('down', 16) }}</summary>
                 <script>setupResponsiveDisclosure(document.currentScript.parentElement);</script>
@@ -34,6 +41,12 @@
                     {% with compact_statement=true %}{% include "problem/problem-detail.html" %}{% endwith %}
                 </div>
             </details>
+            {% set resize_help = _('Drag or use the arrow keys to resize. Double-click or press Enter to reset.') %}
+            <span class="statement-splitter" role="separator" tabindex="0" aria-orientation="vertical"
+                  aria-label="{{ _('Statement width') }}" aria-controls="solution-statement"
+                  aria-valuemin="30" aria-valuemax="60" aria-valuenow="40" aria-describedby="split-help"
+                  title="{{ resize_help }}" hidden></span>
+            <span id="split-help" hidden>{{ resize_help }}</span>
     {% endif %}
     {% include "problem/solution-form.html" %}
     {% if show_editor %}

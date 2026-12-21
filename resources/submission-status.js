@@ -17,7 +17,42 @@
         document.getElementById(button.getAttribute('aria-controls')).hidden = !expanded;
     }
 
+    function filterCases(enabled) {
+        var toggle = list.querySelector('#failed-only');
+        if (!toggle) return;
+        toggle.hidden = false;
+        toggle.setAttribute('aria-pressed', String(enabled));
+        list.querySelectorAll('.testcase-table-scroll').forEach(function (table) {
+            var visible = false;
+            table.querySelectorAll('.case-row').forEach(function (row) {
+                row.hidden = enabled && !row.hasAttribute('data-failed');
+                visible = visible || !row.hidden;
+                var feedback = row.nextElementSibling;
+                if (feedback && feedback.matches('.case-feedback')) {
+                    feedback.hidden = row.hidden || !row.querySelector('[aria-expanded=true]');
+                }
+            });
+            table.hidden = !visible;
+            var heading = table.previousElementSibling;
+            if (heading && heading.matches('.batch-heading')) heading.hidden = !visible;
+        });
+    }
+
+    function revealLinkedCase() {
+        if (!/^#case-\d+$/.test(location.hash)) return;
+        var row = document.getElementById(location.hash.slice(1));
+        if (!row || !row.hidden) return;
+        filterCases(false);
+        row.focus({preventScroll: true});
+        row.scrollIntoView({block: 'nearest'});
+    }
+
+    var filter = list.querySelector('#failed-only');
+    if (filter) filter.hidden = false;
+    window.addEventListener('hashchange', revealLinkedCase);
     list.addEventListener('click', function (event) {
+        var toggle = event.target.closest('#failed-only');
+        if (toggle) filterCases(toggle.getAttribute('aria-pressed') !== 'true');
         var button = event.target.closest('button[aria-expanded]');
         if (button) setExpanded(button, button.getAttribute('aria-expanded') !== 'true');
     });
@@ -34,9 +69,12 @@
         var template = document.createElement('template');
         template.innerHTML = html;
         var summary = template.content.querySelector('.result-summary');
-        if (!summary || summary.dataset.id !== panel.dataset.id ||
+        var report = template.content.querySelector('#case-report');
+        if (!summary || !report || summary.dataset.id !== panel.dataset.id ||
                 !['0', '1'].includes(summary.dataset.graded) || !summary.querySelector('#verdict-title')) return false;
-        var focused = list.contains(document.activeElement) ? document.activeElement : null;
+        var active = document.activeElement;
+        var focused = active.closest('.result-summary, #case-report') ? active : null;
+        var filtered = list.querySelector('#failed-only[aria-pressed=true]');
         var expanded = Array.from(list.querySelectorAll('[aria-expanded=true]'));
         var positions = Array.from(list.querySelectorAll('.h-scrollable-table'), function (table) {
             return table.scrollLeft;
@@ -44,21 +82,28 @@
         var wasPending = pending;
         pending = summary.dataset.graded !== '1';
         var canAbort = pending && summary.dataset.canAbort === '1';
-        var returnFocus = document.activeElement === retry ||
-            (abort && !canAbort && abort.contains(document.activeElement));
+        var rejudge = list.querySelector('[data-rejudge]');
+        var canRejudge = !pending && summary.dataset.canRejudge === '1';
+        var returnFocus = active === retry || (abort && !canAbort && abort.contains(active)) ||
+            (rejudge && !canRejudge && rejudge.contains(active));
         if (abort) abort.hidden = !canAbort;
-        list.replaceChildren(template.content);
+        if (rejudge) rejudge.hidden = !canRejudge;
+        // Source links and forms must keep focus and any in-flight state.
+        list.querySelector('.result-summary').replaceWith(summary);
+        list.querySelector('#case-report').replaceWith(report);
         expanded.forEach(function (old) {
             var button = document.getElementById(old.id);
             if (button) setExpanded(button, true);
         });
+        if (filtered) filterCases(true);
+        else if (report.querySelector('#failed-only')) report.querySelector('#failed-only').hidden = false;
         list.querySelectorAll('.h-scrollable-table').forEach(function (table, index) {
             table.scrollLeft = positions[index] || 0;
         });
         var title = document.getElementById('verdict-title');
         if (focused || returnFocus) {
             var target = focused && focused.id && document.getElementById(focused.id);
-            if (!target && focused && focused.matches('a')) target = list.querySelector('a');
+            if (target && target.closest('[hidden]')) target = report.querySelector('#failed-only');
             (target || title).focus({preventScroll: true});
         }
         showState(false);

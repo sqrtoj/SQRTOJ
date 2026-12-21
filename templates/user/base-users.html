@@ -23,7 +23,8 @@
                       {% if search_here %}hidden data-local="true" data-missing="{{ _('No matching participant.') }}"
                       data-filtered="{{ _('This participant is hidden by the organization filter.') }}"
                       {% else %}data-url="{{ url('user_search_select2_ajax') }}"
-                      action="{{ url('user_contributor_redirect' if contributor_search else 'user_ranking_redirect') }}"{% endif %}>
+                      action="{{ rank_search }}"{% endif %}>
+                    {% if rank_order %}<input type="hidden" name="order" value="{{ rank_order }}">{% endif %}
                     <label class="visually-hidden" for="search-handle">{{ search_label }}</label>
                     <input id="search-handle" type="search" name="handle" list="user-suggestions" required
                            autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="{{ search_label }}" value="{{ handle }}"
@@ -35,6 +36,8 @@
                     <button type="button" class="button btn-ghost" data-my-handle="{{ request.user.username }}" hidden>
                         {{ _('My rank') }} <span></span>
                     </button>
+                {% elif my_rank_url %}
+                    <a class="my-rank" href="{{ my_rank_url }}">{{ icon('user', 18) }} {{ _('My rank') }}</a>
                 {% endif %}
                 {% include "user/search-feedback.html" %}
                 {% if search_here %}
@@ -48,7 +51,7 @@
         </div>
     {% endif %}
 
-    <div class="users">
+    <div class="users{% if rank_search %} member-list{% endif %}">
         {% block before_users_table %}{% endblock %}
         <div class="h-scrollable-table" role="region" aria-label="{{ title }}" data-rankings tabindex="0">
             {% block users_table %}{% endblock %}

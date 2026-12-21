@@ -9,6 +9,23 @@ span.organization { font-size: var(--text-xs); }
     margin-bottom: var(--space-4);
 
     .inline-search { width: min(100%, 27rem); }
+    .my-rank {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-height: var(--target);
+        font-size: var(--text-sm);
+        font-weight: var(--weight-semibold);
+        &:hover, &:focus-visible { text-decoration: underline; text-underline-offset: .2em; }
+    }
+    @media (max-width: 700px) {
+        &:has(.my-rank) {
+            gap: var(--space-2) var(--space-3);
+            .inline-search { flex: 1 1 10rem; }
+            button[type=submit] { padding: 0; min-width: var(--target); }
+            button[type=submit] span { display: none; }
+        }
+    }
     #search-handle { scroll-margin-top: calc(var(--nav-height) + var(--space-4)); }
     nav { margin-left: auto; }
 }
@@ -103,6 +120,26 @@ span.organization { font-size: var(--text-xs); }
         .rating-cell svg { display: none; }
         .compact-solved { display: block; }
         .problems, .user-problems { display: none; }
+    }
+}
+
+.member-list .users-table {
+    .user-name-wrapper { justify-content: flex-start; gap: 0 var(--space-5); }
+    .user-name-right {
+        text-align: left;
+        margin: 0;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .user-name-left { max-width: 100%; overflow-wrap: anywhere; }
+    .personal-info:empty, .personal-info em:empty { display: none; }
+    .personal-info a:hover { color: var(--color-accent); text-decoration: underline; }
+    tr:is(:target, .highlight) .rank-cell { color: var(--color-accent); box-shadow: inset 3px 0 currentColor; }
+    .rank-cell, .rating-cell, .user-points, .user-problems { font-variant-numeric: tabular-nums; }
+    @media (min-width: 701px) {
+        .user-name-left { flex: 0 1 18rem; }
+        .user-name-right { flex: 1 1 10rem; }
+        .personal-info, .personal-info a { font-size: var(--text-sm); }
     }
 }
 
@@ -285,8 +322,58 @@ span.organization { font-size: var(--text-xs); }
 }
 #activity-lookup {
     align-items: flex-end;
+    margin-block: var(--space-3);
     label { display: grid; gap: var(--space-1); }
 }
+.activity-views {
+    display: flex;
+    align-items: center;
+    gap: 0 var(--space-4);
+    flex-wrap: wrap;
+    margin-top: var(--space-2);
+    border-bottom: 1px solid var(--color-rule);
+    button {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        padding: 0;
+        min-height: var(--target);
+        min-width: var(--target);
+        justify-content: center;
+        font: var(--weight-semibold) var(--text-sm)/var(--leading-sm) var(--font-ui);
+        border: 0;
+        background: transparent;
+        color: var(--color-text-secondary);
+        cursor: pointer;
+        &:hover, &:active, &[aria-pressed=true], &[aria-expanded=true] { color: var(--color-accent); }
+        &[aria-pressed=true] { box-shadow: inset 0 -3px currentColor; }
+    }
+    #activity-pick { margin-left: auto; }
+    @media (max-width: 360px) {
+        gap: 0 var(--space-2);
+        button { font-size: var(--text-xs); }
+    }
+}
+.activity-days {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    li + li { border-top: 1px solid var(--color-border); }
+    a {
+        display: flex;
+        align-items: center;
+        min-height: var(--target);
+        gap: var(--space-3);
+        padding-block: var(--row-padding);
+        font-variant-numeric: tabular-nums;
+        color: var(--color-text);
+        &:hover, &:focus-visible, &[aria-current] { background: var(--color-surface-hover); }
+        &:hover time, &:focus-visible time { text-decoration: underline; }
+    }
+    strong { margin-left: auto; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+    .ui-icon { flex: none; color: var(--color-accent); }
+}
+#activity-more { min-height: var(--target); padding-inline: 0; }
 .rating-inspector, .activity-inspector {
     display: flex;
     align-items: center;
@@ -335,7 +422,7 @@ span.organization { font-size: var(--text-xs); }
 
 #submission-activity {
     margin-top: var(--space-3);
-    .submission-activity-scroll { overflow-x: auto; padding: var(--space-2); margin-inline: calc(-1 * var(--space-2)); }
+    .submission-activity-scroll { overflow-x: auto; padding: var(--space-2); }
     .activity-months {
         font-size: var(--text-xs);
         color: var(--color-text-secondary);

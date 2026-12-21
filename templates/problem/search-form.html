@@ -9,6 +9,12 @@
 <form id="filter-form" action="{{ request.path }}" method="post" role="search" aria-label="{{ _('Problem search') }}">
     {% csrf_token %}
     <input type="hidden" name="filter_form" value="1">
+    {% set personal = request.user.is_authenticated and not request.in_contest %}
+    {% set selected_progress = 'unsolved' if hide_solved else progress or '' %}
+    {% set advanced_count = filter_count - (1 if personal and selected_progress else 0) %}
+    {% if personal %}
+        <input type="hidden" name="current_progress" value="{{ selected_progress }}">
+    {% endif %}
     <div class="query-bar">
         <label class="search-input">
             {{ icon('search') }}<span class="visually-hidden">{{ _('Search problems') }}</span>
@@ -20,13 +26,26 @@
             <button type="submit" name="random" class="btn-ghost" title="{{ _('Random') }}">{{ icon('shuffle', 18) }}<span>{{ _('Random') }}</span></button>
         {% endif %}
     </div>
+    {% if personal %}
+        <div class="practice-progress" role="group" aria-label="{{ _('My progress') }}">
+            <button type="submit" name="remove" value="progress" formnovalidate class="btn-ghost"
+                    aria-pressed="{{ 'false' if selected_progress else 'true' }}">{{ _('All') }}</button>
+            {% for key, label in [('unsolved', _('Unsolved')), ('attempted', _('In progress')), ('solved', _('Solved'))] %}
+                <button type="submit" name="progress" value="{{ key }}" class="btn-ghost"
+                        aria-pressed="{{ 'true' if selected_progress == key else 'false' }}">
+                    {% if key != 'unsolved' %}{{ icon('check' if key == 'solved' else 'partial', 16) }}{% endif %}
+                    {{ label }}
+                </button>
+            {% endfor %}
+        </div>
+    {% endif %}
     {% if search_error %}
         <p class="field-error" id="search-error" role="alert">{{ _('Check the search terms or turn off full text search.') }}</p>
     {% endif %}
     <details class="problem-filters"{% if invalid_range or search_error %} open{% endif %}>
         <summary>
             {{ icon('filters', 18) }} {{ _('Filters and sorting') }}
-            {% if filter_count %}<span>({{ filter_count }})</span>{% endif %}
+            {% if advanced_count %}<span>({{ advanced_count }})</span>{% endif %}
             {{ icon('down', 16) }}
         </summary>
         <div class="filter-fields">
@@ -64,16 +83,7 @@
             {% if has_fts %}
                 <label><input type="checkbox" name="full_text" value="1"{% if full_text %} checked{% endif %}> {{ _('Full text search') }}</label>
             {% endif %}
-            {% if request.user.is_authenticated and not request.in_contest %}
-                <label>{{ _('My progress') }}
-                    <select name="progress">
-                        <option value="">{{ _('All problems') }}</option>
-                        <option value="unsolved"{% if hide_solved %} selected{% endif %}>{{ _('Unsolved') }}</option>
-                        <option value="attempted"{% if progress == 'attempted' %} selected{% endif %}>{{ _('In progress') }}</option>
-                        <option value="solved"{% if progress == 'solved' %} selected{% endif %}>{{ _('Solved') }}</option>
-                    </select>
-                </label>
-            {% elif request.user.is_authenticated %}
+            {% if request.user.is_authenticated and request.in_contest %}
                 <label><input type="checkbox" name="hide_solved" value="1"{% if hide_solved %} checked{% endif %}> {{ _('Hide solved problems') }}</label>
             {% endif %}
             {% if not request.in_contest %}
@@ -97,16 +107,16 @@
         {% endif %}
         <div class="filter-actions">
             <button type="submit">{{ _('Apply') }}</button>
-            {% if not (filter_active or search_query) or (not problems and not search_error) %}
+            {% if not (advanced_count or search_query) or (not problems and not search_error) %}
                 <button type="submit" name="clear" class="btn-ghost" formnovalidate>{{ _('Clear filters') }}</button>
             {% endif %}
         </div>
     </details>
     <span class="problem-results">{{ _('Problems') }} ({{ paginator.count }})</span>
-    {% if filter_active or (search_query and (problems or search_error)) %}
+    {% if advanced_count or (search_query and (problems or search_error)) %}
         <div class="applied-filters" role="group" aria-label="{{ _('Applied filters') }}">
-            {% if progress or hide_solved %}
-                {{ remove_filter('progress', _('Solved') if progress == 'solved' else _('In progress') if progress == 'attempted' else _('Unsolved')) }}
+            {% if not personal and hide_solved %}
+                {{ remove_filter('progress', _('Unsolved')) }}
             {% endif %}
             {% if point_start is not none or point_end is not none %}
                 {% set low = point_start|string if point_start is not none else '' %}

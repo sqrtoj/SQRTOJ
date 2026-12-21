@@ -110,6 +110,15 @@
         button.append(label);
         bindCode(button, code);
         actions.append(wrap, button);
+        // Some browsers leave a partially visible button below the fold on Tab.
+        actions.addEventListener('focusin', function (event) {
+            var target = event.target;
+            requestAnimationFrame(function () {
+                if (target === document.activeElement && target.matches(':focus-visible')) {
+                    target.scrollIntoView({block: 'nearest', inline: 'nearest'});
+                }
+            });
+        });
         return actions;
     }
 

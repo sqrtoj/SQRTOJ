@@ -11,10 +11,7 @@
     {% endif %}
 {% endwith %}
 
-{% cache 86400 'problem_statement' problem.id MATH_ENGINE LANGUAGE_CODE %}
-{{ (description or problem.i18n_description or problem.description)|markdown(problem.markdown_style,
-MATH_ENGINE, first_heading=2)|reference|str|safe }}
-{% endcache %}
+{{ statement }}
 
 {% include "problem/samples.html" %}
 

@@ -1,6 +1,7 @@
 {% extends "common-content.html" %}
 {% set page_styles = ['contest'] %}
 {% from "ui-icons.html" import icon %}
+{% from "contest/problem-progress.html" import history, limits, progress with context %}
 
 {% block title_row %}
     {% set tab = 'all' %}
@@ -20,6 +21,12 @@
 
 {% block body %}
     <div class="contest-booklet">
+        {% if progress_total %}
+            <div class="contest-section-head">
+                {{ progress() }}
+                <a class="button btn-ghost" href="{{ history() }}">{{ _('My submissions') }} {{ icon('arrow', 16) }}</a>
+            </div>
+        {% endif %}
         {% if contest_problems|length > 1 %}
             <nav class="booklet-index u-cluster" id="statements" aria-label="{{ _('All problems') }}" tabindex="-1">
                 {% for problem in contest_problems %}
@@ -32,22 +39,24 @@
         {% for problem in contest_problems %}
             {% set name = problem.i18n_name or problem.name %}
             {% set solved = problem.id in completed_problem_ids %}
+            {% set available = problem.id in linked_problem_ids %}
             <article id="task-{{ problem.code }}" tabindex="-1" aria-labelledby="task-{{ problem.code }}-title">
                 <header class="booklet-header">
                     <h2 id="task-{{ problem.code }}-title">
-                        <a href="{{ url('problem_detail', problem.code) }}">
-                            <span>{{ contest.get_label_for_problem(loop.index0) }}</span> {{ name }}
-                        </a>
+                        {% if available %}<a href="{{ url('problem_detail', problem.code) }}">{% endif %}
+                        <span>{{ contest.get_label_for_problem(loop.index0) }}</span> {{ name }}
+                        {% if available %}</a>{% endif %}
                     </h2>
-                    <a href="{{ url('problem_submit', problem.code) }}" class="button"
-                       aria-label="{{ _('Submit to %(problem)s', problem=name) }}">{{ _('Submit') }}</a>
+                    {% if available %}
+                        <a href="{{ url('problem_submit', problem.code) }}" class="button"
+                           aria-label="{{ _('Submit to %(problem)s', problem=name) }}">{{ _('Submit') }}</a>
+                    {% endif %}
                 </header>
                 <div class="booklet-meta u-cluster">
-                    <span>{{ icon('clock', 16) }} <span class="visually-hidden">{{ _('Time limit:') }}</span>{{ problem.time_limit }} s</span>
-                    <span>{{ icon('memory', 16) }} <span class="visually-hidden">{{ _('Memory limit:') }}</span>{{ problem.memory_limit|kbsimpleformat }}</span>
+                    {{ limits(problem) }}
                     {% if not is_ICPC_format %}<span>{{ _('Points:') }} {{ problem.points|floatformat(-2) }}</span>{% endif %}
                     {% if solved or problem.id in attempted_problem_ids %}
-                        <a href="{{ url('user_submissions', problem.code, request.user.username) }}">
+                        <a href="{{ history(problem) }}" class="{{ 'is-solved' if solved else 'is-attempted' }}">
                             {{ icon('check' if solved else 'partial', 16) }}
                             {{ _('Solved') if solved else _('Attempted') }}
                             <span class="visually-hidden"> · {{ name }} · {{ _('My submissions') }}</span>
@@ -56,6 +65,7 @@
                 </div>
                 <div class="content-description">
                     {% with sample_input=problem.sample_input, sample_output=problem.sample_output, compact_statement=true %}
+                        {% set statement, sample_anchor = statement_body(problem, problem.i18n_description or problem.description, MATH_ENGINE, LANGUAGE_CODE) %}
                         {% include "problem/problem-detail.html" %}
                     {% endwith %}
                 </div>

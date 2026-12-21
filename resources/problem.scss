@@ -1,3 +1,7 @@
+@use "samples";
+
+.problem-progress a.is-solved { color: var(--verdict-ac); }
+
 .tag-search {
     margin-bottom: var(--space-3);
     .tag-query {
@@ -83,16 +87,63 @@
     }
 }
 
+#content-body:has(> #filter-form) { container: practice / inline-size; }
+
 #filter-form {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(40%);
     align-items: start;
     row-gap: var(--space-2);
     margin-bottom: var(--space-2);
     font-size: var(--text-sm);
 
     .query-bar, .problem-filters, #search-error { grid-column: 1 / -1; }
-    .problem-filters { grid-row: 2; }
+    .problem-filters { grid-row: var(--tools-row, 2); }
+    &:has(.practice-progress) { --tools-row: 3; }
+    .practice-progress {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        grid-area: 2 / 1 / 3 / -1;
+        justify-content: space-between;
+        min-width: 0;
+        button {
+            color: var(--color-text-secondary);
+            border-radius: 0;
+            padding-inline: var(--space-1);
+            gap: var(--space-1);
+            overflow-wrap: anywhere;
+            &:hover, &[aria-pressed=true] { color: var(--color-accent); }
+            &[aria-pressed=true] { box-shadow: inset 0 -3px currentColor; }
+            &[value=solved] .ui-icon { color: var(--verdict-ac); }
+        }
+        .ui-icon { display: none; }
+    }
+    @container practice (min-width: 28rem) {
+        .practice-progress {
+            justify-content: start;
+            gap: 0 var(--space-4);
+            .ui-icon { display: inline; }
+        }
+    }
+    @container practice (min-width: 50rem) {
+        .practice-progress {
+            grid-column: 1;
+            justify-self: start;
+            max-width: calc(100% - 14rem);
+            z-index: 1;
+        }
+        .practice-progress ~ .problem-filters {
+            grid-row: 2;
+            > summary {
+                display: flex;
+                width: fit-content;
+                margin-left: auto;
+                margin-right: 9rem;
+            }
+        }
+        .practice-progress ~ .problem-results { grid-row: 2; }
+    }
     .query-bar [name=random] { margin-left: auto; color: var(--color-text); padding-inline: var(--space-2); }
     .query-bar, .filter-checks {
         display: flex;
@@ -152,7 +203,7 @@
         input { margin: 0; width: var(--space-4); height: var(--space-4); flex: none; }
     }
     .problem-types .filter-checks { max-height: 15rem; overflow-y: auto; padding-inline: var(--space-2); }
-    .filter-actions { display: flex; gap: var(--space-2); padding-block: var(--space-2); }
+    .filter-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-block: var(--space-2); }
     .problem-types [role=status] { color: var(--color-text-muted); }
     #type-filter { width: 100%; margin-bottom: var(--space-2); }
 }
@@ -166,10 +217,14 @@
 }
 
 .problem-results {
-    grid-area: 2 / 2;
+    grid-column: 2;
+    grid-row: var(--tools-row, 2);
     pointer-events: none;
     text-align: right;
-    line-height: var(--target);
+    display: grid;
+    align-content: center;
+    min-height: var(--target);
+    overflow-wrap: anywhere;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
 }
@@ -202,7 +257,13 @@
         color: var(--color-text-muted);
         font: var(--text-xs)/var(--leading-base) var(--font-mono);
     }
+    .problem-meta {
+        font: var(--weight-regular) var(--text-xs)/var(--leading-base) var(--font-ui);
+        overflow-wrap: anywhere;
+    }
     .mobile-types { display: none; font-family: var(--font-ui); }
+    .solved .is-solved { color: var(--verdict-ac); }
+    .solved a:hover { background: var(--color-accent-soft); border-radius: var(--radius-sm); }
     .types, .category { max-width: 14rem; text-align: left; }
     .ac-rate { text-align: right; }
     .points { font-weight: var(--weight-bold); white-space: nowrap; }
@@ -213,15 +274,16 @@
     th.solved, th.editorial { font-size: var(--text-sm); }
 }
 
-@media (max-width: 1000px) {
+@container practice (max-width: 60rem) {
     #problem-table {
         .types, .category { display: none; }
         .mobile-types { display: block; }
+        .problem-meta .mobile-types { display: inline; }
         .problem-name { width: auto; }
     }
 }
 
-@media (max-width: 760px) {
+@container practice (max-width: 45rem) {
     #filter-form {
         .filter-fields { grid-template-columns: minmax(0, 1fr); }
         input[type=number], select { font-size: var(--text-base); }
@@ -242,7 +304,17 @@
 }
 
 @media (max-width: 520px) {
-    .tag-query:not(:has(a)) [formaction] span, #filter-form .query-bar [name=random] span {
+    .tag-query:not(:has(a)) [formaction] span {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+}
+
+@container practice (max-width: 30rem) {
+    #filter-form .query-bar [name=random] span {
         position: absolute;
         clip-path: inset(50%);
         width: 1px;
@@ -269,6 +341,40 @@
         th:is(.solved, .editorial) span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
         th a { min-width: var(--target); }
         th.problem-name a:last-child { display: none; }
+    }
+}
+
+// Once text needs more space than the four columns, put the score under the name.
+@container practice (max-width: 17.99rem) {
+    #filter-form {
+        grid-template-columns: minmax(0, 1fr);
+        .query-bar { flex-wrap: wrap; }
+        .query-bar .search-input { flex-basis: 100%; }
+        .problem-filters > summary { max-width: 100%; overflow-wrap: anywhere; }
+        .problem-results { grid-column: 1; grid-row: auto; justify-self: start; }
+        .point-bounds { grid-template-columns: minmax(0, 1fr); }
+        .filter-checks label, button { overflow-wrap: anywhere; }
+    }
+    #problem-table {
+        &, thead, tbody { display: block; }
+        tr {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr) auto;
+            align-items: center;
+            border-bottom: 1px solid var(--color-border);
+        }
+        th, td { border: 0; white-space: normal; overflow-wrap: anywhere; }
+        .problem-name, .points { grid-column: 2; }
+        .solved, .editorial { grid-row: 1 / 3; align-self: start; }
+        .solved { grid-column: 1; }
+        .editorial { grid-column: 3; }
+        .points {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0 var(--space-2);
+            padding-top: 0;
+        }
     }
 }
 

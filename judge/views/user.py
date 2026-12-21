@@ -456,79 +456,75 @@ def generate_scratch_codes(request):
     return JsonResponse({'data': {'codes': codes}})
 
 
-class UserList(QueryStringSortMixin, InfinitePaginationMixin, DiggPaginatorMixin, TitleMixin, ListView):
+class ProfileRanking(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ListView):
     model = Profile
-    title = gettext_lazy('Leaderboard')
     context_object_name = 'users'
-    template_name = 'user/list.html'
     paginate_by = 100
-    all_sorts = frozenset(('points', 'problem_count', 'rating', 'performance_points'))
+
+    def get_queryset(self):
+        return (Profile.objects.filter(is_unlisted=False).order_by(self.order, 'id')
+                .select_related('user', 'display_badge')
+                .prefetch_related(Prefetch(
+                    'organizations',
+                    queryset=Organization.objects.filter(is_unlisted=False).only('name', 'id', 'slug'),
+                ))
+                .only('display_rank', 'rating', 'username_display_override', 'user__username', 'user__first_name',
+                      'display_badge__mini', 'display_badge__name', *self.score_fields))
+
+    def rank_page(self, users, page):
+        field = self.order.lstrip('-')
+        offset = self.paginate_by * (page - 1)
+        # Only the first group can share its rank with people on an earlier page.
+        earlier_ties = 0
+        if offset and users:
+            first = users[0]
+            earlier_ties = Profile.objects.filter(
+                is_unlisted=False, pk__lt=first.pk, **{field: getattr(first, field)},
+            ).count()
+        for rank, profile in ranker(users, key=attrgetter(field), rank=offset):
+            yield (rank - earlier_ties if rank == offset + 1 else rank), profile
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        users = context['users']
+        context['users'] = self.rank_page(users, context['page_obj'].number)
+        context['rank_search'] = reverse(self.search_route)
+        context['rank_order'] = self.order if self.order != self.default_sort else ''
+        if self.request.user.is_authenticated and not self.request.profile.is_unlisted:
+            username = self.request.user.username
+            if any(user.id == self.request.profile.id for user in users):
+                context['my_rank_url'] = '#user-' + username
+            else:
+                query = {'handle': username}
+                if context['rank_order']:
+                    query['order'] = self.order
+                context['my_rank_url'] = context['rank_search'] + '?' + urlencode(query)
+        context.update(self.get_sort_context())
+        context.update(self.get_sort_paginate_context())
+        return context
+
+
+class UserList(InfinitePaginationMixin, ProfileRanking):
+    title = gettext_lazy('Leaderboard')
+    template_name = 'user/list.html'
+    search_route = 'user_ranking_redirect'
+    score_fields = ('points', 'performance_points', 'problem_count')
+    all_sorts = frozenset((*score_fields, 'rating'))
     default_desc = all_sorts
     default_sort = '-rating'
 
-    def get_queryset(self):
-        return (Profile.objects.filter(is_unlisted=False).order_by(self.order, 'id')
-                .select_related('user', 'display_badge')
-                .prefetch_related(Prefetch(
-                    'organizations',
-                    queryset=Organization.objects.filter(is_unlisted=False).only('name', 'id', 'slug'),
-                ))
-                .only('display_rank', 'points', 'rating', 'performance_points',
-                      'problem_count', 'username_display_override',
-                      'user__username', 'user__first_name',
-                      'display_badge__mini', 'display_badge__name'))
 
-    def get_context_data(self, **kwargs):
-        context = super(UserList, self).get_context_data(**kwargs)
-        context['users'] = ranker(
-            context['users'],
-            key=attrgetter(self.order.lstrip('-')),
-            rank=self.paginate_by * (context['page_obj'].number - 1),
-        )
-        context['first_page_href'] = '.'
-        context.update(self.get_sort_context())
-        context.update(self.get_sort_paginate_context())
-        return context
-
-
-user_list_view = UserList.as_view()
-
-
-class ContribList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ListView):
-    model = Profile
+class ContribList(ProfileRanking):
     title = gettext_lazy('Contributors')
-    context_object_name = 'users'
     template_name = 'user/contrib-list.html'
-    paginate_by = 100
-    all_sorts = frozenset(('contribution_points', ))
+    search_route = 'user_contributor_redirect'
+    score_fields = ('contribution_points',)
+    all_sorts = frozenset(score_fields)
     default_desc = all_sorts
     default_sort = '-contribution_points'
 
-    def get_queryset(self):
-        return (Profile.objects.filter(is_unlisted=False).order_by(self.order, 'id')
-                .select_related('user', 'display_badge')
-                .prefetch_related(Prefetch(
-                    'organizations',
-                    queryset=Organization.objects.filter(is_unlisted=False).only('name', 'id', 'slug'),
-                ))
-                .only('display_rank', 'rating', 'contribution_points',
-                      'username_display_override',
-                      'user__username', 'user__first_name',
-                      'display_badge__mini', 'display_badge__name'))
 
-    def get_context_data(self, **kwargs):
-        context = super(ContribList, self).get_context_data(**kwargs)
-        context['users'] = ranker(
-            context['users'],
-            key=attrgetter('contribution_points'),
-            rank=self.paginate_by * (context['page_obj'].number - 1),
-        )
-        context['first_page_href'] = '.'
-        context.update(self.get_sort_context())
-        context.update(self.get_sort_paginate_context())
-        return context
-
-
+user_list_view = UserList.as_view()
 contrib_list_view = ContribList.as_view()
 
 
@@ -543,30 +539,43 @@ def users(request):
     return user_list_view(request)
 
 
-def _find_in_ranking(request, route, field, page_size):
+def _find_in_ranking(request, route, ranking):
     username = request.GET.get('handle', '').strip()
     base_url = reverse(route)
     listed = Profile.objects.filter(is_unlisted=False)
     user = listed.select_related('user').filter(user__username__iexact=username).first() if username else None
+    order = request.GET.get('order', '')
+    if order.removeprefix('-') not in ranking.all_sorts:
+        order = ranking.default_sort
+    query = {'order': order} if order != ranking.default_sort else {}
     if user is None:
-        return HttpResponseRedirect('%s?%s#search-handle' % (base_url, urlencode({'missing': username})))
+        query['missing'] = username
+        return HttpResponseRedirect('%s?%s#search-handle' % (base_url, urlencode(query)))
 
-    # The default ranking orders scores descending (NULL last), then profile ids ascending.
+    # Match the table's database sort, including nullable ratings and ascending IDs on ties.
+    field = order.lstrip('-')
     score = getattr(user, field)
-    higher = Q(**{field + '__isnull': False}) if score is None else Q(**{field + '__gt': score})
+    descending = order.startswith('-')
+    if score is None:
+        before = Q(**{field + '__isnull': False}) if descending else Q(pk__in=[])
+    elif descending:
+        before = Q(**{field + '__gt': score})
+    else:
+        before = Q(**{field + '__lt': score}) | Q(**{field + '__isnull': True})
     earlier_tie = Q(pk__lt=user.pk, **{field: score})
-    page = listed.filter(higher | earlier_tie).count() // page_size + 1
-    return HttpResponseRedirect('%s%s#user-%s' % (
-        base_url, '?page=%d' % page if page > 1 else '', user.user.username,
-    ))
+    page = listed.filter(before | earlier_tie).count() // ranking.paginate_by + 1
+    if page > 1:
+        query['page'] = page
+    suffix = '?' + urlencode(query) if query else ''
+    return HttpResponseRedirect('%s%s#user-%s' % (base_url, suffix, user.user.username))
 
 
 def user_ranking_redirect(request):
-    return _find_in_ranking(request, 'user_list', 'rating', UserList.paginate_by)
+    return _find_in_ranking(request, 'user_list', UserList)
 
 
 def user_contributor_redirect(request):
-    return _find_in_ranking(request, 'contributors_list', 'contribution_points', ContribList.paginate_by)
+    return _find_in_ranking(request, 'contributors_list', ContribList)
 
 
 class UserLogoutView(TitleMixin, TemplateView):

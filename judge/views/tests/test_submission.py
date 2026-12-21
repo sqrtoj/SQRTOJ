@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
@@ -5,7 +6,7 @@ from urllib.parse import parse_qs, urlparse
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -15,6 +16,7 @@ from judge.models import ContestSubmission, Judge, Language, Submission, Submiss
 from judge.models.problem import ProblemTestcaseResultAccess, SubmissionSourceAccess
 from judge.models.tests.util import create_contest, create_contest_participation, create_contest_problem, \
     create_organization, create_problem, create_user
+from judge.views.api.api_v2 import APISubmissionDetail
 
 
 class SubmissionFlowTestCase(TestCase):
@@ -191,6 +193,88 @@ class SubmissionFlowTestCase(TestCase):
                     self.assertNotContains(response, 'Awarded points')
                     self.assertContains(response, 'skeleton--verdict')
 
+    def test_report_leads_with_the_verdict_and_finds_failures_inside_a_batch(self):
+        SubmissionSource.objects.create(submission=self.submission, source='code')
+        attempt = Submission.objects.filter(pk=self.submission.pk)
+        attempt.update(status='D', result='WA', points=3, case_points=50, case_total=100, memory=1024, time=0.1)
+        cases = [
+            SubmissionTestCase.objects.create(
+                submission=self.submission, case=index * 2, batch=batch, status=status,
+                time=0.01, memory=1024, points=10 if status == 'AC' else 0, total=10,
+            )
+            for index, (batch, status) in enumerate([(1, 'SC'), (1, 'WA'), (1, 'TLE'), (2, 'AC'), (2, 'SC')], 1)
+        ]
+        for path, params in ((self.status, {}), (self.fragment, {'id': self.submission.pk})):
+            response = self.client.get(path, params, HTTP_ACCEPT_LANGUAGE='en')
+            doc = fromstring(response.content)
+            if path == self.status:
+                self.assertTrue(doc.xpath('//*[@id="verdict-title"]/following::*[@data-resubmit]'))
+            else:
+                self.assertFalse(doc.xpath('//*[@data-resubmit]'))
+            self.assertContains(response, '50 / 100')
+            self.assertContains(response, 'Test score')
+            self.assertContains(response, 'Awarded points')
+            labels = [cell.text_content().strip() for cell in doc.xpath('//tr[@class="case-row"]/th')]
+            self.assertEqual(labels, ['#%d' % case.case for case in cases])
+            self.assertEqual(doc.xpath('//tr[@data-failed]/@id'), ['case-%d' % case.id for case in cases[1:3]])
+            self.assertEqual(doc.xpath('//a[starts-with(@href, "#case-")]/@href'), ['#case-%d' % cases[1].id])
+            self.assertIn('2', doc.get_element_by_id('failed-only').text_content())
+            self.assertIn('5', doc.xpath('//*[@class="case-count"]')[0].text_content())
+        attempt.update(status='G')
+        pending = self.client.get(self.fragment, {'id': self.submission.pk})
+        self.assertNotContains(pending, 'id="failed-only"')
+        self.assertNotContains(pending, 'class="case-count"')
+        self.assertNotContains(pending, '50 / 100')
+
+    def test_batch_summary_and_api_distinguish_skips_from_failures_without_leaking_cases(self):
+        def api_detail():
+            request = RequestFactory().get('/api/v2/submission/%d' % self.submission.pk)
+            request.user = self.solver
+            response = APISubmissionDetail.as_view()(request, submission=self.submission.pk)
+            self.assertEqual(response.status_code, 200)
+            return json.loads(response.content)['data']['object']
+
+        attempt = Submission.objects.filter(pk=self.submission.pk)
+        attempt.update(status='D', result='WA', points=0, case_points=0, case_total=30, memory=1024, time=0.1)
+        groups = [(None, 'AC'), (0, 'SC'), (0, 'WA'), (0, 'TLE'), (1, 'AB'), (2, 'SC')]
+        for index, (batch, status) in enumerate(groups, 1):
+            SubmissionTestCase.objects.create(
+                submission=self.submission, case=index, batch=batch, status=status, points=0, total=10,
+                feedback='private details', time=0.01, memory=128,
+            )
+        detail = api_detail()
+        self.assertEqual([item['type'] for item in detail['cases']], ['case', 'batch', 'batch', 'batch'])
+        self.assertEqual([item['status'] for item in detail['cases'][1]['cases']], ['SC', 'WA', 'TLE'])
+        self.assertEqual(detail['time'], 0.1)
+
+        self.problem.testcase_result_visibility_mode = ProblemTestcaseResultAccess.ONLY_BATCH_RESULT
+        self.problem.save(update_fields=['testcase_result_visibility_mode'])
+        detail = api_detail()
+        self.assertIsNone(detail['time'])
+        self.assertIsNone(detail['memory'])
+        self.assertEqual(detail['cases'], [
+            {'type': 'batch', 'batch_id': index, 'status': status, 'points': 0, 'total': 10}
+            for index, status in enumerate(['WA', 'AB', 'SC'])
+        ])
+        for path, params in ((self.status, {}), (self.fragment, {'id': self.submission.pk})):
+            response = self.client.get(path, params, HTTP_ACCEPT_LANGUAGE='en')
+            headers = fromstring(response.content).xpath('//h3[@class="batch-heading"]')
+            self.assertEqual(len(headers), 3)
+            self.assertIn('Batch #0', headers[0].text_content())
+            self.assertIn('Wrong Answer', headers[0].text_content())
+            self.assertIn('Aborted', headers[1].text_content())
+            self.assertIn('Short Circuited', headers[2].text_content())
+            self.assertNotContains(response, 'private details')
+            self.assertNotContains(response, '#case-')
+            self.assertNotContains(response, 'case-count')
+        attempt.update(status='G')
+        pending = self.client.get(self.fragment, {'id': self.submission.pk}, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertIn('Grading', fromstring(pending.content).xpath('//h3[@class="batch-heading"]')[-1].text_content())
+        self.assertNotContains(pending, 'Short Circuited')
+        self.problem.testcase_result_visibility_mode = ProblemTestcaseResultAccess.ONLY_SUBMISSION_RESULT
+        self.problem.save(update_fields=['testcase_result_visibility_mode'])
+        self.assertEqual(api_detail()['cases'], [])
+
     def test_testcases_respect_visibility_in_page_and_fragment(self):
         Submission.objects.filter(pk=self.submission.pk).update(
             status='D', result='AC', points=0.5, case_points=5, case_total=10, time=0.1, memory=1024,
@@ -211,6 +295,9 @@ class SubmissionFlowTestCase(TestCase):
                 self.assertNotContains(response, 'restricted feedback')
                 self.assertNotContains(response, 'restricted output')
                 self.assertNotContains(response, 'class="case-row"')
+                self.assertNotContains(response, 'id="failed-only"')
+                self.assertNotContains(response, 'class="case-count"')
+                self.assertNotContains(response, '#case-')
                 if visibility == ProblemTestcaseResultAccess.ONLY_BATCH_RESULT:
                     self.assertContains(response, 'class="batch-heading"')
                     self.assertContains(response, '5 / 10')

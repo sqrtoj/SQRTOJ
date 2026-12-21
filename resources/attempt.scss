@@ -194,6 +194,7 @@
     span:not(:empty) { padding-bottom: var(--space-3); }
     &.field-error { margin-bottom: var(--space-3); color: var(--color-danger); }
 }
+.judging-status { margin-top: calc(2 * var(--row-padding)); }
 .result-summary {
     overflow-wrap: anywhere;
     .verdict {
@@ -202,7 +203,15 @@
         h2, strong { font-size: var(--text-xl); color: inherit; }
         h2 { display: flex; align-items: center; gap: var(--space-3); }
         h2:focus-visible { --focus-color: currentColor; }
-        strong { font-variant-numeric: tabular-nums; }
+        strong { font-variant-numeric: tabular-nums; line-height: var(--leading-xl); }
+        .verdict-score {
+            display: grid;
+            gap: var(--space-1);
+            text-align: right;
+            margin-inline-start: auto;
+            font-size: var(--text-sm);
+            font-weight: var(--weight-semibold);
+        }
         .skeleton { background: var(--color-border); width: 8rem; min-height: var(--space-6); }
     }
     h3, p, pre { margin-top: var(--space-4); }
@@ -230,7 +239,25 @@
     border-radius: var(--radius-md);
     white-space: pre-wrap;
 }
-.case-heading { margin: var(--section-gap) 0 calc(2 * var(--row-padding)); }
+.case-tools {
+    display: flex;
+    gap: var(--space-1) var(--space-3);
+    flex-wrap: wrap;
+    align-items: center;
+    margin: var(--heading-gap) 0 calc(2 * var(--row-padding));
+    .case-heading { margin: 0; }
+    .case-count { color: var(--color-text-muted); font-size: var(--text-sm); }
+    button {
+        margin-left: auto;
+        padding-inline: var(--space-2);
+        min-height: var(--target);
+        &[aria-pressed=true] {
+            color: var(--color-accent);
+            border-color: currentColor;
+            background: var(--color-accent-soft);
+        }
+    }
+}
 .batch-heading {
     display: flex;
     flex-wrap: wrap;
@@ -284,8 +311,12 @@
         padding: var(--space-3) var(--space-1) 0;
         gap: var(--space-1) var(--space-3);
         li + li { padding-left: 0; border: 0; }
+        li { flex-wrap: wrap; gap: var(--space-1); }
+        li:has(strong) { flex: 1 0 auto; max-width: 100%; }
         li:has(a) { margin: 0; }
     }
+    .case-tools { gap: var(--space-2); }
+    .case-tools .case-heading { font-size: var(--text-lg); }
     #test-cases .submissions-status-table {
         th, td { padding: var(--space-2) var(--space-1); font-size: var(--text-xs); overflow-wrap: anywhere; }
         th:first-child { width: 15%; }

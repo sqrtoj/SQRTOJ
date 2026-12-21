@@ -15,7 +15,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import BooleanField, Case, Count, F, Max, Min, Q, Sum, When
 from django.db.models.query import Prefetch
 from django.http import Http404, HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.defaultfilters import date as date_filter, floatformat
 from django.template.loader import get_template
 from django.urls import reverse
@@ -31,7 +31,6 @@ from django.views.decorators.cache import never_cache
 from django.views.generic import FormView, ListView, TemplateView, View
 from django.views.generic.detail import DetailView, SingleObjectMixin
 from django.views.generic.edit import CreateView
-from django.views.generic.list import BaseListView
 from icalendar import Calendar as ICalendar, Event
 from reversion import revisions
 
@@ -48,7 +47,8 @@ from judge.utils.cms import parse_csv_ranking
 from judge.utils.file_cache import export_filename
 from judge.utils.opengraph import generate_opengraph
 from judge.utils.organization import organization_access
-from judge.utils.problems import _get_result_data, user_attempted_ids, user_completed_ids
+from judge.utils.problems import _get_result_data, contest_attempted_ids, contest_completed_ids, user_attempted_ids, \
+    user_completed_ids
 from judge.utils.ranker import ranker
 from judge.utils.resolver import InvalidStandings, build_resolver_payload, build_resolver_standings, supports_resolver
 from judge.utils.views import DiggPaginatorMixin, DraftUpdateView, QueryStringSortMixin, SingleObjectFormView, \
@@ -229,6 +229,24 @@ class ContestMixin(object):
         return self.object.is_editable_by(self.request.user)
 
     @cached_property
+    def linked_problem_ids(self):
+        """Problems that can actually open outside the contest booklet."""
+        if self.is_in_contest and self.object.can_join:
+            return set(self.object.contest_problems.values_list('problem_id', flat=True))
+        if not (self.object.ended or self.is_editor or self.is_tester or self.request.user.is_superuser):
+            return set()
+
+        user = self.request.user
+        problems = Problem.get_visible_problems(user)
+        if user.is_authenticated:
+            # Direct access also covers the original suggester and suggestion reviewers.
+            suggestions = Q(suggester=user.profile)
+            if user.has_perm('judge.suggest_new_problem'):
+                suggestions |= Q(suggester__isnull=False, is_public=False)
+            problems |= Problem.objects.filter(suggestions)
+        return set(problems.filter(contests__contest=self.object).values_list('pk', flat=True))
+
+    @cached_property
     def can_view_all_problems(self):
         if self.is_editor or self.is_tester or self.request.user.is_superuser:
             return True
@@ -236,13 +254,7 @@ class ContestMixin(object):
             return True
         if not self.object.ended:
             return False
-        problems = Problem.objects.filter(contests__contest=self.object).prefetch_related(
-            'organizations', 'authors', 'curators', 'testers',
-        )
-        return all(
-            problem.is_accessible_by(self.request.user, skip_contest_problem_check=True)
-            for problem in problems
-        )
+        return not self.object.contest_problems.exclude(problem_id__in=self.linked_problem_ids).exists()
 
     def get_context_data(self, **kwargs):
         context = super(ContestMixin, self).get_context_data(**kwargs)
@@ -293,6 +305,26 @@ class ContestMixin(object):
         context['can_access_resolver'] = self.can_access_resolver()
         context['resolver_enabled'] = self.resolver_enabled()
         return context
+
+    def problem_progress(self, context):
+        participation = self.request.participation if self.is_in_contest else context['live_participation']
+        in_round = bool(participation and not participation.pre_registered)
+        visible = self.linked_problem_ids
+        if not self.request.user.is_authenticated or not visible:
+            completed = attempted = set()
+        elif in_round:
+            completed = contest_completed_ids(participation)
+            attempted = contest_attempted_ids(participation)
+        else:
+            completed = user_completed_ids(self.request.profile)
+            attempted = user_attempted_ids(self.request.profile)
+        return {
+            'linked_problem_ids': visible,
+            'completed_problem_ids': visible.intersection(completed),
+            'attempted_problem_ids': visible.intersection(attempted),
+            'progress_total': len(visible) if self.request.user.is_authenticated else 0,
+            'progress_in_contest': in_round,
+        }
 
     def resolver_enabled(self):
         return self.object.ended and not self.object.csv_ranking and supports_resolver(self.object)
@@ -377,14 +409,14 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
             ), contest_points=F('contests__points')) \
             .add_i18n_name(self.request.LANGUAGE_CODE)
 
-        # convert to problem points in contest instead of actual points
+        show_editorials = self.object.ended and not self.request.in_contest
         for p in context['contest_problems']:
             p.points = p.contest_points
+            p.has_public_editorial = show_editorials and p.is_public and p.has_public_editorial and \
+                p.pk in self.linked_problem_ids
 
         context['metadata'] = {
-            'has_public_editorials': any(
-                problem.is_public and problem.has_public_editorial for problem in context['contest_problems']
-            ) if self.object.ended else False,
+            'has_public_editorials': any(p.has_public_editorial for p in context['contest_problems']),
         }
         context['metadata'].update(
             **self.object.contest_problems
@@ -400,10 +432,12 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
             ),
         )
 
-        clarifications = list(
-            ProblemClarification.for_language(self.request.LANGUAGE_CODE)
-            .filter(problem__contests__contest=self.object).select_related('problem').order_by('-date', '-pk'),
+        clarifications = ProblemClarification.for_language(self.request.LANGUAGE_CODE).filter(
+            problem__contests__contest=self.object,
         )
+        if not self.can_view_all_problems:
+            clarifications = clarifications.filter(problem_id__in=self.linked_problem_ids)
+        clarifications = list(clarifications.select_related('problem').order_by('-date', '-pk'))
         context['has_clarifications'] = bool(clarifications)
         context['clarifications'] = clarifications
         announcements = list(ContestAnnouncement.objects.filter(contest=self.object).order_by('-date', '-pk'))
@@ -411,9 +445,7 @@ class ContestDetail(ContestMixin, TitleMixin, CommentedDetailView):
         context['announcements'] = announcements
         context['can_announce'] = self.object.is_editable_by(self.request.user)
 
-        authenticated = self.request.user.is_authenticated
-        context['completed_problem_ids'] = user_completed_ids(self.request.profile) if authenticated else []
-        context['attempted_problem_ids'] = user_attempted_ids(self.request.profile) if authenticated else []
+        context.update(self.problem_progress(context))
 
         context['can_download_data'] = bool(settings.DMOJ_CONTEST_DATA_DOWNLOAD)
 
@@ -457,9 +489,7 @@ class ContestAllProblems(ContestMixin, TitleMixin, DetailView):
             contest_problems.append(problem)
         context['contest_problems'] = contest_problems
 
-        authenticated = self.request.user.is_authenticated
-        context['completed_problem_ids'] = user_completed_ids(self.request.profile) if authenticated else []
-        context['attempted_problem_ids'] = user_attempted_ids(self.request.profile) if authenticated else []
+        context.update(self.problem_progress(context))
 
         return context
 
@@ -833,15 +863,36 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
         return context
 
 
-class ContestICal(TitleMixin, ContestListMixin, BaseListView):
-    def generate_ical(self):
+class ContestICal(ContestListMixin, View):
+    def get(self, request):
+        keys = request.GET.getlist('contest')
+        if keys:
+            if len(keys) != 1 or not keys[0]:
+                raise Http404()
+            # Organization pages intentionally ignore the global hide-private preference.
+            if request.GET.get('organization'):
+                contests = Contest.get_visible_contests(request.user).filter(
+                    is_organization_private=True, organizations__slug=request.GET['organization'],
+                )
+            else:
+                contests = self.get_queryset()
+            contests = [get_object_or_404(contests, key=keys[0])]
+        else:
+            contests = self.get_queryset()
+
+        response = HttpResponse(self.generate_ical(contests), content_type='text/calendar')
+        if keys:
+            response['Content-Disposition'] = f'attachment; filename="{contests[0].key}.ics"'
+        return response
+
+    def generate_ical(self, contests):
         cal = ICalendar()
         cal.add('prodid', '-//DMOJ//NONSGML Contests Calendar//')
         cal.add('version', '2.0')
 
         now = timezone.now().astimezone(timezone.utc)
         domain = self.request.get_host()
-        for contest in self.get_queryset():
+        for contest in contests:
             event = Event()
             event.add('uid', f'contest-{contest.key}@{domain}')
             event.add('summary', contest.name)
@@ -851,9 +902,6 @@ class ContestICal(TitleMixin, ContestListMixin, BaseListView):
             event.add('dtstamp', now)
             cal.add_component(event)
         return cal.to_ical()
-
-    def render_to_response(self, context, **kwargs):
-        return HttpResponse(self.generate_ical(), content_type='text/calendar')
 
 
 class ContestStats(TitleMixin, ContestMixin, DetailView):

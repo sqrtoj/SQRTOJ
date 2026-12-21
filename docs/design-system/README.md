@@ -7,6 +7,8 @@ acceptance criteria and findings from each follow-up audit.
 The staff workspace has its own [administration journey and checks](25-administration.md).
 See [Review 23](26-secondary-screens.md) for the cross-page appearance audit,
 journeys and acceptance criteria for secondary screens.
+[Review 24](27-daily-practice.md) covers daily practice, submission results,
+competition planning, standings and activity history.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% set page_styles = ['contest'] %}
 {% from "ui-icons.html" import icon %}
+{% from "contest/calendar-link.html" import calendar_link %}
 
 {% block meta %}
     <meta name="description" property="og:description" content="{% trans %}The {{ SITE_NAME }}'s contest list - past, present, and future.{% endtrans %}">
@@ -63,27 +64,27 @@
 {% macro contest_row(contest, section, participation=none) %}
     {% set start = contest.start_time %}
     <li class="contest-row">
-        <time class="date-tile" datetime="{{ start.isoformat() }}">
-            <strong>{{ start|date('d') }}</strong><span>{{ start|date('M') }}</span>
+        <time class="date-tile" datetime="{{ start.isoformat() }}" title="{{ start|date('l, d/m/Y H:i T') }}">
+            <strong>{{ start|date('d/m') }}</strong><span>{{ start|date('Y') }}</span>
         </time>
+        <div class="contest-schedule">
+            <time datetime="{{ start.isoformat() }}"><span class="visually-hidden">{{ _('Starts') }} </span>{{ start|date('H:i') }}</time>
+            {% if not contest.time_limit %}
+                <span>{{ _('%(duration)s long', duration=contest.contest_window_length|timedelta('localized-duration')) }}</span>
+            {% endif %}
+        </div>
         <div class="contest-summary">
             <a class="contest-list-title" href="{{ url('contest_view', contest.key) }}">{{ contest.name }}</a>
-            <div class="contest-schedule">
+            <div class="contest-window">
                 {% if participation and contest.time_limit %}
                     <strong>{{ icon('clock', 16) }} {{ _('Window ends in %(countdown)s', countdown=as_countdown(participation.time_remaining)) }}</strong>
                 {% elif section in ('active', 'current') %}
                     <strong>{{ icon('clock', 16) }} {{ _('Ends in %(countdown)s', countdown=as_countdown(contest.time_before_end)) }}</strong>
                 {% endif %}
-                <span>{{ start|date(_('M j, Y, G:i')) }}
-                    {% if contest.time_limit %} – {{ contest.end_time|date(_('M j, Y, G:i')) }}{% endif %}
-                </span>
-                <span>
-                    {% if contest.time_limit %}
-                        {{ _('%(time_limit)s to solve after joining', time_limit=contest.time_limit|timedelta('localized-duration')) }}
-                    {% else %}
-                        {{ _('%(duration)s long', duration=contest.contest_window_length|timedelta('localized-duration')) }}
-                    {% endif %}
-                </span>
+                {% if contest.time_limit %}
+                    <span>{{ _('Ends') }} <time datetime="{{ contest.end_time.isoformat() }}">{{ contest.end_time|date(_('M j, Y, G:i')) }}</time></span>
+                    <span>{{ _('%(time_limit)s to solve after joining', time_limit=contest.time_limit|timedelta('localized-duration')) }}</span>
+                {% endif %}
             </div>
             <div class="contest-tags">
                 {% if not contest.is_visible %}<span>{{ _('hidden') }}</span>{% endif %}
@@ -115,7 +116,11 @@
                 {% endif %}
             {% endif %}
         </div>
-        <div class="contest-action">{{ actions(contest, section) }}</div>
+        {% set action = actions(contest, section)|trim %}
+        <div class="contest-action{% if not action and section != 'past' %} calendar-only{% endif %}">
+            {% if section != 'past' %}{{ calendar_link(contest, organization) }}{% endif %}
+            {{ action }}
+        </div>
     </li>
 {% endmacro %}
 
