@@ -6,6 +6,7 @@
     const list = panel.querySelector('#test-cases');
     const abort = panel.querySelector('#abort-button');
     const rejudge = list.querySelector('[data-rejudge]');
+    const resubmit = list.querySelector('[data-resubmit]');
     const viewer = list.querySelector('.result-summary').dataset.viewer;
     const notice = panel.querySelector('.judging-notice');
     const label = notice.querySelector('[role=status]');
@@ -56,7 +57,8 @@
 
     function restoreFocus(focused, id, title) {
         const target = id && document.getElementById(id);
-        if (!target || target.closest('[hidden]')) {
+        if (!target || target.closest('[hidden]') ||
+                (focused.matches('.compiler-issues a') && target.href !== focused.href)) {
             (document.querySelector('#failed-only:not([hidden])') || title).focus();
             return;
         }
@@ -71,9 +73,12 @@
         const active = document.activeElement;
         const canAbort = !graded && summary.dataset.canAbort === '1';
         const canRejudge = graded && summary.dataset.canRejudge === '1';
-        const moved = (!canAbort && abort?.contains(active)) || (!canRejudge && rejudge?.contains(active));
+        const canResubmit = summary.dataset.canResubmit === '1';
+        const moved = (!canAbort && abort?.contains(active)) || (!canRejudge && rejudge?.contains(active)) ||
+            (!canResubmit && resubmit?.contains(active));
         if (abort) abort.hidden = !canAbort;
         if (rejudge) rejudge.hidden = !canRejudge;
+        if (resubmit) resubmit.hidden = !canResubmit;
         return moved;
     }
 
@@ -84,7 +89,17 @@
         const wasPending = pending;
         pending = summary.dataset.graded !== '1';
         // Keep the source links and forms intact, including in-flight actions.
-        list.querySelector('.result-summary').replaceWith(summary);
+        const previous = list.querySelector('.result-summary');
+        const log = summary.querySelector('#compiler-log');
+        const oldLog = previous.querySelector('#compiler-log');
+        const output = summary.querySelector('#compiler-output');
+        const oldOutput = previous.querySelector('#compiler-output');
+        const sameOutput = output && oldOutput && output.textContent === oldOutput.textContent;
+        if (log && oldLog && sameOutput) log.open = oldLog.open;
+        const scroll = sameOutput && oldOutput.scrollLeft;
+        previous.replaceWith(summary);
+        if (scroll) output.scrollLeft = scroll;
+        if (output) window.registerScrollRegions?.(summary);
         list.querySelector('#case-report').replaceWith(report);
         cases = initSubmissionCases(list);
         const focusId = cases.restore(state, pending, focused);
@@ -92,6 +107,7 @@
         window.bindCopyTargets?.(report);
         const title = summary.querySelector('#verdict-title');
         if (returnFocus || (active === retry && !pending)) title.focus();
+        else if (focused && focused === oldOutput && !sameOutput) title.focus();
         else if (focused) restoreFocus(focused, focusId, title);
         if (pending) verdict = '';
         else if (wasPending || verdict) verdict = title.textContent.trim();
@@ -113,7 +129,9 @@
         failures = 0;
         // Defer replacing a selection, but never retain a report after an access change.
         const previous = list.querySelector('#case-report');
-        waiting = previous.dataset.access === report.dataset.access && hasSelection();
+        const previousSummary = list.querySelector('.result-summary');
+        waiting = previous.dataset.access === report.dataset.access &&
+            previousSummary.dataset.canResubmit === summary.dataset.canResubmit && hasSelection();
         const returnFocus = updateActions(summary);
         if (!waiting) render(summary, report, returnFocus);
         else if (returnFocus) list.querySelector('#verdict-title').focus();

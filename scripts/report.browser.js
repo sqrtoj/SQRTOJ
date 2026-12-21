@@ -53,9 +53,10 @@ async function openReport(t, engine, { initial = graded, hash = "" } = {}) {
   page.setDefaultTimeout(5000);
   const actions = `<div class="submission-actions">
     <a href="#verdict-title" id="source">Source</a>
+    <a href="/edit" data-resubmit>Resubmit</a>
     <form data-rejudge ${initial === pending ? "hidden" : ""}><button>Rejudge</button></form>
   </div>`;
-  const body = `<!doctype html><style>${resource("style.css")}${resource("pages/attempt.css")}</style>
+  const body = `<!doctype html><style>${resource("style.css").trimStart()}${resource("pages/attempt.css").trimStart()}</style>
     <div class="judging-status" data-id="7" data-channel="7" data-url="/cases" data-error="Paused"
          data-live="Waiting" data-changed="No access" data-waiting="Selecting" data-loading="Refreshing">
       <div class="judging-notice"><span role="status"></span><form method="get"><button hidden>Refresh</button></form>
@@ -115,6 +116,65 @@ async function openReport(t, engine, { initial = graded, hash = "" } = {}) {
 }
 
 for (const engine of [chromium, firefox]) {
+  test(`preserve compiler output, focus and copy on a live result in ${engine.name()}`, async (t) => {
+    const output = "main.cpp:2:3: error: expected ;\n  2 | " + "a".repeat(180) + "\n    |   ^";
+    const result = `${summary.replace('data-graded="1"', 'data-graded="1" data-can-resubmit="1"').replace("</section>", `
+      <button id="copy-compiler-output" data-copy-target="#compiler-output" hidden>Copy</button>
+      <ol class="compiler-issues"><li><a id="issue-1-source" href="/src/7#line-2:3">Ln 2, Col 3</a></li></ol>
+      <a class="issue-edit" href="/edit#line-2:3">Edit</a>
+      <details id="compiler-log"><summary id="compiler-log-toggle">Full compiler output</summary>
+        <pre tabindex="0" id="compiler-output" data-scrollable><code>${output}</code></pre>
+      </details></section>`)}<div id="case-report" data-access="cases"></div>`;
+    const { page, send, reply, focused, press, select, tick, state } = await openReport(t, engine, { initial: pending });
+    await page.addScriptTag({ content: resource("scroll-regions.js") });
+    await send();
+    await reply(result);
+    await press("#copy-compiler-output");
+    assert.deepEqual(await page.evaluate(() => window.copies), [output]);
+    await press("#compiler-log-toggle");
+    await send();
+    await reply(result);
+    await focused("#compiler-log-toggle");
+    assert(await page.isVisible("#compiler-output"));
+    await page.focus("#compiler-output");
+    await page.locator("#compiler-output").evaluate((element) => { element.scrollLeft = 150; });
+    await send();
+    await reply(result);
+    await focused("#compiler-output");
+    assert.equal(await page.locator("#compiler-output").evaluate((element) => element.scrollLeft), 150);
+    await select("#compiler-output");
+    await send();
+    await reply(result.replace("expected", "missing"));
+    assert.equal(await state(), "Selecting");
+    assert.equal(await page.evaluate(() => getSelection().toString()), output);
+    await page.evaluate(() => {
+      getSelection().removeAllRanges();
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await tick();
+    await reply(result.replace("expected", "missing"));
+    await focused("#verdict-title");
+    assert(await page.isHidden("#compiler-output"));
+    await page.focus("#issue-1-source");
+    await send();
+    await reply(result.replace("#line-2:3", "#line-3:1"));
+    await focused("#verdict-title");
+    await press("#compiler-log-toggle");
+    await page.focus("[data-resubmit]");
+    await select("#compiler-output");
+    await send();
+    await reply(result.replace('data-can-resubmit="1"', 'data-can-resubmit="0"')
+      .replace(/<a class="issue-edit".*?<\/a>/, ""));
+    assert.notEqual(await state(), "Selecting");
+    await focused("#verdict-title");
+    assert(await page.isHidden("[data-resubmit]"));
+    assert.equal(await page.locator(".issue-edit").count(), 0);
+    assert(await page.isVisible("#compiler-output"));
+    await send();
+    await reply(403);
+    assert.equal(await page.locator("#compiler-output, .compiler-issues").count(), 0);
+  });
+
   test(`keep a deep link and reverse tab stops clear of pinned controls in ${engine.name()}`, async (t) => {
     const rows = Array.from({ length: 50 }, (_, i) => [i + 11, i + 100, "AC"]);
     const initial = graded.replace("</template>", "</template>" + batch(0, rows));
@@ -192,6 +252,34 @@ for (const engine of [chromium, firefox]) {
     assert(page.url().endsWith("#case-2"));
   });
 
+  test(`a case jump does not take focus back from the next control in ${engine.name()}`, async (t) => {
+    const { page, press, focused } = await openReport(t, engine);
+    const current = page.locator('.case-row[aria-current="location"]');
+    const start = page.url();
+    await press("#first-failure");
+    await focused("#case-3");
+    await page.evaluate(() => {
+      document.getElementById("next-failure").click();
+      document.getElementById("case-number").focus();
+    });
+    await page.waitForURL(start + "#case-4");
+    await focused("#case-number");
+    assert.equal(await current.getAttribute("id"), "case-4");
+    await page.goBack();
+    await page.waitForURL(start);
+    await current.waitFor({ state: "detached" });
+    await page.goForward();
+    await focused("#case-4");
+    assert.equal(await current.getAttribute("id"), "case-4");
+    await press("#first-failure");
+    await focused("#case-3");
+    assert.equal(await current.getAttribute("id"), "case-3");
+    assert(await page.evaluate(() => {
+      const background = (id) => getComputedStyle(document.getElementById(id)).backgroundColor;
+      return background("case-3") !== background("case-4") && background("case-4") === background("case-1");
+    }));
+  });
+
   test(`keep focus, filter, selection and copy controls through a refresh in ${engine.name()}`, async (t) => {
     const { page, send, reply, focused, press, tick, state, reads, select } = await openReport(t, engine);
     await press("#expand-1");
@@ -258,6 +346,7 @@ for (const engine of [chromium, firefox]) {
     await send();
     await reply(rerun(31));
     assert(page.url().endsWith("#case-31"));
+    assert.equal(await page.getAttribute("#case-31", "aria-current"), "location");
     await focused("#copy-note-31");
     assert.equal(await page.innerText("#note-31"), "New feedback\nnext line");
     assert.equal(await page.innerText("#failure-position"), "1 / 2");

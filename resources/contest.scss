@@ -298,7 +298,7 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        justify-content: end;
+        justify-content: flex-end;
         gap: var(--space-2);
         font-size: var(--text-sm);
         form { max-width: 100%; }

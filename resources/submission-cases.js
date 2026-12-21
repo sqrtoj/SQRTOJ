@@ -12,6 +12,7 @@ function initSubmissionCases(list) {
     const failureCount = position?.textContent;
     const failures = Array.from(report.querySelectorAll('.case-row[data-failed]'));
     let current = -1;
+    let selected;
     let returnTo;
     let pendingState;
 
@@ -54,6 +55,9 @@ function initSubmissionCases(list) {
     }
 
     function updatePosition(row) {
+        selected?.removeAttribute('aria-current');
+        selected = row;
+        selected?.setAttribute('aria-current', 'location');
         current = failures.indexOf(row);
         if (position) position.textContent = current < 0 ? failureCount : (current + 1) + ' / ' + failures.length;
     }
@@ -86,12 +90,13 @@ function initSubmissionCases(list) {
 
     function visit(row, control) {
         returnTo = control;
-        if (location.hash === '#' + row.id) return reveal();
-        // The browser can focus the fragment before dispatching hashchange.
-        if (row.hidden) filterCases(false);
-        updatePosition(row);
-        if (linkedCase()) location.replace('#' + row.id);
-        else location.hash = row.id;
+        // Native fragment navigation can refocus the row after the user has already tabbed away.
+        const hash = '#' + row.id;
+        if (hash !== location.hash) {
+            if (linkedCase()) history.replaceState(history.state, '', hash);
+            else history.pushState(history.state, '', hash);
+        }
+        reveal();
     }
 
     function step(direction, control) {
@@ -220,6 +225,7 @@ function initSubmissionCases(list) {
         const linked = rows.get(state.link?.number);
         if (linked && state.link.hash === location.hash && location.hash !== '#' + linked.id) {
             history.replaceState(history.state, '', '#' + linked.id);
+            updatePosition(linked);
         }
         if (input && state.value !== undefined) {
             input.value = state.value;

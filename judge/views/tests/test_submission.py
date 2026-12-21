@@ -306,6 +306,64 @@ class SubmissionFlowTestCase(TestCase):
                         self.assertContains(response, 'No compiler output is available')
                         self.assertNotContains(response, 'id="copy-compiler-output"')
 
+    def test_compiler_links_and_log_use_the_same_permissions_on_refresh(self):
+        log = 'ranges.cpp:2:3: \x1b[31merror:\x1b[m <script> & text\n  |   ^\n'
+        Submission.objects.filter(pk=self.submission.pk).update(status='CE', result='CE', error=log)
+        SubmissionSource.objects.create(submission=self.submission, source='private_line\nabc\n')
+        source = reverse('submission_source', args=[self.submission.pk])
+        edit = reverse('problem_submit', args=[self.problem.code, self.submission.pk])
+        viewer = create_user('reader', user_permissions=['view_all_submission'])
+        editor = create_user('editor', user_permissions=['view_all_submission', 'resubmit_other'])
+        for user, allowed in ((self.solver, True), (viewer, False), (editor, True)):
+            self.client.force_login(user)
+            for response in self.reports():
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, 'private_line')
+                doc = fromstring(response.content.decode())
+                self.assertEqual(doc.find_class('result-summary')[0].get('data-can-resubmit'), str(int(allowed)))
+                self.assertEqual(doc.xpath('//a[@data-diagnostic]/@href'), [source + '#line-2:3'])
+                self.assertEqual(doc.xpath('//a[@class="issue-edit"]/@href'), [edit + '#line-2:3'] if allowed else [])
+                self.assertEqual(doc.find_class('issue-message')[0].text, '<script> & text')
+                self.assertNotIn('open', doc.get_element_by_id('compiler-log').attrib)
+                output = doc.get_element_by_id('compiler-output')
+                self.assertEqual(output.text_content(), 'ranges.cpp:2:3: error: <script> & text\n  |   ^\n')
+                self.assertFalse(output.xpath('.//script|.//*[@style]'))
+                self.assertTrue(output.find_class('ansi31'))
+        self.problem.submission_source_visibility_mode = SubmissionSourceAccess.ONLY_OWN
+        self.problem.save(update_fields=['submission_source_visibility_mode'])
+        self.client.force_login(create_user('stranger'))
+        for response in self.reports():
+            self.assertNotContains(response, 'data-diagnostic', status_code=403)
+            self.assertNotContains(response, 'ranges.cpp', status_code=403)
+
+    def test_unavailable_sources_and_unmapped_compiler_messages_keep_the_log(self):
+        attempt = Submission.objects.filter(pk=self.submission.pk)
+        warning = 'ranges.cpp:1: warning: deprecated'
+        attempt.update(status='CE', result='CE', error=warning)
+        for response in self.reports():
+            self.assertContains(response, warning)
+            self.assertNotContains(response, 'data-diagnostic')
+        SubmissionSource.objects.create(submission=self.submission, source='int a;')
+        for status, log, opened in (('CE', warning, True), ('D', warning, False),
+                                    ('CE', warning + '\nheader.h:1: error: missing', True)):
+            attempt.update(status=status, error=log, result='CE' if status == 'CE' else 'AC')
+            for response in self.reports():
+                doc = fromstring(response.content.decode())
+                self.assertEqual('open' in doc.get_element_by_id('compiler-log').attrib, opened)
+                self.assertEqual(doc.get_element_by_id('compiler-output').text_content(), log)
+                self.assertTrue(doc.xpath('//a[@data-diagnostic]/@href')[0].endswith('#line-1'))
+                self.assertEqual(doc.find_class('issue-warning')[0].text, 'Warning')
+        for status in ('IE', 'G', 'P', 'QU'):
+            attempt.update(status=status)
+            for response in self.reports():
+                self.assertNotContains(response, 'data-diagnostic')
+        attempt.update(status='CE')
+        Language.objects.filter(pk=self.language.pk).update(file_only=True)
+        for response in self.reports():
+            self.assertNotContains(response, 'data-diagnostic')
+            self.assertContains(response, warning)
+            self.assertNotContains(response, 'data-resubmit')
+
     @patch('judge.views.submission.get_problem_testcases_data')
     def test_diagnostics_require_access_and_preserve_line_breaks_without_scripts(self, get_data):
         get_data.return_value = {8: {'input': '\nfirst\n<second>\n', 'answer': 'one & two\n'}}

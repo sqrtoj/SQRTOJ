@@ -1,4 +1,12 @@
 // Source and generated init.yml share the reader and the clipboard contract.
+@mixin wrap-source {
+    > code { width: auto; }
+    .reader-row > span, .reader-plain {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+}
+
 .source-wrap {
     --reader-leading: 1.5rem;
     --reader-inset: var(--nav-height);
@@ -14,7 +22,9 @@
 
     .reader-toolbar, #reader-location {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
+        min-height: var(--target);
         gap: var(--space-1);
         button {
             display: inline-flex;
@@ -42,14 +52,14 @@
     .reader-count { color: var(--color-text-muted); }
     #reader-jump {
         font-variant-numeric: tabular-nums;
-        white-space: nowrap;
+        max-width: 100%;
+        overflow-wrap: anywhere;
         flex: none;
         gap: var(--space-1);
     }
     #reader-wrap { margin-left: auto; }
     #reader-location {
         padding-block: var(--space-2);
-        flex-wrap: wrap;
         label { font-weight: var(--weight-medium); margin-right: var(--space-1); }
         input {
             width: 14ch;
@@ -100,13 +110,7 @@
             [aria-current] { background: var(--color-accent-soft); }
             [tabindex]:empty::before { content: "\00a0"; }
         }
-        &.reader-wrapped {
-            > code { width: auto; }
-            .reader-row > span, .reader-plain {
-                white-space: pre-wrap;
-                overflow-wrap: anywhere;
-            }
-        }
+        &.reader-wrapped { @include wrap-source; }
     }
     .reader-row {
         display: flex;
@@ -136,16 +140,27 @@
             &:focus-visible { outline-offset: -3px; }
         }
         &:hover { background: var(--color-surface-hover); }
-        &:target, &:has([aria-current]) {
-            background: var(--color-accent-soft);
-            > a {
-                font-weight: var(--weight-bold);
-                color: var(--color-accent-hover);
-                box-shadow: inset 3px 0 var(--color-accent);
-            }
+    }
+    .reader-body[tabindex="0"] .reader-row:target, .reader-row:has(> a[aria-current]) {
+        background: var(--color-accent-soft);
+        > a {
+            font-weight: var(--weight-bold);
+            color: var(--color-accent-hover);
+            box-shadow: inset 3px 0 var(--color-accent);
         }
     }
+    .reader-column {
+        padding: 0;
+        color: var(--color-accent-contrast);
+        background: var(--color-accent);
+        font: inherit;
+        outline: 1px solid var(--color-accent);
+        &:empty::before { content: "\200b"; }
+        &:empty { outline-width: 2px; }
+    }
     @media (max-width: 640px) {
+        // Match the initial layout while the deferred reader is loading, or if it never loads.
+        .reader-tools:has(#reader-wrap[hidden]) + .reader-body { @include wrap-source; }
         .reader-body { font-size: var(--text-xs); }
         .reader-row > span { padding-inline: var(--space-2); }
         #reader-wrap span { display: none; }
@@ -259,6 +274,67 @@
     & + & { margin-top: var(--space-2); }
 }
 .result-summary .report-diagnostic { margin-top: var(--space-3); }
+.compiler-issues {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    li {
+        display: grid;
+        grid-template-columns: 10ch 19ch minmax(0, 1fr) auto;
+        gap: 0 var(--space-3);
+        align-items: center;
+        border-top: 1px solid var(--color-border);
+        padding-block: var(--space-1);
+    }
+    .issue-error { color: var(--verdict-wa); }
+    .issue-warning { color: var(--verdict-partial); }
+    a {
+        display: inline-flex;
+        align-items: center;
+        justify-self: start;
+        min-height: var(--target);
+        gap: var(--space-2);
+        font-weight: var(--weight-semibold);
+        &:hover { color: var(--color-link-hover); text-decoration: underline; }
+        &:active { color: var(--color-accent-pressed); }
+    }
+    [data-diagnostic] {
+        font-family: var(--font-mono);
+        text-decoration: underline;
+        text-underline-offset: .2em;
+    }
+    .issue-edit { justify-self: end; padding-inline: var(--space-2); }
+    @media (max-width: 800px) {
+        li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--space-2); }
+        .issue-message { grid-column: 1 / -1; margin-bottom: var(--space-2); }
+        .issue-edit { grid-area: 1 / 3; }
+    }
+}
+#compiler-log {
+    border-top: 1px solid var(--color-border);
+    summary {
+        min-height: var(--target);
+        line-height: var(--leading-base);
+        align-content: center;
+        font-weight: var(--weight-semibold);
+        cursor: pointer;
+        &:hover { color: var(--color-link); }
+        &:active { color: var(--color-accent-pressed); }
+    }
+}
+#test-cases #compiler-output {
+    white-space: pre;
+    overflow-wrap: normal;
+    color: var(--color-text);
+    .ansi1 { font-weight: var(--weight-bold); }
+    .ansi3 { font-style: italic; }
+    .ansi4 { text-decoration: underline; }
+    .ansi31, .ansi91 { color: var(--verdict-wa); }
+    .ansi32, .ansi92 { color: var(--verdict-ac); }
+    .ansi33, .ansi93 { color: var(--verdict-partial); }
+    .ansi34, .ansi94, .ansi36, .ansi96 { color: var(--verdict-tle); }
+    .ansi35, .ansi95 { color: var(--verdict-mle); }
+}
 .report-loading #case-report {
     .case-feedback { display: none; }
     #case-jump[hidden], .case-failures[hidden] {
@@ -367,7 +443,9 @@
         padding-block: var(--space-1);
         height: var(--target);
     }
-    .case-row:target {
+    // History API updates leave :target on the original deep link.
+    :where(#case-report:not(:has(.case-row[aria-current]))) & .case-row:target,
+    .case-row[aria-current] {
         background: var(--color-accent-soft);
         th { box-shadow: inset 3px 0 var(--color-accent); }
     }

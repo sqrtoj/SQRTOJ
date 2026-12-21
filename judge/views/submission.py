@@ -31,6 +31,7 @@ from judge.highlight_code import source_listing
 from judge.jinja2.reference import link_user
 from judge.models import Contest, Language, Problem, ProblemTranslation, Profile, Submission
 from judge.models.problem import ProblemTestcaseResultAccess, SubmissionSourceAccess
+from judge.utils.compiler import compiler_issues
 from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.lazy import memo_lazy
 from judge.utils.local_dates import local_day_bounds
@@ -107,6 +108,9 @@ class SubmissionDetailBase(LoginRequiredMixin, TitleMixin, SubmissionMixin, Deta
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         submission = self.object
+        context['can_resubmit'] = not submission.language.file_only and (
+            submission.user_id == self.request.profile.pk or self.request.user.has_perm('judge.resubmit_other')
+        )
         if (self.show_source_actions and submission.source_id and not submission.language.file_only and
                 submission.user_id == self.request.profile.pk):
             context['previous_id'] = Submission.objects.filter(
@@ -259,6 +263,13 @@ class SubmissionStatus(SubmissionDetailBase):
         context['can_abort'] = can_abort_submission(self.request, submission)
 
         problem = submission.problem
+        if submission.error and submission.status in ('CE', 'D') and not submission.language.file_only:
+            issues, incomplete = compiler_issues(
+                submission.error, problem.code, submission.language.extension,
+                lambda: submission.source.source if hasattr(submission, 'source') else None,
+            )
+            context['compiler_issues'] = issues
+            context['expand_log'] = incomplete or (submission.status == 'CE' and all(item.warning for item in issues))
         can_edit_problem = problem.is_editable_by(self.request.user)
         can_view_cases = (self.request.user.is_superuser or can_edit_problem or
                           problem.testcase_result_visibility_mode == ProblemTestcaseResultAccess.ALL_TEST_CASE)

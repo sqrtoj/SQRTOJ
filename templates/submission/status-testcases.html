@@ -5,6 +5,26 @@
 {% set show_score = show_cases and submission.has_case_score %}
 {% set is_pretest = submission.is_pretested %}
 
+{% macro compiler_locations() %}
+    <ol class="compiler-issues" aria-labelledby="compiler-output-title">
+        {% for issue in compiler_issues %}
+            {% set line, separator, column = issue.position.partition(':') %}
+            {% set position = _('Ln %(row)s, Col %(column)s', row=line, column=column) if column else _('Line %(number)s', number=line) %}
+            <li>
+                <strong class="{{ 'issue-warning' if issue.warning else 'issue-error' }}">{{ _('Warning') if issue.warning else _('Error') }}</strong>
+                <a id="issue-{{ loop.index }}-source" data-diagnostic href="{{ url('submission_source', submission.id) }}#line-{{ issue.position }}"
+                   aria-label="{{ _('View source') }} · {{ position }}">{{ position }}</a>
+                <span class="issue-message" dir="auto">{{ issue.message }}</span>
+                {% if can_resubmit %}
+                    <a id="issue-{{ loop.index }}-edit" class="issue-edit"
+                       href="{{ url('problem_submit', submission.problem.code, submission.id) }}#line-{{ issue.position }}"
+                       aria-label="{{ _('Edit') }} · {{ position }}">{{ _('Edit') }} {{ icon('arrow', 16) }}</a>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ol>
+{% endmacro %}
+
 {% macro diagnostic(key, title, text) %}
     <div class="report-diagnostic">
         <div class="diagnostic-heading">
@@ -14,13 +34,19 @@
                 {{ icon('copy', 16) }} <span class="copy-label">{{ _('Copy') }}</span>
             </button>
         </div>
-        <pre id="{{ key }}"><code>{{ text }}</code></pre>
+        {% if key == 'compiler-output' and compiler_issues %}
+            {{ compiler_locations() }}
+            <details id="compiler-log"{% if expand_log %} open{% endif %}>
+                <summary id="compiler-log-toggle">{{ _('Full compiler output') }}</summary>
+        {% endif %}
+        <pre id="{{ key }}"{% if key == 'compiler-output' %} role="region" aria-labelledby="compiler-output-title" data-scrollable tabindex="0"{% endif %}><code>{{ text }}</code></pre>
+        {% if key == 'compiler-output' and compiler_issues %}</details>{% endif %}
     </div>
 {% endmacro %}
 
 <section class="result-summary" aria-labelledby="verdict-title" data-id="{{ submission.id }}" data-viewer="{{ request.user.pk }}"
          data-graded="{{ 1 if submission.is_graded else 0 }}" data-can-abort="{{ 1 if can_abort else 0 }}"
-         data-can-rejudge="{{ 1 if can_rejudge else 0 }}">
+         data-can-rejudge="{{ 1 if can_rejudge else 0 }}" data-can-resubmit="{{ 1 if can_resubmit else 0 }}">
     <div class="verdict sub-result {{ submission.display_outcome }}">
         <h2 id="verdict-title" tabindex="-1">{{ result_icon(submission, 32) }} {{ result_name(submission) }}</h2>
         {% if show_score %}

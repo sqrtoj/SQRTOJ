@@ -245,6 +245,7 @@ function setupSourceTools(form, download) {
         var content = editor ? editor.session.getLine(number - 1) : lines[number - 1];
         var column = Number(parts[2] || 1) - 1;
         if (column < 0 || column > content.length) return invalidLocation(lineError.dataset.column, content.length + 1);
+        if (/[\uDC00-\uDFFF]/.test(content.charAt(column))) --column;
         showPanel(null);
         focusSource();
         if (editor) {
@@ -380,11 +381,11 @@ function setupSourceTools(form, download) {
     if (form.hasAttribute('data-resubmission')) {
         // Ace attaches on load. A restored page or an early edit already has a caret.
         window.addEventListener('pageshow', function (event) {
-            var match = /^#line-(\d+)$/.exec(location.hash);
-            if (!match || event.persisted || source.disabled || source.value !== source.defaultValue ||
+            if (!location.hash.startsWith('#line-') || event.persisted || source.disabled || source.readOnly ||
+                    source.value !== source.defaultValue ||
                     document.activeElement !== document.body) return;
             showPanel(position);
-            line.value = match[1];
+            line.value = location.hash.slice(6);
             jump();
         }, {once: true});
     }

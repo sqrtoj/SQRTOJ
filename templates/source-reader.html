@@ -12,7 +12,8 @@
                 <button type="button" class="btn-ghost" id="reader-jump" aria-expanded="false"
                         title="{{ _('Go to line') }}" aria-controls="reader-location" hidden>
                     <span class="visually-hidden">{{ _('Go to line') }} · </span>
-                    <span><span data-position="{{ _('Line %(number)s', number='%(number)s') }}"></span><span data-total hidden> / {{ line_count }}</span></span>
+                    <span><span data-position="{{ _('Line %(number)s', number='%(number)s') }}"
+                                data-column="{{ _('Ln %(row)s, Col %(column)s', row='%(row)s', column='%(column)s') }}"></span><span data-total hidden> / {{ line_count }}</span></span>
                     {{ icon('down', 16) }}
                 </button>
                 <button type="button" class="btn-ghost" id="reader-wrap" aria-pressed="false" hidden
@@ -31,12 +32,13 @@
                 <span class="reader-feedback" role="status" id="reader-feedback"></span>
             </div>
             <form id="reader-location" hidden novalidate>
-                <label for="reader-line">{{ _('Go to line') }}</label>
-                <input type="number" inputmode="numeric" id="reader-line" min="1" max="{{ line_count }}"
+                <label for="reader-line">{{ _('Line or line:column') }}</label>
+                <input type="text" id="reader-line" data-last="{{ line_count }}" spellcheck="false"
                        required autocomplete="off" aria-describedby="reader-error">
                 <button class="btn-secondary" type="submit">{{ _('Go') }}</button>
                 <button class="btn-ghost" type="button" data-close aria-label="{{ _('Close') }}">{{ icon('close', 18) }}</button>
                 <span id="reader-error" class="field-error" role="alert"
+                      data-column="{{ _('Enter a column from 1 to %(last)s.', last='%(last)s') }}"
                       data-error="{{ _('Enter a line from 1 to %(last)s.', last=line_count) }}"></span>
             </form>
         </div>

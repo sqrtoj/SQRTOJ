@@ -22,7 +22,11 @@ document.addEventListener('DOMContentLoaded', function () { registerScrollRegion
 function revealCodeLine(line, toolbar) {
     const bounds = line.getBoundingClientRect();
     const inset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-    const top = Math.max(inset, toolbar.getBoundingClientRect().bottom);
+    // The tools can start below the fold. Only their pinned height covers code after scrolling.
+    const style = getComputedStyle(toolbar);
+    const pinned = style.position === 'sticky' && !toolbar.hidden
+        ? (parseFloat(style.top) || 0) + toolbar.getBoundingClientRect().height : 0;
+    const top = Math.max(inset, pinned);
     if (bounds.top >= top && bounds.bottom <= innerHeight) return;
     const room = innerHeight - top - bounds.height;
     window.scrollBy(0, bounds.top - top - Math.max(0, room / 2));

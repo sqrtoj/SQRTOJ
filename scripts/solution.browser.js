@@ -54,7 +54,7 @@ const toolbar = `
   <div class="django-ace-toolbar"><button type="button" class="django-ace-max_min"></button></div>
   <div id="editor" style="width:400px;height:240px"></div>`;
 
-async function openSourceTools(t, engine, enhanced, value) {
+async function openSourceTools(t, engine, enhanced, value, hash = "") {
   const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -84,13 +84,18 @@ async function openSourceTools(t, engine, enhanced, value) {
   await page.goto("https://judge.test/");
   if (enhanced) await page.addScriptTag({ content: resource("vnoj/ace/1.4.14/ace.js") });
   for (const file of ["solution-form.js", "source-search.js"]) await page.addScriptTag({ content: resource(file) });
-  await page.evaluate(({ enhanced, value }) => {
+  await page.evaluate(({ enhanced, value, hash }) => {
     const form = document.querySelector("form");
     const field = form.elements.source;
     form.onsubmit = (event) => {
       event.preventDefault();
       throw new Error("Editor controls submitted the form");
     };
+    if (hash) {
+      form.setAttribute("data-resubmission", "");
+      field.defaultValue = value;
+      history.replaceState(null, "", hash);
+    }
     const tools = setupSourceTools(form, () => {});
     if (enhanced) {
       const editor = ace.edit("editor");
@@ -102,8 +107,9 @@ async function openSourceTools(t, engine, enhanced, value) {
       field.value = value;
       field.setSelectionRange(0, 0);
     }
-    tools.focus();
-  }, { enhanced, value });
+    if (hash) window.dispatchEvent(new PageTransitionEvent("pageshow"));
+    else tools.focus();
+  }, { enhanced, value, hash });
   const state = () => page.evaluate((enhanced) => {
     const form = document.querySelector("form");
     const field = form.elements.source;
@@ -135,6 +141,16 @@ async function openSourceTools(t, engine, enhanced, value) {
 for (const engine of [chromium, firefox]) {
   for (const enhanced of [false, true]) {
     const mode = (enhanced ? "Ace" : "textarea") + " in " + engine.name();
+
+    test(`a compiler link places the caret without changing the submission in ${mode}`, async (t) => {
+      const code = "first\n   error";
+      const { page, state, errors } = await openSourceTools(t, engine, enhanced, code, "#line-2:4");
+      assert.equal(await page.textContent("[data-line]"), "2:4");
+      assert.deepEqual(await state(), { text: "", payload: [["source", code]] });
+      await page.keyboard.type("fix");
+      assert.deepEqual((await state()).payload, [["source", "first\n   fixerror"]]);
+      assert.deepEqual(errors, []);
+    });
 
     test(`search, replace and undo only edit the source in ${mode}`, async (t) => {
       const code = "sum sum_2 Sum tăng_sum\nsum 42";
@@ -274,6 +290,34 @@ for (const engine of [chromium, firefox]) {
       assert.deepEqual(errors, []);
     });
   }
+
+  test(`a position link respects early edits, restored pages and other controls in ${engine.name()}`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html>" }));
+    await page.goto("https://judge.test/edit#line-2:2");
+    await page.addScriptTag({ content: resource("solution-form.js") });
+    const states = await page.evaluate((markup) => {
+      return ["regular", "persisted", "edit", "disabled", "readOnly", "focus", "invalid"].map((state) => {
+        document.body.innerHTML = `<form>${markup}<textarea name="source">a\nbc</textarea><button id="next">Next</button></form>`;
+        const form = document.querySelector("form");
+        const input = form.elements.source;
+        if (state !== "regular") form.setAttribute("data-resubmission", "");
+        setupSourceTools(form, () => {});
+        if (state === "edit") input.value += " draft";
+        if (state === "disabled" || state === "readOnly") input[state] = true;
+        if (state === "focus") document.querySelector("#next").focus();
+        if (state === "invalid") history.replaceState(null, "", "#line-2:10");
+        input.setSelectionRange(1, 1);
+        window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: state === "persisted" }));
+        return [input.selectionStart, document.activeElement.id, document.querySelector("#source-line-error").textContent];
+      });
+    }, toolbar);
+    assert.deepEqual(states.slice(0, 5), Array(5).fill([1, "", ""]));
+    assert.deepEqual(states[5], [1, "next", ""]);
+    assert.deepEqual(states[6], [1, "source-line", "Columns 3"]);
+  });
 
   test(`the solution toolbar returns focus exactly once in ${engine.name()}`, async (t) => {
     const browser = await engine.launch();

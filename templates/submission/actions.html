@@ -11,7 +11,7 @@
     {% endif %}
     {% if submission.source_id and submission.language.file_only %}
         <a class="button btn-secondary" href="{{ url('submission_source_download', submission.id) }}">{{ icon('download', 18) }} {{ _('Download') }}</a>
-    {% elif submission.source_id and (request.profile.id == submission.user_id or perms.judge.resubmit_other) %}
+    {% elif submission.source_id and can_resubmit %}
         <a class="button" data-resubmit href="{{ url('problem_submit', submission.problem.code, submission.id) }}">{{ icon('send', 18) }} {{ _('Resubmit') }}</a>
     {% endif %}
     {% if previous_id %}
