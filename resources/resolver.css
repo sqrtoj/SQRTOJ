@@ -269,6 +269,7 @@ button:hover {
 
 .rank-box {
     position: absolute;
+    top: 0;
     width: 100%;
     display: grid;
     grid-template-columns: 38px 44px minmax(0, 1fr) 64px 82px;
@@ -367,4 +368,109 @@ button:hover {
     color: white;
     width: 82px;
     text-align: center;
+}
+
+/* The resolver is a standalone projection view with its own dark canvas. */
+:root {
+    color-scheme: dark;
+    --replay-surface: var(--color-surface, #191d24);
+    --replay-border: var(--color-border, #525c69);
+    --replay-text: var(--color-text, #f3f4f6);
+    --replay-muted: var(--color-text-muted, #c3cad4);
+    --replay-accent: var(--color-accent, #f5bf80);
+}
+
+.screen.hidden { display: none; }
+#output-screen {
+    position: relative;
+    height: auto;
+    min-height: 100vh;
+}
+.center {
+    gap: var(--space-4, 1rem);
+    padding: var(--space-4, 1rem);
+    box-sizing: border-box;
+    background: var(--replay-surface);
+}
+.title {
+    max-width: 28ch;
+    overflow-wrap: anywhere;
+    font-size: clamp(2rem, 6vw, 4rem);
+}
+.center a { text-decoration: underline; }
+.replay-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    isolation: isolate;
+    background: var(--replay-surface);
+    color: var(--replay-text);
+}
+.replay-toolbar, .replay-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2, .5rem);
+}
+.replay-toolbar {
+    justify-content: space-between;
+    padding: var(--space-3, .75rem) var(--space-4, 1rem);
+}
+.replay-heading { min-width: 0; }
+.replay-heading h2 {
+    margin: 0;
+    font-size: clamp(1.2rem, 3vw, 1.75rem);
+    overflow-wrap: anywhere;
+}
+.replay-heading p {
+    margin: .25rem 0 0;
+    color: var(--replay-muted);
+}
+.replay-header .header {
+    position: static;
+    background: var(--replay-surface);
+    border-block: 1px solid var(--replay-border);
+}
+.standings { margin-top: 0; isolation: isolate; }
+.problem-points {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+.point-box {
+    min-width: 3.8rem;
+    white-space: nowrap;
+}
+.rank-box, .replay-header { font-variant-numeric: tabular-nums; }
+.screen button {
+    min-height: 44px;
+    padding: .5rem .85rem;
+    border: 1px solid var(--replay-border);
+    border-radius: var(--radius-md, .5rem);
+    background: var(--replay-surface);
+    color: var(--replay-text);
+    font: inherit;
+    font-weight: 600;
+    touch-action: manipulation;
+}
+.screen button.primary-action {
+    background: var(--replay-accent);
+    color: #211c17;
+}
+.screen button:hover:enabled { border-color: var(--replay-text); }
+.screen button:focus-visible, .center a:focus-visible {
+    outline: 3px solid var(--replay-accent);
+    outline-offset: 2px;
+}
+.screen button:disabled { opacity: .55; cursor: default; }
+.screen kbd {
+    margin-inline-start: .25rem;
+    border: 1px solid currentColor;
+    border-radius: .25rem;
+    padding: .1em .3em;
+    font-size: .75em;
+}
+@media (max-width: 600px), (pointer: coarse) {
+    .screen kbd { display: none; }
+    .replay-controls { gap: .35rem; }
+    .replay-controls button { padding-inline: .65rem; }
 }
