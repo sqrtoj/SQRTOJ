@@ -16,6 +16,7 @@ from judge.utils.timedelta import nice_repr
 @register_contest_format('default')
 class DefaultContestFormat(BaseContestFormat):
     name = gettext_lazy('Default')
+    pending_icon = 'clock-o'
 
     @classmethod
     def validate(cls, config):
@@ -79,10 +80,10 @@ class DefaultContestFormat(BaseContestFormat):
             '<td class="pending" data-submission-result="pending" data-pending>'
             '<a href="{url}" title="{label}">{score}'
             '<span class="visually-hidden">{label}</span>'
-            '<span class="pending-count" aria-hidden="true"><i class="fa fa-clock-o"></i> {count}</span></a></td>',
+            '<span class="pending-count" aria-hidden="true"><i class="fa fa-{icon}"></i> {count}</span></a></td>',
             url=reverse('contest_user_submissions',
                         args=[self.contest.key, participation.user.user.username, contest_problem.problem.code]),
-            label=label, count=pending,
+            label=label, count=pending, icon=self.pending_icon,
             score=format_html('<span class="pending-score">{}</span> ',
                               floatformat(points, -self.contest.points_precision)) if points else '',
         )

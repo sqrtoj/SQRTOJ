@@ -17,6 +17,7 @@ from judge.utils.timedelta import nice_repr
 @register_contest_format('icpc')
 class ICPCContestFormat(DefaultContestFormat):
     name = gettext_lazy('ICPC')
+    pending_icon = 'question'
     has_hidden_subtasks = True
     config_defaults = {'penalty': 20}
     config_validators = {'penalty': lambda x: x >= 0}
@@ -221,7 +222,7 @@ class ICPCContestFormat(DefaultContestFormat):
                           args=[self.contest.key, participation.user.user.username, contest_problem.problem.code])
             if pending:
                 state = 'pending'
-                icon, label = 'question', _('Frozen')
+                icon, label = self.pending_icon, _('Frozen')
             elif first:
                 state = 'first-solve ' + state
                 icon, label = 'star', _('Solved first')
@@ -234,9 +235,9 @@ class ICPCContestFormat(DefaultContestFormat):
             if not submissions_count:
                 return format_html(
                     '<td class="pending"><a href="{url}" title="{label}">'
-                    '<i class="fa fa-question" aria-hidden="true"></i>'
+                    '<i class="fa fa-{icon}" aria-hidden="true"></i>'
                     '<span class="visually-hidden">{label}</span></a></td>',
-                    url=url, label=label,
+                    url=url, label=label, icon=icon,
                 )
             attempts = ngettext('%(count)d try', '%(count)d tries', submissions_count) % {'count': submissions_count}
             tries = format_html(

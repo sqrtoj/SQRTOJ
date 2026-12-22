@@ -25,8 +25,7 @@
             <li class="first-solve"><i class="fa fa-star" aria-hidden="true"></i> {{ _('Solved first') }}</li>
             <li class="full-score"><i class="fa fa-check" aria-hidden="true"></i> {{ _('Solved') }}</li>
             <li class="failed-score"><i class="fa fa-times" aria-hidden="true"></i> {{ _('Wrong') }}</li>
-            <li class="pending"><i class="fa fa-clock-o" aria-hidden="true"></i> {{ _('Pending') }}</li>
-            {% if contest.frozen_last_minutes %}<li class="pending" data-frozen-legend{% if not is_frozen %} hidden{% endif %}><i class="fa fa-question" aria-hidden="true"></i> {{ _('Frozen') }}</li>{% endif %}
+            <li class="pending"><i class="fa fa-question" aria-hidden="true"></i> {{ _('Pending') }}</li>
             <li>{{ _('Untried') }}</li>
         </ul>
     {% endif %}

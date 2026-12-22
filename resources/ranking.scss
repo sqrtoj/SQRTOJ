@@ -8,6 +8,8 @@
 
 [data-rankings][data-fit] {
     overflow: visible;
+    // Contain a wider replacement until ResizeObserver restores horizontal scrolling.
+    overflow-x: clip;
 }
 
 .ranking-notice {
@@ -30,8 +32,8 @@
         background: color-mix(in srgb, var(--verdict-wa-bg) 76%, var(--color-surface));
     }
     .first-solve { background: var(--verdict-ac); color: var(--color-surface); }
-    .partial-score, .pending { background: var(--verdict-partial-bg); color: var(--color-text); }
-    [data-frozen-legend], td.pending:not([data-pending]) {
+    .partial-score { background: var(--verdict-partial-bg); color: var(--color-text); }
+    .pending {
         background: var(--verdict-progress-bg);
         color: var(--verdict-progress);
     }
@@ -104,7 +106,7 @@
     .user-name-left a { line-height: var(--leading-sm); }
     .attempt-penalty { color: var(--color-danger); font-size: var(--text-xs); }
     .pending-count { color: var(--color-text); font-size: var(--text-xs); }
-    td.pending .pending-count { font-weight: var(--weight-semibold); }
+    td.pending .pending-count { color: inherit; font-weight: var(--weight-semibold); }
     td.pending a { color: inherit; }
     .point-denominator, .solving-time { font-size: var(--text-xs); font-weight: var(--weight-regular); }
     .point-denominator { border-top: 1px solid var(--color-border-strong); }
@@ -208,10 +210,6 @@
     }
 }
 
-@media (max-width: 380px) {
-    .ranking-legend li:not([class]) { display: none; }
-}
-
 .contest-ranking-controls, .ranking-update, .ranking-connection {
     display: flex;
     align-items: center;
@@ -236,10 +234,45 @@
 .ranking-connection [role=status], [data-virtual-offline] { color: var(--color-danger); }
 .ranking-scroll {
     display: flex;
+    align-items: center;
     gap: var(--space-1);
     margin-left: auto;
-    button { padding: 0; }
+    flex: 1 0 calc(3 * var(--target) + 2 * var(--space-1));
+    min-width: 0;
+    max-width: 16rem;
+    button { flex: none; padding: 0; }
     button[aria-disabled=true] { background: transparent; border-color: transparent; opacity: .55; }
+    input {
+        margin: 0;
+        width: 0;
+        min-width: var(--target);
+        flex: 1 1 0;
+        height: var(--target);
+        cursor: ew-resize;
+        color: var(--color-text-secondary);
+        &:is(:hover, :active, :focus-visible) { color: var(--color-accent); }
+        @media (forced-colors: none) {
+            appearance: none;
+            background: transparent;
+            @each $track in webkit-slider-runnable-track, moz-range-track {
+                &::-#{$track} {
+                    background: var(--color-border);
+                    border-radius: var(--radius-pill);
+                    height: var(--space-2);
+                }
+            }
+            @each $thumb in webkit-slider-thumb, moz-range-thumb {
+                &::-#{$thumb} {
+                    appearance: none;
+                    background: currentColor;
+                    border: 0;
+                    border-radius: var(--radius-pill);
+                    height: var(--space-2);
+                    width: clamp(var(--space-5), var(--visible-share), 65%);
+                }
+            }
+        }
+    }
 }
 .ranking-connection + .ranking-scroll { margin-left: 0; }
 .ranking-options {

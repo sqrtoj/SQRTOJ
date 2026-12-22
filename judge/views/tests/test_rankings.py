@@ -326,6 +326,27 @@ class PendingRankingTests(TestCase):
         self.entry.format_data = {str(self.task.pk): dict(points=points, time=3661, tries=tries, **extra)}
         self.entry.save(update_fields=['format_data'])
 
+    def test_icpc_has_one_pending_key_before_and_during_freeze(self):
+        self.submit('G')
+        self.snapshot(100, 7, frozen_points=0, frozen_tries=2, is_frozen=True)
+        for frozen, minutes in [(False, 90), (True, 15)]:
+            Contest.objects.filter(pk=self.contest.pk).update(
+                frozen_last_minutes=60, end_time=timezone.now() + timedelta(minutes=minutes),
+            )
+            for lang, pending in [('en', 'Pending'), ('vi', 'Đang chờ')]:
+                with self.subTest(frozen=frozen, lang=lang):
+                    page = self.client.get(self.url, HTTP_ACCEPT_LANGUAGE=lang)
+                    doc = fromstring(page.content.decode())
+                    legend, = doc.xpath('//ul[@class="ranking-legend"]')
+                    self.assertEqual(len(legend), 5)
+                    key, = legend.xpath('./li[@class="pending"]')
+                    self.assertEqual(key.text_content().strip(), pending)
+                    self.assertTrue(key.xpath('./i[@class="fa fa-question"]'))
+                    notice, = doc.xpath('//*[@data-frozen-warning]')
+                    self.assertEqual('hidden' not in notice.attrib, frozen)
+                    self.assertEqual(len(doc.xpath('//div[@class="ranking-scroll"]/input[@type="range"]'
+                                                   '[@aria-label]')), 1)
+
     def test_pending_before_scoring_and_after_completion(self):
         for status in Submission.IN_PROGRESS_GRADING_STATUS:
             with self.subTest(status=status):
@@ -334,7 +355,7 @@ class PendingRankingTests(TestCase):
                     cell = self.cell(**params)
                     self.assertEqual(cell.get('data-submission-result'), 'pending')
                     self.assertEqual(cell.xpath('.//a/@title'), ['1 pending submission'])
-                    self.assertTrue(cell.xpath('.//i[@class="fa fa-clock-o"]'))
+                    self.assertTrue(cell.xpath('.//i[@class="fa fa-question"]'))
                 submission.delete()
         self.snapshot(0, 0)
         submission = self.submit('G')

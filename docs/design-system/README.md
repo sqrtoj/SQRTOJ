@@ -41,6 +41,8 @@ and opening the submissions behind a contest statistic.
 statements, saved problems and the solution editor.
 [Review 40](43-statement-examples.md) covers finding and copying examples
 in the statement, solution editor and contest booklet.
+[Review 41](44-wide-standings.md) covers pending cells and moving across
+wide contest standings.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

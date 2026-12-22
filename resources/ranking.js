@@ -241,6 +241,7 @@
         var arrows = controls.querySelector('.ranking-scroll');
         var previous = arrows.querySelector('[data-previous]');
         var next = arrows.querySelector('[data-next]');
+        var position = arrows.querySelector('input');
         var pinned = 0;
         var navigation = document.getElementById('navigation');
         var timer = document.getElementById('contest-info');
@@ -258,10 +259,12 @@
                 'translateY(' + shift + 'px)' : '';
         }
 
-        function updateArrows() {
+        function updateScrollControls() {
             var limit = region.scrollWidth - region.clientWidth;
             if (limit <= 1 && arrows.contains(document.activeElement)) focusRegion();
             arrows.hidden = limit <= 1;
+            position.value = limit > 1 ? Math.round(region.scrollLeft * 100 / limit) : 0;
+            position.setAttribute('aria-valuetext', position.value + '%');
             previous.setAttribute('aria-disabled', String(region.scrollLeft <= 1));
             next.setAttribute('aria-disabled', String(region.scrollLeft >= limit - 1));
         }
@@ -269,6 +272,8 @@
         function measure() {
             pinned = table.querySelector('th.username')?.offsetWidth || 0;
             region.style.setProperty('--pinned-width', pinned + 'px');
+            var visible = (region.clientWidth - pinned) / Math.max(1, region.scrollWidth - pinned);
+            position.style.setProperty('--visible-share', visible * 100 + '%');
             topOffset = (navigation?.offsetHeight || 0) + (timer?.offsetHeight || 0) + (announcements?.offsetHeight || 0);
             region.style.setProperty('--standings-top', topOffset + 'px');
             var fits = region.scrollWidth <= region.clientWidth;
@@ -280,7 +285,7 @@
                 window.addEventListener('scroll', pinWideHeader, {passive: true});
                 pinWideHeader();
             }
-            updateArrows();
+            updateScrollControls();
         }
 
         function page(direction) {
@@ -291,7 +296,20 @@
         next.addEventListener('click', function () {
             if (region.scrollLeft + region.clientWidth < region.scrollWidth - 1) page(1);
         });
-        region.addEventListener('scroll', updateArrows, {passive: true});
+        position.addEventListener('input', function () {
+            region.scrollLeft = (region.scrollWidth - region.clientWidth) * position.valueAsNumber / 100;
+        });
+        // A native 1% step can be less than one pixel when the board almost fits.
+        position.addEventListener('keydown', function (event) {
+            if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            var forward = event.key === 'ArrowRight' || event.key === 'ArrowUp';
+            if (!forward && event.key !== 'ArrowLeft' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            var task = table.querySelector('th[data-label], th[data-code]');
+            var step = Math.min(task?.offsetWidth || previous.offsetWidth, region.clientWidth - pinned);
+            region.scrollLeft += forward ? step : -step;
+        });
+        region.addEventListener('scroll', updateScrollControls, {passive: true});
 
         // The browser can consider a link visible even when a pinned cell covers it.
         region.addEventListener('focusin', function (event) {
@@ -427,8 +445,6 @@
         var control = active.closest('.ranking-toolbar, .contest-ranking-controls, .ranking-update, .ranking-applied');
         var frozen = next.hasAttribute('data-frozen');
         document.querySelector('[data-frozen-warning]').hidden = !frozen;
-        var frozenLegend = document.querySelector('[data-frozen-legend]');
-        if (frozenLegend) frozenLegend.hidden = !frozen;
         if (notifications) notifications.closest('label').hidden = frozen;
         var previous = table;
         var row = table.contains(active) && active.closest('tr');

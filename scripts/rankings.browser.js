@@ -148,12 +148,13 @@ for (const engine of [chromium, firefox]) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.setDefaultTimeout(8000);
-    const table = (result) => `<table id="ranking-table" class="users-table table">
-      <thead><tr><th>#</th><th class="username">Username</th><th data-label="A">A</th></tr></thead>
+    const table = (result, state = "") => `<table id="ranking-table" class="users-table table" data-icpc ${state}>
+      <thead><tr><th class="rank">#</th><th class="username">Username</th>
+        <th data-label="A">A</th><th data-label="B">B</th></tr></thead>
       <tbody>${Array.from({ length: 45 }, (_, index) => `<tr id="user-participant${index}">
         <td class="rank-cell">${index + 1}</td>
         <td class="user-name"><span class="user-name-left"><a href="/user/${index}">participant${index}</a></span></td>
-        ${index === 30 ? result : "<td></td>"}</tr>`).join("")}</tbody></table>`;
+        ${index === 30 ? result : "<td></td>"}<td></td></tr>`).join("")}</tbody></table>`;
     const pending = table(`<td class="pending" data-pending data-submission-result="pending">
       <a href="/attempts" title="1 pending submission"><span class="pending-score">50</span>
       <span class="visually-hidden">1 pending submission</span><span aria-hidden="true">1</span></a></td>`);
@@ -168,7 +169,8 @@ for (const engine of [chromium, firefox]) {
       if (route.request().resourceType() !== "document") return route.abort();
       return route.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8">
         <style>${resource("style.css")}${resource("pages/users.css")}${resource("pages/ranking.css")}
-          #ranking-table { min-width: 800px } tbody tr { height: 120px }</style>
+          #ranking-table { min-width: 800px } #ranking-table th[data-label="A"] { width: 56px }
+          tbody tr { height: 120px }</style>
         <script src="/libs/jquery-3.4.1.min.js"></script>
         <script>window.register_time = () => {};</script>
         <script defer src="/ranking.js"></script><script defer src="/user-search.js"></script>
@@ -183,16 +185,53 @@ for (const engine of [chromium, firefox]) {
         <span id="search-feedback"></span><button id="reveal-participant" hidden>Reveal</button>
         <div class="contest-ranking-controls" data-live="round" data-cache="60" data-full-name="Full name">
           <div class="ranking-connection"><span role="status" hidden>Paused</span><button data-refresh>Refresh</button></div>
-          <div class="ranking-scroll"><button data-previous>Back</button><button data-next>Next</button></div>
+          <div class="ranking-scroll" hidden><button data-previous>Back</button>
+            <input type="range" aria-label="Scroll columns" value="0"><button data-next>Next</button></div>
           <button data-export>CSV</button>
         </div>
+        <ul class="ranking-legend"><li class="pending">Pending</li><li class="partial-score">Partial</li></ul>
         <div class="ranking-update" hidden><span></span><button>Close</button></div>
-        <div data-rankings class="h-scrollable-table">${pending}</div>` });
+        <div data-rankings class="h-scrollable-table" tabindex="0">${pending}</div>` });
     });
     await page.goto("http://ranking.test/contest/round/ranking/");
     const region = page.locator("[data-rankings]");
     const target = page.locator("#user-participant30");
     const input = page.locator("#search-handle");
+    const position = page.getByRole("slider", { name: "Scroll columns" });
+    const atEnd = () => region.evaluate((el) => el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+    const fill = (selector) => page.locator(selector).evaluate((cell) => getComputedStyle(cell).backgroundColor);
+    const pendingColour = await fill(".ranking-legend .pending");
+    assert.equal(await fill("td.pending"), pendingColour);
+    assert.notEqual(await fill(".ranking-legend .partial-score"), pendingColour);
+    await position.press("End");
+    assert(await atEnd());
+    await position.press("Home");
+    assert.equal(await region.evaluate((area) => area.scrollLeft), 0);
+    const taskWidth = await region.locator("th[data-label]").first().evaluate((cell) => cell.offsetWidth);
+    await position.press("ArrowRight");
+    assert.equal(await region.evaluate((area) => area.scrollLeft), taskWidth);
+    await position.press("ArrowLeft");
+    assert.equal(await region.evaluate((area) => area.scrollLeft), 0);
+    // A board that almost fits used to move less than one pixel per key press.
+    await region.evaluate((area) => { area.querySelector("table").style.minWidth = (area.clientWidth + 12) + "px"; });
+    assert.equal(await region.evaluate((area) => area.scrollWidth - area.clientWidth), 12);
+    await position.press("ArrowRight");
+    assert(await atEnd());
+    await position.press("ArrowLeft");
+    assert.equal(await region.evaluate((area) => area.scrollLeft), 0);
+    await region.locator("table").evaluate((table) => { table.style.minWidth = ""; });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await position.waitFor({ state: "hidden" });
+    assert(await region.evaluate((area) => area === document.activeElement));
+    // A new table can arrive before ResizeObserver has updated the fitted layout.
+    assert(await region.evaluate((area) => {
+      area.querySelector("table").style.minWidth = "1800px";
+      return area.scrollWidth > area.clientWidth && document.documentElement.scrollWidth <= innerWidth;
+    }));
+    await position.waitFor({ state: "visible" });
+    await region.locator("table").evaluate((table) => { table.style.minWidth = ""; });
+    await position.waitFor({ state: "hidden" });
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.locator("[data-next]").press("Enter");
     assert(await region.evaluate((area) => area.scrollLeft > 0 && area.scrollHeight === area.clientHeight));
     // Reproduce focus scrolling back to the search input during native form submission.
@@ -207,6 +246,7 @@ for (const engine of [chromium, firefox]) {
       return link === document.activeElement && box.top > 0 && box.bottom < innerHeight;
     }));
     assert.equal(await region.evaluate((area) => area.scrollLeft), 0);
+    await page.waitForFunction(() => document.querySelector(".ranking-scroll input").value === "0");
     // The live banner can appear or be dismissed while the wide board is scrolled.
     for (const hidden of [false, true]) {
       await page.locator("#contest-updates").evaluate((banner, hidden) => { banner.hidden = hidden; }, hidden);
@@ -225,15 +265,25 @@ for (const engine of [chromium, firefox]) {
     await refresh.click();
     await page.getByText("Paused").waitFor();
     assert.equal(await target.locator("[data-pending]").count(), 1);
+    await region.evaluate((area) => { area.scrollLeft = area.scrollWidth; });
+    await page.waitForFunction(() => document.querySelector(".ranking-scroll input").value === "100");
+    update = table('<td class="pending"><a href="/attempts">Frozen</a></td>', "data-frozen");
+    await refresh.click();
+    await page.locator("[data-frozen-warning]:not([hidden])").waitFor({ state: "attached" });
+    assert.equal(await fill("td.pending"), pendingColour);
+    assert(await atEnd());
+    assert.equal(await position.inputValue(), "100");
     update = table('<td data-submission-result="AC">100</td>');
     await refresh.click();
     await target.locator('[data-submission-result="AC"]').waitFor();
+    assert(await page.locator("[data-frozen-warning]").evaluate((notice) => notice.hidden));
     assert(await page.getByText("Paused").isHidden());
     assert(await target.evaluate((row) => row.classList.contains("highlight")));
     update = empty;
     await refresh.click();
     await page.locator("[data-ranking-empty]").waitFor();
     assert(await input.isHidden());
+    assert(await position.isHidden());
     update = pending;
     await refresh.click();
     await input.waitFor();

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 03:14+0000\n"
+"POT-Creation-Date: 2026-12-22 03:48+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -874,7 +874,7 @@ msgstr ""
 msgid "memory"
 msgstr ""
 
-#: judge/admin/submission.py:322 judge/contest_format/icpc.py:231
+#: judge/admin/submission.py:322 judge/contest_format/icpc.py:232
 #: judge/utils/problems.py:113 judge/views/stats.py:19
 #: judge/views/submission.py:614 templates/contest/resolver.html:46
 #: templates/contest/resolver.html:107 templates/submission/verdict.html:13
@@ -1014,13 +1014,13 @@ msgstr ""
 msgid "AtCoder"
 msgstr ""
 
-#: judge/contest_format/atcoder.py:121 judge/contest_format/default.py:123
-#: judge/contest_format/icpc.py:296 judge/contest_format/legacy_ioi.py:134
+#: judge/contest_format/atcoder.py:121 judge/contest_format/default.py:124
+#: judge/contest_format/icpc.py:297 judge/contest_format/legacy_ioi.py:134
 #: judge/contest_format/vnoj.py:299
 msgid "The maximum score submission for each problem will be used."
 msgstr ""
 
-#: judge/contest_format/atcoder.py:126 judge/contest_format/icpc.py:301
+#: judge/contest_format/atcoder.py:126 judge/contest_format/icpc.py:302
 #: judge/contest_format/vnoj.py:304
 #, python-format
 msgid ""
@@ -1048,14 +1048,14 @@ msgstr ""
 msgid "Default"
 msgstr ""
 
-#: judge/contest_format/default.py:77
+#: judge/contest_format/default.py:78
 #, python-format
 msgid "%(count)d pending submission"
 msgid_plural "%(count)d pending submissions"
 msgstr[0] ""
 msgstr[1] ""
 
-#: judge/contest_format/default.py:124
+#: judge/contest_format/default.py:125
 msgid ""
 "Ties will be broken by the sum of the last submission time on problems with "
 "a non-zero score."
@@ -1102,18 +1102,17 @@ msgstr ""
 msgid "ICPC"
 msgstr ""
 
-#: judge/contest_format/icpc.py:224 templates/contest/ranking.html:29
-#: templates/contest/resolver.html:43 templates/contest/resolver.html:52
-#: templates/contest/resolver.html:109
+#: judge/contest_format/icpc.py:225 templates/contest/resolver.html:43
+#: templates/contest/resolver.html:52 templates/contest/resolver.html:109
 msgid "Frozen"
 msgstr ""
 
-#: judge/contest_format/icpc.py:227 templates/contest/ranking.html:25
+#: judge/contest_format/icpc.py:228 templates/contest/ranking.html:25
 #: templates/contest/resolver.html:45 templates/contest/resolver.html:105
 msgid "Solved first"
 msgstr ""
 
-#: judge/contest_format/icpc.py:229 templates/blog/my-profile.html:34
+#: judge/contest_format/icpc.py:230 templates/blog/my-profile.html:34
 #: templates/contest/contest-all-problems.html:65
 #: templates/contest/contest.html:260 templates/contest/ranking.html:26
 #: templates/contest/resolver.html:45 templates/contest/resolver.html:106
@@ -1124,26 +1123,26 @@ msgstr ""
 msgid "Solved"
 msgstr ""
 
-#: judge/contest_format/icpc.py:233 templates/contest/resolver.html:46
+#: judge/contest_format/icpc.py:234 templates/contest/resolver.html:46
 #: templates/contest/resolver.html:108
 msgid "Tried, incorrect"
 msgstr ""
 
-#: judge/contest_format/icpc.py:241
+#: judge/contest_format/icpc.py:242
 #, python-format
 msgid "%(count)d try"
 msgid_plural "%(count)d tries"
 msgstr[0] ""
 msgstr[1] ""
 
-#: judge/contest_format/icpc.py:305 judge/contest_format/vnoj.py:311
+#: judge/contest_format/icpc.py:306 judge/contest_format/vnoj.py:311
 msgid ""
 "Ties will be broken by the sum of the last score altering submission time on"
 " problems with a non-zero score (including penalty), followed by the time of"
 " the last score altering submission."
 msgstr ""
 
-#: judge/contest_format/icpc.py:308 judge/contest_format/legacy_ioi.py:138
+#: judge/contest_format/icpc.py:309 judge/contest_format/legacy_ioi.py:138
 #: judge/contest_format/vnoj.py:318
 msgid ""
 "Ties will be broken by the sum of the last score altering submission time on"
@@ -1151,7 +1150,7 @@ msgid ""
 "altering submission."
 msgstr ""
 
-#: judge/contest_format/icpc.py:313 judge/contest_format/ioi.py:284
+#: judge/contest_format/icpc.py:314 judge/contest_format/ioi.py:284
 #: judge/contest_format/vnoj.py:323
 #, python-format
 msgid "The scoreboard will be frozen in the **last %d minute**."
@@ -5130,7 +5129,7 @@ msgstr ""
 
 #: judge/views/organization.py:159 judge/views/register.py:38
 #: templates/account-menu.html:31 templates/contest/ranking-controls.html:24
-#: templates/contest/ranking-controls.html:57
+#: templates/contest/ranking-controls.html:58
 #: templates/user/user-list-tabs.html:6
 #: templates/widgets/organization-picker.html:3
 msgid "Organizations"
@@ -6190,7 +6189,7 @@ msgstr ""
 
 #: martor/templates/martor/guide.html:3 templates/base.html:240
 #: templates/comments/list.html:34 templates/contest/quick-submit.html:10
-#: templates/contest/ranking-controls.html:70
+#: templates/contest/ranking-controls.html:71
 #: templates/problem/problem.html:323 templates/problem/source-search.html:17
 #: templates/problem/source-search.html:18 templates/source-reader.html:39
 #: templates/submission/global-verdict-toast.html:4
@@ -6600,8 +6599,8 @@ msgid "Previous columns"
 msgstr ""
 
 #: templates/admin/column_scroll.html:4
-#: templates/contest/ranking-controls.html:52
 #: templates/contest/ranking-controls.html:53
+#: templates/contest/ranking-controls.html:54
 msgid "Next columns"
 msgstr ""
 
@@ -7964,13 +7963,17 @@ msgstr ""
 msgid "Updates paused. Showing the last available standings."
 msgstr ""
 
-#: templates/contest/ranking-controls.html:57
+#: templates/contest/ranking-controls.html:58
 #: templates/problem/search-form.html:7 templates/submission/list.html:172
 msgid "Remove filter"
 msgstr ""
 
-#: templates/contest/ranking-controls.html:64
+#: templates/contest/ranking-controls.html:65
 msgid "Hide virtual participations"
+msgstr ""
+
+#: templates/contest/ranking-controls.html:52
+msgid "Scroll columns"
 msgstr ""
 
 #: templates/contest/ranking-table.html:12
@@ -8008,26 +8011,26 @@ msgstr ""
 msgid "Cell colours"
 msgstr ""
 
-#: templates/contest/ranking.html:30 templates/contest/resolver.html:47
+#: templates/contest/ranking.html:29 templates/contest/resolver.html:47
 msgid "Untried"
 msgstr ""
 
-#: templates/contest/ranking.html:44
+#: templates/contest/ranking.html:43
 msgid "Submission results are hidden until they are released."
 msgstr ""
 
-#: templates/contest/ranking.html:46
+#: templates/contest/ranking.html:45
 msgid ""
 "You are participating virtually; submission results are hidden until you "
 "leave the contest."
 msgstr ""
 
-#: templates/contest/ranking.html:52
+#: templates/contest/ranking.html:51
 #, python-format
 msgid "Frozen · Results from the last %(minutes)s min are hidden."
 msgstr ""
 
-#: templates/contest/ranking.html:57
+#: templates/contest/ranking.html:56
 #, python-format
 msgid "Standings may be up to %(seconds)s s behind."
 msgstr ""
