@@ -39,6 +39,8 @@ in the source reader and correcting code in a resubmission.
 and opening the submissions behind a contest statistic.
 [Review 39](42-problem-navigation.md) covers following a filtered list through
 statements, saved problems and the solution editor.
+[Review 40](43-statement-examples.md) covers finding and copying examples
+in the statement, solution editor and contest booklet.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

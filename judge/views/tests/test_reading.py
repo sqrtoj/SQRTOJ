@@ -11,8 +11,8 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from lxml.html import fromstring
 
-from judge.jinja2.reference import has_guide, indexed_article
-from judge.jinja2.statement import group_samples
+from judge.jinja2.reference import has_guide, indexed_article, reference
+from judge.jinja2.statement import group_samples, statement_body
 from judge.models import Judge, Language, License, ProblemTranslation, Submission
 from judge.models.tests.util import create_problem, create_solution, create_user
 from judge.utils.pdfoid import render_statement_pdf
@@ -41,6 +41,62 @@ class ArticleIndexTests(SimpleTestCase):
 
 
 class StatementExampleTests(SimpleTestCase):
+    def test_vietnamese_sample_labels_generated_by_the_importer(self):
+        body = fromstring('<div><h2>Ví dụ vào</h2><pre>1</pre><h2>Ví dụ ra</h2><pre>2</pre></div>')
+        self.assertEqual(group_samples(body, 'demo'), 'examples-demo')
+        self.assertEqual(body.xpath('.//*[@data-sample]/@data-sample'), ['input', 'output'])
+
+    def test_imported_labels_only_pair_inside_an_example_section(self):
+        for section, left, right in [
+            ('Ví dụ', 'Dữ liệu', 'Kết quả'), ('Test', 'Input', 'Output'), ('Example #2', 'Input 2', 'Output #2:'),
+            ('VÍ DỤ 1:', 'Dữ liệu vào', 'Dữ liệu ra'), ('Samples', 'Đầu vào', 'Đầu ra'),
+            ('<strong>Ví dụ</strong>', 'Dữ liệu  vào', 'Kết quả'),
+        ]:
+            with self.subTest(section=section):
+                body = fromstring(
+                    f'<div><h2>Examples</h2><h3>{section}</h3>'
+                    f'<h4>{left}</h4><pre><code>   2\n&lt;3\n</code></pre><h4>{right}</h4><pre>4</pre>'
+                    '<h2>Notes</h2><h3>Input</h3><pre>unrelated</pre><h3>Output</h3><pre>code</pre></div>',
+                )
+                original = body.text_content()
+                self.assertEqual(group_samples(body, 'demo'), 'examples-demo')
+                self.assertEqual(body.text_content(), original)
+                self.assertEqual(body.xpath('./div[@class="sample-pair"]//pre/text()'), ['4'])
+                self.assertEqual(body.xpath('.//code/text()'), ['   2\n<3\n'])
+                self.assertEqual(body.xpath('./pre/text()'), ['unrelated', 'code'])
+
+    def test_ambiguous_examples_are_never_inferred(self):
+        for fragment in (
+            '<h2>Test format</h2>', '<h2>Input</h2>', '<h2>Examples</h2><h2>Notes</h2>',
+            '<h2>Ví dụ</h2><h3>Giải thích</h3>', '<h2>Other</h2><h3>Test</h3><h3>Notes</h3>',
+        ):
+            body = fromstring(f'<div>{fragment}<h4>Input</h4><pre>x</pre><h4>Output</h4><pre>y</pre></div>')
+            self.assertIsNone(group_samples(body, 'demo'))
+        for output in (
+            '<h3>Output 2</h3>', '<h4>Output 1</h4>', '<p>Note</p><h3>Output 1</h3>',
+            '<h3>Output 1</h3><span>Other text</span>',
+        ):
+            body = fromstring(f'<div><h2>Test</h2><h3>Input 1</h3><pre>1</pre>{output}<pre>2</pre></div>')
+            self.assertIsNone(group_samples(body, 'demo'))
+            self.assertFalse(body.xpath('.//div[@class="sample-pair"]'))
+
+    def test_numbers_must_agree_with_an_explicit_example_heading(self):
+        for section in ('Example #3', 'Ví dụ 3'):
+            body = fromstring(f'<div><h2>{section}</h2><h3>Input 2</h3><pre>a</pre>'
+                              '<h3>Output 2</h3><pre>b</pre></div>')
+            self.assertIsNone(group_samples(body, 'demo'))
+            self.assertFalse(body.xpath('.//*[@data-sample]'))
+
+    def test_colliding_anchors_leave_each_example_reachable(self):
+        body = fromstring('<div><p id="examples-demo"></p>' +
+                          '<h3 id="repeat">Sample input</h3><pre>a</pre><h3>Sample output</h3><pre>b</pre>' * 3 +
+                          '</div>')
+        first = group_samples(body, 'demo')
+        anchors = body.xpath('./div[@class="sample-pair"]//h3[@tabindex="-1"]/@id')
+        self.assertEqual(len(anchors), 3)
+        self.assertEqual(anchors[0], first)
+        self.assertEqual(len(set(body.xpath('.//@id'))), 4)
+
     def test_matching_examples_preserve_text_anchors_and_order(self):
         body = fromstring(
             '<div><h2>Sample input 1</h2><pre>first</pre><p>Explanation</p>'
@@ -50,6 +106,10 @@ class StatementExampleTests(SimpleTestCase):
         )
         original = body.text_content()
         self.assertEqual(group_samples(body, 'demo'), 'case2')
+        links = body.xpath('./div[@class="sample-navigation"]')
+        self.assertEqual([link.find('a').get('href') for link in links], ['#examples-demo-2', '#case2'])
+        for link in links:
+            link.drop_tree()
         self.assertEqual(body.text_content(), original)
         self.assertEqual(len(body.xpath('./div[@class="sample-pair"]')), 2)
         self.assertEqual(body.xpath('.//h3[@tabindex="-1"]/@id'), ['case2'])
@@ -190,6 +250,114 @@ class ReadingPageTests(TestCase):
         translated.save()
         self.assertContains(self.client.get(url, HTTP_ACCEPT_LANGUAGE='vi'), '#examples-demo')
         self.assertFalse(statement().xpath('//*[@data-jump-samples]'))
+
+    def test_sample_data_is_literal_in_the_statement_and_print_view(self):
+        data = '  12\t7\n\t[user:reader] [ruser:reader]\n$x$ ~y~\n   \n<3 & 4>\n\n'
+        self.problem.description = (
+            '[user:reader] $x$\n\n# Sample input\n\n```\n' + data + '```\n\n'
+            '# Sample output\n\n    2\t3\n    $x$ [user:reader]\n'
+        ).replace('\n', '\r\n')
+        self.problem.sample_input = '\t<abc> [user:reader]\r\n'
+        self.problem.sample_output = ' & \n'
+        self.problem.save()
+        for view in ('problem_detail', 'problem_raw'):
+            with self.subTest(view=view):
+                page = self.client.get(reverse(view, args=['demo']), HTTP_ACCEPT_LANGUAGE='en')
+                doc = fromstring(page.content.decode())
+                self.assertTrue(doc.xpath('//p//a[text()="reader"]'))
+                self.assertEqual(doc.xpath('//pre/code/text()'),
+                                 [data, '2\t3\n$x$ [user:reader]\n', '\t<abc> [user:reader]\n', ' & \n'])
+                self.assertFalse(doc.xpath('//pre//a|//pre//abc'))
+
+    def test_highlighted_fences_are_reachable_and_retain_their_tokens(self):
+        self.problem.description = (
+            '## Example\n\n### Input\n\n```text\n\t1\t2\n```\n\n'
+            '### Output\n\n```cpp\nint answer = 3;\n```\n'
+        )
+        self.problem.sample_input = self.problem.sample_output = ''
+        self.problem.save()
+        page = self.client.get(self.problem.get_absolute_url(), HTTP_ACCEPT_LANGUAGE='en')
+        doc = fromstring(page.content.decode())
+        self.assertEqual(doc.xpath('//a[@data-jump-samples]/@href'), ['#examples-demo'])
+        self.assertEqual(doc.xpath('//*[@data-sample="input"]/pre/code/text()'), ['\t1\t2\n'])
+        self.assertTrue(doc.xpath('//*[@data-sample="output"]/pre/code/span'))
+
+    def test_mentions_survive_before_and_after_literal_code(self):
+        article = reference('<div>[user:reader] <code>[ruser:reader]</code> [user:reader]'
+                            '<pre><code><b>[user:reader]</b></code> [user:reader]</pre> [ruser:reader]</div>')
+        self.assertEqual(len(article.xpath('.//a')), 3)
+        self.assertEqual(article.find('code').text, '[ruser:reader]')
+        self.assertEqual(article.find('pre').text_content(), '[user:reader] [user:reader]')
+
+    def test_author_markup_does_not_become_a_generated_example(self):
+        self.problem.is_full_markup = True
+        self.problem.description = (
+            '<div class="sample-pair"><div data-sample="other"><pre>ordinary</pre></div></div>\n\n'
+            '<div class="sample-pair"><div data-sample="input"><i tabindex="-1">note</i></div></div>\n\n'
+            '# Sample output\n\n    42'
+        )
+        self.problem.sample_input = self.problem.sample_output = ''
+        self.problem.save()
+        body, jump = statement_body(self.problem, self.problem.description, 'tex', 'en', '', '', view='editor')
+        doc = fromstring(body)
+        self.assertEqual(doc.get_element_by_id(jump).text, 'Sample output')
+        self.assertEqual(doc.xpath('//*[@data-sample="output"]/pre/code/text()'), ['42\n'])
+        self.assertEqual(doc.xpath('//a[@data-return-solution]/@href'), ['#problem_submit'])
+        self.assertFalse(doc.xpath('//*[@data-example]'))
+
+    def test_each_view_refreshes_fields_on_translation_change_and_deletion(self):
+        def check(expected):
+            for view in ('problem', 'editor', 'booklet'):
+                with self.subTest(view=view, expected=expected):
+                    markup, jump = statement_body(self.problem, '', 'tex', 'vi', '1', expected, view=view)
+                    doc = fromstring(markup)
+                    self.assertEqual(doc.get_element_by_id(jump).get('tabindex'), '-1')
+                    self.assertEqual(doc.xpath('//*[@data-sample="output"]//code/text()'), [expected])
+                    self.assertEqual(bool(doc.xpath('//a[@data-return-solution]')), view == 'editor')
+
+        translated = self.problem.translations.get(language='vi')
+        check(translated.sample_output)
+        translated.sample_output = 'Đã đổi'
+        translated.save()
+        check(translated.sample_output)
+        translated.delete()
+        check(self.problem.sample_output)
+        self.problem.sample_output = '234'
+        self.problem.save()
+        check(self.problem.sample_output)
+
+    def test_sample_links_include_fields_and_stay_out_of_print_and_other_views(self):
+        self.problem.description = ('## Ví dụ\n\n### Ví dụ 1\n\n#### Input\n\n    1\n\n#### Output\n\n    4\n\n'
+                                    '### Ví dụ 2\n\n#### Dữ liệu\n\n    2\n\n#### Kết quả\n\n    5')
+        self.problem.save()
+        self.problem.allowed_languages.add(Language.objects.get(key='CPP17'))
+        judge = Judge.objects.create(name='active', online=True)
+        judge.runtimes.add(Language.objects.get(key='CPP17'))
+        judge.problems.add(self.problem)
+        self.client.force_login(self.editor)
+
+        def load_page(view):
+            response = self.client.get(reverse(view, args=['demo']), HTTP_ACCEPT_LANGUAGE='en')
+            self.assertEqual(response.status_code, 200)
+            return fromstring(response.content.decode())
+
+        for view in ('problem_detail', 'problem_submit', 'problem_detail'):
+            doc = load_page(view)
+            links = doc.xpath('//a[@data-jump-samples]/@href')
+            self.assertEqual(links, ['#examples-demo'])
+            anchors = doc.xpath('//div[@class="sample-pair"]//*[@tabindex="-1"]/@id')
+            self.assertEqual(len(anchors), 3)
+            self.assertEqual(anchors[-1], 'sample-fields-demo')
+            self.assertEqual(doc.xpath('//*[@class="sample-navigation"]/a[@href!="#problem_submit"]/@href'),
+                             ['#' + anchors[index] for index in (1, 0, 2, 1)])
+            self.assertEqual(len(doc.xpath('//a[@data-return-solution]')), 3 if view == 'problem_submit' else 0)
+            self.assertEqual(doc.xpath('//*[@data-sample]/@data-sample'), ['input', 'output'] * 3)
+            self.assertEqual(doc.xpath('//*[@data-sample]//pre/code/text()'),
+                             ['1\n', '4\n', '2\n', '5\n', '2 < 3', '1'])
+        handout = load_page('problem_raw')
+        self.assertFalse(handout.xpath('//a[@data-jump-samples or @data-return-solution]'))
+        self.assertFalse(handout.xpath('//*[@class="sample-navigation"]'))
+        self.assertEqual(handout.xpath('//pre/code/text()'), ['1\n', '4\n', '2\n', '5\n', '2 < 3', '1'])
 
     def test_statement_and_print_include_the_same_precise_limits(self):
         lang = Language.objects.get(key='CPP17')

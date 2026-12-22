@@ -1,7 +1,11 @@
 from django.core.cache import cache
 
-# The fragment stores both the rendered body and its first sample destination.
-STATEMENT_FRAGMENT = 'problem_statement_v2'
+# Booklet anchors and links back to the editor belong only to their respective views.
+STATEMENT_FRAGMENTS = {
+    'problem': 'problem_statement_v3',
+    'editor': 'editor_statement_v3',
+    'booklet': 'booklet_statement_v3',
+}
 
 
 def finished_submission(sub):

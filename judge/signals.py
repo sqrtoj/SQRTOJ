@@ -12,7 +12,7 @@ from django.dispatch import receiver
 from registration.models import RegistrationProfile
 from registration.signals import user_registered
 
-from judge.caching import STATEMENT_FRAGMENT, finished_submission
+from judge.caching import STATEMENT_FRAGMENTS, finished_submission
 from judge.models import BlogPost, Comment, Contest, ContestAnnouncement, ContestParticipation, ContestSubmission, \
     EFFECTIVE_MATH_ENGINES, Judge, Language, License, MiscConfig, Organization, Problem, ProblemTranslation, Profile, \
     Submission, WebAuthnCredential
@@ -42,13 +42,20 @@ def clear_markdown_cache(fragment, key, *, with_math=True):
                        for variant in variants for language, _ in settings.LANGUAGES])
 
 
+def clear_statement_cache(problem_id, languages):
+    cache.delete_many([
+        make_template_fragment_key(fragment, (problem_id, engine, language))
+        for language in languages for fragment in STATEMENT_FRAGMENTS.values() for engine in EFFECTIVE_MATH_ENGINES
+    ])
+
+
 def clear_problem_cache(problem_id, problem_code):
     cache.delete_many([
         make_template_fragment_key('submission_problem', (problem_id,)),
         make_template_fragment_key('problem_feed', (problem_id,)),
         'problem_tls:%s' % problem_id, 'problem_mls:%s' % problem_id,
     ])
-    clear_markdown_cache(STATEMENT_FRAGMENT, problem_id)
+    clear_statement_cache(problem_id, (lang for lang, _ in settings.LANGUAGES))
     cache.delete_many([make_template_fragment_key('problem_authors', (problem_id, lang))
                        for lang, _ in settings.LANGUAGES])
     cache.delete_many(['generated-meta-problem:%s:%d' % (lang, problem_id) for lang, _ in settings.LANGUAGES])
@@ -68,10 +75,7 @@ def problem_update(sender, instance, **kwargs):
 
 
 def _invalidate_problem_translation_cache(instance):
-    cache.delete_many([
-        make_template_fragment_key(STATEMENT_FRAGMENT, (instance.problem_id, engine, instance.language))
-        for engine in EFFECTIVE_MATH_ENGINES
-    ])
+    clear_statement_cache(instance.problem_id, (instance.language,))
     cache.delete('generated-meta-problem:%s:%d' % (instance.language, instance.problem_id))
     try:
         problem_code = instance.problem.code

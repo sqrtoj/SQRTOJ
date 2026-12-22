@@ -2,7 +2,8 @@
 {% set page_styles = ['solution'] %}
 {% set show_editor = not no_judges and (submissions_left != 0 or form.is_bound) %}
 {% if show_editor %}
-    {% set statement, sample_anchor = statement_body(problem, description or problem.description, MATH_ENGINE, LANGUAGE_CODE) %}
+    {% set statement, sample_anchor = statement_body(problem, description or problem.description, MATH_ENGINE,
+                                                     LANGUAGE_CODE, sample_input, sample_output, view='editor') %}
 {% endif %}
 
 {% from "ui-icons.html" import icon %}

@@ -408,7 +408,8 @@ for (const engine of [chromium, firefox]) {
           };
         },
       };
-      setupSolutionForm(form, true).attachEditor(editor);
+      window.solution = setupSolutionForm(form, true);
+      window.solution.attachEditor(editor);
     });
     const language = page.locator("select[name=language]");
     const source = page.locator("textarea[name=source]");
@@ -424,6 +425,11 @@ for (const engine of [chromium, firefox]) {
     await language.selectOption("file");
     await check(["Zip", "5 s", "256 MB", "262144 KiB"]);
     assert(await source.isDisabled());
+    const fileChoosers = [];
+    page.on("filechooser", (chooser) => fileChoosers.push(chooser));
+    await page.evaluate(() => window.solution.focusSolution());
+    assert(await page.locator("[name=submission_file]:focus").isVisible());
+    assert.equal(fileChoosers.length, 0);
     await language.selectOption("cpp");
     await check(cpp);
     assert.deepEqual(await page.evaluate(() => window.requests), ["cpp"]);
@@ -444,6 +450,14 @@ for (const engine of [chromium, firefox]) {
     await language.selectOption("cpp");
     await check(cpp);
     assert.equal(await source.inputValue(), "edited");
+    const selected = await page.evaluate(() => {
+      const editor = ace.edit("editor");
+      editor.selection.setRange({ start: { row: 0, column: 1 }, end: { row: 0, column: 4 } });
+      window.solution.focusSolution();
+      return editor.getSelectedText();
+    });
+    assert.equal(selected, "dit");
+    assert(await page.locator(".ace_text-input").evaluate((el) => el === document.activeElement));
     assert.deepEqual(await page.evaluate(() => window.requests), ["cpp", "py"]);
     assert.deepEqual(errors, []);
   });

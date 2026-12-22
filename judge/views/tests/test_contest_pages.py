@@ -385,6 +385,52 @@ class ContestProgressTests(TestCase):
         self.assertContains(statements, reverse('problem_submit', args=[self.public.code]))
         self.assertNotContains(statements, reverse('problem_submit', args=[self.hidden.code]))
 
+    def test_booklet_example_links_stay_in_each_task_and_follow_edits(self):
+        self.contest.authors.add(self.profile)
+        for problem in (self.public, self.hidden):
+            problem.description = '## Test\n\n### Input\n\n    2\n\n### Output\n\n    4'
+            problem.save()
+        url = reverse('contest_all_problems', args=['round'])
+
+        def booklet():
+            return fromstring(self.client.get(url, HTTP_ACCEPT_LANGUAGE='en').content.decode())
+
+        for _ in range(2):
+            doc = booklet()
+            self.assertEqual(len(doc.xpath('//a[@data-jump-samples]')), 2)
+            for code in ('before', 'during'):
+                article = doc.get_element_by_id('task-' + code)
+                link, = article.xpath('.//a[@data-jump-samples]/@href')
+                self.assertEqual(len(doc.xpath('//*[@id=$target]', target=link[1:])), 1)
+                self.assertEqual(article.xpath('.//*[@id=$target]/text()', target=link[1:]), ['Input'])
+            self.assertFalse(doc.xpath('//a[@data-return-solution]'))
+            self.assertFalse(doc.xpath('//*[@class="sample-navigation"]'))
+        self.hidden.description = '# Notes'
+        self.hidden.save()
+        self.assertEqual(len(booklet().xpath('//a[@data-jump-samples]')), 1)
+        self.contest.authors.remove(self.profile)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_booklet_rewrites_only_local_links_to_repeated_author_ids(self):
+        self.contest.authors.add(self.profile)
+        for problem in (self.public, self.hidden):
+            problem.description = (
+                '[Read](#case) [Other](/other#case)\n\n'
+                '<h2 id="case">Sample input</h2>\n\n    2\n\n<h2>Sample output</h2>\n\n    4\n\n'
+                '<h2 id="case">Notes</h2>'
+            )
+            problem.save()
+        response = self.client.get(reverse('contest_all_problems', args=['round']), HTTP_ACCEPT_LANGUAGE='en')
+        doc = fromstring(response.content.decode())
+        ids = doc.xpath('//article//*[@id]/@id')
+        self.assertEqual(len(ids), len(set(ids)))
+        for code in ('before', 'during'):
+            article = doc.get_element_by_id('task-' + code)
+            link, = article.xpath('.//a[@data-jump-samples]/@href')
+            self.assertEqual(article.xpath('.//a[text()="Read"]/@href'), [link])
+            self.assertEqual(article.xpath('.//a[text()="Other"]/@href'), ['/other#case'])
+            self.assertEqual(article.get_element_by_id(link[1:]).text, 'Sample input')
+
     def test_virtual_participation_shows_all_problems_but_no_editorial_links(self):
         Contest.objects.filter(pk=self.contest.pk).update(end_time=timezone.now() - timedelta(days=1))
         editorial = create_solution(self.public).get_absolute_url()

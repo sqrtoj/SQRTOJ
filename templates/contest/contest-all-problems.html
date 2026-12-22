@@ -38,6 +38,9 @@
         {% endif %}
         {% for problem in contest_problems %}
             {% set name = problem.i18n_name or problem.name %}
+            {% set statement, sample_anchor = statement_body(problem, problem.i18n_description or problem.description,
+                                                             MATH_ENGINE, LANGUAGE_CODE, problem.sample_input,
+                                                             problem.sample_output, view='booklet') %}
             {% set solved = problem.id in completed_problem_ids %}
             {% set available = problem.id in linked_problem_ids %}
             <article id="task-{{ problem.code }}" tabindex="-1" aria-labelledby="task-{{ problem.code }}-title">
@@ -55,6 +58,7 @@
                 <div class="booklet-meta u-cluster">
                     {{ limits(problem) }}
                     {% if not is_ICPC_format %}<span>{{ _('Points:') }} {{ problem.points|floatformat(-2) }}</span>{% endif %}
+                    {% with booklet=true %}{% include 'problem/sample-link.html' %}{% endwith %}
                     {% if solved or problem.id in attempted_problem_ids %}
                         <a href="{{ history(problem) }}" class="{{ 'is-solved' if solved else 'is-attempted' }}">
                             {{ icon('check' if solved else 'partial', 16) }}
@@ -64,8 +68,7 @@
                     {% endif %}
                 </div>
                 <div class="content-description">
-                    {% with sample_input=problem.sample_input, sample_output=problem.sample_output, compact_statement=true %}
-                        {% set statement, sample_anchor = statement_body(problem, problem.i18n_description or problem.description, MATH_ENGINE, LANGUAGE_CODE) %}
+                    {% with compact_statement=true %}
                         {% include "problem/problem-detail.html" %}
                     {% endwith %}
                 </div>

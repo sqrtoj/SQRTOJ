@@ -91,8 +91,9 @@
 
     if (!('samples' in messages)) return;
 
-    function sampleActions(code) {
-        var actions = document.createElement('div');
+    function sampleActions(code, column) {
+        // Keep the jump target in place when loading a URL with a sample fragment.
+        var actions = column ? code.previousElementSibling : document.createElement('div');
         actions.className = 'sample-actions';
         var wrap = document.createElement('button');
         wrap.type = 'button';
@@ -112,6 +113,17 @@
         label.className = 'copy-label';
         label.textContent = messages.copy;
         button.append(label);
+        if (column) {
+            var number = column.parentNode.dataset.example;
+            var task = column.closest('.contest-booklet article');
+            var name = messages[column.dataset.sample] + (number ? ' ' + number : '');
+            if (task) name += ' · ' + task.id.slice('task-'.length);
+            var context = document.createElement('span');
+            context.className = 'visually-hidden';
+            context.textContent = ' · ' + name;
+            button.append(context);
+            wrap.setAttribute('aria-label', messages.wrap + ' · ' + name);
+        }
         bindCode(button, code);
         actions.append(wrap, button);
         // Some browsers leave a partially visible button below the fold on Tab.
@@ -130,9 +142,17 @@
     window.add_code_copy_buttons = function (container) {
         var root = container.jquery ? container[0] : container;
         if (!root) return;
-        root.querySelectorAll('pre > code').forEach(function (code) {
-            var pre = code.parentNode;
+        root.querySelectorAll('pre').forEach(function (pre) {
             if (pre.closest('.copy-clipboard, .source-wrap, .martor, .martor-preview, .ace_editor')) return;
+            var column = pre.matches(':is([data-sample="input"], [data-sample="output"]) > .sample-actions + pre')
+                ? pre.parentNode : null;
+            var code = column ? pre : pre.querySelector(':scope > code');
+            if (!code) return;
+            if (column) {
+                sampleActions(code, column);
+                column.classList.add('copy-clipboard');
+                return;
+            }
             var wrapper = document.createElement('div');
             wrapper.className = 'copy-clipboard';
             pre.before(wrapper);

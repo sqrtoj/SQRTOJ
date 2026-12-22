@@ -1,6 +1,7 @@
 {% extends "common-content.html" %}
 {% set page_styles = ['problem'] %}
-{% set statement, sample_anchor = statement_body(problem, description or problem.description, MATH_ENGINE, LANGUAGE_CODE) %}
+{% set statement, sample_anchor = statement_body(problem, description or problem.description, MATH_ENGINE,
+                                                 LANGUAGE_CODE, sample_input, sample_output) %}
 {% from "ui-icons.html" import icon %}
 {% from "problem/practice.html" import bookmark, bookmark_form, report, score with context %}
 {% set pdf_only = problem.pdf_url and not description|trim %}

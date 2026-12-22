@@ -11,6 +11,7 @@ from django.templatetags.static import static
 from django.urls import Resolver404, resolve, reverse
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
+from lxml.etree import iterwalk
 from lxml.html import Element
 
 from judge import lxml_tree
@@ -121,8 +122,12 @@ def reference(text):
     texts = []
     tails = []
     queries = defaultdict(list)
-    for element in tree.iter():
-        if element.text:
+    walk = iterwalk(tree.tree, events=('start',))
+    for _, element in walk:
+        # A sample can literally contain [user:name]. Its following prose still supports mentions.
+        if element.tag in ('pre', 'code'):
+            walk.skip_subtree()
+        elif element.text:
             populate_list(queries, texts, element, *process_reference(element.text))
         if element.tail:
             populate_list(queries, tails, element, *process_reference(element.tail))

@@ -769,6 +769,16 @@ function setupSolutionForm(form, useAce) {
     syncMode();
     return {
         attachEditor: attachEditor, validate: validate, isDirty: isDirty, showError: showError,
+        focusSolution: function () {
+            // A folded or narrow statement sits above the form. Reveal the surrounding lines as well as the caret.
+            form.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+            if (fileOnly()) {
+                upload.focus();
+                return;
+            }
+            tools.focus();
+            if (editor) revealAceLocation(editor, editor.getCursorPosition());
+        },
         resize: function () { if (editor) editor.resize(); }
     };
 }
@@ -859,6 +869,13 @@ function setupSolutionPage(form) {
     var originalLabel = label.textContent;
     var statement = document.querySelector('.solution-statement');
     setupStatementSplit(statement, solution.resize);
+    statement.querySelectorAll('[data-return-solution]').forEach(function (link) {
+        link.addEventListener('click', function (event) {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            solution.focusSolution();
+        });
+    });
     function fitStatement() {
         if (statement.open) window.sqrtojTypeset?.(statement, statement.dataset);
         solution.resize();

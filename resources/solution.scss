@@ -1,6 +1,12 @@
 @use "ace-theme";
 @use "samples";
 
+// Firefox scrolls to the fragment before focusing it when it opens a closed
+// statement. Leave room for the disclosure above the inner scrolling pane.
+html:has(.solution-statement [data-sample] :target) {
+    scroll-padding-top: calc(var(--sticky-inset) + max(var(--target), 2rem) + var(--space-4));
+}
+
 .solution-title {
     display: flex;
     gap: var(--space-2) var(--space-4);

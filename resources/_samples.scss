@@ -5,27 +5,113 @@
     font-size: var(--text-sm);
 }
 
+.content-description :is(.sample-pair, .sample-single) {
+    margin-block: var(--space-3) var(--space-4);
+    &:has(+ .sample-navigation) { margin-bottom: var(--space-1); }
+}
+
 .content-description .sample-pair {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-    gap: var(--space-4);
-    margin-block: var(--space-5);
-    > div {
+    gap: var(--space-2) var(--space-4);
+    @media print { display: block; }
+}
+
+.content-description [data-sample] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    min-width: 0;
+    margin: 0;
+    .sample-actions {
         display: flex;
-        flex-direction: column;
-        min-width: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        align-self: end;
+        justify-content: flex-end;
     }
     :is(h2, h3, h4, h5, h6) {
-        margin: 0 0 var(--space-2);
+        box-sizing: border-box;
+        margin: 0 auto 0 0;
+        padding-inline: var(--space-2);
+        min-height: var(--target);
+        align-content: center;
         font-size: var(--text-md);
+        line-height: var(--leading-lg);
+        overflow-wrap: anywhere;
+        scroll-margin-top: var(--space-4);
+        &:focus-visible { outline-offset: -3px; }
+    }
+    &.copy-clipboard {
+        border: 0;
+        background: none;
+        button { padding-inline: var(--space-2); }
+    }
+    > pre {
+        width: 100%;
+        min-width: 0;
+        margin: 0;
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--color-border);
+        background: var(--color-surface-alt);
+        font-size: var(--text-base);
+        align-self: stretch;
+    }
+}
+
+// Keep the author's example number above the focused input in view.
+.content-description :is(h2, h3, h4, h5, h6) + .sample-pair [data-sample] [tabindex="-1"] {
+    scroll-margin-top: max(var(--space-7), 2.5em);
+}
+
+// Imported tasks often have an Examples heading immediately above Example 1.
+.content-description :is(h2, h3, h4, h5) + :is(h3, h4, h5, h6) + .sample-pair [data-sample] [tabindex="-1"] {
+    scroll-margin-top: max(var(--space-8), 5em);
+}
+
+// Keep both code blocks aligned even if only one heading needs a second line.
+@supports (grid-template-rows: subgrid) {
+    .content-description .sample-pair > [data-sample] {
+        grid-row: span 2;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+    }
+}
+
+.content-description .sample-navigation {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    margin-bottom: var(--space-3);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-secondary);
+    a {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        min-height: var(--target);
+        min-width: var(--target);
+        gap: var(--space-2);
+        font-weight: var(--weight-semibold);
+        border-radius: var(--radius-md);
+        &:hover { background: var(--color-accent-soft); }
+        &:active { color: var(--color-accent-pressed); }
+    }
+    [data-return-solution] {
+        margin-right: auto;
         overflow-wrap: anywhere;
     }
-    > div > pre, .copy-clipboard {
-        flex: 1;
-        min-width: 0;
-        align-content: start;
-        margin: 0;
+    > span { padding-inline: var(--space-2); }
+}
+
+@media print {
+    a.button.sample-jump, .content-description .sample-navigation,
+    .content-description .sample-actions button { display: none; }
+    .content-description [data-sample] {
+        display: block;
+        .sample-actions { break-after: avoid; }
+        > pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     }
-    > div > pre { padding: var(--space-3) var(--space-4); }
-    @media print { display: block; }
 }
