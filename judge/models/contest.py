@@ -446,6 +446,27 @@ class Contest(models.Model):
     def get_absolute_url(self):
         return reverse('contest_view', args=(self.key,))
 
+    @transaction.atomic
+    def join_virtual(self, profile):
+        current_id = Profile.objects.select_for_update().values_list('current_contest_id', flat=True).get(pk=profile.pk)
+        attempts = self.users.filter(user=profile, virtual__gt=0)
+        if current_id is not None:
+            active = attempts.filter(pk=current_id).first()
+            if active and not active.ended:
+                profile.current_contest = active
+                return
+
+        # Lock the contest before inserting a child row so concurrent starts cannot
+        # both hold a shared foreign-key lock and then try to update its counts.
+        Contest.objects.select_for_update().values_list('pk', flat=True).get(pk=self.pk)
+        previous = attempts.order_by('-virtual').values_list('virtual', flat=True).first()
+        profile.current_contest = self.users.create(user=profile, virtual=(previous or 0) + 1)
+        profile.save(update_fields=['current_contest'])
+        self._updating_stats_only = True
+        self.update_user_count()
+
+    join_virtual.alters_data = True
+
     def update_user_count(self):
         self.user_count = self.users.filter(virtual=0).count()
         self.virtual_count = self.users.filter(virtual__gt=0).count()

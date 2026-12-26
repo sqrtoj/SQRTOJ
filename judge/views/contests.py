@@ -677,19 +677,8 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
             if requires_access_code:
                 raise ContestAccessDenied()
 
-            while True:
-                virtual_id = max((ContestParticipation.objects.filter(contest=contest, user=profile)
-                                  .aggregate(virtual_id=Max('virtual'))['virtual_id'] or 0) + 1, 1)
-                try:
-                    participation = ContestParticipation.objects.create(
-                        contest=contest, user=profile, virtual=virtual_id,
-                        real_start=timezone.now(),
-                    )
-                # There is obviously a race condition here, so we keep trying until we win the race.
-                except IntegrityError:
-                    pass
-                else:
-                    break
+            contest.join_virtual(profile)
+            return HttpResponseRedirect(contest.get_absolute_url())
         else:
             SPECTATE = ContestParticipation.SPECTATE
             LIVE = ContestParticipation.LIVE
@@ -732,7 +721,7 @@ class ContestJoin(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
                     )[0]
 
         profile.current_contest = participation
-        profile.save()
+        profile.save(update_fields=['current_contest'])
         contest._updating_stats_only = True
         contest.update_user_count()
         return HttpResponseRedirect(reverse('contest_view', args=(contest.key,)))
@@ -768,8 +757,10 @@ class ContestLeave(LoginRequiredMixin, ContestMixin, SingleObjectMixin, View):
             return generic_message(request, _('No such contest'),
                                    _('You are not in contest "%s".') % contest.key, 404)
 
-        profile.remove_contest()
-        return HttpResponseRedirect(reverse('contest_view', args=(contest.key,)))
+        expected = request.POST.get('participation')
+        if expected is None or expected == str(profile.current_contest_id):
+            profile.remove_contest()
+        return HttpResponseRedirect(contest.get_absolute_url())
 
 
 ContestDay = namedtuple('ContestDay', 'date is_pad is_today starts ends oneday')
