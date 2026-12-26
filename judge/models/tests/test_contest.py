@@ -1,11 +1,13 @@
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from judge.models import Contest, ContestParticipation, ContestTag
+from judge.models import CombinedContestRanking, Contest, ContestParticipation, ContestTag
 from judge.models.contest import MinValueOrNoneValidator
 from judge.models.tests.util import CommonDataMixin, create_contest, create_contest_participation, create_user
+from judge.views.api.api_v2 import APIContestDetail
+from judge.views.contests import CombinedContestRankingView
 
 
 class ContestTestCase(CommonDataMixin, TestCase):
@@ -920,6 +922,36 @@ class ContestListTagFilterTestCase(TestCase):
         self.assertContains(response, 'name="tag" value="algorithm"')
         self.assertIn('tag=algorithm', response.context['sort_links']['user_count'])
         self.assertIn('tag=algorithm', response.context['page_prefix'])
+
+
+class RankingDisclosureTests(CommonDataMixin, TestCase):
+    def test_frozen_and_hidden_contests(self):
+        now = timezone.now()
+        frozen = create_contest(
+            key='frozen', is_visible=True, format_name='icpc', show_submission_list=True,
+            start_time=now - timezone.timedelta(hours=1), end_time=now + timezone.timedelta(minutes=5),
+            frozen_last_minutes=10,
+        )
+        hidden = create_contest(key='hidden', is_visible=True, scoreboard_visibility=Contest.SCOREBOARD_HIDDEN)
+        user = self.users['normal'].profile
+        for contest in (frozen, hidden):
+            create_contest_participation(contest, user, score=75, frozen_score=20)
+        ranking = CombinedContestRanking.objects.create(key='combined', name='Combined', is_visible=True)
+        ranking.contests.add(frozen, hidden)
+        request = RequestFactory().get('/')
+        request.user = self.users['anonymous']
+        api = APIContestDetail()
+        api.setup(request, contest=frozen.key)
+        self.assertEqual(api.get_object_data(frozen)['rankings'][0]['score'], 20)
+        self.assertEqual(api.get_object_data(hidden)['rankings'], [])
+        view = CombinedContestRankingView()
+        view.setup(request)
+        view.object = ranking
+        contests, _, rows, _ = view.get_ranking_data()
+        self.assertEqual(contests, [frozen])
+        self.assertEqual(rows[0][1].total_score, 20)
+        request.user = self.users['superuser']
+        self.assertEqual(api.get_object_data(frozen)['rankings'][0]['score'], 75)
 
 
 class ContestTagTestCase(TestCase):
