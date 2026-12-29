@@ -23,7 +23,7 @@ for (const engine of [chromium, firefox]) {
             <a rel="next" href="/problem/sq52"><code>${"b".repeat(32)}</code>›</a>
           </div>
           <button hidden data-copy-link="/problem/sq51" data-copy-status="problem-copy-status">↗</button>
-          <span role="status" id="problem-copy-status"></span>
+          <span class="link-copy-status" role="status" id="problem-copy-status"></span>
         </nav><h1>Truy vấn tổng đoạn</h1></main>
         <script data-done="Đã sao chép!" data-failed="Không sao chép được">${resource("copy-code.js")}</script>
       </html>` });

@@ -48,7 +48,7 @@ for (const engine of [chromium, firefox]) {
       page.on("pageerror", (error) => errors.push(error.message));
       await page.route("**/*", (route) => route.request().isNavigationRequest()
         ? route.fulfill({ contentType: "text/html", body: reader(plain) }) : route.abort());
-      const url = "https://judge.test/src/3#line-4:401";
+      const url = "https://judge.test/src/3?list=/submissions/2&username=solver&at=7#line-4:401";
       await page.goto(url);
       const mark = page.locator(".reader-column");
       const input = page.locator("#reader-line");
@@ -70,7 +70,7 @@ for (const engine of [chromium, firefox]) {
       await check("t");
       await press("#reader-link");
       await press("#copy-source-btn");
-      assert.deepEqual(await page.evaluate(() => window.copied), [url, lines.join("\n")]);
+      assert.deepEqual(await page.evaluate(() => window.copied), ["https://judge.test/src/3#line-4:401", lines.join("\n")]);
       // A far-off column must not leave a short neighbouring line out of sight.
       await page.locator("#source-text [aria-current]").focus();
       await page.keyboard.press("ArrowDown");

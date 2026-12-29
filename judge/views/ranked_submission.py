@@ -16,6 +16,7 @@ __all__ = ['RankedSubmissions', 'ContestRankedSubmission']
 
 class RankedSubmissions(ProblemSubmissions):
     tab = 'best_submissions_list'
+    chronological = False
     dynamic_update = False
     allow_rejudge_all = False
 

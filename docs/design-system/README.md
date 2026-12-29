@@ -43,6 +43,8 @@ statements, saved problems and the solution editor.
 in the statement, solution editor and contest booklet.
 [Review 41](44-wide-standings.md) covers pending cells and moving across
 wide contest standings.
+[Review 42](45-submission-navigation.md) covers returning from a report,
+source or comparison to the original submission and applied filters.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

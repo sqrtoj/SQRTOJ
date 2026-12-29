@@ -336,6 +336,27 @@ class SubmissionFlowTestCase(TestCase):
             self.assertNotContains(response, 'data-diagnostic', status_code=403)
             self.assertNotContains(response, 'ranges.cpp', status_code=403)
 
+    def test_refresh_preserves_the_report_origin_for_compiler_lines_only(self):
+        Submission.objects.filter(pk=self.submission.pk).update(
+            status='CE', result='CE', error='ranges.cpp:1:2: error: missing expression',
+        )
+        SubmissionSource.objects.create(submission=self.submission, source='int x = ;')
+        origin = reverse('user_submissions', args=['ranges', 'solver'])
+        params = {'list': origin, 'status': ['CE', 'WA'], 'paused': '1', 'rejudge': 'all', 'updates': 'page'}
+        report = fromstring(self.client.get(self.status, params).content)
+        refresh = report.xpath('//*[@id="refresh-result"]/../input')
+        self.assertEqual([(field.name, field.value) for field in refresh], [
+            ('list', origin), ('status', 'CE'), ('status', 'WA'), ('at', str(self.submission.pk)), ('paused', '1'),
+        ])
+        query = report.find_class('judging-status')[0].get('data-url')
+        self.assertEqual(urlparse(query).path, self.fragment)
+        fragment = fromstring(self.client.get(query + '&id=%d' % self.submission.pk).content)
+        for doc in (report, fragment):
+            link, = doc.xpath('//a[@data-diagnostic]/@href')
+            self.assertEqual(urlparse(link).fragment, 'line-1:2')
+            self.assertEqual(urlparse(link).query, urlparse(query).query)
+            self.assertNotIn('?', doc.find_class('issue-edit')[0].get('href'))
+
     def test_unavailable_sources_and_unmapped_compiler_messages_keep_the_log(self):
         attempt = Submission.objects.filter(pk=self.submission.pk)
         warning = 'ranges.cpp:1: warning: deprecated'
@@ -708,6 +729,152 @@ class SubmissionHistoryTestCase(TestCase):
         self.assertContains(second, 'href=".?date=2024-02-29&amp;username=river"')
         self.assertContains(second, 'value="2024-02-29"')
 
+    @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
+    def test_comparison_returns_to_the_original_filtered_row_from_either_file(self):
+        self.client.force_login(self.solver)
+        current = Submission.objects.create(
+            user=self.solver.profile, language=self.language, problem=self.problem, status='D', result='AC',
+        )
+        SubmissionSource.objects.create(submission=current, source='int main() { return 0; }')
+        Submission.objects.create(user=self.solver.profile, language=self.language, problem=self.problem,
+                                  status='D', result='WA')
+        origin = reverse('all_submissions', args=[2])
+        filters = {'username': 'river', 'status': ['WA', 'AC'], 'language': ['PY3', 'CPP17']}
+        page = self.assert_history(origin, filters, [current])
+        row = fromstring(page.content).get_element_by_id(str(current.pk))
+        report_url = row.find_class('sub-id')[0].find('a').get('href')
+        self.assertEqual(row.find_class('sub-result')[0].get('href'), report_url)
+        applied = {'username': ['river'], 'status': ['AC', 'WA'], 'language': ['CPP17', 'PY3']}
+        self.assertEqual(parse_qs(urlparse(report_url).query), dict(applied, list=[origin]))
+        source, = row.xpath('.//a[starts-with(@href,"/src/")]/@href')
+        self.assertEqual(urlparse(source).query, urlparse(report_url).query)
+
+        report = fromstring(self.client.get(report_url).content)
+        self.assertEqual(report.find_class('submission-share')[0].get('data-copy-link'), urlparse(report_url).path)
+        self.assertNotIn('?', report.xpath('//a[@data-resubmit]/@href')[0])
+        compare, = report.xpath('//a[starts-with(@href,"/submissions/diff?")]/@href')
+        diff = fromstring(self.client.get(compare).content)
+        share = urlparse(diff.find_class('submission-share')[0].get('data-copy-link'))
+        self.assertEqual(parse_qs(share.query), {'first_id': [str(self.partial.pk)], 'second_id': [str(current.pk)]})
+        files = diff.xpath('//a[@data-source-url]/@href')
+        self.assertEqual([urlparse(path).path for path in files],
+                         [reverse('submission_source', args=[row.pk]) for row in (self.partial, current)])
+        for path in files:
+            reader = fromstring(self.client.get(path).content)
+            self.assertEqual(reader.find_class('submission-share')[0].get('data-copy-link'), urlparse(path).path)
+            self.assertFalse(reader.xpath('//a[contains(@href,"/raw?")]'))
+            back = urlparse(reader.find_class('back-link')[0].get('href'))
+            self.assertEqual(back.path, origin)
+            self.assertEqual(parse_qs(back.query), dict(applied, at=[str(current.pk)]))
+            self.assertEqual(back.fragment, 'submission-%d' % current.pk)
+            restored = fromstring(self.client.get(back.geturl()).content)
+            self.assertEqual(restored.get_element_by_id(back.fragment).get('href'), report_url)
+            self.assertFalse(restored.xpath('//ul[@class="pagination"]//a[contains(@href,"at=")]'))
+
+    def test_direct_and_invalid_origins_keep_clean_report_and_diff_links(self):
+        self.client.force_login(self.solver)
+        report = reverse('submission_status', args=[self.partial.pk])
+        source = reverse('submission_source', args=[self.partial.pk])
+        for path in (None, 'https://example.org/', '//example.org/', '/submissions/diff', '/submissions/0',
+                     '/submissions/?rejudge=all', '/user/../submissions/', [self.history, self.history]):
+            with self.subTest(path=path):
+                page = self.client.get(report, {'list': path} if path else {})
+                self.assertNotContains(page, 'class="submission-path"')
+                self.assertContains(page, 'href="%s"' % source)
+        self.assertContains(self.client.get(source), 'href="%s"' % report)
+        diff = self.client.get(reverse('diff_submissions'), {'first_id': self.partial.pk, 'second_id': self.partial.pk})
+        self.assertContains(diff, 'href="%s"' % source, count=2)
+        self.assertContains(diff, 'href="%s"' % report)
+        self.assertNotContains(diff, '{{ submission_query }}')
+
+    @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
+    def test_paging_keeps_pause_but_discards_the_previous_row_and_actions(self):
+        self.client.force_login(self.solver)
+        filters = {'status': ['CE', 'WA'], 'paused': ['1']}
+        for index, row in enumerate((self.failure, self.partial), 1):
+            path = reverse('all_submissions', args=[index])
+            page = self.client.get(path, dict(filters, at=row.pk, export='1'))
+            document = fromstring(page.content)
+            links = document.xpath('//ul[@class="pagination"]//a/@href')
+            self.assertTrue(links)
+            for link in links:
+                self.assertEqual(parse_qs(urlparse(link).query), filters)
+            report, = document.xpath('//a[@data-status-link]/@href')
+            self.assertEqual(parse_qs(urlparse(report).query)['paused'], ['1'])
+            back = self.client.get(report).context_data['submission_return']
+            self.assertEqual(parse_qs(urlparse(back).query), dict(filters, at=[str(row.pk)]))
+
+    @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
+    def test_return_relocates_visible_matches_and_recovers_a_deleted_last_page(self):
+        self.client.force_login(self.solver)
+        params = {'at': self.partial.pk, 'paused': '1', 'status': ['CE', 'WA']}
+        for name, args in (('all_submissions', []), ('all_user_submissions', ['river'])):
+            path = reverse(name, args=args)
+            second = reverse(name, args=[*args, 2])
+            for start in (path, reverse(name, args=[*args, 9])):
+                response = self.client.get(start, params)
+                self.assertEqual(response.status_code, 302)
+                target = urlparse(response.url)
+                self.assertEqual(target.path, second)
+                self.assertEqual(target.fragment, 'submission-%d' % self.partial.pk)
+                self.assertEqual(parse_qs(target.query), {
+                    'at': [str(self.partial.pk)], 'paused': ['1'], 'status': ['CE', 'WA'], 'relocated': ['1'],
+                })
+                self.assertContains(self.client.get(response.url), 'data-return-row', count=1)
+            stale = self.client.get(second, dict(params, status='CE'), follow=True)
+            self.assertEqual(len(stale.redirect_chain), 1)
+            self.assertTrue(stale.context_data['missing_submission'])
+            self.assertEqual(list(stale.context_data['submissions']), [self.failure])
+            self.assertEqual(self.client.get(second, {'status': 'CE'}).status_code, 404)
+
+    @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
+    def test_return_stops_redirecting_when_the_row_moves_twice(self):
+        self.client.force_login(self.solver)
+        params = {'status': ['CE', 'WA'], 'at': self.partial.pk}
+        moved = self.client.get(self.history, params)
+        self.assertEqual(moved.status_code, 302)
+        newest = Submission.objects.create(user=self.solver.profile, language=self.language, problem=self.problem,
+                                           status='D', result='WA')
+        page = self.client.get(moved.url)
+        self.assertEqual(page.status_code, 200)
+        self.assertTrue(page.context_data['missing_submission'])
+        self.assertNotIn('relocated', page.context_data['submission_query'])
+        self.assertNotIn('relocated', page.context_data['page_suffix'])
+        Submission.objects.filter(pk__in=[newest.pk, self.failure.pk]).delete()
+        recovered = self.client.get(moved.url, follow=True)
+        self.assertEqual(len(recovered.redirect_chain), 1)
+        self.assertFalse(recovered.context_data['missing_submission'])
+        self.assertEqual(recovered.context_data['page_obj'].number, 1)
+
+    def test_return_checks_visibility_even_for_known_ids_and_retains_fixed_routes(self):
+        self.client.force_login(self.solver)
+        report = reverse('submission_status', args=[self.partial.pk])
+        team = reverse('submission_list_organization', args=[self.group.slug])
+        for path in (team, reverse('all_user_submissions_old', args=['river']),
+                     reverse('all_user_submissions', args=['Hà+Anh']), reverse('ranked_submissions', args=['ranges'])):
+            page = self.client.get(report, {'list': path, 'at': ['5', '7'], 'paused': ['1', '0'], 'rejudge': 'all'})
+            self.assertEqual(page.context_data['submission_return'],
+                             '%s?at=%d#submission-%d' % (path, self.partial.pk, self.partial.pk))
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(team, {'at': self.partial.pk}).status_code, 403)
+        self.assertEqual(self.client.get(report, {'list': self.history}).status_code, 403)
+        hidden = create_problem('internal', is_public=False)
+        run = Submission.objects.create(user=self.solver.profile, language=self.language, problem=hidden)
+        self.assertTrue(self.client.get(self.history, {'at': run.pk}).context_data['missing_submission'])
+        for malformed in ('0', '-1', '1.0', '1' * 17, ['1', '2']):
+            self.assertNotContains(self.client.get(self.history, {'at': malformed}), 'data-return-row')
+
+    @patch('judge.views.submission.SubmissionsListBase.paginate_by', 1)
+    def test_ranked_returns_keep_score_order_and_do_not_repeat_the_ranking_query(self):
+        Submission.objects.filter(pk=self.partial.pk).update(points=2)
+        path = reverse('ranked_submissions', args=[self.problem.code])
+        with CaptureQueriesContext(connection) as queries:
+            response = self.assert_history(path, {'at': self.partial.pk}, [self.partial])
+        self.assertEqual(sum('AS highscore' in query['sql'] for query in queries), 2)
+        self.assertFalse(response.context_data['missing_submission'])
+        missing = self.assert_history(path, {'at': self.other_attempt.pk}, [self.partial])
+        self.assertTrue(missing.context_data['missing_submission'])
+
     def test_results_count_each_current_outcome_once(self):
         extra = [
             ('D', 'AC', 50), ('QU', None, 0), ('G', 'AC', 100), ('P', 'WA', 50),
@@ -1002,6 +1169,13 @@ class SubmissionHistoryTestCase(TestCase):
             self.assertIn('since=start', self.client.get(path, dict(params, updates='page')).json()['pagination'])
         batch = self.client.get(path, dict(params, updates=','.join(ids))).json()
         self.assertEqual(batch['ids'], [ids[2], ids[1]])
+        live_links = fromstring('<table>' + batch['rows'] + '</table>').xpath('//a[@data-status-link]/@href')
+        self.assertEqual(live_links, fromstring(page.content).xpath('//a[@data-status-link]/@href'))
+        self.assertEqual(len(live_links), 2)
+        back = urlparse(self.client.get(live_links[0]).context_data['submission_return'])
+        self.assertEqual(back.path, path)
+        self.assertEqual(parse_qs(back.query), {'since': ['start'], 'problem': ['ranges'],
+                                                'status': ['WA'], 'at': [ids[2]]})
         history = self.client.get(path, {'updates': 'page', 'status': 'WA', 'problem': self.problem.code}).json()
         self.assertEqual(history['ids'], list(reversed(ids)))
         self.assertNotEqual(batch['scope'], history['scope'])

@@ -12,7 +12,7 @@
             {% set position = _('Ln %(row)s, Col %(column)s', row=line, column=column) if column else _('Line %(number)s', number=line) %}
             <li>
                 <strong class="{{ 'issue-warning' if issue.warning else 'issue-error' }}">{{ _('Warning') if issue.warning else _('Error') }}</strong>
-                <a id="issue-{{ loop.index }}-source" data-diagnostic href="{{ url('submission_source', submission.id) }}#line-{{ issue.position }}"
+                <a id="issue-{{ loop.index }}-source" data-diagnostic href="{{ url('submission_source', submission.id) }}{{ submission_query }}#line-{{ issue.position }}"
                    aria-label="{{ _('View source') }} · {{ position }}">{{ position }}</a>
                 <span class="issue-message" dir="auto">{{ issue.message }}</span>
                 {% if can_resubmit %}

@@ -20,7 +20,7 @@
                         aria-label="{{ _('Wrap lines') }}" title="{{ _('Wrap lines') }}" aria-controls="source-text">
                     {{ icon('wrap', 18) }} <span>{{ _('Wrap lines') }}</span>
                 </button>
-                <button type="button" class="btn-ghost" id="reader-link" hidden data-copy-link="#line-1" data-copy-status="reader-feedback"
+                <button type="button" class="btn-ghost" id="reader-link" hidden data-copy-link="{{ request.path }}#line-1" data-copy-status="reader-feedback"
                         aria-label="{{ _('Copy link to line') }}" title="{{ _('Copy link to line') }}">
                     {{ icon('link', 18) }}
                 </button>

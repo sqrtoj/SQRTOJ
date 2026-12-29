@@ -6,7 +6,7 @@ import { chromium, firefox } from "playwright";
 const script = readFileSync(new URL("../resources/submission-list.js", import.meta.url), "utf8");
 const pagination = '<ul class="pagination"><li><a href="./" aria-current="page">1</a></li><li><a href="2">2</a></li></ul>';
 const row = (id) => `<tr class="submission-row" id="${id}" data-handle="solver">
-  <th><a href="/${id}">#${id}</a></th><td class="sub-author">solver</td>
+  <th class="sub-id"><a href="/submission/${id}?list=/contest/round/submissions/&amp;status=PA&amp;status=PENDING">#${id}</a></th><td class="sub-author">solver</td>
   <td><span class="sub-result" data-status="G" data-id="${id}">Grading</span></td></tr>`;
 const snapshot = (...ids) => ({ scope: "initial", ids: ids.map(String), rows: ids.map(row).join(""), pagination: "" });
 const fixture = `<!doctype html><html lang="en"><a class="rejudge-all" href="?rejudge=all">Review</a>
@@ -42,7 +42,7 @@ const fixture = `<!doctype html><html lang="en"><a class="rejudge-all" href="?re
   </section>
 </main></html>`;
 
-async function openFeed(t, engine) {
+async function openFeed(t, engine, suffix = "", body = fixture) {
   const browser = await engine.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
@@ -50,9 +50,9 @@ async function openFeed(t, engine) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, []));
-  await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: fixture }));
+  await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body }));
   await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
-  await page.goto("http://list.test/contest/round/submissions/?problem=prime&status=PA&status=PENDING&since=start");
+  await page.goto("http://list.test/contest/round/submissions/?problem=prime&status=PA&status=PENDING&since=start" + suffix);
   await page.clock.pauseAt(new Date("2026-01-01T12:01:00Z"));
   await page.evaluate(() => {
     window.event_dispatcher = {
@@ -63,7 +63,8 @@ async function openFeed(t, engine) {
     window.reads = [];
     window.fetch = (url, { signal }) => new Promise((resolve, reject) => {
       const query = url.searchParams;
-      if (query.get("problem") !== "prime" || query.getAll("status").join() !== "PA,PENDING" ||
+      if (query.has("at") || query.has("paused") || query.has("relocated") || url.hash ||
+          query.get("problem") !== "prime" || query.getAll("status").join() !== "PA,PENDING" ||
           query.getAll("since").join() !== "start") {
         throw new Error("A draft or missing filter changed the request");
       }
@@ -99,6 +100,65 @@ async function afterEvent(page, name, action) {
 }
 
 for (const engine of [chromium, firefox]) {
+  test(`return to a paused list and refresh its report links in ${engine.name()}`, async (t) => {
+    const body = fixture.replace('<div class="submission-live"', pagination + '<div class="submission-live"')
+      .replace('<a href="/submission/12?', '<a id="submission-12" data-return-row="12" href="/submission/12?');
+    const { page, send, tick, reads, reply, press, state } = await openFeed(t, engine,
+      "&at=12&paused=1&relocated=1#submission-12", body);
+    async function checkLinks(paused) {
+      const pages = await page.locator(".pagination a").evaluateAll((items) => items.map((link) => link.href));
+      assert(pages.length > 0);
+      for (const link of pages) {
+        const params = new URL(link).searchParams;
+        assert.equal(params.get("paused"), paused ? "1" : null);
+        assert.equal(params.has("at"), false);
+      }
+      assert.equal(await page.locator("#submission-12[data-return-row]").textContent(), "#12");
+      const links = await page.locator(".sub-id a").evaluateAll((items) => items.map((link) => link.href));
+      assert(links.length > 0);
+      for (const link of links) {
+        const params = new URL(link).searchParams;
+        assert.equal(params.get("list"), "/contest/round/submissions/");
+        assert.deepEqual(params.getAll("status"), ["PA", "PENDING"]);
+        assert.equal(params.get("paused"), paused ? "1" : null);
+        assert.equal(params.has("at"), false);
+      }
+    }
+    assert.equal(await state(), "Paused");
+    await checkLinks(true);
+    await send(15);
+    await tick();
+    assert.deepEqual(await reads(), []);
+    await press("[data-refresh]");
+    assert.deepEqual(await reads(), ["page"]);
+    await reply({ ...snapshot(15, 14, 12), pagination });
+    await tick();
+    assert.equal(await state(), "Paused");
+    assert.equal(await page.locator(".sub-id a").first().textContent(), "#15");
+    await checkLinks(true);
+    await press("[data-pause]");
+    assert.equal(new URL(page.url()).searchParams.has("paused"), false);
+    await checkLinks(false);
+    await reply({ ...snapshot(15, 14, 12), pagination });
+    await press("[data-pause]");
+    assert.equal(new URL(page.url()).searchParams.get("paused"), "1");
+    await checkLinks(true);
+  });
+
+  test(`clear a stale notice when an attempt returns to the filter in ${engine.name()}`, async (t) => {
+    const notice = '<p data-return-row="13" tabindex="-1" id="submission-13">Not on this page</p>';
+    const { page, send, tick, reply } = await openFeed(t, engine, "&at=13#submission-13",
+      fixture.replace("<table", notice + "<table"));
+    await page.focus("#submission-13");
+    await send(13);
+    await tick();
+    await reply(snapshot(13));
+    await tick();
+    assert.equal(await page.locator("p[data-return-row]").count(), 0);
+    assert.equal(await page.locator(":focus").textContent(), "#13");
+    assert.equal(await page.locator(":focus").getAttribute("id"), "submission-13");
+  });
+
   test(`contest date edits keep the live scope until applied in ${engine.name()}`, async (t) => {
     const { page, press, send, tick, reads } = await openFeed(t, engine);
     const selected = () => page.locator(".submission-day").evaluate((panel) => panel.hasAttribute("data-selected"));

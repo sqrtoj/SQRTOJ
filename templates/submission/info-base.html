@@ -3,9 +3,11 @@
 {% from "ui-icons.html" import icon %}
 
 {% block title_row %}
-    <a class="back-link" href="{{ url('problem_detail', submission.problem.code) }}">
-        {{ icon('back', 18) }} {{ submission.problem.translated_name(request.LANGUAGE_CODE) }}
-    </a>
+    {% with parent_url=url('problem_detail', submission.problem.code),
+            parent_label=submission.problem.translated_name(request.LANGUAGE_CODE),
+            current_id=submission.id, share_url=request.path %}
+        {% include "submission/navigation.html" %}
+    {% endwith %}
     <div class="submission-heading">
         <h1>{{ _('Submission #%(id)s', id=submission.id) }}</h1>
         <div class="submission-meta">

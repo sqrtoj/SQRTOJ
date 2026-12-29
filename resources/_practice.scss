@@ -65,26 +65,6 @@
     .problem-position { flex: none; padding-inline: var(--space-1); }
     .problem-position strong { color: var(--color-text); }
     button { padding: 0; }
-    // Keep feedback out of the flex row so the next action stays under the pointer.
-    #problem-copy-status {
-        position: fixed;
-        z-index: var(--z-toast);
-        inset: auto var(--gutter) var(--space-5);
-        margin-inline: auto;
-        width: fit-content;
-        max-width: calc(100% - 2 * var(--gutter));
-        box-sizing: border-box;
-        overflow-wrap: anywhere;
-        pointer-events: none;
-        color: var(--color-text);
-        background: var(--color-surface);
-        border-radius: var(--radius-md);
-        &:not(:empty) {
-            padding: var(--space-2) var(--space-3);
-            border: 1px solid var(--color-border-strong);
-        }
-    }
-    .copy-failed + #problem-copy-status { color: var(--color-danger); }
     @container problem-nav (max-width: 48rem) {
         .problem-neighbours { column-gap: 0; max-width: calc(100% - var(--target) - 5rem); }
         .problem-neighbours code { display: none; }

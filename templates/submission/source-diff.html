@@ -4,14 +4,16 @@
 {% from "submission/verdict.html" import result_code, result_name %}
 
 {% block js_media %}
+    {% if submission_return %}{% include "copy-code.html" %}{% endif %}
     {% if not identical %}<script src="{{ static('source-diff.js') }}" defer></script>{% endif %}
 {% endblock %}
 
 {% block title_row %}
-    <a class="back-link" href="{{ url('submission_status', second_sub.id) }}">
-        {{ icon('back', 18) }} {{ second_sub.problem.translated_name(request.LANGUAGE_CODE) }}
-        · {{ _('Submission #%(id)s', id=second_sub.id) }}
-    </a>
+    {% with parent_url=url('submission_status', second_sub.id) ~ submission_query,
+            parent_label=second_sub.problem.translated_name(request.LANGUAGE_CODE) ~ ' · ' ~ _('Submission #%(id)s', id=second_sub.id),
+            current_id=second_sub.id, share_url=url('diff_submissions') ~ '?first_id=' ~ first_sub.id ~ '&second_id=' ~ second_sub.id %}
+        {% include "submission/navigation.html" %}
+    {% endwith %}
     <div class="submission-heading">
         <h1>{{ _('Diff source code') }}</h1>
         <div class="diff-summary" hidden>
@@ -28,7 +30,7 @@
     <div class="diff-sources">
         {% for sub in (first_sub, second_sub) %}
             {% if not loop.first %}{{ icon('arrow', 18) }}{% endif %}
-            <a href="{{ url('submission_source', sub.id) }}" title="{{ _('View source') }} #{{ sub.id }}" data-source-url>
+            <a href="{{ url('submission_source', sub.id) }}{{ submission_query }}" title="{{ _('View source') }} #{{ sub.id }}" data-source-url>
                 <span class="visually-hidden">{{ _('View source') }} </span>
                 <strong>#{{ sub.id }}</strong>
                 {% if first_sub.problem_id != second_sub.problem_id %}<span>{{ sub.problem.code }}</span>{% endif %}
@@ -39,7 +41,9 @@
     </div>
     {% if first_sub.id == second_sub.id %}
         <p role="alert">{{ _('Choose two different submissions.') }}</p>
-        <a href="{{ url('chronological_submissions', second_sub.problem.code) }}">{{ _('Back to submissions') }}</a>
+        {% if not submission_return %}
+            <a href="{{ url('chronological_submissions', second_sub.problem.code) }}">{{ _('Back to submissions') }}</a>
+        {% endif %}
     {% elif identical %}
         <p role="status">{{ _('Both submissions have identical source code.') }}</p>
     {% else %}

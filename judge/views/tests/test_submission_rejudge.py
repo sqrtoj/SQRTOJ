@@ -104,6 +104,15 @@ class RejudgeAllTestCase(TestCase):
             self.assertNotContains(self.client.get(path + '&rejudge=all'), 'name="selection"')
         self.queue.assert_not_called()
 
+    def test_review_and_detail_links_never_repeat_a_navigation_action(self):
+        query = {'at': self.attempt.pk, 'paused': '1', 'export': '1', 'language': ['CPP17', 'PY3'], 'status': 'WA'}
+        page = self.client.get(self.path, query)
+        filters = {'status': ['WA'], 'language': ['CPP17', 'PY3']}
+        self.assertEqual(parse_qs(urlparse(page.context_data['rejudge_url']).query), dict(filters, rejudge=['all']))
+        status, = fromstring(page.content).xpath('//a[@data-status-link]/@href')
+        self.assertEqual(parse_qs(urlparse(status).query), dict(filters, list=[self.path], paused=['1']))
+        self.queue.assert_not_called()
+
     def test_problem_management_preserves_filters_and_excludes_hidden_contests(self):
         contest = create_contest('hidden', is_visible=True, show_submission_list=False)
         create_contest_problem(contest, self.task)

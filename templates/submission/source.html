@@ -1,6 +1,7 @@
 {% extends "submission/info-base.html" %}
 
 {% block body %}
+    {% if submission_return and not line_count %}{% include "copy-code.html" %}{% endif %}
     {% with source_language=submission.language.short_display_name %}
         {% include "source-reader.html" %}
     {% endwith %}

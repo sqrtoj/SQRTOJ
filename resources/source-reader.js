@@ -145,7 +145,7 @@
             selected.setAttribute('aria-label', label.dataset.column.replace('%(row)s', number)
                 .replace('%(column)s', column));
         }
-        share.dataset.copyLink = hash;
+        share.dataset.copyLink = location.pathname + hash;
         if (resubmit) resubmit.hash = hash;
         label.textContent = lineLabel(position);
         total.hidden = !!column;

@@ -17,7 +17,7 @@
 
 {% block body %}
     <div class="judging-status"
-         data-url="{{ url('submission_testcases_query') }}" data-id="{{ submission.id }}"
+         data-url="{{ url('submission_testcases_query') }}{{ submission_query }}" data-id="{{ submission.id }}"
          {% if EVENT_LAST_MSG %}data-channel="sub_{{ submission.id_secret }}"{% endif %}
          data-live="{{ _('Waiting for judge updates') }}"
          data-waiting="{{ _('Clear your selection to update the result.') }}"
@@ -27,11 +27,14 @@
         <div class="judging-notice">
             <span class="visually-hidden" role="status"></span>
             <form method="get" action="{{ url('submission_status', submission.id) }}">
+                {% for key, value in submission_fields %}
+                    <input type="hidden" name="{{ key }}" value="{{ value }}">
+                {% endfor %}
                 <button type="submit" id="refresh-result" class="btn-ghost"{% if submission.is_graded %} hidden{% endif %}>
                     {{ icon('refresh', 16) }} {{ _('Refresh') }}
                 </button>
             </form>
-            <a class="button btn-secondary" href="{{ url('submission_status', submission.id) }}" hidden>{{ _('Reload') }}</a>
+            <a class="button btn-secondary" href="{{ url('submission_status', submission.id) }}{{ submission_query }}" hidden>{{ _('Reload') }}</a>
         </div>
         <div id="test-cases">
             {% with full_report=true %}{% include "submission/status-testcases.html" %}{% endwith %}

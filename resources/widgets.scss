@@ -845,6 +845,55 @@ details[open] > summary { color: var(--color-accent); }
     form { max-width: 100%; }
 }
 
+// Keep feedback out of the navigation layout so the next action stays under the pointer.
+.link-copy-status {
+    position: fixed;
+    z-index: var(--z-toast);
+    inset: auto var(--gutter) var(--space-5);
+    margin-inline: auto;
+    width: fit-content;
+    max-width: calc(100% - 2 * var(--gutter));
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border-radius: var(--radius-md);
+    &:not(:empty) {
+        padding: var(--space-2) var(--space-3);
+        border: 1px solid var(--color-border-strong);
+    }
+}
+.copy-failed + .link-copy-status { color: var(--color-danger); }
+
+.submission-path {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--space-4);
+    margin-block: calc(-1 * var(--space-3)) var(--space-2);
+    font-size: var(--text-sm);
+    .back-link { margin: 0; }
+    .submission-parent {
+        justify-self: start;
+        align-content: center;
+        min-height: var(--target);
+        overflow-wrap: anywhere;
+        color: var(--color-text-secondary);
+    }
+    .submission-share {
+        grid-area: 1 / -2;
+        min-width: var(--target);
+        min-height: var(--target);
+        padding: 0;
+    }
+    @media (max-width: 640px) {
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: var(--space-2);
+        .submission-parent { grid-area: 2 / 1 / auto / -1; }
+    }
+}
+
 .submission-heading {
     display: flex;
     gap: var(--space-2) var(--space-4);

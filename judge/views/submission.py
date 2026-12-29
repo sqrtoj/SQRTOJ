@@ -11,6 +11,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.cache import cache
 from django.core.exceptions import EmptyResultSet, ImproperlyConfigured, ObjectDoesNotExist, PermissionDenied
 from django.core.files.storage import default_storage
+from django.core.paginator import EmptyPage
 from django.db.models import F, Prefetch, Q
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseNotFound, HttpResponseRedirect, \
     JsonResponse
@@ -38,6 +39,7 @@ from judge.utils.local_dates import local_day_bounds
 from judge.utils.problem_data import get_problem_testcases_data
 from judge.utils.problems import get_result_data, submission_status_filter, user_completed_ids, user_tester_ids
 from judge.utils.raw_sql import join_sql_subquery, use_straight_join
+from judge.utils.submission_navigation import list_filters, list_path, return_id, return_url, submission_navigation
 from judge.utils.submission_visibility import visible_submission_list, visible_submission_organizations
 from judge.utils.views import DiggPaginatorMixin, TitleMixin, add_file_response, generic_message
 from judge.views.contests import ContestStats
@@ -109,6 +111,7 @@ class SubmissionDetailBase(LoginRequiredMixin, TitleMixin, SubmissionMixin, Deta
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         submission = self.object
+        context.update(submission_navigation(self.request.GET, submission.pk))
         context['can_resubmit'] = not submission.language.file_only and (
             submission.user_id == self.request.profile.pk or self.request.user.has_perm('judge.resubmit_other')
         )
@@ -213,6 +216,7 @@ def SubmissionSourceDiff(request):
     }
 
     return render(request, 'submission/source-diff.html', {
+        **submission_navigation(request.GET, second_id),
         'title': title,
         'first_sub': first_sub,
         'second_sub': second_sub,
@@ -408,6 +412,7 @@ def filter_submissions_by_visible_problems(queryset, user):
 
 class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     model = Submission
+    chronological = True
     allow_rejudge_all = True
     dynamic_update = False
     update_ids = None
@@ -640,9 +645,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             return url + '#problem-stats'
         return url
 
-    def filter_url(self, path, *, mine=False, contest_problem=False, remove=()):
-        if not path:
-            return None
+    def filter_fields(self, *, mine=False, contest_problem=False, remove=()):
         # Carry only the effective search. Page numbers and review actions belong to the old view.
         optional = [
             ('username', '' if mine else self.selected_username),
@@ -656,8 +659,22 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             params.append(('stats_order', self.stats_order))
         params.extend(('status', code) for code in sorted(self.selected_statuses))
         params.extend(('language', key) for key in sorted(self.selected_languages))
-        query = urlencode([pair for pair in params if pair not in remove])
+        return [pair for pair in params if pair not in remove]
+
+    def filter_url(self, path, **options):
+        if not path:
+            return None
+        query = urlencode(self.filter_fields(**options))
         return path + '?' + query if query else path
+
+    def navigation_fields(self, filters):
+        if self.dynamic_update and self.request.GET.getlist('paused') == ['1']:
+            return [*filters, ('paused', '1')]
+        return filters
+
+    def submission_query(self, page):
+        path = list_path(self.request.resolver_match, page)
+        return '?' + urlencode([('list', path), *self.navigation_fields(self.filter_fields())], safe='/')
 
     def active_choices(self, context):
         if self.since_start:
@@ -682,6 +699,11 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super(SubmissionsListBase, self).get_context_data(**kwargs)
         context.update(submission_row_context(self.request))
+        context['submission_query'] = self.submission_query(context['page_obj'].number)
+        context['return_id'] = return_id(self.request.GET)
+        context['missing_submission'] = context['return_id'] and not any(
+            row.pk == context['return_id'] for row in context['submissions']
+        )
         context['dynamic_update'] = self.dynamic_update and context['page_obj'].number == 1 and not self.day_error
         if context['dynamic_update']:
             context['live_scope'] = self.live_scope
@@ -700,9 +722,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         context['day_error'] = self.day_error
         context['filtered'] = self.has_filters
         if not self.pending_only and self.can_rejudge_all() and (context['submissions'] or context['dynamic_update']):
-            query = self.request.GET.copy()
-            query['rejudge'] = 'all'
-            context['rejudge_url'] = '?' + query.urlencode()
+            context['rejudge_url'] = '?' + urlencode([*list_filters(self.request.GET), ('rejudge', 'all')])
         context['submission_timezone'] = timezone.get_current_timezone_name()
         context['submission_now'] = self.day_bounds[0] if self.day_bounds else timezone.now()
 
@@ -748,9 +768,8 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         return 60 if self.has_filters or self.in_contest else self.stats_update_interval
 
     def pagination_links(self):
-        query = self.request.GET.copy()
-        query.pop('updates', None)
-        suffix = '?' + query.urlencode() if query else ''
+        query = self.navigation_fields(list_filters(self.request.GET))
+        suffix = '?' + urlencode(query) if query else ''
         return {'page_suffix': suffix, 'first_page_href': (self.first_page_href or '.') + suffix}
 
     def live_updates(self, request):
@@ -782,6 +801,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         data['ids'] = [str(submission.pk) for submission in submissions]
         data['rows'] = render_to_string('submission/rows.html', {
             **submission_row_context(request), 'submissions': submissions, 'show_problem': self.show_problem,
+            'submission_query': self.submission_query(1),
             'dynamic_contest_id': self.contest.id if self.in_contest else None,
         }, request=request)
         return JsonResponse(data, headers=headers)
@@ -856,6 +876,20 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             return self.http_method_not_allowed(request, *args, **kwargs)
         return self.review_rejudge(request)
 
+    def relocate_row(self, row, response=None):
+        # Reuse ListView's permission-filtered queryset. A valid page with the row costs no extra queries.
+        current = response.context_data['page_obj'].number if response else None
+        destination = current or 1
+        # A busy feed can move the same row again between the count and the redirect.
+        # Locate it once. If the new page itself vanishes, recover on the first page.
+        if self.chronological and 'relocated' not in self.request.GET and self.object_list.filter(pk=row).exists():
+            destination = self.object_list.filter(pk__gt=row).count() // self.paginate_by + 1
+        if destination == current:
+            return response
+        path = list_path(self.request.resolver_match, destination)
+        paused = self.request.GET.getlist('paused') == ['1']
+        return HttpResponseRedirect(return_url(path, [*self.filter_fields(), ('relocated', '1')], row, paused))
+
     def get(self, request, *args, **kwargs):
         if request.GET.get('rejudge') == 'all':
             return self.review_rejudge(request)
@@ -864,7 +898,17 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         if 'results' in request.GET:
             return JsonResponse(self.get_result_data())
 
-        return super(SubmissionsListBase, self).get(request, *args, **kwargs)
+        try:
+            response = super().get(request, *args, **kwargs)
+        except Http404 as error:
+            # The last page can disappear when an attempt leaves the filter. Keep access errors intact.
+            row = return_id(request.GET)
+            if not row or not isinstance(error.__context__, EmptyPage):
+                raise
+            return self.relocate_row(row)
+        if response.context_data['missing_submission']:
+            return self.relocate_row(response.context_data['return_id'], response)
+        return response
 
 
 class UserMixin(object):
@@ -1076,6 +1120,7 @@ def single_submission(request):
 
     return render(request, 'submission/row.html', {
         **submission_row_context(request),
+        'submission_query': '',
         'submission': submission,
         'show_problem': show_problem,
         'problem_name': show_problem and submission.problem.translated_name(request.LANGUAGE_CODE),

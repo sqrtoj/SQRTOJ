@@ -131,10 +131,16 @@
     if (!config.scope || !window.event_dispatcher) return;
 
     var applied = new URL(location.href);
+    var paused = applied.searchParams.getAll('paused').length === 1 && applied.searchParams.get('paused') === '1';
+    applied.searchParams.delete('at');
+    applied.searchParams.delete('paused');
+    applied.searchParams.delete('relocated');
+    applied.hash = '';
     var languages = applied.searchParams.getAll('language');
     var organization = Number(config.organization);
     var limit = Number(config.limit);
     var history = browser.querySelector('.submission-history');
+    var returnRow = history.querySelector('[data-return-row]')?.dataset.returnRow;
     var controls = history.querySelector('.submission-live');
     var toggleUpdates = controls.querySelector('[data-pause]');
     var pauseLabel = toggleUpdates.title;
@@ -144,7 +150,6 @@
     var empty = history.querySelector('.empty-state');
     var rejudge = document.querySelector('.rejudge-all');
     var queue = new Set();
-    var paused = false;
     var disconnected = false;
     var leaving = false;
     var needsPage = false;
@@ -340,6 +345,7 @@
                         row.querySelector('.sub-author') && (config.showProblem === '1') === Boolean(row.querySelector('.sub-main'));
                 })) throw new Error('Invalid submission row');
         fitActions(template.content);
+        if (paused) updatePauseLinks(template.content);
         return rows;
     }
 
@@ -351,6 +357,7 @@
         if (html && (!html.trimEnd().endsWith('</ul>') || template.content.children.length !== 1 ||
                 !next?.matches('ul.pagination') || next.querySelector('script') ||
                 !next.querySelector('[aria-current="page"]'))) throw new Error('Invalid pagination');
+        if (paused) updatePauseLinks(template.content);
         var previous = history.querySelector('.top-pagination-bar .pagination');
         if (previous?.isEqualNode(next) || (!previous && !next)) return;
         previous?.remove();
@@ -414,6 +421,22 @@
         table.hidden = !list.childElementCount;
         empty.hidden = !table.hidden;
         if (rejudge) rejudge.hidden = table.hidden;
+        if (returnRow) restoreReturnTarget();
+    }
+
+    // Live snapshots replace anchors. A rejudge can also bring a missing attempt back.
+    function restoreReturnTarget() {
+        var row = document.getElementById(returnRow);
+        if (!row || row.parentElement !== list) return;
+        var target = row.querySelector('.sub-id a') || row.cells[0];
+        if (target.hasAttribute('data-return-row')) return;
+        var missing = history.querySelector('p[data-return-row]');
+        var restoreFocus = missing === document.activeElement;
+        if (missing) missing.remove();
+        target.id = 'submission-' + returnRow;
+        target.dataset.returnRow = returnRow;
+        if (!target.matches('a')) target.tabIndex = -1;
+        if (restoreFocus) target.focus();
     }
 
     async function load(ids) {
@@ -487,13 +510,38 @@
         schedule();
     }
 
-    toggleUpdates.addEventListener('click', function () {
-        paused = !paused;
+    function setPausedParameter(url) {
+        if (paused) url.searchParams.set('paused', '1');
+        else url.searchParams.delete('paused');
+        return url.href;
+    }
+
+    function updatePauseLinks(root) {
+        root.querySelectorAll('a[href*="?list="], .pagination a').forEach(function (link) {
+            // Before insertion, links in a template have no document base URL.
+            link.href = setPausedParameter(new URL(link.getAttribute('href'), location.href));
+        });
+    }
+
+    function updatePauseControl() {
         toggleUpdates.toggleAttribute('data-paused', paused);
         toggleUpdates.title = paused ? toggleUpdates.dataset.resumeLabel : pauseLabel;
         toggleUpdates.setAttribute('aria-label', toggleUpdates.title);
         toggleUpdates.firstElementChild.hidden = paused;
         toggleUpdates.lastElementChild.hidden = !paused;
+        updatePauseLinks(history);
+    }
+
+    if (paused) updatePauseControl();
+    toggleUpdates.addEventListener('click', function () {
+        paused = !paused;
+        updatePauseControl();
+        reload.href = setPausedParameter(new URL(location.href));
+        try {
+            window.history.replaceState(window.history.state, '', reload.href);
+        } catch (error) {
+            // Pausing still works if the browser limits history updates.
+        }
         interrupt();
         if (!paused && available()) load();
     });

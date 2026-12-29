@@ -7,13 +7,16 @@
 {% set scored = submission.has_case_score %}
 {% set verdict = result_name(submission) %}
 {% set result_tag = 'a' if can_view else 'div' %}
-{% set status_url = url('submission_status', submission.id) %}
+{% set status_url = url('submission_status', submission.id) ~ submission_query %}
+{% set returning = submission.id == return_id %}
 <tr class="submission-row" id="{{ submission.id }}" role="row" data-handle="{{ submission.user.user.username }}"
     data-language="{{ submission.language.key }}" data-outcome="{{ outcome }}"{% if scored %} style="--score: {{ submission.score_percentage }}%"{% endif %}
     {% if show_problem %} data-code="{{ submission.problem.code }}"{% endif %}>
-    <th scope="row" role="rowheader" class="sub-id">
+    <th scope="row" role="rowheader" class="sub-id"{% if returning and not can_view %}
+        id="submission-{{ submission.id }}" data-return-row="{{ submission.id }}" tabindex="-1"{% endif %}>
         {% if can_view %}
-            <a href="{{ status_url }}" aria-label="{{ _('View submission') }} #{{ submission.id }}">#{{ submission.id }}</a>
+            <a href="{{ status_url }}" aria-label="{{ _('View submission') }} #{{ submission.id }}"
+               {% if returning %}id="submission-{{ submission.id }}" data-return-row="{{ submission.id }}"{% endif %}>#{{ submission.id }}</a>
         {% else %}
             #{{ submission.id }}
         {% endif %}
@@ -75,7 +78,7 @@
                     {% if not submission.source_id %}
                         <span class="sub-no-source" title="{{ _('Source unavailable') }}">—<span class="visually-hidden">{{ _('Source unavailable') }}</span></span>
                     {% elif not submission.language.file_only %}
-                        <a href="{{ url('submission_source', submission.id) }}" title="{{ _('View source') }}"
+                        <a href="{{ url('submission_source', submission.id) }}{{ submission_query }}" title="{{ _('View source') }}"
                            aria-label="{{ _('View source') }} #{{ submission.id }}">{{ icon('problems', 18) }}</a>
                     {% else %}
                         <a href="{{ url('submission_source_download', submission.id) }}" title="{{ _('Download') }}"

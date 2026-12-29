@@ -206,6 +206,11 @@
                     <a href="{{ request.get_full_path() }}" hidden>{{ _('Reload') }}</a>
                 </div>
             {% endif %}
+            {% if missing_submission %}
+                <p id="submission-{{ return_id }}" data-return-row="{{ return_id }}" role="status" tabindex="-1">
+                    {{ _('Submission #%(id)s is no longer on this page.', id=return_id) }}
+                </p>
+            {% endif %}
             <table id="submissions-table" role="table" aria-label="{{ _('Submissions') }}"{% if not submissions %} hidden{% endif %}
                 {% if live %}
                     data-scope="{{ live_scope }}" data-limit="{{ paginator.per_page }}"
