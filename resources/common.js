@@ -119,20 +119,26 @@ $(function () {
     var $user_menu = $('#user-menu');
     var $user_menu_toggle = $('#user-menu-toggle');
 
+    var user_menu_hover_open = false;
+
+    var set_user_menu_open = function (open, from_hover) {
+        user_menu_hover_open = !!from_hover;
+        $user_menu.toggleClass('show-list', open);
+        $user_menu_toggle.attr('aria-expanded', open ? 'true' : 'false');
+    };
+
     var close_nav_menus = function () {
         $nav_list.removeClass('show-list');
         $nav_list.find('ul').removeClass('show-list');
         $nav_list.find('.nav-expand').removeClass('expanded');
         $navicon.removeClass('hover').attr('aria-expanded', 'false');
-        $user_menu.removeClass('show-list');
-        $user_menu_toggle.attr('aria-expanded', 'false');
+        set_user_menu_open(false);
     };
 
     $navicon.click(function (event) {
         event.stopPropagation();
         var is_open = !$nav_list.hasClass('show-list');
-        $user_menu.removeClass('show-list');
-        $user_menu_toggle.attr('aria-expanded', 'false');
+        set_user_menu_open(false);
         $nav_list.toggleClass('show-list', is_open);
         $(this).toggleClass('hover', is_open).attr('aria-expanded', is_open ? 'true' : 'false');
     }).hover(function () {
@@ -151,12 +157,23 @@ $(function () {
 
     $user_menu_toggle.click(function (event) {
         event.stopPropagation();
-        var is_open = !$user_menu.hasClass('show-list');
+        var is_open = user_menu_hover_open || !$user_menu.hasClass('show-list');
         $nav_list.removeClass('show-list');
         $navicon.removeClass('hover').attr('aria-expanded', 'false');
-        $user_menu.toggleClass('show-list', is_open);
-        $(this).attr('aria-expanded', is_open ? 'true' : 'false');
+        set_user_menu_open(is_open);
     });
+
+    $user_menu_toggle.parent().on('mouseenter', function () {
+        if (window.matchMedia('(min-width: 961px) and (hover: hover)').matches && !$user_menu.hasClass('show-list'))
+            set_user_menu_open(true, true);
+    }).on('mouseleave', function () {
+        if (user_menu_hover_open && !this.contains(document.activeElement))
+            set_user_menu_open(false);
+    }).on('focusout', function (event) {
+        if (!this.contains(event.relatedTarget))
+            set_user_menu_open(false);
+    });
+    $user_menu_toggle.closest('#user-links').addClass('has-menu-toggle');
 
     $nav_list.find('li a').each(function () {
         if (!$(this).siblings('ul').length)
