@@ -222,7 +222,31 @@
     var statsTimer, statsRequest;
     var stats = browser.querySelector('.submission-stats');
     var recovery = stats.querySelector('.stats-recovery');
+    var chart = stats.querySelector('[data-stats-chart]');
     var categories = Array.from(stats.querySelectorAll('[data-category]'));
+
+    function updateChart(values, total) {
+        if (!chart) return;
+        if (!total) {
+            chart.hidden = true;
+            chart.removeAttribute('aria-label');
+            return;
+        }
+        var cursor = 0;
+        var segments = values.map(function (count, index) {
+            var start = cursor;
+            cursor += count / total * 360;
+            var row = categories[index];
+            var color = getComputedStyle(row).getPropertyValue('--stats-color').trim() ||
+                'var(--color-border-strong)';
+            return color + ' ' + start + 'deg ' + cursor + 'deg';
+        }).filter(function (segment, index) { return values[index] > 0; });
+        chart.style.background = 'conic-gradient(' + segments.join(', ') + ')';
+        chart.hidden = false;
+        chart.setAttribute('aria-label', categories.map(function (row, index) {
+            return row.querySelector('dt').textContent.trim() + ' ' + values[index];
+        }).filter(function (_, index) { return values[index] > 0; }).join(', '));
+    }
 
     function applyStats(data) {
         // Validate the whole snapshot before changing any value in the existing breakdown.
@@ -236,11 +260,9 @@
         stats.querySelector('dl').hidden = !data.total;
         categories.forEach(function (row, index) {
             row.hidden = !values[index];
-            var meter = row.querySelector('meter');
-            meter.max = data.total || 1;
-            meter.value = values[index];
-            row.querySelector('span').textContent = values[index];
+            row.querySelector('.stats-count').textContent = values[index];
         });
+        updateChart(values, data.total);
         return true;
     }
 

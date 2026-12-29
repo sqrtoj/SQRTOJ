@@ -10,7 +10,7 @@
 {% set status_url = url('submission_status', submission.id) ~ submission_query %}
 {% set returning = submission.id == return_id %}
 <tr class="submission-row" id="{{ submission.id }}" role="row" data-handle="{{ submission.user.user.username }}"
-    data-language="{{ submission.language.key }}" data-outcome="{{ outcome }}"{% if scored %} style="--score: {{ submission.score_percentage }}%"{% endif %}
+    data-language="{{ submission.language.key }}" data-outcome="{{ outcome }}"
     {% if show_problem %} data-code="{{ submission.problem.code }}"{% endif %}>
     <th scope="row" role="rowheader" class="sub-id"{% if returning and not can_view %}
         id="submission-{{ submission.id }}" data-return-row="{{ submission.id }}" tabindex="-1"{% endif %}>

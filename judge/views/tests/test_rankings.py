@@ -271,7 +271,7 @@ class RankingDisplayTestCase(TestCase):
         scoring = ICPCContestFormat(self.contest, None)
         with override('en'):
             frozen = scoring.display_user_problem(self.entry, self.task, {}, frozen=True)
-            self.assertIn('Frozen', frozen)
+            self.assertIn('Pending', frozen)
             self.assertIn('1 try', frozen)
             self.assertNotIn('solving-time', frozen)
             self.assertNotIn('3 tries', frozen)
@@ -410,7 +410,7 @@ class PendingRankingTests(TestCase):
         cell = self.cell(raw=1)
         self.assertEqual(cell.get('data-submission-result'), 'pending')
         self.assertTrue(cell.xpath('.//i[@class="fa fa-question"]'))
-        self.assertIn('Frozen', cell.text_content())
+        self.assertIn('Pending', cell.text_content())
         self.assertNotIn('data-pending', cell.attrib)
         self.assertIn('2 tries', cell.text_content())
         self.assertNotIn('7 tries', cell.text_content())
@@ -424,8 +424,8 @@ class PendingRankingTests(TestCase):
 
         self.snapshot(100, 7, frozen_points=50, frozen_tries=0, frozen_time=305, is_frozen=True)
         cell = self.cell(raw=1)
-        self.assertIn('Frozen', cell.text_content())
-        self.assertEqual(cell.xpath('.//a/@title'), ['Frozen'])
+        self.assertIn('Pending', cell.text_content())
+        self.assertEqual(cell.xpath('.//a/@title'), ['Pending'])
         self.assertNotIn('0 tries', cell.text_content())
         self.assertNotIn('61′', cell.text_content())
         self.assertFalse(cell.xpath('.//*[@class="pending-count"]'))

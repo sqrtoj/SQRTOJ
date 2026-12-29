@@ -45,6 +45,8 @@ in the statement, solution editor and contest booklet.
 wide contest standings.
 [Review 42](45-submission-navigation.md) covers returning from a report,
 source or comparison to the original submission and applied filters.
+[Review 43](46-read-results.md) covers verdicts, the results pie, contest terms,
+long handles and the statement rail.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

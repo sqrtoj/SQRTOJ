@@ -20,6 +20,10 @@
             {% endfor %}
         </span>
     {% endif %}
+    <span class="contest-badges" aria-label="{{ _('Contest properties') }}">
+        {% if not contest.is_visible %}<span class="contest-tag contest-visibility">{{ icon('eye-off', 16) }} {{ _('hidden') }}</span>{% endif %}
+        {% if contest.is_rated %}<span class="contest-tag contest-rating">{{ icon('statistics', 16) }} {{ _('rated') }}</span>{% endif %}
+    </span>
 {% endblock %}
 
 {% block content_js_media %}

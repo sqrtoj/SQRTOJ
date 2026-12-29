@@ -25,7 +25,7 @@
 :is(#ranking-table[data-icpc], .ranking-legend) {
     .full-score {
         background: var(--verdict-ac-bg);
-        background: color-mix(in srgb, var(--verdict-ac-bg) 60%, var(--result-high));
+        background: color-mix(in srgb, var(--verdict-ac-bg) 60%, var(--verdict-ac));
     }
     .failed-score {
         background: var(--verdict-wa-bg);

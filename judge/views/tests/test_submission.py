@@ -654,7 +654,7 @@ class SubmissionHistoryTestCase(TestCase):
         stats, = page.xpath('//details[@class="submission-stats"]')
         categories = self.client.get(self.history, {'results': ''}).json()['categories']
         self.assertEqual(stats.xpath('.//@data-category'), [entry['code'] for entry in categories])
-        self.assertEqual(len(stats.xpath('.//meter')), len(categories))
+        self.assertEqual(len(stats.xpath('.//span[@class="stats-count"]')), len(categories))
         self.assertCountEqual(stats.xpath('.//*[@data-category and not(@hidden)]/@data-category'), ['AC', 'WA', 'CE'])
         self.assertTrue(stats.xpath('.//*[@class="stats-recovery" and @hidden]/button[@type="button"]'))
         self.assertFalse(stats.xpath('.//*[@class="submission-disconnected"]'))
@@ -1384,15 +1384,15 @@ class SubmissionHistoryTestCase(TestCase):
     def test_partial_wa_keeps_the_verdict_and_metrics_in_both_render_paths(self):
         self.client.force_login(self.solver)
         page = self.assert_history(self.history, {'username': 'river', 'problem': 'ranges'}, [self.partial])
-        self.assertContains(page, 'id="result-colors"')
-        self.assertContains(page, 'sqrtoj.result-colors.%s' % self.solver.pk)
+        self.assertNotContains(page, 'id="result-colors"')
+        self.assertNotContains(page, 'Color by score')
         fragment = self.client.get(self.fragment, {'id': self.partial.pk, 'show_problem': 0})
         self.assertNotContains(fragment, 'class="sub-main"')
         for response in (page, fragment):
             self.assertContains(response, '<tr class="submission-row"')
             self.assertContains(response, 'data-result="WA"')
             self.assertContains(response, 'class="status">WA</span>')
-            self.assertContains(response, 'style="--score: 50.0%"')
+            self.assertNotContains(response, '--score:')
             self.assertContains(response, '50 / 100')
             self.assertContains(response, '132<span class="metric-unit"> ms</span>')
             self.assertContains(response, 'title="6172 KiB">6<span class="metric-unit"> MB</span>')

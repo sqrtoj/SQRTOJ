@@ -43,7 +43,7 @@
                     {% if result.form and result.form.non_field_errors %}
                         <tr><td colspan="{{ result|length }}">{{ result.form.non_field_errors }}</td></tr>
                     {% endif %}
-                    <tr{% if cl.opts.model_name == 'submission' %} class="submission-row" data-outcome="{{ obj.display_outcome }}"{% if obj.has_case_score %} style="--score: {{ obj.score_percentage|unlocalize }}%"{% endif %}{% endif %}>
+                    <tr{% if cl.opts.model_name == 'submission' %} class="submission-row" data-outcome="{{ obj.display_outcome }}"{% endif %}>
                         {% for item in result %}
                             {% if forloop.first and cl.list_display.0 == 'action_checkbox' %}
                                 <td class="action-checkbox">

@@ -23,7 +23,8 @@ const fixture = `<!doctype html><html lang="en"><a class="rejudge-all" href="?re
   <a data-remove-filter href="?problem=prime&since=start&status=PA">Remove pending</a>
   <details class="submission-stats"><summary>Statistics</summary>
     <strong id="total-submission-count">2</strong>
-    <dl><div data-category="PENDING"><dt>Pending</dt><dd><meter></meter><span>2</span></dd></div></dl>
+    <div class="stats-chart" data-stats-chart hidden aria-hidden="true"></div>
+    <dl><div data-category="PENDING"><dt>Pending</dt><dd><span class="stats-count">2</span></dd></div></dl>
     <div class="stats-recovery" hidden><button>Retry</button></div>
   </details>
   <section class="submission-history">

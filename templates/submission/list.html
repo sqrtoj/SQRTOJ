@@ -118,11 +118,6 @@
                 {% endif %}
             </form>
             <div class="submission-display">
-                <select id="result-colors" aria-label="{{ _('Result colors') }}" title="{{ _('Result colors') }}"
-                        data-key="sqrtoj.result-colors.{{ request.user.pk if signed_in else 'guest' }}">
-                    <option value="score">{{ _('Color by score') }}</option>
-                    <option value="verdict">{{ _('Color by verdict') }}</option>
-                </select>
                 <details class="submission-stats">
                     <summary aria-label="{{ _('Statistics') }}" title="{{ _('Statistics') }}">
                         <span class="stats-label">{{ _('Statistics') }}</span>{{ icon('down', 16) }}
@@ -133,13 +128,13 @@
                             {{ _('Site-wide results') if site_wide_results else _('Results') }}
                             <span id="total-submission-count">{{ results.total }}</span>
                         </strong>
+                        <div class="stats-chart" data-stats-chart hidden aria-hidden="true"></div>
                         <dl{% if not results.total %} hidden{% endif %}>
                             {% for entry in results.categories %}
                                 <div data-category="{{ entry.code }}"{% if not entry.count %} hidden{% endif %}>
                                     <dt>{{ entry.name }}</dt>
                                     <dd>
-                                        <meter min="0" max="{{ results.total or 1 }}" value="{{ entry.count }}" aria-hidden="true"></meter>
-                                        <span>{{ entry.count }}</span>
+                                        <span class="stats-count">{{ entry.count }}</span>
                                     </dd>
                                 </div>
                             {% endfor %}

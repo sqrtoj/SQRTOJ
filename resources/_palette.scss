@@ -86,12 +86,6 @@ $announcement_red: $error;
     --verdict-progress: #{color.mix($ink, color.change($action, $hue: 198deg), 48%)};
     --verdict-progress-bg: #{color.mix(color.change($action, $hue: 198deg), $surface, 12%)};
 
-    // Only scored cells use this continuous scale.
-    $strength: if($is_light_theme, 44%, 28%);
-    --result-low: #{color.mix(color.change($error, $hue: 3deg), $surface, $strength)};
-    --result-mid: #{color.mix(color.change($action, $hue: 46deg, $lightness: 54%), $surface, $strength)};
-    --result-high: #{color.mix(color.change($action, $hue: 149deg), $surface, $strength)};
-
     // Rating hues mean the same thing in both seasons. Darken light-mode
     // handles enough to read them on highlighted and accepted rows too.
     --rating-none: var(--color-text-muted);

@@ -87,7 +87,7 @@ class SubmissionAdminTestCase(TestCase):
             (self.attempt(status='CE', result=None), 'CE', None),
         ]
         listing = self.client.get(self.list_url)
-        self.assertContains(listing, 'sqrtoj.result-colors.%s' % self.editor.pk)
+        self.assertNotContains(listing, 'sqrtoj.result-colors.%s' % self.editor.pk)
         doc = fromstring(listing.content)
         for obj, outcome, score in cases:
             with self.subTest(outcome=outcome):
@@ -96,7 +96,7 @@ class SubmissionAdminTestCase(TestCase):
                 self.assertEqual(row.xpath('.//span[@class="score"]/text()'), [score] if score else [])
                 if score:
                     self.assertEqual(row.xpath('.//strong/text()'), ['PA' if outcome == '_AC' else outcome])
-                    self.assertIn('--score:', row.get('style'))
+                    self.assertNotIn('--score:', row.get('style') or '')
                 else:
                     self.assertIsNone(row.get('style'))
 

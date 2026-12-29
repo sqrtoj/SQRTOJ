@@ -167,6 +167,10 @@
         flex: 0 0 15rem;
         max-width: none;
         padding: 0;
+        // Keep the statement rail as high as its own content. The default
+        // flex stretch otherwise leaves a large empty column beside long
+        // statements, especially in compact modes.
+        align-self: flex-start;
         font-size: var(--text-sm);
         .info-float {
             margin: 0;
@@ -221,6 +225,28 @@
     .task-info[open] { padding-bottom: var(--space-4); }
     .info-float .fa { display: none; }
     .authors-value, .judges-value { padding: 0; }
+}
+
+@media (min-width: 841px) and (pointer: fine) and (hover: hover) {
+    #content:has(.problem-title) #content-right {
+        .problem-limits {
+            gap: var(--space-1) var(--space-3);
+            padding-block: var(--space-3);
+        }
+        .problem-links, .task-info {
+            margin-top: var(--space-3);
+            > summary { min-height: 2rem; }
+        }
+        .problem-actions {
+            gap: 0;
+            a {
+                min-height: 2rem;
+                line-height: var(--leading-sm);
+                padding-block: 0;
+            }
+        }
+        .task-info[open] { padding-bottom: var(--space-2); }
+    }
 }
 
 @media (min-width: 841px) {

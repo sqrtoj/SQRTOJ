@@ -44,7 +44,6 @@ document.addEventListener('DOMContentLoaded', function () {
     updateToggle();
     toggle.hidden = false;
 });
-
 document.addEventListener('DOMContentLoaded', function () {
     var root = document.documentElement;
     var key = root.dataset.densityKey;
@@ -81,25 +80,4 @@ document.addEventListener('DOMContentLoaded', function () {
             apply(localStorage.getItem(key));
         } catch (error) { /* Preserve this page's current layout. */ }
     });
-});
-
-document.addEventListener('DOMContentLoaded', function () {
-    var colors = document.getElementById('result-colors');
-    if (!colors) return;
-    function restoreColors() {
-        try {
-            colors.value = localStorage.getItem(colors.dataset.key) === 'verdict' ? 'verdict' : 'score';
-        } catch (error) { /* The native selection still works without storage. */ }
-    }
-    colors.addEventListener('change', function () {
-        try {
-            if (colors.value === 'verdict') localStorage.setItem(colors.dataset.key, colors.value);
-            else localStorage.removeItem(colors.dataset.key);
-        } catch (error) { /* Keep the current page's selection. */ }
-    });
-    window.addEventListener('storage', function (event) {
-        if (event.key === null || event.key === colors.dataset.key) restoreColors();
-    });
-    window.addEventListener('pageshow', restoreColors);
-    restoreColors();
 });

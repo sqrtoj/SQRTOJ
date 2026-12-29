@@ -18,13 +18,7 @@
 }
 
 .submission-row {
+    // A score explains the outcome. It never changes the outcome's color.
     --result-fill: var(--verdict-tint);
     --result-text: var(--verdict-ink);
-}
-
-// The row and label share one scale. Unscored attempts keep their status colour.
-:is(.submission-browser, .model-submission):has(#result-colors option[value=score]:checked) .submission-row:has(.score) {
-    --result-text: var(--color-text);
-    --warm: color-mix(in srgb, var(--result-low), var(--result-mid) min(100%, var(--score) * 2));
-    --result-fill: color-mix(in srgb, var(--warm), var(--result-high) max(0%, var(--score) * 2 - 100%));
 }

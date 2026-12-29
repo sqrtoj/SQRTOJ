@@ -277,6 +277,53 @@ for (const engine of [chromium, firefox]) {
     }
   });
 
+  test(`problem resources do not stretch beside a long statement in ${engine.name()}`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    await page.route("**/*", (route) => route.abort());
+    await page.setContent(`<!doctype html><style>${styles[0]}${resource("pages/problem.css")}</style>
+      <main id="content">
+        <div class="problem-title"><h1>Long problem statement</h1></div>
+        <div id="common-content">
+          <aside id="content-right"><div class="info-float">
+            <a class="button full" href="#submit">Submit</a>
+            <dl class="problem-limits"><div class="problem-info-entry"><dt>Points</dt><dd>100</dd></div>
+              <div class="problem-info-entry"><dt>Time</dt><dd>1 s</dd></div></dl>
+            <details class="problem-links" open><summary>Submissions and resources</summary>
+              <div class="problem-actions"><div><a href="#mine">My submissions</a></div>
+                <div><a href="#all">All submissions</a></div><div><a href="#best">Best submissions</a></div></div>
+            </details>
+            <details class="task-info" open><summary>Problem details</summary>
+              <div class="problem-info-entry"><span>Author</span><span>Contest team</span></div>
+            </details>
+          </div></aside>
+          <div id="content-left"><div class="screen">${"<p>Statement content with enough height to expose a stretched rail.</p>".repeat(70)}</div></div>
+        </div>
+      </main>`);
+    for (const [width, density] of [[1440, null], [1440, "compact"], [1440, "super-compact"], [390, null], [390, "super-compact"]]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate((density) => {
+        if (density) document.documentElement.dataset.compact = density;
+        else delete document.documentElement.dataset.compact;
+      }, density);
+      const measurements = await page.evaluate(() => {
+        const common = document.querySelector("#common-content").getBoundingClientRect();
+        const rail = document.querySelector("#content-right").getBoundingClientRect();
+        const statement = document.querySelector("#content-left").getBoundingClientRect();
+        return { common, rail, statement, overflow: document.documentElement.scrollWidth > innerWidth };
+      });
+      assert.equal(measurements.overflow, false, `${width}px ${density || "default"} overflow`);
+      if (width >= 841) {
+        assert(measurements.rail.height < measurements.statement.height / 2,
+          `${width}px ${density || "default"} rail follows its own content`);
+        assert(measurements.rail.bottom <= measurements.common.top + measurements.rail.height + 1);
+      } else {
+        assert(measurements.rail.width <= width);
+      }
+    }
+  });
+
   test(`contest totals reflow and stay visible on Tab and Shift+Tab in ${engine.name()}`, async (t) => {
     const browser = await engine.launch();
     t.after(() => browser.close());

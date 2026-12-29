@@ -87,7 +87,7 @@
                 {% endif %}
             </div>
             <div class="contest-tags">
-                {% if not contest.is_visible %}<span>{{ _('hidden') }}</span>{% endif %}
+                {% if not contest.is_visible %}<span class="contest-tag contest-visibility">{{ icon('eye-off', 16) }} {{ _('hidden') }}</span>{% endif %}
                 {% if contest.is_organization_private %}
                     {% for org in contest.organizations.all() %}
                         <a href="{{ org.get_absolute_url() }}">{{ icon('lock', 16) }} {{ org.name }}</a>
@@ -95,7 +95,7 @@
                 {% elif contest.is_private %}
                     <span>{{ icon('lock', 16) }} {{ _('private') }}</span>
                 {% endif %}
-                {% if contest.is_rated %}<span>{{ _('rated') }}</span>{% endif %}
+                {% if contest.is_rated %}<span class="contest-tag contest-rating">{{ icon('statistics', 16) }} {{ _('rated') }}</span>{% endif %}
                 {% for tag in contest.tags.all() %}
                     <a href="{{ tag.get_absolute_url() }}{% if organization %}?organization={{ organization.slug|urlencode }}{% endif %}">#{{ tag.name }}</a>
                 {% endfor %}
