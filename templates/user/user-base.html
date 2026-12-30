@@ -6,17 +6,18 @@
 {% block js_media %}{% block user_js_media %}{% endblock %}{% endblock %}
 
 {% block title_row %}
-    <header class="profile-header">
+    <header class="profile-header profile-hero">
         <span class="profile-avatar" aria-hidden="true">
             <img src="{{ gravatar(user, 128) }}" width="64" height="64" alt="">
             <span hidden>{{ (user.user.first_name or user.display_name or user.user.username)|first|upper }}</span>
         </span>
         <div class="profile-identity">
             <h1 class="{{ user.css_class }}">{{ user.display_name }}</h1>
-            {% if user.user.first_name %}<span>{{ user.user.first_name }}</span>{% endif %}
-            {% for org in user.organizations.filter(is_unlisted=False) %}
-                <a href="{{ org.get_absolute_url() }}">{{ org.name }}</a>
-            {% endfor %}
+            <div class="profile-identity-meta">
+                {% if user.user.username != user.display_name %}<span>@{{ user.user.username }}</span>{% endif %}
+                <span class="profile-rank {{ user.css_class }}">{{ rating_name(user) }}</span>
+                {% if user.display_badge %}<span class="profile-featured-badge">{{ user.display_badge.name }}</span>{% endif %}
+            </div>
         </div>
         <a class="profile-submissions" href="{{ url('all_user_submissions', user.user.username) }}">
             {{ _('View submissions') }} {{ icon('arrow', 18) }}
@@ -30,8 +31,8 @@
 {% block body %}
     <dl class="profile-stats profile-overview">
         {% if user.rating is not none %}
-            <div>
-                <dt>{{ _('Current rating') }}</dt>
+            <div class="profile-stat">
+                <dt><span class="profile-stat-icon">{{ icon('statistics', 16) }}</span>{{ _('Current rating') }}</dt>
                 <dd>{{ rating_number(user) }}</dd>
                 <dd class="stat-detail">
                     {% if rating_rank %}
@@ -43,17 +44,17 @@
                 </dd>
             </div>
         {% endif %}
-        <div>
-            <dt>{{ _('Problems solved') }}</dt>
+        <div class="profile-stat">
+            <dt><span class="profile-stat-icon">{{ icon('check', 16) }}</span>{{ _('Problems solved') }}</dt>
             <dd>{{ user.problem_count }}</dd>
         </div>
-        <div>
-            <dt>{{ _('Points') }}</dt>
+        <div class="profile-stat">
+            <dt><span class="profile-stat-icon">{{ icon('contest', 16) }}</span>{{ _('Points') }}</dt>
             <dd>{{ user.performance_points|floatformat(2) }}</dd>
             {% if not user.is_unlisted %}<dd class="stat-detail">{{ _('Rank by points') }} #{{ rank }}</dd>{% endif %}
         </div>
-        <div>
-            <dt>{{ _('Contribution') }}</dt>
+        <div class="profile-stat">
+            <dt><span class="profile-stat-icon">{{ icon('up', 16) }}</span>{{ _('Contribution') }}</dt>
             <dd>{{ user.contribution_points }}</dd>
         </div>
     </dl>

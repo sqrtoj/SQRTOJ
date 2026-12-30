@@ -2,16 +2,34 @@
 {% from "ui-icons.html" import icon %}
 
 {% block user_content %}
+    {% set public_orgs = user.organizations.filter(is_unlisted=False) %}
+    {% if public_orgs %}
+        <section class="profile-section" aria-labelledby="profile-organizations-header">
+            <header class="section-head">
+                <h2 id="profile-organizations-header" class="section-head-title">{{ _('Organizations') }}</h2>
+            </header>
+            <div class="org-chips">
+                {% for org in public_orgs %}
+                    <a class="org-chip" href="{{ org.get_absolute_url() }}">{{ org.name }} {{ icon('arrow', 14) }}</a>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
     {% if perms.judge.change_profile and user.notes %}
-        <section>
-            <h2>{{ _('Admin notes') }}</h2>
+        <section class="profile-section profile-section--admin" aria-labelledby="profile-admin-notes-header">
+            <header class="section-head">
+                <h2 id="profile-admin-notes-header" class="section-head-title">{{ _('Admin notes') }}</h2>
+            </header>
             <pre>{{ user.notes }}</pre>
         </section>
     {% endif %}
 
     {% if user.about %}
-        <section>
-            <h2>{{ _('About') }}</h2>
+        <section class="profile-section" aria-labelledby="profile-about-header">
+            <header class="section-head">
+                <h2 id="profile-about-header" class="section-head-title">{{ _('About') }}</h2>
+            </header>
             <div class="content-description">
                 {% cache 86400 'user_about' user.id MATH_ENGINE LANGUAGE_CODE %}
                     {{ user.about|markdown('self-description', MATH_ENGINE, first_heading=3)|reference|str|safe }}
@@ -32,9 +50,9 @@
             </a>
         </section>
     {% else %}
-    <section class="activity-section" aria-labelledby="submission-activity-header">
-        <header>
-            <h2 id="submission-activity-header" aria-live="polite">{{ _('Submissions') }}</h2>
+    <section class="profile-section activity-section" aria-labelledby="submission-activity-header">
+        <header class="section-head">
+            <h2 id="submission-activity-header" class="section-head-title" aria-live="polite">{{ _('Submissions') }}</h2>
             <select id="activity-period" hidden aria-label="{{ _('Date range') }}" aria-controls="submission-activity">
                 <option value="recent">{{ _('Last 12 months') }}</option>
                 {% for year in range(submission_metadata.today[0], submission_metadata.min_year - 1, -1) %}
@@ -121,8 +139,10 @@
 
 
     {% if ratings %}
-        <section>
-            <h2>{{ _('Rating history') }}</h2>
+        <section class="profile-section" aria-labelledby="profile-rating-header">
+            <header class="section-head">
+                <h2 id="profile-rating-header" class="section-head-title">{{ _('Rating history') }}</h2>
+            </header>
             <div id="rating-chart" aria-hidden="true"></div>
             <div class="rating-inspector" hidden>
                 <button type="button" class="btn-ghost" aria-label="{{ _('Previous contest') }}">{{ icon('back', 16) }}</button>
@@ -163,17 +183,21 @@
     {% endif %}
 
     {% with badges=user.badges.all() %}
-        {% if badges %}
-            <section>
-                <h2>{{ _('Badges & Awards') }}</h2>
-                <div class="profile-badges">
+        {% if badges or user.user == request.user %}
+            <section class="profile-section" aria-labelledby="profile-badges-header">
+                <header class="section-head">
+                    <h2 id="profile-badges-header" class="section-head-title">{{ _('Badges & Awards') }}</h2>
+                </header>
+                {% if badges %}<div class="badge-grid">
                     {% for badge in badges %}
-                        <figure class="profile-badge">
-                            {% if badge.full_size or badge.mini %}<img src="{{ (badge.full_size or badge.mini)|badge_image }}" alt="" loading="lazy">{% endif %}
+                        <figure class="badge-card{% if user.display_badge and badge.id == user.display_badge.id %} badge-card--featured{% endif %}">
+                            <span class="badge-card-image">
+                                {% if badge.full_size or badge.mini %}<img src="{{ (badge.full_size or badge.mini)|badge_image }}" alt="" loading="lazy">{% else %}{{ icon('contest', 20) }}{% endif %}
+                            </span>
                             <figcaption>{{ badge.name }}</figcaption>
                         </figure>
                     {% endfor %}
-                </div>
+                </div>{% else %}<p class="profile-muted">{{ _('No badges yet.') }}</p>{% endif %}
             </section>
         {% endif %}
     {% endwith %}

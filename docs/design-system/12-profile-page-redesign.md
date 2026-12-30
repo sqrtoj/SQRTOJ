@@ -107,10 +107,18 @@ layer via the existing `.rate-*` classes.
 
 ## 6. Tasks
 
-- [ ] Redesign `.user-sidebar` profile card in `user-base.html` (name + rank).
-- [ ] Add profile-card / stat-card / section / chip / badge-grid styles to
+- [x] Redesign the profile header in `user-base.html` (name, handle, rank, and
+      featured badge).
+- [x] Add profile-card / stat-card / section / chip / badge-grid styles to
       `resources/users.scss`.
-- [ ] Rework `user-about.html`: org chips, section headers, badge grid, carded
+- [x] Rework `user-about.html`: org chips, section headers, badge grid, carded
       activity + rating sections; remove inline `style=` attributes.
-- [ ] Make the rating chart line color read a themed CSS variable.
+- [x] Make the rating chart line color read a themed CSS variable.
 - [ ] Build all four themes; verify no Summer regression; deploy to test.
+
+## 7. Implementation note
+
+The profile keeps its existing server-provided activity and rating data. The
+redesign gives identity, summary metrics, organizations, badges, activity, and
+rating history a shared visual rhythm. Badge images remain lazy-loaded, and the
+rating chart still uses the linked results table as its no-script fallback.
