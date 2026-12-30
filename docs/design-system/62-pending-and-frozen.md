@@ -10,12 +10,13 @@ cell from the board or its accessible name.
 
 ## Decision
 
-- `Pending` means that judging is still in progress. It uses the warm partial
-  score token and remains the live-update state exposed through
+- `Pending` means that judging is still in progress. It uses the blue progress
+  token and remains the live-update state exposed through
   `data-submission-result`.
-- `Frozen` means that a contest result is intentionally withheld. It uses the
-  blue time-limit token, receives a `frozen` class, and exposes `Frozen` in the
-  link title and accessible text.
+- `Frozen` means that a contest result is intentionally withheld. It uses a
+  neutral lock treatment, receives a `frozen` class, and exposes `Frozen` in
+  the link title and accessible text. This keeps it separate from verdict
+  colours and from the live Pending state.
 - A frozen board shows both keys in its legend. A live board shows the Pending
   key and adds Frozen only while the freeze is active.
 - The resolver keeps Frozen as its existing public label and uses the same blue

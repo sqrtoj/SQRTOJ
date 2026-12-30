@@ -56,6 +56,24 @@ for (const engine of [chromium, firefox]) {
     }
   });
 
+  test(`separates live pending from frozen standings in ${engine.name()}`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.setContent(`<!doctype html><style>${resource("style.css")}${resource("pages/ranking.css")}</style>
+      <ul class="ranking-legend">
+        <li class="partial-score">Partial</li>
+        <li class="pending">Pending</li>
+        <li class="frozen">Frozen</li>
+      </ul>`);
+    const states = await page.locator(".ranking-legend li").evaluateAll((items) => items.map((item) => {
+      const style = getComputedStyle(item);
+      return { background: style.backgroundColor, color: style.color };
+    }));
+    assert.notDeepEqual(states[1], states[0], "Pending must not reuse the partial-score treatment");
+    assert.notDeepEqual(states[2], states[1], "Frozen must remain distinct from live Pending");
+  });
+
   test(`keep the canonical person across ranking links in ${engine.name()}`, async (t) => {
     const browser = await engine.launch();
     t.after(() => browser.close());

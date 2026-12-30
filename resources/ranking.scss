@@ -46,12 +46,16 @@
     .first-solve { background: var(--verdict-ac); color: var(--color-surface); }
     .partial-score { background: var(--verdict-partial-bg); color: var(--color-text); }
     .pending {
-        background: var(--verdict-partial-bg);
-        color: var(--verdict-partial);
+        // Pending is a live judge state. Keep it on the blue progress token so
+        // it cannot be mistaken for a yellow partial score.
+        background: var(--verdict-progress-bg);
+        color: var(--verdict-progress);
     }
     .frozen {
-        background: var(--verdict-tle-bg);
-        color: var(--verdict-tle);
+        // Frozen is a visibility state, so use a neutral lock treatment rather
+        // than a verdict colour used by a failed submission.
+        background: var(--color-surface-alt);
+        color: var(--color-text-secondary);
     }
     .solving-time { display: none; }
     .solving-time-minute { font-weight: var(--weight-semibold); }

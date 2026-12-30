@@ -29,7 +29,7 @@ not frequency estimates.
 | --- | --- | --- | --- |
 | 1 | Submissions, identify the outcome | Open a verdict with its own row tint | Read the earned score independently. Remove the score preference, including on live replacement and reload. |
 | 2 | Staff results, review a batch | Select a row | Keep the result label legible when selected. Keep change, sort and confirmation permissions. |
-| 3 | Standings, resolver and results, identify pending work | Read the blue pending cue | Preserve the freeze warning and hidden results. Save yellow for PA and keep text or a symbol with each color. |
+| 3 | Standings, resolver and results, identify pending work | Read the blue pending cue | Preserve the freeze warning and hidden results. Keep yellow for PA, use a neutral lock treatment for Frozen, and keep text or a symbol with each color. |
 | 4 | Statistics, compare the current counts | Open the pie chart | Keep exact counts and labels beside it and collapse zero categories. Use the same authorized snapshot for both views. |
 | 5 | Refresh statistics, keep a trustworthy total | Retry when stale | Keep the last valid snapshot during loading, malformed data or offline use. Clear it on access loss. Support zero, single-category and no-script views. Escape returns focus. |
 | 6 | Attempts, identify the author | Follow a full handle | Leave room for the flower and badge. Give ordinary names one line. Wrap exceptional names within their column without ellipses or a page scrollbar. |
