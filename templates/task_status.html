@@ -2,6 +2,7 @@
 
 {% set active = task_status.code in ('WORKING', 'PROGRESS') %}
 {% set known = task_status.code == 'PROGRESS' and task_status.total and task_status.total > 0 %}
+{% set task_state = 'active' if active else 'success' if task_status.code == 'SUCCESS' else 'failure' %}
 
 {% block title_row %}
     <header class="task-heading">
@@ -14,7 +15,8 @@
 {% endblock %}
 
 {% block body %}
-    <section class="task-form task-status u-stack" aria-label="{{ title }}"
+    <section class="task-form task-status u-stack" data-task-state="{{ task_state }}" aria-label="{{ title }}"
+             aria-busy="{{ 'true' if active else 'false' }}"
              data-status-url="{{ url('task_status_ajax') }}?id={{ task_id }}" data-redirect="{{ redirect }}"
              data-session="{{ _('Your session may have expired. Refresh to continue.') }}"
              data-working="{{ _('Processing') }}" data-complete="{{ _('Completed!') }}" data-failed="{{ _('Failed!') }}">

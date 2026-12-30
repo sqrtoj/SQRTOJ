@@ -23,8 +23,7 @@ const fixture = `<!doctype html><html lang="en"><a class="rejudge-all" href="?re
   <a data-remove-filter href="?problem=prime&since=start&status=PA">Remove pending</a>
   <details class="submission-stats"><summary>Statistics</summary>
     <strong id="total-submission-count">2</strong>
-    <div class="stats-chart" data-stats-chart hidden aria-hidden="true"></div>
-    <dl><div data-category="PENDING"><dt>Pending</dt><dd><span class="stats-count">2</span></dd></div></dl>
+    <dl><div data-category="PENDING" data-count="2" style="--stats-pct: 100"><dt>Pending</dt><dd><span class="stats-bar" aria-hidden="true"><span class="stats-bar-fill"></span></span><span class="stats-count">2</span></dd></div></dl>
     <div class="stats-recovery" hidden><button>Retry</button></div>
   </details>
   <section class="submission-history">
@@ -392,7 +391,9 @@ for (const engine of [chromium, firefox]) {
 
   test(`refresh statistics only when open and recover separately in ${engine.name()}`, async (t) => {
     const { page, send, tick, reads, reply, ids, state, press, toggleStats } = await openFeed(t, engine);
-    const stats = (total) => ({ scope: "initial", results: { total, categories: [{ code: "PENDING", count: 1 }] } });
+    const stats = (total, count = total) => ({
+      scope: "initial", results: { total, categories: [{ code: "PENDING", count }] },
+    });
     await send(12);
     await tick();
     await reply(snapshot());
@@ -400,13 +401,15 @@ for (const engine of [chromium, firefox]) {
     assert.deepEqual(await reads(), ["12"]);
     await toggleStats();
     assert.equal((await reads()).at(-1), "stats");
-    await reply(stats(3));
+    await reply(stats(3, 1));
     assert(await page.locator(".stats-recovery").isVisible());
     assert.equal(await state(), "");
     assert.equal(await page.locator("#total-submission-count").innerText(), "2");
     await press(".stats-recovery button");
-    await reply(stats(1));
-    assert.equal(await page.locator("#total-submission-count").innerText(), "1");
+    await reply(stats(2));
+    assert.equal(await page.locator("#total-submission-count").innerText(), "2");
+    assert.equal(await page.locator("[data-category=PENDING]").getAttribute("data-count"), "2");
+    assert.equal(await page.locator("[data-category=PENDING]").evaluate((row) => row.style.getPropertyValue("--stats-pct")), "100");
     assert.equal(await page.locator(":focus").innerText(), "Statistics");
     await send(11);
     await tick();

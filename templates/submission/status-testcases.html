@@ -45,7 +45,7 @@
 {% endmacro %}
 
 <section class="result-summary" aria-labelledby="verdict-title" data-id="{{ submission.id }}" data-viewer="{{ request.user.pk }}"
-         data-graded="{{ 1 if submission.is_graded else 0 }}" data-can-abort="{{ 1 if can_abort else 0 }}"
+         data-status="{{ submission.status }}" data-graded="{{ 1 if submission.is_graded else 0 }}" data-can-abort="{{ 1 if can_abort else 0 }}"
          data-can-rejudge="{{ 1 if can_rejudge else 0 }}" data-can-resubmit="{{ 1 if can_resubmit else 0 }}">
     <div class="verdict sub-result {{ submission.display_outcome }}">
         <h2 id="verdict-title" tabindex="-1">{{ result_icon(submission, 32) }} {{ result_name(submission) }}</h2>

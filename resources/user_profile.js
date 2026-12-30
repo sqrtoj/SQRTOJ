@@ -6,6 +6,7 @@ function initSubmissionActivity(activity, metadata) {
     const lookup = document.getElementById('activity-lookup');
     const period = document.getElementById('activity-period');
     const views = document.querySelector('.activity-views');
+    if (!section || !views) return;
     const pick = document.getElementById('activity-pick');
     const toggles = views.querySelectorAll('[data-activity-view]');
     const calendar = document.getElementById('submission-activity-display');

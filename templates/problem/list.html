@@ -91,7 +91,10 @@
     {% endif %}
     {% if problems %}
         <table id="problem-table" class="table"{% if practice %} data-practice{% endif %}{% if saved %} data-saved{% endif %} role="table"
-               aria-label="{{ _('Saved problems') if saved else _('Problems') }}">
+               aria-labelledby="problem-table-caption">
+            <caption id="problem-table-caption" class="visually-hidden">
+                {{ _('Saved problems') if saved else _('Problems') }} ({{ paginator.count }})
+            </caption>
             <thead>
                 <tr>
                     {% if request.user.is_authenticated %}{{ column('solved', _('Status'), 'solved') }}{% endif %}

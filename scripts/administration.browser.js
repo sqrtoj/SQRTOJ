@@ -23,7 +23,8 @@ async function inlinePage(engine, t, group, head = "") {
       <div class="staff-layout">
         <main id="content"><div id="content-main"><form method="post">${group}</form></div></main>
       </div>
-      <template id="inline-columns"><div class="column-scroll" hidden>
+      <template id="inline-columns"><div class="column-scroll" role="group" aria-label="Table columns" hidden>
+        <span class="column-scroll-label">More columns</span>
         <button type="button" aria-label="Previous columns"><i class="fa fa-arrow-left" aria-hidden="true"></i></button>
         <button type="button" aria-label="Next columns"><i class="fa fa-arrow-right" aria-hidden="true"></i></button>
       </div></template>
@@ -60,7 +61,7 @@ for (const engine of [chromium, firefox]) {
       <body class="staff" data-workspace>
       <header class="staff-header"><div class="staff-bar">
         <a class="staff-brand" href="/"><img width="48" height="36" alt="OJ"><span>Admin</span></a>
-        <details class="staff-menu"><summary><i class="fa fa-search"></i><span>All sections</span></summary>
+        <details class="staff-menu"><summary aria-label="All sections"><i class="fa fa-search"></i><span>All sections</span></summary>
           <div class="menu-panel">
             <div class="directory-search"><i class="fa fa-search"></i><input type="search" placeholder="Find a section"></div>
             <a href="#">Problems</a>
@@ -99,6 +100,8 @@ for (const engine of [chromium, firefox]) {
           assert(rail.x + rail.width <= main.x && rail.y >= (await bar.boundingBox()).height);
         }
         const trigger = bar.locator(".staff-menu summary");
+        assert.equal(await trigger.getAttribute("aria-label"), "All sections");
+        assert.equal(await trigger.locator("span").textContent(), "All sections");
         await trigger.press("Enter");
         assert(await bar.locator(".menu-panel").evaluate((panel) => {
           const { left, right } = panel.getBoundingClientRect();

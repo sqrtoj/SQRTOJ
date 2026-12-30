@@ -17,9 +17,14 @@
         <section class="auth-card" aria-labelledby="account-heading">
             <h1 id="account-heading">{% block account_heading %}{{ content_title or title }}{% endblock %}</h1>
             {% block account_body %}{% endblock %}
+            {% if account_action_url|default(false) %}
+                <a class="button auth-primary-action" href="{{ account_action_url }}">{{ account_action_label }}</a>
+            {% endif %}
             {% block account_links %}
                 <div class="auth-links">
-                    <a href="{{ url('auth_login') }}">{{ _('Log in') }}</a>
+                    {% if not account_action_url|default(false) or account_action_url != url('auth_login') %}
+                        <a href="{{ url('auth_login') }}">{{ _('Log in') }}</a>
+                    {% endif %}
                     {% if misc_config.discord_invite_link %}
                         <a href="{{ misc_config.discord_invite_link }}">{{ _('Account support') }} · Discord</a>
                     {% endif %}

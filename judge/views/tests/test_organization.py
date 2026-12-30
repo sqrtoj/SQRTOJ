@@ -60,6 +60,13 @@ class OrganizationJourneyTestCase(TestCase):
         self.assertContains(miss, 'Clear search')
         self.assertNotContains(miss, 'class="organization-table table"')
 
+    def test_directory_keeps_enrollment_status_inside_the_name_cell(self):
+        page = self.client.get(reverse('organization_list'), HTTP_ACCEPT_LANGUAGE='en')
+        doc = fromstring(page.content)
+        rows = doc.xpath('//table[contains(@class, "organization-table")]//tbody/tr')
+        self.assertTrue(all(row.xpath('./td[1]//small') for row in rows))
+        self.assertTrue(all(len(row.xpath('./td')) == 3 for row in rows))
+
     def test_directory_separates_memberships_and_keeps_applications_private(self):
         listing = reverse('organization_list')
         self.member.profile.organizations.add(self.other)

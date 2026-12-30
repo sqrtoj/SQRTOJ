@@ -85,6 +85,7 @@
         <span id="status" role="status" aria-atomic="true" tabindex="-1"></span>
         <button type="button" id="retry" hidden>{{ _('Try again') }}</button>
         <a id="reload" href="{{ url('contest_resolver', contest.key) }}">{{ _('Reload') }}</a>
+        <a id="final-rankings" class="resolver-exit" href="{{ url('contest_ranking', contest.key) }}" hidden>{{ _('View final rankings') }}</a>
     </div>
     <noscript>{{ _('Enable JavaScript to reveal results.') }}</noscript>
     <div class="scores" role="region" aria-labelledby="table-title" hidden>

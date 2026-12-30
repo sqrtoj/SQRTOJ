@@ -428,7 +428,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     first_page_href = None
     stats_update_interval = 60
     status_labels = {
-        'AC': 'AC + PA', 'AC_ONLY': 'AC', 'PENDING': gettext_lazy('Awaiting verdict'),
+        'AC': 'AC + PA', 'AC_ONLY': 'AC', 'PENDING': gettext_lazy('Pending'),
         'UNCLASSIFIED': gettext_lazy('Other'),
     }
 
@@ -613,14 +613,18 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         ]
 
     def get_searchable_status_codes(self):
-        hidden_codes = ['SC', 'AC']
+        hidden_codes = ['SC', 'AC', *Submission.IN_PROGRESS_GRADING_STATUS]
         if not self.request.user.is_superuser and not self.request.user.is_staff:
-            hidden_codes += ['IE', 'QU', 'P', 'G', 'D']
+            hidden_codes += ['IE', 'D']
         choices = [('AC_ONLY', _('Accepted')), ('PA', _('Partial score')), ('PENDING', self.status_labels['PENDING'])]
         if 'UNCLASSIFIED' in self.selected_statuses:
             choices.append(('UNCLASSIFIED', _('Unclassified result')))
-        choices.extend((key, value) for key, value in Submission.SEARCHABLE_STATUS
-                       if key not in hidden_codes or key in self.selected_statuses)
+        choices.extend(
+            (key, value) for key, value in Submission.SEARCHABLE_STATUS
+            if key not in hidden_codes or (
+                key in self.selected_statuses and key not in Submission.IN_PROGRESS_GRADING_STATUS
+            )
+        )
         # The menu already has a separate column for the code.
         return [(key, str(name).removesuffix(' (%s)' % ('AC' if key == 'AC_ONLY' else key))) for key, name in choices]
 
@@ -692,6 +696,13 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
                 '.', remove={('organization', self.selected_organization)},
             )
         for field, values in context['unavailable_filters'].items():
+            if not values:
+                continue
+            if field == 'status':
+                progress_values = set(values).intersection(Submission.IN_PROGRESS_GRADING_STATUS)
+                for key in sorted(progress_values):
+                    yield self.status_labels['PENDING'], _('Status'), self.filter_url('.', remove={(field, key)})
+                values = set(values).difference(progress_values)
             if values:
                 label = _('Unknown status') if field == 'status' else _('Unknown language')
                 yield label, '', self.filter_url('.', remove={(field, key) for key in values})

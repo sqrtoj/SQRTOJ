@@ -21,6 +21,17 @@
     {% endif %}
 
     {% set history = url('all_user_submissions', user.user.username) %}
+    {% if not submission_data %}
+        <section class="profile-empty-state" aria-labelledby="submission-empty-header">
+            <div>
+                <h2 id="submission-empty-header">{{ _('No submissions yet') }}</h2>
+                <p>{{ _('Submit a solution to see your activity here.') }}</p>
+            </div>
+            <a class="button" href="{{ url('problem_list') }}">
+                {{ _('Browse problems') }} {{ icon('arrow', 18) }}
+            </a>
+        </section>
+    {% else %}
     <section class="activity-section" aria-labelledby="submission-activity-header">
         <header>
             <h2 id="submission-activity-header" aria-live="polite">{{ _('Submissions') }}</h2>
@@ -106,6 +117,7 @@
             </div>
         </div>
     </section>
+    {% endif %}
 
 
     {% if ratings %}

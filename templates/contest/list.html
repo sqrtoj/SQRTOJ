@@ -20,10 +20,12 @@
     {% if request.user.is_authenticated %}
         <form action="{{ url('contest_register' if warning == 'register-warning' else 'contest_join', contest.key) }}" method="post">
             {% csrf_token %}
-            <button type="submit" class="participate-button {{ warning }}{% if secondary %} btn-secondary{% endif %}">{{ label }}</button>
+            <button type="submit" class="participate-button {{ warning }}{% if secondary %} btn-secondary{% endif %}"
+                    aria-label="{{ label }} · {{ contest.name }}">{{ label }}</button>
         </form>
     {% else %}
-        <a class="contest-login" href="{{ url('auth_login') }}?next={{ url('contest_view', contest.key)|urlencode }}">
+        <a class="contest-login" href="{{ url('auth_login') }}?next={{ url('contest_view', contest.key)|urlencode }}"
+           aria-label="{% if contest.ended %}{{ _('Log in to compete virtually') }}{% elif warning == 'register-warning' %}{{ _('Log in to register') }}{% else %}{{ _('Log in to participate') }}{% endif %} · {{ contest.name }}">
             {% if contest.ended %}{{ _('Log in to compete virtually') }}
             {% elif warning == 'register-warning' %}{{ _('Log in to register') }}
             {% else %}{{ _('Log in to participate') }}{% endif %}

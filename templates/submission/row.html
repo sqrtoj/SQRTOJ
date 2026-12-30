@@ -5,7 +5,7 @@
 {% set show_metrics = show_resources and submission.status == 'D' %}
 {% set outcome = submission.display_outcome %}
 {% set scored = submission.has_case_score %}
-{% set verdict = result_name(submission) %}
+{% set verdict = _('Pending') if submission.status in ('QU', 'P', 'G') else result_name(submission) %}
 {% set result_tag = 'a' if can_view else 'div' %}
 {% set status_url = url('submission_status', submission.id) ~ submission_query %}
 {% set returning = submission.id == return_id %}
@@ -32,7 +32,10 @@
     {% if show_problem %}
         <td class="sub-main" role="cell">
             <div class="sub-problem">
-                <a class="name" href="{{ url('problem_detail', submission.problem.code) }}">{{ problem_name }} <code>({{ submission.problem.code }})</code></a>
+                <a class="name" href="{{ url('problem_detail', submission.problem.code) }}">
+                    <span class="problem-title">{{ problem_name }}</span>
+                    <code class="problem-code">({{ submission.problem.code }})</code>
+                </a>
                 {% if not request.in_contest and not dynamic_contest_id and submission.contest_object_id %}
                     <a href="{{ url('contest_view', submission.contest_object.key) }}" class="submission-contest"
                        aria-label="{{ submission.contest_object.name }}" title="{{ submission.contest_object.name }}">

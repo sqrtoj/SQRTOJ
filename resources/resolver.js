@@ -24,6 +24,7 @@
     const remaining = document.getElementById('remaining');
     const retry = document.getElementById('retry');
     const reload = document.getElementById('reload');
+    const finalRankings = document.getElementById('final-rankings');
     const legend = main.querySelector('.legend');
     const frozenLegend = document.getElementById('frozen-legend');
     const revealed = [];
@@ -323,6 +324,7 @@
         remaining.textContent = current ? progress.max - opened : 0;
         freeze.hidden = !data.freezeMinutes || finished;
         frozenLegend.hidden = !current;
+        if (finalRankings) finalRankings.hidden = !finished || !results;
         stage.textContent = current ? initialStage : labels.final;
         cue.hidden = !current;
         if (current) {

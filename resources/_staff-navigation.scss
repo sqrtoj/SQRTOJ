@@ -219,11 +219,16 @@
     .staff-account summary { padding: 0; }
 }
 @container staff-nav (max-width: 30rem) {
-    .staff-menu summary span { display: none; }
+    // Keep the section directory discoverable on phones. The full text still
+    // fits beside the compact brand and account controls at the target width.
+    .staff-menu summary span { display: inline; font-size: var(--text-xs); }
     .staff-brand { margin-right: var(--space-1); }
 }
 @container staff-nav (max-width: 22rem) {
     .staff-brand span { display: none; }
+    // Keep the masthead on one row at extreme zoom. The accessible label and
+    // search icon remain available while the full label stays visible at 390px.
+    .staff-menu summary span { display: none; }
 }
 @supports not (container-type: inline-size) {
     .staff-bar { flex-wrap: wrap; }

@@ -47,6 +47,40 @@ wide contest standings.
 source or comparison to the original submission and applied filters.
 [Review 43](46-read-results.md) covers verdicts, the results pie, contest terms,
 long handles and the statement rail.
+[Review 44](47-account-recovery.md) covers consistent identity and return paths
+for password recovery, activation and account result screens.
+[Review 45](48-security-settings.md) covers the authenticated password and
+two-factor security surfaces, fallback paths and mobile account settings.
+[Review 46](49-submission-list.md) covers submission-list hierarchy, pending
+status language, proportional result statistics and long problem identifiers.
+[Review 47](50-contest-standings.md) covers contest standings, frozen and pending
+state comprehension, wide-board orientation, contest statistics and resolver
+recovery.
+[Review 48](51-problem-discovery.md) covers direct problem-search recovery,
+accessible result orientation and list triage.
+[Review 49](52-auth-entry.md) covers account-entry orientation, validation,
+ return paths and responsive authentication states.
+[Review 50](53-problem-editor.md) covers problem statement orientation, source
+ editor states, runtime limits, validation, recovery and responsive submission.
+[Review 51](54-submission-details.md) covers submission history, detail reports,
+ pending-state vocabulary, testcase feedback, source navigation and recovery.
+[Review 52](55-directory-profile-contests.md) covers member discovery, profile
+ activity, profile settings, contest list and calendar recovery, and unique
+ accessible names for repeated contest actions.
+[Review 53](56-admin-navigation-and-forms.md) covers administration navigation,
+ change-list table recovery, form section navigation, and safe save controls.
+[Review 54](57-profile-empty-states.md) covers the no-submission profile state and
+its direct path back to problem discovery.
+[Review 55](58-organization-directory-density.md) covers the organization directory
+status hierarchy and prevents enrollment state from reading as an unlabeled column.
+[Review 56](59-newsfeed-anchor-focus.md) covers the Newsfeed/Blogs programmatic
+anchor and keeps its focus treatment separate from interactive descendant focus.
+[Review 57](60-task-progress-recovery.md) covers task progress states, retry
+feedback and safe recovery after background work completes or fails.
+[Review 58](61-content-and-table-polish.md) covers shared empty states, the
+shop flat-page rhythm, long-table headers and long-handle behavior.
+[Review 59](62-pending-and-frozen.md) separates live judging from contest-frozen
+results in standings and the resolver.
 Earlier proposals document the evolution of the site.
 
 This directory contains the specification, requirements, technical design, and

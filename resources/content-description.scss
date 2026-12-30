@@ -58,6 +58,49 @@
 
 .flatpage-about { max-width: 76ch; }
 
+// The shop is authored as a flat page, so give its repeated sections a clear
+// product rhythm without requiring a second template or a content migration.
+.flatpage-shop {
+    max-width: var(--container-max);
+
+    .flatpage-body {
+        > div > h2 {
+            margin-top: var(--section-gap);
+            padding: var(--space-4) var(--card-pad) var(--space-2);
+            border: 1px solid var(--color-border);
+            border-bottom: 0;
+            border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+            background: var(--color-surface-alt);
+            color: var(--color-text);
+        }
+
+        > div > h2 + :is(p, ul, ol, table, blockquote) {
+            margin-top: 0;
+            padding: var(--space-4) var(--card-pad);
+            border: 1px solid var(--color-border);
+            border-top: 0;
+            background: var(--color-surface);
+        }
+
+        > div > h3 {
+            margin-top: var(--space-5);
+            color: var(--color-accent);
+        }
+
+        > div > :is(p, ul, ol, blockquote) a { font-weight: var(--weight-semibold); }
+
+        > div > table {
+            overflow: hidden;
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-lg);
+            background: var(--color-surface);
+        }
+
+        > div > table :is(th, td) { padding: var(--space-3) var(--card-pad); }
+        > div > table thead th { background: var(--color-surface-alt); }
+    }
+}
+
 .display-math {
     display: block;
     text-align: center;

@@ -127,6 +127,7 @@
 
     var table = document.getElementById('submissions-table');
     var list = table.tBodies[0];
+    var caption = table.querySelector('#submission-table-caption');
     var config = table.dataset;
     if (!config.scope || !window.event_dispatcher) return;
 
@@ -222,30 +223,13 @@
     var statsTimer, statsRequest;
     var stats = browser.querySelector('.submission-stats');
     var recovery = stats.querySelector('.stats-recovery');
-    var chart = stats.querySelector('[data-stats-chart]');
     var categories = Array.from(stats.querySelectorAll('[data-category]'));
 
-    function updateChart(values, total) {
-        if (!chart) return;
-        if (!total) {
-            chart.hidden = true;
-            chart.removeAttribute('aria-label');
-            return;
-        }
-        var cursor = 0;
-        var segments = values.map(function (count, index) {
-            var start = cursor;
-            cursor += count / total * 360;
-            var row = categories[index];
-            var color = getComputedStyle(row).getPropertyValue('--stats-color').trim() ||
-                'var(--color-border-strong)';
-            return color + ' ' + start + 'deg ' + cursor + 'deg';
-        }).filter(function (segment, index) { return values[index] > 0; });
-        chart.style.background = 'conic-gradient(' + segments.join(', ') + ')';
-        chart.hidden = false;
-        chart.setAttribute('aria-label', categories.map(function (row, index) {
-            return row.querySelector('dt').textContent.trim() + ' ' + values[index];
-        }).filter(function (_, index) { return values[index] > 0; }).join(', '));
+    function updateCaption(total) {
+        if (!caption) return;
+        if (Number.isSafeInteger(total) && total >= 0) caption.dataset.captionTotal = String(total);
+        var label = caption.dataset.captionLabel || '';
+        caption.textContent = label + ': ' + list.childElementCount + '/' + (caption.dataset.captionTotal || '0');
     }
 
     function applyStats(data) {
@@ -260,9 +244,11 @@
         stats.querySelector('dl').hidden = !data.total;
         categories.forEach(function (row, index) {
             row.hidden = !values[index];
+            row.dataset.count = String(values[index]);
+            row.style.setProperty('--stats-pct', data.total ? values[index] * 100 / data.total : 0);
             row.querySelector('.stats-count').textContent = values[index];
         });
-        updateChart(values, data.total);
+        updateCaption(data.total);
         return true;
     }
 
@@ -443,6 +429,7 @@
         table.hidden = !list.childElementCount;
         empty.hidden = !table.hidden;
         if (rejudge) rejudge.hidden = table.hidden;
+        updateCaption();
         if (returnRow) restoreReturnTarget();
     }
 

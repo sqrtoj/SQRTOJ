@@ -1,7 +1,10 @@
 {% extends "registration/account.html" %}
+{% set account_entry = true %}
+{% set account_action_url = url('registration_register') %}
+{% set account_action_label = _('Create an account') %}
 
 {% block account_heading %}{{ _('This activation link is invalid or has expired.') }}{% endblock %}
 
 {% block account_body %}
-    <a class="button" href="{{ url('registration_register') }}">{{ _('Create an account') }}</a>
+    <p class="auth-subtitle">{{ _('Request a new activation email to continue.') }}</p>
 {% endblock %}

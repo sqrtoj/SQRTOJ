@@ -1,5 +1,6 @@
 {% extends "registration/account.html" %}
 {% from "registration/fields.html" import verification_code %}
+{% set account_entry = true %}
 
 {% block account_heading %}{{ _('Two-factor authentication') }}{% endblock %}
 

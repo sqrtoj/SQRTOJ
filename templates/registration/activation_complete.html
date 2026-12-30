@@ -1,3 +1,6 @@
 {% extends "registration/account.html" %}
+{% set account_entry = true %}
+{% set account_action_url = url('auth_login') %}
+{% set account_action_label = _('Log in') %}
 
 {% block account_heading %}{{ _('Your account has been successfully activated.') }}{% endblock %}

@@ -113,16 +113,6 @@
     &:has(~ .submission-history .top-pagination-bar) { margin-bottom: var(--space-2); }
 }
 
-.stats-chart {
-    width: clamp(7rem, 30vw, 9rem);
-    aspect-ratio: 1;
-    margin: var(--space-3) auto;
-    border-radius: 50%;
-    background: var(--color-border);
-    box-shadow: inset 0 0 0 .65rem var(--color-surface);
-    outline: 1px solid var(--color-border);
-}
-
 .submission-browser {
     container: submissions / inline-size;
     summary, .row-actions > a {
@@ -277,8 +267,24 @@
         border-radius: 50%;
         background: var(--stats-color, var(--color-border-strong));
     }
+    .stats-bar {
+        display: block;
+        flex: 1 1 5rem;
+        min-width: 4rem;
+        height: .45rem;
+        overflow: hidden;
+        border-radius: var(--radius-pill);
+        background: var(--color-border);
+    }
+    .stats-bar-fill {
+        display: block;
+        width: calc(var(--stats-pct, 0) * 1%);
+        height: 100%;
+        border-radius: inherit;
+        background: var(--stats-color, var(--color-border-strong));
+    }
     dd { margin: 0; font-weight: var(--weight-bold); }
-    dd span { min-width: 3ch; text-align: right; }
+    dd .stats-count { min-width: 3ch; text-align: right; }
     .stats-recovery {
         margin-top: var(--space-2);
         color: var(--color-danger);
@@ -343,6 +349,9 @@
         &:not(:has(.sub-main)) :is(.sub-author, .language, .sub-time, .sub-memory) { width: auto; }
     }
     thead th {
+        position: sticky;
+        top: var(--sticky-inset);
+        z-index: 2;
         color: var(--color-text-secondary);
         font-weight: var(--weight-semibold);
         background: var(--color-surface-alt);
@@ -378,7 +387,10 @@
     tbody .sub-id { font: var(--weight-medium) var(--text-sm)/var(--leading-sm) var(--font-mono); }
     .sub-problem { display: flex; align-items: center; }
     .name {
-        display: block;
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 var(--space-1);
         min-width: 0;
         align-content: center;
         color: var(--color-text);
@@ -386,7 +398,9 @@
         font-weight: var(--weight-semibold);
         &:hover { color: var(--color-accent); }
     }
+    .problem-title { min-width: 0; overflow-wrap: anywhere; }
     code { font-size: var(--text-xs); color: var(--color-text-muted); font-weight: var(--weight-regular); }
+    .problem-code { flex: none; white-space: nowrap; overflow-wrap: normal; }
     .submission-contest { justify-content: center; color: var(--color-text-muted); }
     .row-actions { display: flex; justify-content: flex-end; }
     .sub-no-source { width: var(--target); line-height: var(--target); text-align: center; }

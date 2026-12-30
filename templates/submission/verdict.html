@@ -5,7 +5,9 @@
 {%- endmacro %}
 
 {% macro result_name(result) -%}
-    {%- if result.display_outcome == 'D' -%}
+    {%- if result.status in ('QU', 'P', 'G') -%}
+        {{ _('Pending') }}
+    {%- elif result.display_outcome == 'D' -%}
         {{ _('Unclassified result') }}
     {%- elif result.is_graded is defined and result.status != 'D' -%}
         {{ result.get_status_display() }}

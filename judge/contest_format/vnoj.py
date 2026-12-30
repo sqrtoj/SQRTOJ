@@ -245,7 +245,7 @@ class VNOJContestFormat(DefaultContestFormat):
                 penalty=floatformat(format_data[prefix + 'penalty']),
             ) if format_data[prefix + 'penalty'] else ''
 
-            state = (('pending ' if has_pending else '') +
+            state = (('frozen ' if has_pending else '') +
                      ('pretest-' if self.contest.run_pretests_only and contest_problem.is_pretested else '') +
                      ('first-solve ' if first_solved else '') +
                      self.best_solution_state(format_data[prefix + 'points'], contest_problem.points))
@@ -268,10 +268,13 @@ class VNOJContestFormat(DefaultContestFormat):
                     points = points + '?'
 
             return format_html(
-                '<td class="{state}"><a href="{url}"><div>{points}{penalty}{pending}</div>'
+                '<td class="{state}"><a href="{url}" title="{frozen_label}">'
+                '<span class="visually-hidden">{frozen_label}</span>'
+                '<div>{points}{penalty}{pending}</div>'
                 '<div class="solving-time">{time}</div></a></td>',
                 state=state,
                 url=url,
+                frozen_label=_('Frozen') if has_pending else '',
                 points=points,
                 penalty=penalty,
                 time=time,

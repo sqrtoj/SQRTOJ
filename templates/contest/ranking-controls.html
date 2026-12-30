@@ -5,50 +5,54 @@
      data-live="contest_{{ contest.id_secret }}" data-cache="{{ cache_timeout or 0 }}"
      {% endif %}
      {% if result_hidden or is_frozen %}data-restricted{% endif %}>
-    {% if tab != 'official_ranking' %}
-        <details class="ranking-options">
-            <summary>{{ icon('filters', 18) }} {{ _('Display options') }}<span></span></summary>
-            <div class="ranking-options-body">
-                <label><input type="checkbox" id="show-personal-info-checkbox"> {{ _('Show full name/organization') }}</label>
-                {% if not combined %}
-                    <label>
-                        <input id="show-virtual-participations-checkbox" type="checkbox"{% if show_virtual %} checked{% endif %}>
-                        {{ _('Show virtual participations') }}
-                    </label>
-                    <span role="status" data-virtual-offline hidden>{{ _('You are offline. Reconnect and try again.') }}</span>
-                    {% if not contest.ended and not is_frozen and not result_hidden %}
-                        <label><input id="show-ranking-notifications-checkbox" type="checkbox" checked> {{ _('Show notifications') }}</label>
+    <div class="ranking-board-actions">
+        {% if tab != 'official_ranking' %}
+            <details class="ranking-options">
+                <summary>{{ icon('filters', 18) }} {{ _('Display options') }}<span></span></summary>
+                <div class="ranking-options-body">
+                    <label><input type="checkbox" id="show-personal-info-checkbox"> {{ _('Show full name/organization') }}</label>
+                    {% if not combined %}
+                        <label>
+                            <input id="show-virtual-participations-checkbox" type="checkbox"{% if show_virtual %} checked{% endif %}>
+                            {{ _('Show virtual participations') }}
+                        </label>
+                        <span role="status" data-virtual-offline hidden>{{ _('You are offline. Reconnect and try again.') }}</span>
+                        {% if not contest.ended and not is_frozen and not result_hidden %}
+                            <label><input id="show-ranking-notifications-checkbox" type="checkbox" checked> {{ _('Show notifications') }}</label>
+                        {% endif %}
                     {% endif %}
-                {% endif %}
-                <fieldset hidden>
-                    <legend>{{ _('Organizations') }}</legend>
-                    <input type="search" aria-label="{{ _('Search organizations') }}" placeholder="{{ _('Search organizations') }}">
-                    <div class="ranking-organizations"></div>
-                    <p role="status" data-no-organizations hidden>{{ _('No matching organizations.') }}</p>
-                    <div class="u-cluster">
-                        <button type="button" class="button" data-apply>{{ _('Apply') }}</button>
-                        <button type="button" class="button btn-secondary" data-clear>{{ _('Clear') }}</button>
-                    </div>
-                </fieldset>
-            </div>
-        </details>
-        {% if combined or not is_ICPC_format %}
-            <button type="button" class="button btn-ghost" data-export title="{{ _('Download as CSV') }}" aria-label="{{ _('Download CSV') }}">
-                {{ icon('download', 16) }} <span>{{ _('Download CSV') }}</span><span aria-hidden="true">CSV</span>
-            </button>
+                    <fieldset hidden>
+                        <legend>{{ _('Organizations') }}</legend>
+                        <input type="search" aria-label="{{ _('Search organizations') }}" placeholder="{{ _('Search organizations') }}">
+                        <div class="ranking-organizations"></div>
+                        <p role="status" data-no-organizations hidden>{{ _('No matching organizations.') }}</p>
+                        <div class="u-cluster">
+                            <button type="button" class="button" data-apply>{{ _('Apply') }}</button>
+                            <button type="button" class="button btn-secondary" data-clear>{{ _('Clear') }}</button>
+                        </div>
+                    </fieldset>
+                </div>
+            </details>
+            {% if combined or not is_ICPC_format %}
+                <button type="button" class="button btn-ghost" data-export title="{{ _('Download as CSV') }}" aria-label="{{ _('Download CSV') }}">
+                    {{ icon('download', 16) }} <span>{{ _('Download CSV') }}</span><span aria-hidden="true">CSV</span>
+                </button>
+            {% endif %}
         {% endif %}
-    {% endif %}
-    {% if not combined and not contest.ended %}
-        <div class="ranking-connection">
-            <span role="status" hidden>{{ _('Updates paused. Showing the last available standings.') }}</span>
-            <button type="button" class="button btn-secondary" data-refresh title="{{ _('Refresh') }}" aria-label="{{ _('Refresh') }}">
-                {{ icon('refresh', 16) }} <span>{{ _('Refresh') }}</span>
-            </button>
-        </div>
-    {% endif %}
+        {% if not combined and not contest.ended %}
+            <div class="ranking-connection">
+                <span role="status" hidden>{{ _('Updates paused. Showing the last available standings.') }}</span>
+                <button type="button" class="button btn-secondary" data-refresh title="{{ _('Refresh') }}" aria-label="{{ _('Refresh') }}">
+                    {{ icon('refresh', 16) }} <span>{{ _('Refresh') }}</span>
+                </button>
+            </div>
+        {% endif %}
+    </div>
     <div class="ranking-scroll" hidden>
         <button type="button" class="button btn-ghost" data-previous aria-label="{{ _('Previous columns') }}"
                 title="{{ _('Previous columns') }}">{{ icon('back') }}</button>
+        <span class="ranking-scroll-label" role="status" aria-live="polite"
+              data-problems-label="{{ _('Problems') }}" data-of-label="{{ _('of') }}"></span>
         <input type="range" min="0" max="100" value="0" aria-label="{{ _('Scroll columns') }}" autocomplete="off">
         <button type="button" class="button btn-ghost" data-next aria-label="{{ _('Next columns') }}"
                 title="{{ _('Next columns') }}">{{ icon('arrow') }}</button>

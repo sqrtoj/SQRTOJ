@@ -24,7 +24,8 @@ const fixture = `<!doctype html><html lang="vi"><meta charset="utf-8"><style>${r
       <progress max="1" value="0"></progress>
     </div>
     <div class="message"><span id="status" tabindex="-1"></span>
-      <button id="retry" hidden>Retry</button><a id="reload" href="/">Reload</a></div>
+      <button id="retry" hidden>Retry</button><a id="reload" href="/">Reload</a>
+      <a id="final-rankings" class="resolver-exit" href="/ranking" hidden>View final rankings</a></div>
     <div class="scores" hidden><table>
       <thead><tr><th class="place">#</th><th class="participant">Name</th><th>Score</th><th>Time</th></tr></thead>
       <tbody></tbody>
@@ -128,6 +129,7 @@ for (const engine of [chromium, firefox]) {
     await page.locator("#previous:focus").waitFor();
     assert.equal(await page.locator("#freeze").isHidden(), true);
     assert.equal(await page.locator("#stage").innerText(), "Final");
+    assert(await page.locator("#final-rankings").isVisible());
     await page.keyboard.press("r");
     await waitForCount(3);
     assert.deepEqual(requests, ["GET?view=standings", "GET?view=standings&reveal=1"]);

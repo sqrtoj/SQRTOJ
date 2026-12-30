@@ -128,12 +128,14 @@
                             {{ _('Site-wide results') if site_wide_results else _('Results') }}
                             <span id="total-submission-count">{{ results.total }}</span>
                         </strong>
-                        <div class="stats-chart" data-stats-chart hidden aria-hidden="true"></div>
                         <dl{% if not results.total %} hidden{% endif %}>
                             {% for entry in results.categories %}
-                                <div data-category="{{ entry.code }}"{% if not entry.count %} hidden{% endif %}>
+                                {% set percentage = (entry.count * 100 / results.total)|round(2) if results.total else 0 %}
+                                <div data-category="{{ entry.code }}" data-count="{{ entry.count }}"
+                                     style="--stats-pct: {{ percentage }};"{% if not entry.count %} hidden{% endif %}>
                                     <dt>{{ entry.name }}</dt>
                                     <dd>
+                                        <span class="stats-bar" aria-hidden="true"><span class="stats-bar-fill"></span></span>
                                         <span class="stats-count">{{ entry.count }}</span>
                                     </dd>
                                 </div>
@@ -214,6 +216,11 @@
                     data-organization="{{ selected_organization or '' }}"
                     data-interval="{{ stats_update_interval }}"
                 {% endif %}>
+                <caption id="submission-table-caption" class="visually-hidden"
+                         data-caption-label="{{ _('Submissions') }}"
+                         data-caption-total="{{ results.total }}">
+                    {{ _('Submissions') }}: {{ submissions|length }}/{{ results.total }}
+                </caption>
                 <thead role="rowgroup">
                     <tr role="row">
                         <th scope="col" role="columnheader" class="sub-id">{{ _('ID') }}</th>

@@ -20,9 +20,9 @@ Goal: stand up the token layer and tooling without altering the current look.
 - [x] Add the two new semantic aliases `--color-accent-2` (secondary/gold accent)
       and `--color-surface-alt` (zebra/subtle panel) introduced in
       `08-autumn-theme.md`, so 03 and 08 agree. (see `03-design-tokens.md §2.2`)
-- [~] Formalize the accessible `--verdict-*-bg` / `--verdict-*-fg` values from
-      `03-design-tokens.md §2.3`. Deferred to Phase 3 (submission/status page work)
-      where `resources/status.scss` is migrated; the token slots exist now.
+- [x] Formalize the accessible `--verdict-*-bg` / `--verdict-*-fg` values from
+      `03-design-tokens.md §2.3`. `resources/_palette.scss` emits the complete
+      verdict map consumed by submissions, cases, rankings and resolver states.
 - [x] Confirm `./make_style.sh` builds both default and dark cleanly; Phase 0
       tokens were additive with no visual diff.
 - [x] Document the token workflow in this folder's README and cross-link.
@@ -147,8 +147,10 @@ Goal: finish remaining surfaces and remove legacy artifacts.
       Phase 1 via `$flat_background`); Summer keeps its classic photos.
 - [~] Accessibility: focus-visible + contrast-checked tokens applied; full manual
       AT pass still recommended per `07-accessibility.md`.
-- [~] `status`/`task_status.css`: `status.scss` verdicts done (Phase 3);
-      `task_status.css` left as a self-contained utility page.
+- [x] `status`/task progress: `status.scss` and the shared task surface use the
+      same token layer, with explicit active, success and failure recovery states.
+- [x] Standings state language: live `Pending` cells and contest `Frozen` cells
+      have separate labels, tokens, accessible text, and legend keys.
 
 Exit criteria: entire site on the system, legacy hex/backgrounds gone, a11y passes.
 
@@ -202,10 +204,10 @@ Spec: `10-modern-ui-overhaul.md`. Page-level layout redesigns beyond tokenizatio
       `#judge-status` container and `.runtime-label` data attributes are preserved
       so the 10s AJAX refresh and runtime popovers keep working; tablesorter call
       removed (cards aren't sortable).
-- [ ] 6e Shop-specific CSS-only card tiers + site-wide polish (containers on more
-      pages, consistent empty states, sticky long-table headers). Shop currently
-      gets the upgraded flatpage shell + modern tables (6a); CSS-only tier cards
-      pending (may not be achievable without a content restructure — see spec §7).
+- [x] 6e Shop-specific CSS-only section tiers + site-wide polish (consistent
+      empty states, sticky long-table headers, and long-handle truncation).
+      The shop remains Markdown-authored and gains the treatment through its
+      URL-scoped flat-page class, so no content migration is required.
 
 Exit criteria: home/auth/judges redesigned; about+shop modernized with content
 intact; both palettes + themes correct; no Summer regression.

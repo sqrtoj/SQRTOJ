@@ -53,6 +53,23 @@ button {
     -webkit-overflow-scrolling: touch;
 }
 
+// Long authoring and data tables keep their headings visible while scanning.
+// Ranking tables own their more specialised sticky behavior in users.scss.
+.h-scrollable-table[data-scrollable]:not(:has([data-rankings])) {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    scrollbar-color: var(--color-border-strong) transparent;
+
+    > table > thead {
+        position: sticky;
+        top: var(--sticky-inset);
+        z-index: 2;
+        background: var(--color-canvas);
+        box-shadow: 0 -1px var(--color-rule), 0 1px var(--color-border-strong);
+    }
+}
+
 @media (max-width: 760px) {
     .title-line-action,
     div.info-float {

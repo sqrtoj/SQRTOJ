@@ -52,7 +52,7 @@
     <nav class="settings-jump" aria-label="{{ _('Go to section') }}">
         <a href="#preferences">{{ _('Preferences') }}</a>
         {% if public_fields %}<a href="#public-profile">{{ _('Public profile') }}</a>{% endif %}
-        <a href="#account">{{ _('Account') }}</a>
+        <a href="#account">{{ _('Account security') }}</a>
         <a href="#settings-save">{{ _('Save') }}</a>
     </nav>
     <div class="profile-settings">
@@ -103,30 +103,42 @@
             <button class="settings-save" type="submit" id="settings-save">{{ _('Update profile') }}</button>
         </form>
 
-        <aside class="u-stack" aria-labelledby="account">
-            <h2 id="account" tabindex="-1">{{ _('Account') }}</h2>
-            <div class="account-links">
-                <a href="{{ url('password_change') }}">{{ _('Change your password') }}</a>
-                <a href="https://www.gravatar.com/" target="_blank" rel="noopener">{{ _('Change your avatar') }} <i class="fa fa-external-link" aria-hidden="true"></i></a>
-                {% if can_download_data %}<a href="{{ url('user_prepare_data') }}">{{ _('Download your data') }}</a>{% endif %}
-            </div>
-            <h3>{{ _('Two-factor authentication') }}</h3>
-            {% if profile.is_totp_enabled %}
-                <div class="u-cluster">
-                    <a href="{{ url('refresh_2fa') }}" class="button btn-secondary">{{ _('Refresh') }}</a>
-                    {% if require_staff_2fa and request.user.is_staff %}
-                        <p id="totp-required"{% if profile.is_webauthn_enabled %} hidden{% endif %}>{{ _('The administrators for this site require all the staff to have Two-factor Authentication enabled, so it may not be disabled at this time.') }}</p>
-                        <a id="totp-disable" href="{{ url('disable_2fa') }}" class="button btn-ghost"{% if not profile.is_webauthn_enabled %} hidden{% endif %}>{{ _('Disable') }}</a>
+        <aside class="u-stack settings-security" aria-labelledby="account">
+            <h2 id="account" tabindex="-1">{{ _('Account security') }}</h2>
+            <section class="settings-subsection" aria-labelledby="account-actions-heading">
+                <h3 id="account-actions-heading">{{ _('Account actions') }}</h3>
+                <div class="account-links">
+                    <a href="{{ url('password_change') }}">{{ _('Change your password') }}</a>
+                    <a href="https://www.gravatar.com/" target="_blank" rel="noopener">{{ _('Change your avatar') }} <i class="fa fa-external-link" aria-hidden="true"></i></a>
+                    {% if can_download_data %}<a href="{{ url('user_prepare_data') }}">{{ _('Download your data') }}</a>{% endif %}
+                </div>
+            </section>
+            <section class="settings-subsection" aria-labelledby="two-factor-heading">
+                <h3 id="two-factor-heading">{{ _('Two-factor authentication') }}</h3>
+                <div class="settings-security-summary" role="status">
+                    {% if profile.is_totp_enabled or profile.is_webauthn_enabled %}
+                        {{ _('Two-factor authentication is enabled.') }}
                     {% else %}
-                        <a href="{{ url('disable_2fa') }}" class="button btn-ghost">{{ _('Disable') }}</a>
+                        {{ _('Two-factor authentication is not enabled.') }}
                     {% endif %}
                 </div>
-            {% else %}
-                <a href="{{ url('enable_2fa') }}" class="button btn-secondary">{{ _('Enable') }}</a>
-            {% endif %}
+                <div class="u-cluster settings-security-actions">
+                    {% if profile.is_totp_enabled %}
+                        <a href="{{ url('refresh_2fa') }}" class="button btn-secondary">{{ _('Refresh') }}</a>
+                        {% if require_staff_2fa and request.user.is_staff %}
+                            <p id="totp-required"{% if profile.is_webauthn_enabled %} hidden{% endif %}>{{ _('The administrators for this site require all the staff to have Two-factor Authentication enabled, so it may not be disabled at this time.') }}</p>
+                            <a id="totp-disable" href="{{ url('disable_2fa') }}" class="button btn-ghost"{% if not profile.is_webauthn_enabled %} hidden{% endif %}>{{ _('Disable') }}</a>
+                        {% else %}
+                            <a href="{{ url('disable_2fa') }}" class="button btn-ghost">{{ _('Disable') }}</a>
+                        {% endif %}
+                    {% else %}
+                        <a href="{{ url('enable_2fa') }}" class="button btn-secondary">{{ _('Enable') }}</a>
+                    {% endif %}
+                </div>
+            </section>
             {% if HAS_WEBAUTHN or profile.is_totp_enabled or profile.is_webauthn_enabled %}
-                <section id="scratch-tools" class="u-stack"{% if not (profile.is_totp_enabled or profile.is_webauthn_enabled) %} hidden{% endif %}>
-                    <h3>{{ _('Scratch codes') }}</h3>
+                <section id="scratch-tools" class="u-stack settings-subsection" aria-labelledby="scratch-heading"{% if not (profile.is_totp_enabled or profile.is_webauthn_enabled) %} hidden{% endif %}>
+                    <h3 id="scratch-heading">{{ _('Scratch codes') }}</h3>
                     <div class="u-cluster">
                         <button id="generate-scratch-codes-button" type="button" data-url="{{ url('generate_scratch_codes') }}"
                                 data-confirm="{{ _('Are you sure you want to generate or regenerate a new set of scratch codes?') }} {{ _('This will invalidate any previous scratch codes you have.') }} {{ _('You will not be able to view your scratch codes after you leave this page!') }}"
@@ -148,19 +160,21 @@
                 </section>
             {% endif %}
             {% if HAS_WEBAUTHN %}
-                <h3>{{ _('Security keys') }}</h3>
-                <div id="security-keys" class="u-stack">
-                    <div id="key-list" class="u-stack">{% include "user/security-keys.html" %}</div>
-                    <form class="inline-search" method="post" id="key-form" hidden data-url="{{ url('webauthn_attest') }}">
-                        <label class="visually-hidden" for="new-webauthn-name">{{ _('Enter a name for this key') }}</label>
-                        <input id="new-webauthn-name" type="text" autocomplete="off" maxlength="100" required
-                               placeholder="{{ _('Enter a name for this key') }}">
-                        <button type="submit" id="new-webauthn" class="btn-secondary">{{ _('Add') }}</button>
-                        <button type="button" id="key-cancel" class="btn-ghost" hidden>{{ _('Cancel') }}</button>
-                    </form>
-                    <p id="key-feedback" role="status" hidden></p>
-                    <a class="button btn-ghost" id="key-refresh" href="{{ url('user_edit_profile') }}#account" hidden>{{ _('Refresh') }}</a>
-                </div>
+                <section class="settings-subsection" aria-labelledby="security-keys-heading">
+                    <h3 id="security-keys-heading">{{ _('Security keys') }}</h3>
+                    <div id="security-keys" class="u-stack">
+                        <div id="key-list" class="u-stack">{% include "user/security-keys.html" %}</div>
+                        <form class="inline-search" method="post" id="key-form" hidden data-url="{{ url('webauthn_attest') }}">
+                            <label class="visually-hidden" for="new-webauthn-name">{{ _('Enter a name for this key') }}</label>
+                            <input id="new-webauthn-name" type="text" autocomplete="off" maxlength="100" required
+                                   placeholder="{{ _('Enter a name for this key') }}">
+                            <button type="submit" id="new-webauthn" class="btn-secondary">{{ _('Add') }}</button>
+                            <button type="button" id="key-cancel" class="btn-ghost" hidden>{{ _('Cancel') }}</button>
+                        </form>
+                        <p id="key-feedback" role="status" hidden></p>
+                        <a class="button btn-ghost" id="key-refresh" href="{{ url('user_edit_profile') }}#account" hidden>{{ _('Refresh') }}</a>
+                    </div>
+                </section>
             {% endif %}
             {% if HAS_WEBAUTHN or profile.is_totp_enabled or profile.is_webauthn_enabled %}
                 <noscript>{{ _('Enable JavaScript to manage security keys and scratch codes.') }}</noscript>

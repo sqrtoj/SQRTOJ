@@ -175,6 +175,22 @@ class PersonalPracticeTests(TestCase):
         query = parse_qs(urlparse(page.context_data['saved_filter_url']).query)
         self.assertEqual(query, {'order': ['-points'], 'saved': ['1'], 'show_types': ['1'], 'hide_solved': ['1']})
 
+    def test_plain_search_has_direct_clear_action_and_accessible_table_orientation(self):
+        page = self.client.get(self.index, {'search': 'range'})
+        document = fromstring(page.content)
+        clear, = document.xpath('//button[@name="remove" and @value="search"]')
+        self.assertEqual(clear.get('aria-label'), 'Clear search')
+        self.assertEqual(document.get_element_by_id('problem-table').get('aria-labelledby'), 'problem-table-caption')
+        self.assertIn('Problems (2)', document.get_element_by_id('problem-table-caption').text_content())
+        self.assertContains(page, 'role="status" aria-live="polite"')
+        filtered = self.client.post(self.index, {'filter_form': '1', 'search': 'range', 'remove': 'search'})
+        self.assertRedirects(filtered, self.index)
+
+    def test_clear_search_stays_in_summary_when_other_filters_are_active(self):
+        page = fromstring(self.client.get(self.index, {'search': 'range', 'category': 999}).content)
+        self.assertFalse(page.xpath('//div[contains(@class, "query-bar")]//button[@value="search"]'))
+        self.assertTrue(page.xpath('//div[contains(@class, "applied-filters")]//button[@value="search"]'))
+
     def test_leaving_saved_uses_the_rendered_preferences_even_after_another_tab_changes_them(self):
         self.change(save='range1')
         self.attempt(result='AC', case_points=100)

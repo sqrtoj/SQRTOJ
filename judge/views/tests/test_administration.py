@@ -212,6 +212,14 @@ class StaffWorkspaceTests(TestCase):
                 self.assertLessEqual(len(doc.xpath('//*[@id="action-toggle"]')), 1)
                 self.assertLessEqual(len(doc.xpath('//select[@name="action"]')), 1)
 
+    def test_change_lists_label_the_local_column_navigation(self):
+        page = self.client.get(self.problems)
+        self.assertContains(page, 'class="column-scroll"')
+        self.assertContains(page, 'role="group"')
+        self.assertContains(page, 'aria-label="Table columns"')
+        self.assertContains(page, 'class="column-scroll-label"')
+        self.assertContains(page, 'More columns')
+
     def test_filters_back_link_and_related_popup(self):
         page = fromstring(self.client.get(self.problems, {'q': 'routes'}).content)
         link = page.xpath('//tbody//a[starts-with(@href, $change)]/@href', change=self.change)[0]

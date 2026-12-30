@@ -100,6 +100,11 @@
     > :only-child { grid-column: 1 / -1; }
 }
 
+// The feed container is a programmatic anchor for tab changes, not an
+// interactive control. Its focus should move the viewport without outlining
+// the entire feed. Interactive descendants keep the global focus treatment.
+#blog-container:focus-visible { outline: 0 !important; }
+
 .home-panel {
     min-width: 0;
     > p { margin-block: var(--space-5); color: var(--color-text-secondary); }

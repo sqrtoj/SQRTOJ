@@ -92,6 +92,9 @@ class SubmissionFlowTestCase(TestCase):
         self.assertFalse(page.xpath('//script[contains(@src, "/source-pattern-worker.js")]'))
         for doc in (page, overlay):
             tools, = doc.xpath('.//div[@class="source-tools"]')
+            source_label, = tools.xpath('.//label[@class="source-label"]')
+            self.assertEqual(source_label.get('for'), 'id_source')
+            self.assertEqual(source_label.text_content().strip(), 'Source code')
             trigger, = tools.xpath('.//button[@data-find and @hidden and @aria-label]')
             search = tools.get_element_by_id(trigger.get('aria-controls'))
             self.assertIn('hidden', search.attrib)
@@ -278,6 +281,21 @@ class SubmissionFlowTestCase(TestCase):
                 self.assertEqual(refresh.get('type'), 'submit')
                 self.assertEqual('hidden' in refresh.attrib, status == 'D')
                 self.assertNotContains(fragment, 'id="refresh-result"')
+
+    def test_in_progress_verdicts_share_pending_label_in_page_and_fragment(self):
+        for status in Submission.IN_PROGRESS_GRADING_STATUS:
+            with self.subTest(status=status):
+                Submission.objects.filter(pk=self.submission.pk).update(status=status, result=None)
+                for response in self.reports():
+                    doc = fromstring(response.content)
+                    verdict = doc.get_element_by_id('verdict-title').text_content().strip()
+                    self.assertEqual(verdict, 'Pending')
+                    summary, = doc.xpath('//section[@class="result-summary"]')
+                    self.assertEqual(summary.get('data-status'), status)
+                    self.assertEqual(summary.get('data-graded'), '0')
+                    self.assertNotIn('Queued', verdict)
+                    self.assertNotIn('Processing', verdict)
+                    self.assertNotIn('Grading', verdict)
 
     def report_access(self, response):
         doc = fromstring(response.content.decode())
@@ -658,6 +676,43 @@ class SubmissionHistoryTestCase(TestCase):
         self.assertCountEqual(stats.xpath('.//*[@data-category and not(@hidden)]/@data-category'), ['AC', 'WA', 'CE'])
         self.assertTrue(stats.xpath('.//*[@class="stats-recovery" and @hidden]/button[@type="button"]'))
         self.assertFalse(stats.xpath('.//*[@class="submission-disconnected"]'))
+
+    def test_submission_list_exposes_caption_bars_and_one_pending_label(self):
+        page = fromstring(self.client.get(self.history, HTTP_ACCEPT_LANGUAGE='en').content)
+        caption = page.get_element_by_id('submission-table-caption')
+        self.assertIn('Submissions:', caption.text_content())
+        results = self.client.get(self.history, {'results': ''}).json()
+        self.assertEqual(caption.get('data-caption-total'), str(results['total']))
+        stats = page.xpath('//details[@class="submission-stats"]')[0]
+        categories = results['categories']
+        self.assertEqual(len(stats.xpath('.//span[@class="stats-bar"]')), len(categories))
+        self.assertFalse(stats.xpath('.//*[@data-stats-chart]'))
+        self.assertTrue(stats.xpath('.//*[@data-category="AC"]/@style'))
+        self.assertTrue(stats.xpath('.//*[@data-category="PENDING"]//span[@class="stats-bar-fill"]'))
+
+        for status in Submission.IN_PROGRESS_GRADING_STATUS:
+            with self.subTest(status=status):
+                Submission.objects.filter(pk=self.partial.pk).update(status=status, result=None)
+                row = self.client.get(self.fragment, {'id': self.partial.pk}, HTTP_ACCEPT_LANGUAGE='en')
+                self.assertContains(row, 'data-verdict="Pending"')
+                self.assertNotContains(row, 'data-verdict="Queued"')
+                self.assertNotContains(row, 'data-verdict="Processing"')
+                self.assertNotContains(row, 'data-verdict="Grading"')
+
+    def test_staff_status_filter_uses_one_pending_choice_for_legacy_progress_states(self):
+        staff = create_user('submission_staff', is_staff=True)
+        self.client.force_login(staff)
+        page = self.client.get(self.history, {'status': 'G'}, HTTP_ACCEPT_LANGUAGE='en')
+        self.assertContains(page, 'value="PENDING"')
+        status_choices = fromstring(page.content).xpath(
+            '//div[contains(@class, "submission-choices") and @aria-label="Status"]',
+        )[0]
+        self.assertEqual(len(status_choices.xpath('.//input[@name="status" and @value="PENDING"]')), 1)
+        for status in Submission.IN_PROGRESS_GRADING_STATUS:
+            self.assertFalse(status_choices.xpath('.//input[@name="status" and @value="%s"]' % status))
+        self.assertContains(page, '<input type="hidden" name="status" value="G">', html=True)
+        self.assertContains(page, 'data-remove-filter')
+        self.assertContains(page, '>Pending<')
 
     def test_day_uses_local_midnights_and_keeps_filters_across_tabs(self):
         self.solver.profile.timezone = 'America/Toronto'
@@ -1280,11 +1335,16 @@ class SubmissionHistoryTestCase(TestCase):
         filters = {'status': ['G', 'OLD', 'WA'], 'language': ['CPP17', 'legacy', 'retired']}
         page = self.assert_history(self.history, filters, [self.partial])
         doc = fromstring(page.content)
-        self.assertTrue(doc.xpath('//input[@name="status" and @value="G" and @checked]'))
+        self.assertTrue(doc.xpath('//input[@name="status" and @value="G" and @type="hidden"]'))
+        self.assertFalse(doc.xpath('//div[contains(@class, "submission-choices") and @aria-label="Status"]'
+                                   '//input[@name="status" and @value="G"]'))
         self.assertCountEqual(doc.xpath('//form[@class="submission-filters"]//input[@type="hidden"]/@value'),
-                              ['OLD', 'legacy', 'retired'])
+                              ['G', 'OLD', 'legacy', 'retired'])
         links = doc.xpath('//a[@data-remove-filter]')
         self.assertEqual(len(links), 5)
+        pending_link, = [link for link in links if 'Status Pending' in link.text_content()]
+        self.assertEqual(parse_qs(urlparse(pending_link.get('href')).query),
+                         {'status': ['OLD', 'WA'], 'language': ['CPP17', 'legacy', 'retired']})
         for label, field, kept in [('Unknown status', 'status', ['G', 'WA']),
                                    ('Unknown language', 'language', ['CPP17'])]:
             link, = [link for link in links if label in link.text_content()]
@@ -1448,7 +1508,7 @@ class SubmissionHistoryTestCase(TestCase):
             self.assertContains(response, 'data-language="CPP17"')
             self.assertContains(response, 'data-status="G" data-result=""')
             self.assertNotContains(response, '50 / 100')
-            self.assertContains(response, 'data-verdict="Grading"')
+            self.assertContains(response, 'data-verdict="Pending"')
 
     def test_terminal_status_replaces_previous_result_in_feed_report_and_diff(self):
         self.client.force_login(self.solver)

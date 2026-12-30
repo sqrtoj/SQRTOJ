@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import pyotp
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.core import mail
 from django.core.cache import cache
@@ -120,6 +121,118 @@ class AccountFlowTestCase(TestCase):
         bound = fromstring(self.client.post(signup, {'full_name': 'Lan', 'password1': 'discard-me'}).content)
         self.assertTrue(bound.xpath('//details[@open]//input[@name="full_name" and @value="Lan"]'))
         self.assertFalse(bound.xpath('//input[@type="password" and @value]'))
+
+    def test_account_forms_expose_guarded_submit_state(self):
+        for name in ('auth_login', 'registration_register', 'password_reset'):
+            with self.subTest(name=name):
+                page = fromstring(self.client.get(reverse(name)).content)
+                forms = page.xpath('//main//form[contains(concat(" ", normalize-space(@class), " "), " auth-form ")]')
+                self.assertTrue(forms)
+                self.assertTrue(all(form.get('data-guard-submit') == '' for form in forms))
+
+        self.assertContains(self.client.get('/admin/login/'), 'id="login-form"')
+        self.assertContains(self.client.get('/admin/login/'), 'data-guard-submit')
+
+    def test_recovery_and_registration_results_keep_the_account_entry_shell(self):
+        pages = (
+            ('password_reset', {}),
+            ('password_reset_done', {}),
+            ('password_reset_complete', {}),
+            ('password_reset_confirm', {'uidb64': 'NA', 'token': 'bad'}),
+            ('registration_activate', {'activation_key': 'not-valid'}),
+            ('registration_activation_complete', {}),
+            ('registration_disallowed', {}),
+            ('registration_complete', {}),
+        )
+        for name, kwargs in pages:
+            with self.subTest(name=name):
+                page = fromstring(self.client.get(reverse(name, kwargs=kwargs)).content)
+                self.assertEqual(len(page.xpath('//main//div[contains(@class, "account-entry")]')), 1)
+                self.assertEqual(len(page.xpath('//main//img[contains(@src, "logo")]')), 1)
+                self.assertTrue(page.xpath('//main//a[contains(@href, "%s")]' % reverse('auth_login')))
+
+    def test_authenticated_security_pages_keep_the_account_entry_shell(self):
+        user = create_user('security-shell')
+        user.set_password('current-password')
+        user.save(update_fields=['password'])
+        self.client.force_login(user)
+
+        password_page = fromstring(self.client.get(reverse('password_change')).content)
+        self.assertEqual(len(password_page.xpath('//main//div[contains(@class, "account-entry")]')), 1)
+        self.assertEqual(len(password_page.xpath('//main//img[contains(@src, "logo")]')), 1)
+        self.assertEqual(password_page.xpath('//main//h1/text()'), ['Change your password'])
+        self.assertTrue(password_page.xpath('//main//form[@class="auth-form"]//button[@type="submit"]'))
+        self.assertEqual(
+            password_page.xpath('//main//a[@href=$url]/text()', url=reverse('user_edit_profile')),
+            ['Cancel'],
+        )
+
+        password_response = self.client.post(reverse('password_change'), {
+            'old_password': 'current-password',
+            'new_password1': 'new-password-123',
+            'new_password2': 'new-password-123',
+        })
+        self.assertRedirects(password_response, reverse('password_change_done'), fetch_redirect_response=False)
+        password_done = fromstring(self.client.get(reverse('password_change_done')).content)
+        self.assertEqual(password_done.xpath('//main//a[contains(@class, "auth-primary-action")]/@href'),
+                         [reverse('user_edit_profile')])
+        self.assertEqual(password_done.xpath('//main//a[contains(@class, "auth-primary-action")]/text()'),
+                         ['Return to profile settings'])
+
+        user = create_user('security-shell-2')
+        self.client.force_login(user)
+        enable_response = self.client.get(reverse('enable_2fa'))
+        self.assertEqual(enable_response.status_code, 200, enable_response.headers)
+        enable_page = fromstring(enable_response.content)
+        self.assertEqual(len(enable_page.xpath('//main//div[contains(@class, "account-entry")]')), 1)
+        self.assertEqual(len(enable_page.xpath('//main//img[contains(@src, "logo")]')), 1)
+        self.assertTrue(enable_page.xpath('//main//img[contains(@class, "totp-qr-code")]'))
+        self.assertEqual(
+            enable_page.xpath('//main//a[@href=$url]/text()', url=reverse('user_edit_profile')),
+            ['Cancel'],
+        )
+
+        user.profile.totp_key = pyotp.random_base32()
+        user.profile.is_totp_enabled = True
+        user.profile.save(update_fields=['totp_key', 'is_totp_enabled'])
+        login_page = fromstring(self.client.get(reverse('login_2fa')).content)
+        self.assertEqual(len(login_page.xpath('//main//div[contains(@class, "account-entry")]')), 1)
+        self.assertEqual(len(login_page.xpath('//main//img[contains(@src, "logo")]')), 1)
+        self.assertTrue(login_page.xpath('//main//h1[text()="Two-factor authentication"]'))
+
+    def test_profile_security_is_grouped_and_reports_two_factor_state(self):
+        user = create_user('security-groups')
+        self.client.force_login(user)
+        page = fromstring(self.client.get(reverse('user_edit_profile')).content)
+        security = page.xpath('//aside[contains(@class, "settings-security")]')[0]
+        self.assertEqual(security.xpath('./h2/text()'), ['Account security'])
+        expected_headings = ['Account actions', 'Two-factor authentication']
+        if settings.WEBAUTHN_RP_ID:
+            expected_headings.append('Security keys')
+        self.assertEqual(security.xpath('.//h3/text()'), expected_headings)
+        self.assertEqual(
+            security.xpath('.//*[contains(@class, "settings-security-summary")]/text()')[0].strip(),
+            'Two-factor authentication is not enabled.',
+        )
+        self.assertEqual(security.xpath('.//a[@href=$url]/text()', url=reverse('enable_2fa')), ['Enable'])
+        self.assertFalse(security.xpath('.//a[@href=$url]/text()', url=reverse('disable_2fa')))
+
+        user.profile.totp_key = pyotp.random_base32()
+        user.profile.is_totp_enabled = True
+        user.profile.save(update_fields=['totp_key', 'is_totp_enabled'])
+        session = self.client.session
+        session['2fa_passed'] = True
+        session.save()
+        enabled_response = self.client.get(reverse('user_edit_profile'))
+        self.assertEqual(enabled_response.status_code, 200, enabled_response.headers)
+        enabled_page = fromstring(enabled_response.content)
+        enabled_security = enabled_page.xpath('//aside[contains(@class, "settings-security")]')[0]
+        self.assertEqual(
+            enabled_security.xpath('.//*[contains(@class, "settings-security-summary")]/text()')[0].strip(),
+            'Two-factor authentication is enabled.',
+        )
+        self.assertEqual(enabled_security.xpath('.//a[@href=$url]/text()', url=reverse('refresh_2fa')), ['Refresh'])
+        self.assertEqual(enabled_security.xpath('.//a[@href=$url]/text()', url=reverse('disable_2fa')), ['Disable'])
 
     def test_activation_links_use_the_site_and_configured_scheme_without_remote_images(self):
         key = 'sample-key'

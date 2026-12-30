@@ -6694,6 +6694,14 @@ msgstr "Các cột trước"
 msgid "Next columns"
 msgstr "Các cột tiếp theo"
 
+#: templates/admin/column_scroll.html
+msgid "Table columns"
+msgstr "Các cột trong bảng"
+
+#: templates/admin/column_scroll.html
+msgid "More columns"
+msgstr "Thêm cột"
+
 #: templates/admin/csrf_failure.html:6
 msgid "Back to administration"
 msgstr "Về trang quản trị"
@@ -9858,6 +9866,10 @@ msgstr "Liên kết kích hoạt không hợp lệ hoặc đã hết hạn."
 msgid "Create an account"
 msgstr "Tạo tài khoản"
 
+#: templates/registration/activate.html:9
+msgid "Request a new activation email to continue."
+msgstr "Yêu cầu email kích hoạt mới để tiếp tục."
+
 #: templates/registration/activation_complete.html:3
 msgid "Your account has been successfully activated."
 msgstr "Tài khoản của bạn đã được kích hoạt thành công."
@@ -9927,6 +9939,10 @@ msgstr "Chưa có tài khoản?"
 msgid "Browse problems"
 msgstr "Xem danh sách bài tập"
 
+#: templates/registration/logout.html:7
+msgid "You are signed out. Browse the problem archive or sign in again."
+msgstr "Bạn đã đăng xuất. Hãy xem kho bài tập hoặc đăng nhập lại."
+
 #: templates/registration/oauth.html:3
 msgid "or"
 msgstr "hoặc"
@@ -9990,6 +10006,10 @@ msgstr "Đặt lại mật khẩu"
 #: templates/registration/password_reset_confirm.html:14
 msgid "Request a new link"
 msgstr "Yêu cầu liên kết mới"
+
+#: templates/registration/password_reset_confirm.html:19
+msgid "This link can no longer be used. Request a fresh link to continue."
+msgstr "Liên kết này không còn sử dụng được. Hãy yêu cầu liên kết mới để tiếp tục."
 
 #: templates/registration/password_reset_done.html:4
 msgid ""
@@ -10192,6 +10212,22 @@ msgstr "Tạo mới xác thực 2 yếu tố"
 #: templates/user/edit-profile.html:113
 msgid "Two-factor authentication"
 msgstr "Xác thực hai yếu tố"
+
+#: templates/user/edit-profile.html:109
+msgid "Account actions"
+msgstr "Thao tác tài khoản"
+
+#: templates/user/edit-profile.html:55 templates/user/edit-profile.html:107
+msgid "Account security"
+msgstr "Bảo mật tài khoản"
+
+#: templates/user/edit-profile.html:116
+msgid "Two-factor authentication is enabled."
+msgstr "Xác thực hai yếu tố đang được bật."
+
+#: templates/user/edit-profile.html:118
+msgid "Two-factor authentication is not enabled."
+msgstr "Xác thực hai yếu tố chưa được bật."
 
 #: templates/registration/two_factor_auth.html:13
 #: templates/user/edit-profile.html:22
@@ -11342,6 +11378,12 @@ msgstr "Hạng theo rating"
 #: templates/user/user-base.html:47
 msgid "Problems solved"
 msgstr "Bài đã giải"
+
+msgid "No submissions yet"
+msgstr "Chưa có bài nộp"
+
+msgid "Submit a solution to see your activity here."
+msgstr "Nộp một lời giải để xem hoạt động của bạn tại đây."
 
 #: templates/user/user-base.html:53
 msgid "Rank by points"
@@ -12860,6 +12902,10 @@ msgstr "Công cụ hiển thị công thức toán:"
 msgid "Two-factor authentication is enabled:"
 msgstr "Xác thực hai yếu tố (2FA) đang được bật:"
 
+#: templates/registration/password_change_done.html:4
+msgid "Return to profile settings"
+msgstr "Quay lại cài đặt hồ sơ"
+
 #: templates/user/edit-profile.html:401
 msgid "Scratch codes:"
 msgstr "Mã dự phòng (Scratch codes):"
@@ -13386,3 +13432,16 @@ msgstr "Bản tin Cập Nhật"
 
 #~ msgid "Maximum single-case runtime:"
 #~ msgstr "Thời gian chạy test lâu nhất:"
+
+#: templates/contest/ranking.html:54
+msgid "Frozen standings"
+msgstr "Bảng xếp hạng đang đóng băng"
+
+#, python-format
+#: templates/contest/ranking.html:55
+msgid "Results from the last %(minutes)s min are hidden until the contest ends."
+msgstr "Kết quả trong %(minutes)s phút cuối đang bị ẩn cho đến khi cuộc thi kết thúc."
+
+#: templates/contest/resolver.html:88
+msgid "View final rankings"
+msgstr "Xem bảng xếp hạng cuối cùng"

@@ -6604,6 +6604,14 @@ msgstr ""
 msgid "Next columns"
 msgstr ""
 
+#: templates/admin/column_scroll.html
+msgid "Table columns"
+msgstr ""
+
+#: templates/admin/column_scroll.html
+msgid "More columns"
+msgstr ""
+
 #: templates/admin/csrf_failure.html:6
 msgid "Back to administration"
 msgstr ""
@@ -11172,6 +11180,12 @@ msgstr ""
 
 #: templates/user/user-base.html:47
 msgid "Problems solved"
+msgstr ""
+
+msgid "No submissions yet"
+msgstr ""
+
+msgid "Submit a solution to see your activity here."
 msgstr ""
 
 #: templates/user/user-base.html:53

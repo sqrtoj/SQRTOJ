@@ -20,12 +20,13 @@
 
 {% block ranking_controls %}
     {% include "contest/ranking-controls.html" %}
-    {% if is_ICPC_format and tab != 'official_ranking' %}
+    {% if tab != 'official_ranking' %}
         <ul class="ranking-legend" aria-label="{{ _('Cell colours') }}">
-            <li class="first-solve"><i class="fa fa-star" aria-hidden="true"></i> {{ _('Solved first') }}</li>
+            {% if is_ICPC_format %}<li class="first-solve"><i class="fa fa-star" aria-hidden="true"></i> {{ _('Solved first') }}</li>{% endif %}
             <li class="full-score"><i class="fa fa-check" aria-hidden="true"></i> {{ _('Solved') }}</li>
             <li class="failed-score"><i class="fa fa-times" aria-hidden="true"></i> {{ _('Wrong') }}</li>
             <li class="pending"><i class="fa fa-question" aria-hidden="true"></i> {{ _('Pending') }}</li>
+            {% if is_frozen %}<li class="frozen"><i class="fa fa-lock" aria-hidden="true"></i> {{ _('Frozen') }}</li>{% endif %}
             <li>{{ _('Untried') }}</li>
         </ul>
     {% endif %}
@@ -50,15 +51,18 @@
         {% endif %}
     </p></div>
     {% endif %}
-    <p class="ranking-notice" data-frozen-warning{% if not is_frozen %} hidden{% endif %}>
+    <div class="ranking-state-notice is-frozen" data-frozen-warning role="status"{% if not is_frozen %} hidden{% endif %}>
         <i class="fa fa-lock" aria-hidden="true"></i>
-        {{ _('Frozen · Results from the last %(minutes)s min are hidden.', minutes=contest.frozen_last_minutes) }}
-    </p>
+        <div>
+            <strong>{{ _('Frozen standings') }}</strong>
+            <span>{{ _('Results from the last %(minutes)s min are hidden until the contest ends.', minutes=contest.frozen_last_minutes) }}</span>
+        </div>
+    </div>
     {% if not contest.ended and cache_timeout %}
-        <p class="ranking-notice">
+        <div class="ranking-state-notice">
             <i class="fa fa-clock-o" aria-hidden="true"></i>
-            {{ _('Standings may be up to %(seconds)s s behind.', seconds=cache_timeout) }}
-        </p>
+            <div><span>{{ _('Standings may be up to %(seconds)s s behind.', seconds=cache_timeout) }}</span></div>
+        </div>
     {% endif %}
     {{ super() }}
 {% endblock %}

@@ -162,6 +162,8 @@ class TaskStatusTests(TestCase):
         self.assertContains(page, '5 / 16')
         self.assertContains(page, 'data-redirect=""')
         self.assertContains(page, 'id="task-refresh"')
+        self.assertContains(page, 'data-task-state="active"')
+        self.assertContains(page, 'aria-busy="true"')
         self.assertNotContains(page, 'task_status.css')
 
     @patch('judge.views.tasks.AsyncResult')
@@ -173,6 +175,16 @@ class TaskStatusTests(TestCase):
         self.assertContains(page, 'An error occurred while running the task.')
         self.assertNotContains(page, 'Internal exception')
         self.assertNotContains(page, 'task-status.js')
+        self.assertContains(page, 'data-task-state="failure"')
+        self.assertContains(page, 'aria-busy="false"')
         self.assertContains(page, reverse('problem_manage_submissions', args=['test']))
         task.return_value.state = 'REVOKED'
         self.assertContains(self.client.get(self.url), 'This task was cancelled.')
+
+    @patch('judge.views.tasks.AsyncResult')
+    def test_success_has_a_stable_completion_state(self, task):
+        task.return_value.state = 'SUCCESS'
+        page = self.client.get(self.url)
+        self.assertContains(page, 'data-task-state="success"')
+        self.assertContains(page, 'aria-busy="false"')
+        self.assertNotContains(page, 'id="task-refresh"')

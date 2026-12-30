@@ -24,6 +24,10 @@
                    {% if search_error %}aria-invalid="true" aria-describedby="search-error"{% endif %}>
         </label>
         <button type="submit">{{ _('Search') }}</button>
+        {% if search_query and not (advanced_count or selected_progress or saved) %}
+            <button type="submit" name="remove" value="search" class="btn-ghost search-clear" formnovalidate
+                    aria-label="{{ _('Clear search') }}" title="{{ _('Clear search') }}">{{ icon('close', 18) }}</button>
+        {% endif %}
         {% if request.resolver_match.url_name == 'problem_list' %}
             <button type="submit" name="random" class="btn-ghost" title="{{ _('Random') }}">{{ icon('shuffle', 18) }}<span>{{ _('Random') }}</span></button>
         {% endif %}
@@ -115,7 +119,9 @@
             {% endif %}
         </div>
     </details>
-    <span class="problem-results"><span>{{ _('Problems') }} (<span id="problem-count">{{ paginator.count }}</span>)</span></span>
+    <span class="problem-results" role="status" aria-live="polite" aria-atomic="true">
+        <span>{{ _('Problems') }} (<span id="problem-count">{{ paginator.count }}</span>)</span>
+    </span>
     {% if advanced_count or (search_query and (problems or search_error or selected_progress or saved)) %}
         <div class="applied-filters" role="group" aria-label="{{ _('Applied filters') }}">
             {% if search_query and (advanced_count or selected_progress or saved) %}

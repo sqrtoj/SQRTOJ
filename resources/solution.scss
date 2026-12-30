@@ -423,7 +423,17 @@ html:has(.solution-statement [data-sample] :target) {
         .source-strip:has(.source-actions:not([hidden])) {
             padding: 0;
             gap: 0;
-            .source-label { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+            .source-label {
+                position: static;
+                clip-path: none;
+                width: auto;
+                height: auto;
+                overflow: visible;
+                flex: 1 1 auto;
+                padding-inline: var(--space-3);
+                color: var(--color-text);
+                font-weight: var(--weight-semibold);
+            }
         }
         .source-panel { gap: var(--space-2); }
         .file-label { grid-area: 2 / 2; min-height: calc(var(--target) + 2px); }

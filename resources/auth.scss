@@ -30,6 +30,17 @@
         min-height: var(--space-7);
         margin-top: var(--space-2);
     }
+    .auth-form[data-posting] button[type=submit] { cursor: progress; }
+    .auth-primary-action {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        min-height: var(--space-7);
+        margin-top: var(--space-4);
+        font: var(--weight-semibold) var(--text-md)/var(--leading-base) var(--font-display);
+        text-decoration: none;
+    }
     .alert { margin-block: var(--space-4); }
     summary, .tos-section, .auth-subtitle, ul { font-size: var(--text-sm); }
     summary {
@@ -150,7 +161,13 @@
     gap: 0 var(--space-3);
     flex-wrap: wrap;
     font-size: var(--text-sm);
-    a { display: inline-flex; align-items: center; min-height: var(--target); }
+    a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: var(--target);
+        min-height: var(--target);
+    }
 }
 
 .auth-newsletter { cursor: pointer; justify-content: flex-start; min-height: var(--target); }

@@ -174,8 +174,19 @@ progress {
 .message {
     align-items: center;
     gap: var(--space-2) var(--space-4);
-    &:has(#status:empty):has(#reload[hidden]) { display: none; }
+    &:has(#status:empty):has(#reload[hidden]):has(#final-rankings[hidden]) { display: none; }
     a { color: var(--color-link); text-decoration: underline; }
+    .resolver-exit {
+        min-height: var(--target);
+        padding-inline: var(--space-3);
+        border-radius: var(--radius-sm);
+        background: var(--color-accent);
+        color: var(--color-accent-contrast);
+        font-weight: var(--weight-semibold);
+        text-decoration: none;
+        &:hover { background: var(--color-accent-hover); color: var(--color-accent-contrast); }
+        &:active { background: var(--color-accent-pressed); }
+    }
     #status:not(:empty) { padding-block: var(--space-2); }
     &.error #status { color: var(--color-danger); }
 }
@@ -263,7 +274,7 @@ tbody {
     color: var(--color-text-secondary);
     font-size: var(--text-sm);
     .fa { color: var(--color-text); }
-    .fa-question, #remaining { color: var(--verdict-progress); }
+    .fa-question, #remaining { color: var(--verdict-tle); }
     .fa-star, .fa-check { color: var(--verdict-ac); }
     .fa-times { color: var(--verdict-wa); }
     .fa-adjust { color: var(--verdict-partial); }

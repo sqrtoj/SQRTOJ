@@ -146,6 +146,11 @@
         .practice-progress ~ .problem-results { grid-row: 2; }
     }
     .query-bar [name=random] { margin-left: auto; color: var(--color-text); padding-inline: var(--space-2); }
+    .query-bar .search-clear {
+        padding-inline: var(--space-2);
+        color: var(--color-text-muted);
+        &:hover { color: var(--color-accent); }
+    }
     .query-bar, .filter-checks {
         display: flex;
         align-items: center;

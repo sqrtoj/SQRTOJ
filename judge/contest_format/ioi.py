@@ -235,7 +235,7 @@ class IOIContestFormat(LegacyIOIContestFormat):
         if has_pending and raw_points == contest_problem.points:
             has_pending = False
 
-        state = (('pending ' if has_pending else '') +
+        state = (('frozen ' if has_pending else '') +
                  ('pretest-' if self.contest.run_pretests_only and contest_problem.is_pretested else '') +
                  ('first-solve ' if first_solved else '') +
                  self.best_solution_state(raw_points, contest_problem.points))
@@ -250,10 +250,13 @@ class IOIContestFormat(LegacyIOIContestFormat):
             points = '?' if raw_points == 0 else points + '?'
 
         return format_html(
-            '<td class="{state}"><a href="{url}"><div>{points}{pending}</div>'
+            '<td class="{state}"><a href="{url}" title="{frozen_label}">'
+            '<span class="visually-hidden">{frozen_label}</span>'
+            '<div>{points}{pending}</div>'
             '<div class="solving-time">{time}</div></a></td>',
             state=state,
             url=url,
+            frozen_label=_('Frozen') if has_pending else '',
             points=points,
             pending=pending,
             time=time,

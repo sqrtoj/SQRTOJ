@@ -241,6 +241,7 @@
         var arrows = controls.querySelector('.ranking-scroll');
         var previous = arrows.querySelector('[data-previous]');
         var next = arrows.querySelector('[data-next]');
+        var scrollLabel = arrows.querySelector('.ranking-scroll-label');
         var position = arrows.querySelector('input');
         var pinned = 0;
         var navigation = document.getElementById('navigation');
@@ -264,7 +265,25 @@
             if (limit <= 1 && arrows.contains(document.activeElement)) focusRegion();
             arrows.hidden = limit <= 1;
             position.value = limit > 1 ? Math.round(region.scrollLeft * 100 / limit) : 0;
-            position.setAttribute('aria-valuetext', position.value + '%');
+            var headers = Array.from(table.querySelectorAll('thead th[data-label], thead th[data-code]'));
+            var bounds = region.getBoundingClientRect();
+            var start = bounds.left + pinned;
+            var end = bounds.right;
+            var visible = headers.filter(function (header) {
+                var rect = header.getBoundingClientRect();
+                return rect.width > 0 && rect.right > start && rect.left < end;
+            });
+            if (scrollLabel) {
+                if (visible.length && headers.length) {
+                    var first = headers.indexOf(visible[0]) + 1;
+                    var last = headers.indexOf(visible[visible.length - 1]) + 1;
+                    scrollLabel.textContent = scrollLabel.dataset.problemsLabel + ' ' + first + '–' + last + ' ' +
+                        scrollLabel.dataset.ofLabel + ' ' + headers.length;
+                } else {
+                    scrollLabel.textContent = '';
+                }
+            }
+            position.setAttribute('aria-valuetext', scrollLabel?.textContent || position.value + '%');
             previous.setAttribute('aria-disabled', String(region.scrollLeft <= 1));
             next.setAttribute('aria-disabled', String(region.scrollLeft >= limit - 1));
         }

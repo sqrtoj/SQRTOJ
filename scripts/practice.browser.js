@@ -98,6 +98,28 @@ for (const engine of [chromium, firefox]) {
     }
   });
 
+  test(`plain problem search exposes a reachable clear action in ${engine.name()}`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.setContent(`<!doctype html><style>${resource("style.css")}${resource("pages/problem.css")}</style>
+      <main id="content-body"><form id="filter-form" action="/problems/" method="post">
+        <div class="query-bar"><label class="search-input"><input type="search" name="search" value="range"></label>
+          <button type="submit">Search</button>
+          <button type="submit" name="remove" value="search" class="btn-ghost search-clear"
+                  aria-label="Clear search" title="Clear search">×</button>
+        </div><span class="problem-results" role="status" aria-live="polite">Problems (2)</span>
+        <table id="problem-table" aria-labelledby="problem-table-caption"><caption id="problem-table-caption"
+          class="visually-hidden">Problems (2)</caption><tbody><tr><td>Range sums</td></tr></tbody></table>
+      </form></main>`);
+    const clear = page.getByRole("button", { name: "Clear search", exact: true });
+    assert(await clear.isVisible());
+    const box = await clear.boundingBox();
+    assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= 390);
+    assert.equal(await page.locator(".problem-results").getAttribute("aria-live"), "polite");
+    assert.equal(await page.locator("#problem-table").getAttribute("aria-labelledby"), "problem-table-caption");
+  });
+
   test(`sample pairs preserve the original text and editor split in ${engine.name()}`, async (t) => {
     const browser = await engine.launch();
     t.after(() => browser.close());
@@ -327,5 +349,17 @@ for (const engine of [chromium, firefox]) {
         }
       }
     }
+  });
+
+  test(`an empty profile does not initialise missing activity controls in ${engine.name()}`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.setContent("<!doctype html><main><h1>No submissions yet</h1></main>");
+    await page.addScriptTag({ content: resource("user_profile.js") });
+    await page.evaluate(() => initSubmissionActivity({}, { today: [2026, 12, 29], min_year: 2026 }));
+    assert.deepEqual(errors, []);
   });
 }

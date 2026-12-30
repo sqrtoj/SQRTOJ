@@ -221,8 +221,8 @@ class ICPCContestFormat(DefaultContestFormat):
             url = reverse('contest_user_submissions',
                           args=[self.contest.key, participation.user.user.username, contest_problem.problem.code])
             if pending:
-                state = 'pending'
-                icon, label = self.pending_icon, _('Pending')
+                state = 'frozen'
+                icon, label = self.pending_icon, _('Frozen')
             elif first:
                 state = 'first-solve ' + state
                 icon, label = 'star', _('Solved first')
@@ -234,10 +234,10 @@ class ICPCContestFormat(DefaultContestFormat):
                 icon, label = 'times', _('Tried, incorrect')
             if not submissions_count:
                 return format_html(
-                    '<td class="pending"><a href="{url}" title="{label}">'
+                    '<td class="{state}"><a href="{url}" title="{label}">'
                     '<i class="fa fa-{icon}" aria-hidden="true"></i>'
                     '<span class="visually-hidden">{label}</span></a></td>',
-                    url=url, label=label, icon=icon,
+                    state=state, url=url, label=label, icon=icon,
                 )
             attempts = ngettext('%(count)d try', '%(count)d tries', submissions_count) % {'count': submissions_count}
             tries = format_html(

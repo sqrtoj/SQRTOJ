@@ -175,6 +175,8 @@ class ReadingPageTests(TestCase):
     def test_empty_flatpage_has_a_way_back(self):
         response = self.client.get(self.page('').url, HTTP_ACCEPT_LANGUAGE='en')
         self.assertContains(response, 'There is no content on this page yet.')
+        self.assertContains(response, 'class="empty-state"')
+        self.assertContains(response, 'class="button btn-secondary"')
         self.assertNotContains(response, 'class="article-index"')
 
     def test_optional_writing_guides_are_scoped_to_the_current_site(self):

@@ -463,11 +463,15 @@ $(function () {
             event.preventDefault();
             return;
         }
-        if (guarded) form.setAttribute('data-posting', '');
+        if (guarded) {
+            form.setAttribute('data-posting', '');
+            form.setAttribute('aria-busy', 'true');
+        }
         // Wait for the submitter's name and value to be included in the request.
         setTimeout(function () {
             if (event.defaultPrevented) {
                 form.removeAttribute('data-posting');
+                form.removeAttribute('aria-busy');
                 return;
             }
             $(form).find('button[type=submit], input[type=submit]').filter(':enabled')
@@ -478,7 +482,7 @@ $(function () {
     window.addEventListener('pageshow', function (event) {
         if (event.persisted) {
             $('[data-sending]:not(form)').prop('disabled', false).removeAttr('data-sending');
-            $('form[data-posting]').removeAttr('data-posting');
+            $('form[data-posting]').removeAttr('data-posting').removeAttr('aria-busy');
         }
     });
 

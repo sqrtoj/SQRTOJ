@@ -106,6 +106,25 @@ class ContestCalendarTestCase(TestCase):
 
 
 class ContestDiscoveryTests(TestCase):
+    def test_participation_actions_name_their_contest(self):
+        end = timezone.now() - timedelta(days=1)
+        contests = [
+            create_contest('past-alpha', name='Past Alpha', is_visible=True,
+                           start_time=end - timedelta(hours=2), end_time=end),
+            create_contest('past-beta', name='Past Beta', is_visible=True,
+                           start_time=end - timedelta(hours=4), end_time=end),
+        ]
+        page = fromstring(self.client.get(reverse('contest_list')).content)
+        login_labels = page.xpath('//a[contains(@class, "contest-login")]/@aria-label')
+        self.assertEqual(login_labels, [
+            'Log in to compete virtually · ' + contest.name for contest in contests
+        ])
+
+        self.client.force_login(create_user('participant'))
+        page = fromstring(self.client.get(reverse('contest_list')).content)
+        join_labels = page.xpath('//button[contains(@class, "participate-button")]/@aria-label')
+        self.assertEqual(join_labels, ['Virtual join · ' + contest.name for contest in contests])
+
     def test_club_download_does_not_change_listing_preference_or_expose_other_events(self):
         club = create_organization('club')
         member = create_user('member')
@@ -670,6 +689,7 @@ class ContestStatisticsTestCase(TestCase):
         response = self.client.get(self.url, HTTP_ACCEPT_LANGUAGE='en')
         self.assertContains(response, '0.0%')
         self.assertContains(response, 'Pending')
+        self.assertNotContains(response, 'Awaiting verdict')
         self.assertNotContains(response, 'chart.js')
         row, empty = response.context_data['problem_stats']
         self.assertEqual((row['total'], row['pending'], row['accepted'], empty['total']), (2, 1, 0, 0))

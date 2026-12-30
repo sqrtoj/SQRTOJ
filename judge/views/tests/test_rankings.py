@@ -6,10 +6,12 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import override
+from django.utils.translation import gettext, override
 from lxml.html import fromstring
 
 from judge.contest_format.icpc import ICPCContestFormat
+from judge.contest_format.ioi import IOIContestFormat
+from judge.contest_format.vnoj import VNOJContestFormat
 from judge.judgeapi import judge_submission
 from judge.models import CombinedContestRanking, Contest, ContestSubmission, Language, Submission, SubmissionSource
 from judge.models.tests.util import create_contest, create_contest_participation, create_contest_problem, \
@@ -271,7 +273,8 @@ class RankingDisplayTestCase(TestCase):
         scoring = ICPCContestFormat(self.contest, None)
         with override('en'):
             frozen = scoring.display_user_problem(self.entry, self.task, {}, frozen=True)
-            self.assertIn('Pending', frozen)
+            self.assertIn('Frozen', frozen)
+            self.assertIn('class="frozen"', frozen)
             self.assertIn('1 try', frozen)
             self.assertNotIn('solving-time', frozen)
             self.assertNotIn('3 tries', frozen)
@@ -294,6 +297,43 @@ class RankingDisplayTestCase(TestCase):
         response = self.client.get(url, {'order': '-name'})
         self.assertEqual(list(response.context_data['organizations']), [blue, amber])
         self.assertEqual(list(response.context_data['my_organizations']), [hidden])
+
+
+class FrozenFormatDisplayTests(TestCase):
+    fixtures = ['language_all.json']
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.cases = []
+        for index, format_name in enumerate(('vnoj', 'ioi16')):
+            contest = create_contest('frozen-%s' % index, format_name=format_name, is_visible=True)
+            problem = create_contest_problem(contest, 'frozen-task-%s' % index, points=100)
+            participation = create_contest_participation(contest, 'frozen-user-%s' % index)
+            participation.format_data = {
+                str(problem.pk): {
+                    'points': 50,
+                    'time': 300,
+                    'pending': 2,
+                    'frozen_points': 50,
+                    'frozen_time': 300,
+                    'penalty': 0,
+                    'frozen_penalty': 0,
+                },
+            }
+            participation.save(update_fields=['format_data'])
+            cls.cases.append((contest, problem, participation))
+
+    def test_vnoj_and_ioi_frozen_cells_are_not_live_pending_cells(self):
+        expected_formats = (VNOJContestFormat, IOIContestFormat)
+        for (contest, problem, participation), expected_format in zip(self.cases, expected_formats):
+            with self.subTest(format=contest.format_name):
+                self.assertIsInstance(contest.format, expected_format)
+                cell = contest.format.display_user_problem(participation, problem, {}, frozen=True)
+                doc = fromstring(cell)
+                self.assertIn('frozen', doc.get('class', '').split())
+                self.assertNotIn('pending', doc.get('class', '').split())
+                self.assertEqual(doc.xpath('.//a/@title'), ['Frozen'])
+                self.assertFalse(doc.xpath('.//*[@data-pending]'))
 
 
 class PendingRankingTests(TestCase):
@@ -338,14 +378,28 @@ class PendingRankingTests(TestCase):
                     page = self.client.get(self.url, HTTP_ACCEPT_LANGUAGE=lang)
                     doc = fromstring(page.content.decode())
                     legend, = doc.xpath('//ul[@class="ranking-legend"]')
-                    self.assertEqual(len(legend), 5)
+                    self.assertEqual(len(legend), 6 if frozen else 5)
                     key, = legend.xpath('./li[@class="pending"]')
                     self.assertEqual(key.text_content().strip(), pending)
                     self.assertTrue(key.xpath('./i[@class="fa fa-question"]'))
+                    frozen_key = legend.xpath('./li[@class="frozen"]')
+                    self.assertEqual(bool(frozen_key), frozen)
+                    if frozen:
+                        self.assertEqual(frozen_key[0].text_content().strip(),
+                                         'Frozen' if lang == 'en' else 'Đóng băng')
                     notice, = doc.xpath('//*[@data-frozen-warning]')
                     self.assertEqual('hidden' not in notice.attrib, frozen)
+                    if frozen:
+                        with override(lang):
+                            frozen_title = gettext('Frozen standings')
+                            frozen_description = gettext(
+                                'Results from the last %(minutes)s min are hidden until the contest ends.',
+                            ) % {'minutes': 60}
+                        self.assertIn(frozen_title, notice.text_content())
+                        self.assertIn(frozen_description, notice.text_content())
                     self.assertEqual(len(doc.xpath('//div[@class="ranking-scroll"]/input[@type="range"]'
                                                    '[@aria-label]')), 1)
+                    self.assertEqual(len(doc.xpath('//span[@class="ranking-scroll-label"][@role="status"]')), 1)
 
     def test_pending_before_scoring_and_after_completion(self):
         for status in Submission.IN_PROGRESS_GRADING_STATUS:
@@ -410,7 +464,7 @@ class PendingRankingTests(TestCase):
         cell = self.cell(raw=1)
         self.assertEqual(cell.get('data-submission-result'), 'pending')
         self.assertTrue(cell.xpath('.//i[@class="fa fa-question"]'))
-        self.assertIn('Pending', cell.text_content())
+        self.assertIn('Frozen', cell.text_content())
         self.assertNotIn('data-pending', cell.attrib)
         self.assertIn('2 tries', cell.text_content())
         self.assertNotIn('7 tries', cell.text_content())
@@ -424,8 +478,10 @@ class PendingRankingTests(TestCase):
 
         self.snapshot(100, 7, frozen_points=50, frozen_tries=0, frozen_time=305, is_frozen=True)
         cell = self.cell(raw=1)
-        self.assertIn('Pending', cell.text_content())
-        self.assertEqual(cell.xpath('.//a/@title'), ['Pending'])
+        self.assertIn('Frozen', cell.text_content())
+        self.assertEqual(cell.xpath('.//a/@title'), ['Frozen'])
+        self.assertIn('frozen', cell.classes)
+        self.assertNotIn('pending', cell.classes)
         self.assertNotIn('0 tries', cell.text_content())
         self.assertNotIn('61′', cell.text_content())
         self.assertFalse(cell.xpath('.//*[@class="pending-count"]'))
