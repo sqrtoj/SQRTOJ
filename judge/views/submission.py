@@ -1,46 +1,76 @@
 import hashlib
 import json
 import os
-from collections import namedtuple
 from itertools import groupby
 from operator import attrgetter
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.cache import cache
-from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, PermissionDenied
+from django.core.exceptions import EmptyResultSet, ImproperlyConfigured, ObjectDoesNotExist, PermissionDenied
 from django.core.files.storage import default_storage
-from django.db.models import Prefetch, Q
+from django.core.paginator import EmptyPage
+from django.db.models import F, Prefetch, Q
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseNotFound, HttpResponseRedirect, \
     JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.decorators import method_decorator
 from django.utils.functional import cached_property
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _, gettext_lazy
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import DetailView, ListView
 
-from judge.highlight_code import highlight_code
-from judge.models import Contest, Language, Organization, Problem, ProblemTranslation, Profile, Submission
+from judge.highlight_code import source_listing
+from judge.jinja2.reference import link_user
+from judge.models import Contest, Language, Problem, ProblemTranslation, Profile, Submission
 from judge.models.problem import ProblemTestcaseResultAccess, SubmissionSourceAccess
+from judge.utils.compiler import compiler_issues
 from judge.utils.infinite_paginator import InfinitePaginationMixin
 from judge.utils.lazy import memo_lazy
+from judge.utils.local_dates import local_day_bounds
 from judge.utils.problem_data import get_problem_testcases_data
-from judge.utils.problems import get_result_data, user_completed_ids, user_editable_ids, user_tester_ids
+from judge.utils.problems import get_result_data, submission_status_filter, user_completed_ids, user_tester_ids
 from judge.utils.raw_sql import join_sql_subquery, use_straight_join
+from judge.utils.submission_navigation import list_filters, list_path, return_id, return_url, submission_navigation
+from judge.utils.submission_visibility import visible_submission_list, visible_submission_organizations
 from judge.utils.views import DiggPaginatorMixin, TitleMixin, add_file_response, generic_message
+from judge.views.contests import ContestStats
+from judge.views.submission_rejudge import review_rejudge
 
 
-def submission_related(queryset):
+def submission_row_context(request):
+    """Share permission lookups across rows, including rows requested after page load."""
+    profile = request.profile if request.user.is_authenticated else None
+
+    def editor_ids():
+        return set(Problem.objects.filter(Q(authors=profile) | Q(curators=profile)).values_list('id', flat=True))
+
+    return {
+        'profile_id': profile.pk if profile else 0,
+        'completed_problem_ids': memo_lazy(lambda: user_completed_ids(profile), set) if profile else set(),
+        'editor_problem_ids': memo_lazy(editor_ids, set) if profile else set(),
+        'tester_problem_ids': memo_lazy(lambda: user_tester_ids(profile), set) if profile else set(),
+    }
+
+
+def submission_related(queryset, *, include_source_id=False):
+    if include_source_id:
+        queryset = queryset.annotate(source_id=F('source__pk'))
     return queryset.select_related('user__user', 'user__display_badge', 'problem', 'language') \
         .only('id', 'user__user__username', 'user__display_rank', 'user__rating', 'problem__name', 'problem__code',
-              'problem__is_public', 'language__short_name', 'language__key', 'language__file_only', 'date', 'time',
+              'problem__is_public', 'problem__is_organization_private',
+              'language__short_name', 'language__key', 'language__file_only', 'date', 'time',
               'memory', 'points', 'result', 'status', 'case_points', 'case_total', 'current_testcase', 'contest_object',
-              'locked_after', 'problem__submission_source_visibility_mode', 'problem__testcase_result_visibility_mode',
+              'locked_after', 'is_pretested', 'problem__submission_source_visibility_mode',
+              'problem__testcase_result_visibility_mode',
               'user__username_display_override', 'user__display_badge__name', 'user__display_badge__mini',
               'contest_object__key', 'contest_object__name', 'problem__suggester_id') \
         .prefetch_related('contest_object__authors', 'contest_object__curators')
@@ -62,16 +92,37 @@ class SubmissionMixin(object):
 
 
 class SubmissionDetailBase(LoginRequiredMixin, TitleMixin, SubmissionMixin, DetailView):
+    show_source_actions = True
+
     def get_queryset(self):
-        return super().get_queryset().select_related(
+        queryset = super().get_queryset().select_related(
             'problem', 'language', 'judged_on', 'user__user', 'user__display_badge',
         )
+        if self.show_source_actions:
+            queryset = queryset.annotate(source_id=F('source__pk'))
+        return queryset
 
     def get_object(self, queryset=None):
         submission = super(SubmissionDetailBase, self).get_object(queryset)
         if not submission.can_see_detail(self.request.user):
             raise SubmissionPermissionDenied(submission)
         return submission
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        submission = self.object
+        context.update(submission_navigation(self.request.GET, submission.pk))
+        context['can_resubmit'] = not submission.language.file_only and (
+            submission.user_id == self.request.profile.pk or self.request.user.has_perm('judge.resubmit_other')
+        )
+        if (self.show_source_actions and submission.source_id and not submission.language.file_only and
+                submission.user_id == self.request.profile.pk):
+            context['previous_id'] = Submission.objects.filter(
+                user_id=submission.user_id, problem_id=submission.problem_id,
+                contest_object_id=submission.contest_object_id, pk__lt=submission.pk,
+                language__file_only=False, source__isnull=False,
+            ).order_by('-pk').values_list('pk', flat=True).first()
+        return context
 
     def get(self, request, *args, **kwargs):
         try:
@@ -106,9 +157,7 @@ class SubmissionDetailBase(LoginRequiredMixin, TitleMixin, SubmissionMixin, Deta
             'problem': format_html('<a href="{0}">{1}</a>',
                                    reverse('problem_detail', args=[submission.problem.code]),
                                    submission.problem.translated_name(self.request.LANGUAGE_CODE)),
-            'user': format_html('<a href="{0}">{1}</a>',
-                                reverse('user_page', args=[submission.user.user.username]),
-                                submission.user.display_name),
+            'user': link_user(submission.user),
         })
 
 
@@ -116,7 +165,7 @@ class SubmissionSource(SubmissionDetailBase):
     template_name = 'submission/source.html'
 
     def get_queryset(self):
-        return super().get_queryset().select_related('source')
+        return super().get_queryset().select_related('source').filter(source__isnull=False)
 
     def get_object(self, queryset=None):
         submission = super().get_object(queryset)
@@ -127,8 +176,7 @@ class SubmissionSource(SubmissionDetailBase):
     def get_context_data(self, **kwargs):
         context = super(SubmissionSource, self).get_context_data(**kwargs)
         submission = self.object
-        context['raw_source'] = submission.source.source.rstrip('\n')
-        context['highlighted_source'] = highlight_code(submission.source.source, submission.language.pygments)
+        context.update(source_listing(submission.source.source, submission.language.pygments))
         return context
 
     def get(self, request, *args, **kwargs):
@@ -146,17 +194,18 @@ class SubmissionSource(SubmissionDetailBase):
 @require_GET
 @login_required
 def SubmissionSourceDiff(request):
-    if 'first_id' not in request.GET or 'second_id' not in request.GET:
-        raise Http404()
-
     try:
         first_id = int(request.GET['first_id'])
         second_id = int(request.GET['second_id'])
-    except ValueError:
+    except (KeyError, ValueError):
         raise Http404()
 
-    first_sub = get_object_or_404(Submission, id=first_id, language__file_only=False)
-    second_sub = get_object_or_404(Submission, id=second_id, language__file_only=False)
+    submissions = Submission.objects.filter(language__file_only=False, source__isnull=False).select_related(
+        'problem', 'language', 'contest_object', 'source',
+    ).in_bulk([first_id, second_id])
+    if first_id not in submissions or second_id not in submissions:
+        raise Http404()
+    first_sub, second_sub = submissions[first_id], submissions[second_id]
 
     if not first_sub.can_see_detail(request.user) or not second_sub.can_see_detail(request.user):
         raise PermissionDenied()
@@ -166,88 +215,47 @@ def SubmissionSourceDiff(request):
         'second': second_id,
     }
 
-    content_title = mark_safe(escape(_('Comparing submission %(first)s with %(second)s')) % {
-        'first': format_html('<a href="{0}">{1}</a>', reverse('submission_source', args=[first_id]), first_id),
-        'second': format_html('<a href="{0}">{1}</a>', reverse('submission_source', args=[second_id]), second_id),
-    })
-
     return render(request, 'submission/source-diff.html', {
+        **submission_navigation(request.GET, second_id),
         'title': title,
-        'content_title': content_title,
         'first_sub': first_sub,
         'second_sub': second_sub,
+        'identical': first_sub.source.source == second_sub.source.source,
     })
 
 
-def make_batch(batch, cases, statuses=None):
+def case_failed(case):
+    return case.status not in ('AC', 'SC', 'AB')
+
+
+def make_batch(batch, cases):
     result = {'id': batch, 'cases': cases}
-    if batch:
-        points = [case.points for case in cases if case.points is not None]
-        totals = [case.total for case in cases if case.total is not None]
-        result['points'] = min(points) if points else 0
-        result['total'] = max(totals) if totals else 0
-        result['status'] = statuses[0].status if statuses else None
-        if result['status']:
-            result['long_status'] = Submission.USER_DISPLAY_CODES.get(result['status'], '')
-            result['result_class'] = Submission.result_class_from_code(
-                result['status'], result['points'], result['total'],
-            )
+    if batch is None:
+        return result
+
+    # A short-circuited case can precede the first actual failure.
+    status = next((case.status for case in cases if case_failed(case)), None)
+    if not status:
+        status = next((case.status for case in cases if case.status != 'AC'), 'AC')
+    result['points'] = min((case.points for case in cases if case.points is not None), default=0)
+    result['total'] = max((case.total for case in cases if case.total is not None), default=0)
+    result['status'] = status
+    result['long_status'] = Submission.USER_DISPLAY_CODES.get(status, '')
+    result['result_class'] = Submission.result_class_from_code(status, result['points'], result['total'])
     return result
 
 
-TestCase = namedtuple('TestCase', 'id status batch num_combined')
-
-
-def get_statuses(batch, cases):
-    cases = [TestCase(id=case.id, status=case.status, batch=batch, num_combined=1) for case in cases]
-    if batch:
-        # Get the first non-AC case if it exists.
-        return [next((case for case in cases if case.status != 'AC'), cases[0])]
-    else:
-        return cases
-
-
-def combine_statuses(status_cases, submission):
-    ret = []
-    # If the submission is not graded and the final case is a batch,
-    # we don't actually know if it is completed or not, so just remove it.
-    if not submission.is_graded and len(status_cases) > 0 and status_cases[-1].batch is not None:
-        status_cases.pop()
-
-    for key, group in groupby(status_cases, key=attrgetter('status')):
-        group = list(group)
-        if len(group) > 10:
-            # Grab the first case's id so the user can jump to that case, and combine the rest.
-            ret.append(TestCase(id=group[0].id, status=key, batch=None, num_combined=len(group)))
-        else:
-            ret.extend(group)
-    return ret
-
-
 def group_test_cases(cases):
-    result = []
-    status = []
-    buf = []
-    last = None
-    test_case_count = 0
-    for case in cases:
-        # Don't use test_case_count = len(cases) because cases is a queryset
-        # `cases` is not a list.
-        test_case_count += 1
-        if case.batch != last and buf:
-            statuses = get_statuses(last, buf)
-            result.append(make_batch(last, buf, statuses))
-            status.extend(statuses)
-            buf = []
-        buf.append(case)
-        last = case.batch
-    if buf:
-        statuses = get_statuses(last, buf)
-        result.append(make_batch(last, buf, statuses))
-        status.extend(statuses)
-    return result, status, test_case_count
+    return [make_batch(batch, list(group)) for batch, group in groupby(cases, key=attrgetter('batch'))]
 
 
+def can_abort_submission(request, submission):
+    return request.user.has_perm('judge.abort_any_submission') or (
+        submission.rejudged_date is None and request.profile == submission.user and not request.official_contest_mode
+    )
+
+
+@method_decorator(never_cache, name='dispatch')
 class SubmissionStatus(SubmissionDetailBase):
     template_name = 'submission/status.html'
 
@@ -257,34 +265,64 @@ class SubmissionStatus(SubmissionDetailBase):
     def get_context_data(self, **kwargs):
         context = super(SubmissionStatus, self).get_context_data(**kwargs)
         submission = self.object
+        context['can_abort'] = can_abort_submission(self.request, submission)
 
-        context['batches'], statuses, test_case_count = group_test_cases(submission.test_cases.order_by('case'))
+        problem = submission.problem
+        if submission.error and submission.status in ('CE', 'D') and not submission.language.file_only:
+            issues, incomplete = compiler_issues(
+                submission.error, problem.code, submission.language.extension,
+                lambda: submission.source.source if hasattr(submission, 'source') else None,
+            )
+            context['compiler_issues'] = issues
+            context['expand_log'] = incomplete or (submission.status == 'CE' and all(item.warning for item in issues))
+        can_edit_problem = problem.is_editable_by(self.request.user)
+        can_view_cases = (self.request.user.is_superuser or can_edit_problem or
+                          problem.testcase_result_visibility_mode == ProblemTestcaseResultAccess.ALL_TEST_CASE)
+        can_view_batches = problem.testcase_result_visibility_mode == ProblemTestcaseResultAccess.ONLY_BATCH_RESULT
+        context['can_view_testcase_status'] = can_view_cases
+        context['can_view_batch_status'] = can_view_batches
+        context['can_view_test'] = can_view_cases and problem.is_testcase_accessible_by(self.request.user)
+        context['can_rejudge'] = (can_edit_problem and self.request.user.has_perm('judge.rejudge_submission') and
+                                  not submission.is_locked)
 
-        context['feedback_limit'] = min(3, test_case_count - 1)
-        # In case the submission is in an on-going contest, we don't want to show any feedback.
-        # However, this can be override by setting `submission.problem.allow_view_feedback`.
-        if submission.contest_object and not submission.contest_object.ended:
-            context['feedback_limit'] = 0
+        cases = []
+        if (can_view_cases or can_view_batches) and submission.status not in ('IE', 'CE', 'QU', 'P'):
+            queryset = submission.test_cases.order_by('case')
+            if not can_view_cases:
+                queryset = queryset.only('batch', 'status', 'points', 'total')
+            cases = list(queryset)
+        context['cases_data'] = get_problem_testcases_data(problem) if cases and context['can_view_test'] else {}
+        batches = group_test_cases(cases)
+        if not submission.is_graded and batches and batches[-1]['id'] is not None:
+            batches[-1]['not_graded'] = True
+        context['batches'] = batches if can_view_cases else [batch for batch in batches if batch['id'] is not None]
 
-        # copy from combine_statuses
-        if not submission.is_graded and len(statuses) > 0 and statuses[-1].batch is not None:
-            context['batches'][-1]['not_graded'] = True
+        # A batch may start with a short-circuited case. Its summary cannot
+        # tell us which individual cases the reader should investigate.
+        if can_view_cases and submission.status == 'D':
+            failed = [case for case in cases if case_failed(case)]
+            context['case_count'] = len(cases)
+            context['failed_case_ids'] = {case.id for case in failed}
+            context['first_failure'] = failed[0] if failed else None
 
-        context['statuses'] = combine_statuses(statuses, submission)
-        context['can_view_test'] = submission.problem.is_testcase_accessible_by(self.request.user)
-        if context['can_view_test']:
-            context['cases_data'] = get_problem_testcases_data(submission.problem)
+        # Use the same limits for rendering and for invalidating a selected live report.
+        feedback_limit = 0
+        if can_view_cases and not self.request.in_contest and (
+                not submission.contest_object or submission.contest_object.ended):
+            feedback_limit = max(0, min(3, len(cases) - 1))
+        context['feedback_limit'] = feedback_limit
+        context['can_view_feedback'] = context['can_view_test'] or self.request.user.is_superuser or \
+            can_edit_problem or problem.allow_view_feedback
+        contest_submission = submission.contest_or_none
+        context['prefix_length'] = 0
+        if contest_submission and context['can_view_test']:
+            context['prefix_length'] = contest_submission.problem.output_prefix_override or 0
+        if can_view_cases:
+            feedback = 'all' if context['can_view_feedback'] else str(feedback_limit)
+            tests = str(context['prefix_length']) if context['can_view_test'] else 'hidden'
+            context['report_access'] = 'cases:%s:%s' % (feedback, tests)
         else:
-            context['cases_data'] = {}
-
-        can_edit_problem = submission.problem.is_editable_by(self.request.user)
-        context['can_view_testcase_status'] = self.request.user.is_superuser or can_edit_problem or \
-            submission.problem.testcase_result_visibility_mode == ProblemTestcaseResultAccess.ALL_TEST_CASE
-        context['can_view_batch_status'] = submission.problem.testcase_result_visibility_mode \
-            == ProblemTestcaseResultAccess.ONLY_BATCH_RESULT
-
-        context['can_view_feedback'] = self.request.user.is_superuser or can_edit_problem or \
-            submission.problem.allow_view_feedback
+            context['report_access'] = 'batches' if can_view_batches else 'summary'
         context['time_limit'] = submission.problem.time_limit
         try:
             lang_limit = submission.problem.language_limits.get(language=submission.language)
@@ -297,6 +335,12 @@ class SubmissionStatus(SubmissionDetailBase):
 
 class SubmissionTestCaseQuery(SubmissionStatus):
     template_name = 'submission/status-testcases.html'
+    show_source_actions = False
+
+    def handle_no_permission(self):
+        if self.request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return HttpResponse(status=401)
+        return super().handle_no_permission()
 
     def get(self, request, *args, **kwargs):
         try:
@@ -319,11 +363,12 @@ class SubmissionSourceRaw(SubmissionSource):
 
 
 class SubmissionSourceDownload(SubmissionDetailBase):
+    def get_queryset(self):
+        return super().get_queryset().filter(language__file_only=True, source__isnull=False).select_related('source')
+
     def get(self, request, *args, **kwargs):
         try:
             submission = self.get_object()
-            if not submission.language.file_only:
-                return HttpResponseNotFound()
 
             problem_code = submission.problem.code
             user_id = submission.user.user.id
@@ -348,8 +393,7 @@ class SubmissionSourceDownload(SubmissionDetailBase):
 @require_POST
 def abort_submission(request, submission):
     submission = get_object_or_404(Submission, id=int(submission))
-    if (not request.user.has_perm('judge.abort_any_submission') and
-       (submission.rejudged_date is not None or request.profile != submission.user or request.official_contest_mode)):
+    if not can_abort_submission(request, submission):
         raise PermissionDenied()
     submission.abort()
     return HttpResponseRedirect(reverse('submission_status', args=(submission.id,)))
@@ -366,57 +410,33 @@ def filter_submissions_by_visible_problems(queryset, user):
     )
 
 
-def get_visible_submission_contest_ids(user):
-    """Return IDs of contests whose submissions may be shown to `user` in submission lists."""
-    now = timezone.now()
-    contests = Contest.get_visible_contests(user)
-
-    non_editor_filter = (
-        ~Q(scoreboard_visibility=Contest.SCOREBOARD_HIDDEN) & (
-            Q(end_time__lt=now) |
-            Q(scoreboard_visibility=Contest.SCOREBOARD_VISIBLE, show_submission_list=True, start_time__lte=now)
-        )
-    )
-    if user.is_authenticated:
-        editor_ids = set(
-            Contest.objects.filter(Q(authors=user.profile) | Q(curators=user.profile)).values_list('id', flat=True),
-        )
-        scoreboard_viewer_filter = (
-            Q(view_contest_scoreboard=user.profile) &
-            (Q(end_time__lt=now) | Q(show_submission_list=True, start_time__lte=now))
-        )
-        candidate_contests = contests.filter(non_editor_filter | scoreboard_viewer_filter | Q(id__in=editor_ids))
-    else:
-        editor_ids = set()
-        candidate_contests = contests.filter(non_editor_filter)
-
-    visible_ids = []
-    for contest in candidate_contests.only('id', 'end_time', 'frozen_last_minutes', 'format_name', 'format_config'):
-        if contest.id in editor_ids or not contest.is_frozen:
-            visible_ids.append(contest.id)
-    return visible_ids
-
-
-def _get_visible_problem_filter(user):
-    """Return a Q filter for visible problems, used in the fast two-step query."""
-    if (user.is_superuser or user.has_perm('judge.see_private_problem') or
-            (user.has_perm('judge.edit_own_problem') and user.has_perm('judge.edit_all_problem'))):
-        return Q()
-    ids = list(Problem.get_visible_problems(user).values_list('id', flat=True).distinct())
-    return Q(problem_id__in=ids)
-
-
 class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     model = Submission
+    chronological = True
+    allow_rejudge_all = True
+    dynamic_update = False
+    update_ids = None
     paginate_by = 50
     show_problem = True
+    show_contest_navigation = False
+    problem_checked = False
     title = gettext_lazy('All submissions')
-    content_title = gettext_lazy('All submissions')
+    content_title = gettext_lazy('Submissions')
     tab = 'all_submissions_list'
     template_name = 'submission/list.html'
     context_object_name = 'submissions'
     first_page_href = None
     stats_update_interval = 60
+    status_labels = {
+        'AC': 'AC + PA', 'AC_ONLY': 'AC', 'PENDING': gettext_lazy('Pending'),
+        'UNCLASSIFIED': gettext_lazy('Other'),
+    }
+
+    @property
+    def pending_only(self):
+        return bool(self.selected_statuses) and self.selected_statuses.issubset(
+            ('PENDING', *Submission.IN_PROGRESS_GRADING_STATUS),
+        )
 
     def get_result_data(self):
         result = self._get_result_data()
@@ -424,45 +444,51 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
             category['name'] = _(category['name'])
         return result
 
-    def _get_result_data_cache_key(self):
+    @cached_property
+    def live_scope(self):
+        # Compare the account and applied filters even when live requests only fetch a few IDs.
         if self.in_contest and self.contest:
-            can_see_full = self.contest.can_see_full_submission_list(self.request.user)
-            user_scope = 'contest_full' if can_see_full else (
-                f'u:{self.request.profile.id}' if getattr(self.request, 'profile', None) else 'anon'
-            )
-        elif self.request.user.is_superuser:
-            user_scope = 'super'
-        elif self.request.user.is_authenticated:
-            user_scope = f'u:{self.request.user.id}'
+            contest_scope = (self.contest.pk, self.contest.can_see_full_submission_list(self.request.user))
         else:
-            user_scope = 'anon'
-
+            contest_scope = None
         parts = [
-            self.__class__.__name__,
-            user_scope,
-            str(self.contest.id) if (self.in_contest and self.contest) else '',
+            self.__class__.__name__, self.request.user.pk, self.request.user.is_staff,
+            self.request.user.is_superuser, self.can_rejudge_all(), contest_scope,
             str(self.problem.id) if hasattr(self, 'problem') else '',
             str(self.profile.id) if hasattr(self, 'profile') else '',
             str(self.organization.id) if hasattr(self, 'organization') else '',
-            ','.join(sorted(self.selected_languages)),
-            ','.join(sorted(self.selected_statuses)),
+            sorted(self.selected_languages),
+            sorted(self.selected_statuses),
             str(self.selected_organization or ''),
+            self.selected_username, self.selected_problem, self.selected_day,
+            self.since_start.isoformat() if self.since_start else '',
+            timezone.get_current_timezone_name(), self.request.LANGUAGE_CODE,
         ]
-        digest = hashlib.md5('|'.join(parts).encode('utf-8')).hexdigest()
-        return f'submission_result_data:{digest}'
+        return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
     def _get_result_data(self, queryset=None):
         if queryset is not None:
             return get_result_data(queryset.order_by())
+        matches = (self.object_list if hasattr(self, 'object_list') else self.get_queryset()).order_by()
+        if any((self.since_start, self.selected_day, self.pending_only, self.selected_username,
+                hasattr(self, 'profile'))):
+            # Drill-downs from statistics and personal histories need current verdicts.
+            return get_result_data(matches)
 
-        cache_key = self._get_result_data_cache_key()
+        # The list query already contains the visible contest and problem IDs. A freeze or
+        # change of access can alter these without changing the URL or the viewer's account.
+        try:
+            query = matches.query.sql_with_params()
+        except EmptyResultSet:
+            return get_result_data(matches)
+        digest = hashlib.sha256(repr(query).encode()).hexdigest()
+        cache_key = f'submission_result_data:v4:{digest}'
         result = cache.get(cache_key)
         if result is not None:
             return result
 
-        # Use the base ID queryset (not the values_list one) for proper aggregation
-        result = get_result_data(self._get_base_id_queryset().order_by())
-        cache.set(cache_key, result, self.stats_update_interval)
+        result = get_result_data(matches)
+        cache.set(cache_key, result, self.result_refresh_interval)
         return result
 
     def access_check(self, request):
@@ -483,42 +509,32 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
     # _get_id_queryset removed — use _get_base_id_queryset instead (was duplicate code)
     # _get_queryset removed — dead code after two-step pagination refactor
 
-    def _apply_visible_problem_filter(self, queryset):
-        return queryset.filter(_get_visible_problem_filter(self.request.user))
-
     def _get_base_id_queryset(self):
         """Get a lightweight queryset for fetching submission IDs with minimal JOINs."""
+        if self.day_error:
+            return Submission.objects.none()
         queryset = Submission.objects.order_by('-id')
-
-        if self.in_contest and self.contest:
-            queryset = queryset.filter(contest_object=self.contest)
-            if not self.contest.can_see_full_submission_list(self.request.user):
-                if getattr(self.request, 'profile', None):
-                    queryset = queryset.filter(user=self.request.profile)
-                else:
-                    queryset = queryset.none()
-        else:
-            queryset = self._apply_visible_problem_filter(queryset)
-
-            if not (self.request.user.has_perm('judge.see_private_contest') or
-                    self.request.user.has_perm('judge.edit_all_contest')):
-                visible_contest_ids = get_visible_submission_contest_ids(self.request.user)
-                if self.request.user.is_authenticated:
-                    queryset = queryset.filter(Q(user=self.request.profile) |
-                                               Q(contest_object_id__in=visible_contest_ids) |
-                                               Q(contest_object__isnull=True))
-                else:
-                    queryset = queryset.filter(Q(contest_object_id__in=visible_contest_ids) |
-                                               Q(contest_object__isnull=True))
-
+        if self.update_ids is not None:
+            queryset = queryset.filter(pk__in=self.update_ids)
+        queryset = visible_submission_list(
+            queryset, self.request.user, contest=self.contest if self.in_contest else None,
+            problem_checked=self.problem_checked, limit_to_batch=self.update_ids is not None,
+        )
+        if self.since_start:
+            queryset = queryset.filter(date__gte=self.since_start)
+        if self.day_bounds:
+            queryset = queryset.filter(date__gte=self.day_bounds[0], date__lt=self.day_bounds[1])
+        if self.selected_username:
+            queryset = queryset.filter(user__user__username__iexact=self.selected_username)
+        if self.selected_problem:
+            queryset = queryset.filter(problem__code=self.selected_problem)
         if self.selected_languages:
             queryset = queryset.filter(language__in=list(
                 Language.objects.filter(key__in=self.selected_languages).values_list('id', flat=True)))
         if self.selected_statuses:
-            queryset = queryset.filter(Q(result__in=self.selected_statuses) | Q(status__in=self.selected_statuses))
+            queryset = queryset.filter(submission_status_filter(self.selected_statuses))
         if self.selected_organization:
-            organization_object = get_object_or_404(self._get_visible_organizations(), pk=self.selected_organization)
-            queryset = queryset.filter(user__organizations=organization_object)
+            queryset = queryset.filter(user__organizations=self.filtered_organization)
 
         return queryset
 
@@ -531,7 +547,7 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
         queryset = Submission.objects.filter(id__in=ids)
         if self.in_contest:
             use_straight_join(queryset)
-        queryset = submission_related(queryset)
+        queryset = submission_related(queryset, include_source_id=self.request.user.is_authenticated)
         if self.show_problem:
             queryset = queryset.prefetch_related(Prefetch('problem__translations',
                                                           queryset=ProblemTranslation.objects.filter(
@@ -573,82 +589,346 @@ class SubmissionsListBase(DiggPaginatorMixin, TitleMixin, ListView):
 
         return paginator, page, object_list, has_other
 
-    def _get_visible_organizations(self):
-        if self.request.user.has_perm('judge.edit_all_organization'):
-            return Organization.objects.all()
-        org_filter = Q(is_unlisted=False)
-        if self.request.user.is_authenticated and getattr(self.request, 'profile', None):
-            org_filter |= Q(id__in=self.request.profile.organizations.values_list('id', flat=True))
-        return Organization.objects.filter(org_filter)
-
     def get_searchable_organizations(self):
-        return self._get_visible_organizations().values_list('pk', 'name')
+        return visible_submission_organizations(self.request.user).values_list('pk', 'name')
+
+    def can_rejudge_all(self):
+        if not self.allow_rejudge_all or not Submission.can_rejudge_all(self.request.user):
+            return False
+        if self.in_contest and not self.contest.can_see_full_submission_list(self.request.user):
+            return False
+        return not hasattr(self, 'problem') or self.problem.is_subs_manageable_by(self.request.user)
+
+    def rejudge_scope(self):
+        return [
+            (_('Contest'), self.contest.name if self.in_contest else None),
+            (_('Organization'), self.organization.name if hasattr(self, 'organization') else None),
+            (_('Member organization'), self.filtered_organization.name if self.selected_organization else None),
+            (_('Username'), getattr(self, 'username', self.selected_username)),
+            (_('Problem code'), self.problem.code if hasattr(self, 'problem') else self.selected_problem),
+            (_('Since contest start'), timezone.localtime(self.since_start).isoformat() if self.since_start else None),
+            (_('Submission date'), self.day_label),
+            (_('Status'), ', '.join(str(self.status_labels.get(key, key)) for key in sorted(self.selected_statuses))),
+            (_('Language'), ', '.join(sorted(self.selected_languages))),
+        ]
 
     def get_searchable_status_codes(self):
-        hidden_codes = ['SC']
+        hidden_codes = ['SC', 'AC', *Submission.IN_PROGRESS_GRADING_STATUS]
         if not self.request.user.is_superuser and not self.request.user.is_staff:
-            hidden_codes += ['IE', 'QU', 'P', 'G', 'D']
-        return [(key, value) for key, value in Submission.SEARCHABLE_STATUS if key not in hidden_codes]
+            hidden_codes += ['IE', 'D']
+        choices = [('AC_ONLY', _('Accepted')), ('PA', _('Partial score')), ('PENDING', self.status_labels['PENDING'])]
+        if 'UNCLASSIFIED' in self.selected_statuses:
+            choices.append(('UNCLASSIFIED', _('Unclassified result')))
+        choices.extend(
+            (key, value) for key, value in Submission.SEARCHABLE_STATUS
+            if key not in hidden_codes or (
+                key in self.selected_statuses and key not in Submission.IN_PROGRESS_GRADING_STATUS
+            )
+        )
+        # The menu already has a separate column for the code.
+        return [(key, str(name).removesuffix(' (%s)' % ('AC' if key == 'AC_ONLY' else key))) for key, name in choices]
+
+    @cached_property
+    def stats_order(self):
+        order = self.request.GET.get('stats_order', '')
+        if self.since_start and order.removeprefix('-') in ContestStats.all_sorts:
+            return order
+        return ''
+
+    def contest_stats_url(self):
+        if not (self.show_contest_navigation or self.since_start):
+            return None
+        if not self.contest.can_see_full_submission_list(self.request.user):
+            return None
+        url = reverse('contest_stats', args=[self.contest.key])
+        if self.stats_order:
+            url += '?' + urlencode({'order': self.stats_order})
+        if self.since_start and self.selected_languages and not self.selected_problem:
+            return url + '#language-stats'
+        if self.stats_order or (self.since_start and self.selected_problem):
+            return url + '#problem-stats'
+        return url
+
+    def filter_fields(self, *, mine=False, contest_problem=False, remove=()):
+        # Carry only the effective search. Page numbers and review actions belong to the old view.
+        optional = [
+            ('username', '' if mine else self.selected_username),
+            ('problem', self.problem.code if contest_problem else self.selected_problem),
+            ('organization', self.selected_organization),
+            ('since', 'start' if self.since_start else ''),
+            ('date', self.selected_day),
+        ]
+        params = [pair for pair in optional if pair[1]]
+        if self.stats_order and ('since', 'start') not in remove:
+            params.append(('stats_order', self.stats_order))
+        params.extend(('status', code) for code in sorted(self.selected_statuses))
+        params.extend(('language', key) for key in sorted(self.selected_languages))
+        return [pair for pair in params if pair not in remove]
+
+    def filter_url(self, path, **options):
+        if not path:
+            return None
+        query = urlencode(self.filter_fields(**options))
+        return path + '?' + query if query else path
+
+    def navigation_fields(self, filters):
+        if self.dynamic_update and self.request.GET.getlist('paused') == ['1']:
+            return [*filters, ('paused', '1')]
+        return filters
+
+    def submission_query(self, page):
+        path = list_path(self.request.resolver_match, page)
+        return '?' + urlencode([('list', path), *self.navigation_fields(self.filter_fields())], safe='/')
+
+    def active_choices(self, context):
+        if self.since_start:
+            yield _('Since contest start'), _('Submission date'), self.filter_url('.', remove={('since', 'start')})
+        if self.day_label:
+            yield self.day_label, _('Submission date'), self.filter_url('.', remove={('date', self.selected_day)})
+        for code, name in context['all_statuses']:
+            if code in self.selected_statuses:
+                yield self.status_labels.get(code, code), name, self.filter_url('.', remove={('status', code)})
+        for key, name in context['all_languages']:
+            if key in self.selected_languages:
+                yield name, _('Language'), self.filter_url('.', remove={('language', key)})
+        if self.selected_organization:
+            yield self.filtered_organization.name, _('Organization'), self.filter_url(
+                '.', remove={('organization', self.selected_organization)},
+            )
+        for field, values in context['unavailable_filters'].items():
+            if not values:
+                continue
+            if field == 'status':
+                progress_values = set(values).intersection(Submission.IN_PROGRESS_GRADING_STATUS)
+                for key in sorted(progress_values):
+                    yield self.status_labels['PENDING'], _('Status'), self.filter_url('.', remove={(field, key)})
+                values = set(values).difference(progress_values)
+            if values:
+                label = _('Unknown status') if field == 'status' else _('Unknown language')
+                yield label, '', self.filter_url('.', remove={(field, key) for key in values})
 
     def get_context_data(self, **kwargs):
         context = super(SubmissionsListBase, self).get_context_data(**kwargs)
-        authenticated = self.request.user.is_authenticated
-        context['dynamic_update'] = False
+        context.update(submission_row_context(self.request))
+        context['submission_query'] = self.submission_query(context['page_obj'].number)
+        context['return_id'] = return_id(self.request.GET)
+        context['missing_submission'] = context['return_id'] and not any(
+            row.pk == context['return_id'] for row in context['submissions']
+        )
+        context['dynamic_update'] = self.dynamic_update and context['page_obj'].number == 1 and not self.day_error
+        if context['dynamic_update']:
+            context['live_scope'] = self.live_scope
         context['dynamic_contest_id'] = self.contest.id if (self.in_contest and self.contest) else None
         context['show_problem'] = self.show_problem
+        context['show_username_filter'] = not hasattr(self, 'profile')
+        context['selected_username'] = self.selected_username
+        context['selected_problem'] = self.selected_problem
+        context['contest_start'] = self.contest.start_time if self.in_contest else None
+        context['since_start'] = self.since_start
+        context['stats_order'] = self.stats_order
+        context['contest_stats_url'] = self.contest_stats_url()
+        if self.show_contest_navigation:
+            context['feed_contest'] = self.contest
+        context['selected_day'] = self.selected_day
+        context['day_error'] = self.day_error
+        context['filtered'] = self.has_filters
+        if not self.pending_only and self.can_rejudge_all() and (context['submissions'] or context['dynamic_update']):
+            context['rejudge_url'] = '?' + urlencode([*list_filters(self.request.GET), ('rejudge', 'all')])
+        context['submission_timezone'] = timezone.get_current_timezone_name()
+        context['submission_now'] = self.day_bounds[0] if self.day_bounds else timezone.now()
 
-        profile = self.request.profile
-        context['completed_problem_ids'] = memo_lazy(lambda: user_completed_ids(profile), set) if authenticated else []
-        context['editable_problem_ids'] = memo_lazy(lambda: user_editable_ids(profile), set) if authenticated else []
-        context['tester_problem_ids'] = memo_lazy(lambda: user_tester_ids(profile), set) if authenticated else []
-
+        # A visible match lets the event stream discard unrelated IDs before fetching a row.
+        if context['submissions']:
+            first = context['submissions'][0]
+            if self.selected_username:
+                context['dynamic_user_id'] = first.user_id
+            if self.selected_problem:
+                context['dynamic_problem_id'] = first.problem_id
         context['all_languages'] = Language.objects.all().values_list('key', 'name')
         context['selected_languages'] = self.selected_languages
 
         context['all_statuses'] = self.get_searchable_status_codes()
+        context['status_labels'] = self.status_labels
         context['selected_statuses'] = self.selected_statuses
 
         context['all_organizations'] = self.get_searchable_organizations()
         context['selected_organization'] = self.selected_organization
+        # Old shared links can refer to removed options. Keep their scope until explicitly removed.
+        context['unavailable_filters'] = {
+            'status': sorted(self.selected_statuses.difference(dict(context['all_statuses']))),
+            'language': sorted(self.selected_languages.difference(dict(context['all_languages']))),
+        }
+        context['active_choices'] = list(self.active_choices(context))
 
-        context['results_json'] = mark_safe(json.dumps(self.get_result_data()))
-        context['results_colors_json'] = mark_safe(json.dumps(settings.DMOJ_STATS_SUBMISSION_RESULT_COLORS))
+        context['results'] = self.get_result_data()
 
-        context['page_suffix'] = suffix = ('?' + self.request.GET.urlencode()) if self.request.GET else ''
-        context['first_page_href'] = (self.first_page_href or '.') + suffix
-        context['my_submissions_link'] = self.get_my_submissions_page()
-        context['all_submissions_link'] = self.get_all_submissions_page()
+        context.update(self.pagination_links())
+        context['my_submissions_link'] = self.filter_url(self.get_my_submissions_page(), mine=True)
+        context['all_submissions_link'] = self.filter_url(
+            self.get_all_submissions_page(), contest_problem=self.in_contest and hasattr(self, 'problem'),
+        )
         context['tab'] = self.tab
-        context['stats_update_interval'] = self.stats_update_interval
+        context['stats_update_interval'] = self.result_refresh_interval
         return context
 
-    def get(self, request, *args, **kwargs):
+    @property
+    def result_refresh_interval(self):
+        if self.pending_only:
+            return 5
+        # The hour-long site aggregate is too stale for a filtered list.
+        return 60 if self.has_filters or self.in_contest else self.stats_update_interval
+
+    def pagination_links(self):
+        query = self.navigation_fields(list_filters(self.request.GET))
+        suffix = '?' + urlencode(query) if query else ''
+        return {'page_suffix': suffix, 'first_page_href': (self.first_page_href or '.') + suffix}
+
+    def live_updates(self, request):
+        request.no_profile_update = True
+        page = self.kwargs.get(self.page_kwarg) or request.GET.get(self.page_kwarg) or 1
+        if not self.dynamic_update or self.day_error or str(page) != '1':
+            return HttpResponseBadRequest()
+
+        updates = request.GET['updates']
+        data = {'scope': self.live_scope}
+        headers = {'Cache-Control': 'private, no-store'}
+        if updates == 'stats':
+            return JsonResponse({**data, 'results': self.get_result_data()}, headers=headers)
+        if updates == 'page':
+            self.object_list = self.get_queryset()
+            _, page, submissions, has_other = self.paginate_queryset(self.object_list, self.paginate_by)
+            data['pagination'] = render_to_string('list-pages.html', {
+                'page_obj': page, **self.pagination_links(),
+            }) if has_other else ''
+        else:
+            ids = updates.split(',')
+            if len(ids) > self.paginate_by or not all(
+                0 < len(pk) <= 16 and pk.isascii() and pk.isdecimal() and pk[0] != '0' for pk in ids
+            ):
+                return HttpResponseBadRequest()
+            # Event IDs are hints. Apply the exact same permissions and filters as the list.
+            self.update_ids = [int(pk) for pk in ids]
+            submissions = self._fetch_full_submissions(list(self.get_queryset()))
+        data['ids'] = [str(submission.pk) for submission in submissions]
+        data['rows'] = render_to_string('submission/rows.html', {
+            **submission_row_context(request), 'submissions': submissions, 'show_problem': self.show_problem,
+            'submission_query': self.submission_query(1),
+            'dynamic_contest_id': self.contest.id if self.in_contest else None,
+        }, request=request)
+        return JsonResponse(data, headers=headers)
+
+    @property
+    def has_filters(self):
+        return any((self.selected_username, self.selected_problem, self.selected_languages,
+                    self.selected_statuses, self.selected_organization, self.selected_day, self.since_start))
+
+    @property
+    def day_label(self):
+        if self.day_error:
+            return _('Invalid date')
+        if self.day_bounds:
+            return '%s · %s' % (self.selected_day, timezone.get_current_timezone_name())
+
+    def dispatch(self, request, *args, **kwargs):
         check = self.access_check(request)
         if check is not None:
             return check
 
+        # A user or problem fixed by the route always takes precedence.
+        self.selected_username = '' if hasattr(self, 'profile') else request.GET.get('username', '').strip()
+        self.selected_problem = request.GET.get('problem', '').strip().lower() if self.show_problem else ''
         self.selected_languages = set(request.GET.getlist('language'))
         self.selected_statuses = set(request.GET.getlist('status'))
-        self.selected_organization = request.GET.get('organization')
+        self.since_start = None
+        if 'since' in request.GET:
+            if not self.in_contest or request.GET.getlist('since') != ['start']:
+                return generic_message(request, _('Invalid date'),
+                                       _('Choose a valid contest start filter.'), status=400)
+            self.since_start = self.contest.start_time
+        days = request.GET.getlist('date')
+        self.selected_day = 'invalid' if len(days) > 1 else request.GET.get('date', '')
+        self.day_bounds = None
+        self.day_error = False
+        if self.selected_day:
+            try:
+                self.day_bounds = local_day_bounds(self.selected_day)
+            except (ValueError, OverflowError):
+                self.day_error = True
+        self.selected_organization = None if hasattr(self, 'organization') else request.GET.get('organization')
         if self.selected_organization:
             try:
                 self.selected_organization = int(self.selected_organization)
             except ValueError:
                 raise Http404()
+            if self.selected_organization <= 0:
+                raise Http404()
+            # Validate membership even on statistics cache hits.
+            organizations = visible_submission_organizations(request.user)
+            self.filtered_organization = get_object_or_404(organizations, pk=self.selected_organization)
 
+        return super().dispatch(request, *args, **kwargs)
+
+    def review_rejudge(self, request):
+        if not self.can_rejudge_all():
+            raise PermissionDenied()
+        if self.day_error:
+            return HttpResponseBadRequest()
+        scope = {}
+        if self.in_contest:
+            scope['contest_id'] = self.contest.pk
+        if hasattr(self, 'organization'):
+            scope['organization_id'] = self.organization.pk
+        if self.selected_organization:
+            scope['member_organization_id'] = self.selected_organization
+        return review_rejudge(request, self.get_queryset(), self.rejudge_scope(), scope)
+
+    def post(self, request, *args, **kwargs):
+        if request.GET.get('rejudge') != 'all':
+            return self.http_method_not_allowed(request, *args, **kwargs)
+        return self.review_rejudge(request)
+
+    def relocate_row(self, row, response=None):
+        # Reuse ListView's permission-filtered queryset. A valid page with the row costs no extra queries.
+        current = response.context_data['page_obj'].number if response else None
+        destination = current or 1
+        # A busy feed can move the same row again between the count and the redirect.
+        # Locate it once. If the new page itself vanishes, recover on the first page.
+        if self.chronological and 'relocated' not in self.request.GET and self.object_list.filter(pk=row).exists():
+            destination = self.object_list.filter(pk__gt=row).count() // self.paginate_by + 1
+        if destination == current:
+            return response
+        path = list_path(self.request.resolver_match, destination)
+        paused = self.request.GET.getlist('paused') == ['1']
+        return HttpResponseRedirect(return_url(path, [*self.filter_fields(), ('relocated', '1')], row, paused))
+
+    def get(self, request, *args, **kwargs):
+        if request.GET.get('rejudge') == 'all':
+            return self.review_rejudge(request)
+        if 'updates' in request.GET:
+            return self.live_updates(request)
         if 'results' in request.GET:
             return JsonResponse(self.get_result_data())
 
-        return super(SubmissionsListBase, self).get(request, *args, **kwargs)
+        try:
+            response = super().get(request, *args, **kwargs)
+        except Http404 as error:
+            # The last page can disappear when an attempt leaves the filter. Keep access errors intact.
+            row = return_id(request.GET)
+            if not row or not isinstance(error.__context__, EmptyPage):
+                raise
+            return self.relocate_row(row)
+        if response.context_data['missing_submission']:
+            return self.relocate_row(response.context_data['return_id'], response)
+        return response
 
 
 class UserMixin(object):
-    def get(self, request, *args, **kwargs):
+    def dispatch(self, request, *args, **kwargs):
         if 'user' not in kwargs:
             raise ImproperlyConfigured('Must pass a user')
-        self.profile = get_object_or_404(Profile, user__username=kwargs['user'])
-        self.username = kwargs['user']
-        return super(UserMixin, self).get(request, *args, **kwargs)
+        self.profile = get_object_or_404(Profile.objects.select_related('user', 'display_badge'),
+                                         user__username=kwargs['user'])
+        return super().dispatch(request, *args, **kwargs)
 
 
 class ConditionalUserTabMixin(object):
@@ -667,6 +947,8 @@ class ConditionalUserTabMixin(object):
 
 
 class AllUserSubmissions(ConditionalUserTabMixin, UserMixin, SubmissionsListBase):
+    dynamic_update = True
+
     def _get_base_id_queryset(self):
         return super(AllUserSubmissions, self)._get_base_id_queryset().filter(user_id=self.profile.id)
 
@@ -681,10 +963,7 @@ class AllUserSubmissions(ConditionalUserTabMixin, UserMixin, SubmissionsListBase
     def get_content_title(self):
         if self.is_own:
             return _('All my submissions')
-        return mark_safe(escape(_('All submissions by %s')) % (
-            format_html('<a href="{1}">{0}</a>', self.profile.display_name,
-                        reverse('user_page', args=[self.username])),
-        ))
+        return mark_safe(escape(_('All submissions by %s')) % link_user(self.profile))
 
     def get_my_submissions_page(self):
         if self.request.user.is_authenticated:
@@ -692,12 +971,13 @@ class AllUserSubmissions(ConditionalUserTabMixin, UserMixin, SubmissionsListBase
 
     def get_context_data(self, **kwargs):
         context = super(AllUserSubmissions, self).get_context_data(**kwargs)
-        context['dynamic_update'] = context['page_obj'].number == 1
         context['dynamic_user_id'] = self.profile.id
         return context
 
 
 class ProblemSubmissionsBase(SubmissionsListBase):
+    # access_check verifies the fixed problem before building the list.
+    problem_checked = True
     show_problem = False
     dynamic_update = True
     check_contest_in_access_check = True
@@ -715,10 +995,6 @@ class ProblemSubmissionsBase(SubmissionsListBase):
         if self.in_contest and not self.contest.contest_problems.filter(problem_id=self.problem.id).exists():
             raise Http404()
         return self._get_base_id_queryset().values_list('id', flat=True)
-
-    def _apply_visible_problem_filter(self, queryset):
-        # Problem accessibility is already verified in access_check and filtered by problem_id below.
-        return queryset
 
     def _get_base_id_queryset(self):
         queryset = super(ProblemSubmissionsBase, self)._get_base_id_queryset()
@@ -750,12 +1026,12 @@ class ProblemSubmissionsBase(SubmissionsListBase):
         if self.check_contest_in_access_check:
             self.access_check_contest(request)
 
-    def get(self, request, *args, **kwargs):
+    def dispatch(self, request, *args, **kwargs):
         if 'problem' not in kwargs:
             raise ImproperlyConfigured('Must pass a problem')
         self.problem = get_object_or_404(Problem, code=kwargs['problem'])
         self.problem_name = self.problem.translated_name(self.request.LANGUAGE_CODE)
-        return super(ProblemSubmissionsBase, self).get(request, *args, **kwargs)
+        return super().dispatch(request, *args, **kwargs)
 
     def get_all_submissions_page(self):
         if self.in_contest and self.contest:
@@ -765,14 +1041,13 @@ class ProblemSubmissionsBase(SubmissionsListBase):
     def get_context_data(self, **kwargs):
         context = super(ProblemSubmissionsBase, self).get_context_data(**kwargs)
         if self.dynamic_update:
-            context['dynamic_update'] = context['page_obj'].number == 1
             context['dynamic_problem_id'] = self.problem.id
         if self.in_contest and self.contest:
-            context['best_submissions_link'] = reverse('contest_ranked_submissions',
-                                                       kwargs={'problem': self.problem.code,
-                                                               'contest': self.contest.key})
+            best = reverse('contest_ranked_submissions', kwargs={'problem': self.problem.code,
+                                                                 'contest': self.contest.key})
         else:
-            context['best_submissions_link'] = reverse('ranked_submissions', kwargs={'problem': self.problem.code})
+            best = reverse('ranked_submissions', kwargs={'problem': self.problem.code})
+        context['best_submissions_link'] = self.filter_url(best)
         return context
 
 
@@ -813,8 +1088,7 @@ class UserProblemSubmissions(ConditionalUserTabMixin, UserMixin, ProblemSubmissi
                                        reverse('problem_detail', args=[self.problem.code])),
             })
         return mark_safe(escape(_("%(user)s's submissions for %(problem)s")) % {
-            'user': format_html('<a href="{1}">{0}</a>', self.profile.display_name,
-                                reverse('user_page', args=[self.username])),
+            'user': link_user(self.profile),
             'problem': format_html('<a href="{1}">{0}</a>', self.problem_name,
                                    reverse('problem_detail', args=[self.problem.code])),
         })
@@ -837,7 +1111,7 @@ def single_submission(request):
 
     authenticated = request.user.is_authenticated
     submission = get_object_or_404(
-        submission_related(Submission.objects.all()).select_related('contest_object'),
+        submission_related(Submission.objects.all(), include_source_id=authenticated).select_related('contest_object'),
         id=submission_id,
     )
     if not submission.problem.is_accessible_by(request.user):
@@ -856,17 +1130,16 @@ def single_submission(request):
             raise Http404()
 
     return render(request, 'submission/row.html', {
+        **submission_row_context(request),
+        'submission_query': '',
         'submission': submission,
-        'completed_problem_ids': user_completed_ids(request.profile) if authenticated else [],
-        'editable_problem_ids': user_editable_ids(request.profile) if authenticated else [],
-        'tester_problem_ids': user_tester_ids(request.profile) if authenticated else [],
         'show_problem': show_problem,
         'problem_name': show_problem and submission.problem.translated_name(request.LANGUAGE_CODE),
-        'profile_id': request.profile.id if authenticated else 0,
     })
 
 
 class AllSubmissions(InfinitePaginationMixin, SubmissionsListBase):
+    dynamic_update = True
     stats_update_interval = 3600
 
     @property
@@ -892,16 +1165,18 @@ class AllSubmissions(InfinitePaginationMixin, SubmissionsListBase):
 
     def get_context_data(self, **kwargs):
         context = super(AllSubmissions, self).get_context_data(**kwargs)
-        context['dynamic_update'] = context['page_obj'].number == 1
-        context['stats_update_interval'] = self.stats_update_interval
+        context['site_wide_results'] = self.site_wide_results
         return context
 
+    @property
+    def site_wide_results(self):
+        return not (self.in_contest or self.has_filters)
+
     def _get_result_data(self, queryset=None):
-        if queryset is not None or self.in_contest or self.selected_languages or \
-           self.selected_statuses or self.selected_organization:
+        if queryset is not None or not self.site_wide_results:
             return super(AllSubmissions, self)._get_result_data(queryset)
 
-        key = 'global_submission_result_data'
+        key = 'global_submission_result_data:v2'
         result = cache.get(key)
         if result:
             return result
@@ -946,17 +1221,18 @@ class ForceContestMixin(object):
     def get_problem_label(self, problem):
         return self.contest.get_label_for_problem(self.get_problem_number(problem) - 1)
 
-    def get(self, request, *args, **kwargs):
+    def dispatch(self, request, *args, **kwargs):
         if 'contest' not in kwargs:
             raise ImproperlyConfigured('Must pass a contest')
         self._contest = get_object_or_404(Contest, key=kwargs['contest'])
-        return super(ForceContestMixin, self).get(request, *args, **kwargs)
+        return super().dispatch(request, *args, **kwargs)
 
 
 class AllContestSubmissions(ForceContestMixin, AllSubmissions):
-    def get_content_title(self):
-        return format_html(_('All submissions in <a href="{1}">{0}</a>'),
-                           self.contest.name, reverse('contest_view', args=[self.contest.key]))
+    show_contest_navigation = True
+
+    def get_title(self):
+        return '%s · %s' % (self.contest.name, _('Submissions'))
 
     def get_my_submissions_page(self):
         if self.request.user.is_authenticated:
@@ -990,8 +1266,7 @@ class UserAllContestSubmissions(ForceContestMixin, AllUserSubmissions):
                                        reverse('contest_view', args=[self.contest.key])),
             })
         return mark_safe(escape(_("%(user)s's submissions in %(contest)s")) % {
-            'user': format_html('<a href="{1}">{0}</a>', self.profile.display_name,
-                                reverse('user_page', args=[self.username])),
+            'user': link_user(self.profile),
             'contest': format_html('<a href="{1}">{0}</a>', self.contest.name,
                                    reverse('contest_view', args=[self.contest.key])),
         })
@@ -1028,16 +1303,14 @@ class UserContestSubmissions(ForceContestMixin, UserProblemSubmissions):
     def get_content_title(self):
         if self.problem.is_accessible_by(self.request.user):
             return mark_safe(escape(_("{user}'s submissions for {problem} in {contest}")).format(
-                user=format_html('<a href="{1}">{0}</a>', self.profile.display_name,
-                                 reverse('user_page', args=[self.username])),
+                user=link_user(self.profile),
                 problem=format_html('<a href="{1}">{0}</a>', self.problem_name,
                                     reverse('problem_detail', args=[self.problem.code])),
                 contest=format_html('<a href="{1}">{0}</a>', self.contest.name,
                                     reverse('contest_view', args=[self.contest.key])),
             ))
         return mark_safe(escape(_("{user}'s submissions for problem {label} in {contest}")).format(
-            user=format_html('<a href="{1}">{0}</a>', self.profile.display_name,
-                             reverse('user_page', args=[self.username])),
+            user=link_user(self.profile),
             label=self.get_problem_label(self.problem),
             contest=format_html('<a href="{1}">{0}</a>', self.contest.name,
                                 reverse('contest_view', args=[self.contest.key])),

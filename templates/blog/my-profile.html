@@ -1,0 +1,42 @@
+{% from "ui-icons.html" import icon %}
+{% set profile = request.profile %}
+{% set handle = request.user.username %}
+{% macro stat(label, value, destination) %}
+    {% if destination %}
+        <a href="{{ destination }}"><strong>{{ value }}</strong> {{ label }}</a>
+    {% else %}
+        <span><strong>{{ value }}</strong> {{ label }}</span>
+    {% endif %}
+{% endmacro %}
+<section class="home-profile" aria-labelledby="home-profile-name">
+    <header>
+        <a class="profile-identity-link" href="{{ url('user_page', handle) }}">
+            <span class="profile-avatar" aria-hidden="true">
+                {% if request.user.email %}<img src="{{ gravatar(profile, 64) }}" width="48" height="48" alt="">{% endif %}
+                <span{% if request.user.email %} hidden{% endif %}>{{ (profile.display_name or handle)|first|upper }}</span>
+            </span>
+            <div>
+                <h2 id="home-profile-name" class="{{ profile.css_class }}">{{ profile.display_name or handle }}</h2>
+                {% if profile.rating is not none %}
+                    <span class="{{ rating_class(profile) }}">{{ rating_name(profile) }}</span>
+                {% else %}
+                    <span>{{ _('Unrated') }}</span>
+                {% endif %}
+            </div>
+        </a>
+        <a class="profile-settings" href="{{ url('user_edit_profile') }}"
+           aria-label="{{ _('Settings') }}" title="{{ _('Settings') }}">{{ icon('settings', 20) }}</a>
+    </header>
+    {% set public_handle = '?handle=' ~ (handle|urlencode) if not profile.is_unlisted else none %}
+    <div class="profile-numbers">
+        {{ stat(_('Rating'), profile.rating if profile.rating is not none else '—',
+                url('user_ranking_redirect') ~ public_handle if public_handle and profile.rating is not none else none) }}
+        {{ stat(_('Solved'), profile.problem_count, url('problem_list') ~ '?progress=solved') }}
+        {{ stat(_('Contribution'), profile.contribution_points,
+                url('user_contributor_redirect') ~ public_handle if public_handle else none) }}
+    </div>
+    <div class="profile-actions">
+        <a href="{{ url('problem_list') }}?progress=attempted">{{ icon('partial', 18) }} {{ _('In progress') }}</a>
+        <a href="{{ url('all_user_submissions', handle) }}">{{ icon('submit', 18) }} {{ _('My submissions') }}</a>
+    </div>
+</section>

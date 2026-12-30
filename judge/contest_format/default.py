@@ -6,7 +6,7 @@ from django.template.defaultfilters import floatformat
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
-from django.utils.translation import gettext as _, gettext_lazy
+from django.utils.translation import gettext as _, gettext_lazy, ngettext
 
 from judge.contest_format.base import BaseContestFormat
 from judge.contest_format.registry import register_contest_format
@@ -16,6 +16,7 @@ from judge.utils.timedelta import nice_repr
 @register_contest_format('default')
 class DefaultContestFormat(BaseContestFormat):
     name = gettext_lazy('Default')
+    pending_icon = 'clock-o'
 
     @classmethod
     def validate(cls, config):
@@ -72,6 +73,20 @@ class DefaultContestFormat(BaseContestFormat):
                             first_solves[problem_id] = participation.id
 
         return first_solves, total_ac
+
+    def display_pending_problem(self, participation, contest_problem, pending, points):
+        label = ngettext('%(count)d pending submission', '%(count)d pending submissions', pending) % {'count': pending}
+        return format_html(
+            '<td class="pending" data-submission-result="pending" data-pending>'
+            '<a href="{url}" title="{label}">{score}'
+            '<span class="visually-hidden">{label}</span>'
+            '<span class="pending-count" aria-hidden="true"><i class="fa fa-{icon}"></i> {count}</span></a></td>',
+            url=reverse('contest_user_submissions',
+                        args=[self.contest.key, participation.user.user.username, contest_problem.problem.code]),
+            label=label, count=pending, icon=self.pending_icon,
+            score=format_html('<span class="pending-score">{}</span> ',
+                              floatformat(points, -self.contest.points_precision)) if points else '',
+        )
 
     def display_user_problem(self, participation, contest_problem, first_solves, frozen=False):
         format_data = (participation.format_data or {}).get(str(contest_problem.id))

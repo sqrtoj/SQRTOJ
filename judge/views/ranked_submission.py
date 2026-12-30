@@ -1,10 +1,12 @@
 from django.http import Http404
 from django.urls import reverse
+from django.utils.functional import cached_property
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 
 from judge.models import Language, Submission
+from judge.timezone import to_database_time
 from judge.utils.problems import get_result_data
 from judge.utils.raw_sql import join_sql_subquery
 from judge.views.submission import ForceContestMixin, ProblemSubmissions
@@ -14,7 +16,9 @@ __all__ = ['RankedSubmissions', 'ContestRankedSubmission']
 
 class RankedSubmissions(ProblemSubmissions):
     tab = 'best_submissions_list'
+    chronological = False
     dynamic_update = False
+    allow_rejudge_all = False
 
     def get_queryset(self):
         params = [self.problem.id]
@@ -27,6 +31,13 @@ class RankedSubmissions(ProblemSubmissions):
             contest_join = ''
             points = 'sub.points'
             constraint = ''
+
+        if self.since_start:
+            constraint += ' AND sub.date >= %s'
+            params.append(to_database_time(self.since_start))
+        if self.day_bounds:
+            constraint += ' AND sub.date >= %s AND sub.date < %s'
+            params.extend(to_database_time(bound) for bound in self.day_bounds)
 
         if self.selected_languages:
             lang_ids = list(Language.objects.filter(key__in=self.selected_languages).values_list('id', flat=True))
@@ -74,10 +85,17 @@ class RankedSubmissions(ProblemSubmissions):
                         reverse('problem_detail', args=[self.problem.code])),
         ))
 
+    @cached_property
+    def ranked_results(self):
+        # ListView has already built the ranked selection, except on a statistics-only request.
+        ranked = self.object_list if hasattr(self, 'object_list') else self.get_queryset()
+        return get_result_data(ranked.order_by())
+
+    def get_paginator(self, queryset, *args, **kwargs):
+        return super().get_paginator(queryset, *args, count=self.ranked_results['total'], **kwargs)
+
     def _get_result_data(self, queryset=None):
-        if queryset is None:
-            queryset = self._get_base_id_queryset()
-        return get_result_data(queryset.order_by())
+        return self.ranked_results if queryset is None else get_result_data(queryset.order_by())
 
 
 class ContestRankedSubmission(ForceContestMixin, RankedSubmissions):

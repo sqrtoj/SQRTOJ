@@ -1,0 +1,38 @@
+{% from "ui-icons.html" import icon %}
+<section class="home-panel" aria-labelledby="schedule-title">
+    <header class="panel-heading">
+        <h2 id="schedule-title" tabindex="-1">{{ _('Contests') }}</h2>
+        <a href="{{ url('contest_list') }}">{% if contest_count is defined %}{{ ngettext('%(total)s contest', '%(total)s contests', contest_count, total=contest_count|floatformat('0g')) }}{% else %}{{ _('All contests') }}{% endif %} {{ icon('arrow', 16) }}</a>
+    </header>
+    {% if current_contests or future_contests %}
+        <ul class="home-schedule">
+            {% for contest in current_contests + future_contests %}
+                {% set live = contest in current_contests %}
+                {% set date = contest.end_time if live else contest.start_time %}
+                <li>
+                    <a href="{{ url('contest_view', contest.key) }}">
+                        <time datetime="{{ date.isoformat() }}"{% if live %} class="live"{% endif %}>
+                            <strong>{{ date|date('d') }}</strong>{{ date|date('M') }}{% if date|date('Y')|int != today.year %} {{ date|date('Y') }}{% endif %}
+                        </time>
+                        <span>
+                            {{ contest.name }}
+                            <small{% if live %} class="live"{% endif %}>
+                                {% if live %}
+                                    {{ icon('clock', 16) }} {{ _('Ends in %(countdown)s', countdown=as_countdown(contest.time_before_end)) }}
+                                {% else %}
+                                    {{ _('Starts %(time)s', time=date|date('H:i T')) }}
+                                {% endif %}
+                            </small>
+                        </span>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>{{ _('No upcoming contests.') }}</p>
+    {% endif %}
+    <div class="home-options">
+        <a href="{{ url('contest_calendar', today.year, today.month) }}">{{ icon('calendar', 18) }} {{ _('Contest calendar') }}</a>
+        <a href="{{ url('contest_ical') }}">{{ icon('download', 18) }} {{ _('Export calendar') }}</a>
+    </div>
+</section>

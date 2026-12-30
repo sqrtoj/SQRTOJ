@@ -1,217 +1,227 @@
-{% macro make_status(case) %}
-    {% set partial = (case.status == 'AC' and  case.points < case.total) %}
-    <span title="{{ case.long_status }}" class="case-{%- if partial -%}_AC{% else %}{{- case.result_class -}}{%- endif -%}">
-        {%- if case.status == 'SC' %}&mdash;{% elif partial %}{{_("Partial Accepted")}}{% else %}{{ case.long_status }}{% endif -%}
-    </span>
-{% endmacro %}
-
-{% macro make_batch_status(batch, cnt) %}
-    <b>{{ _('Batch #%(id)d', id=cnt) }}</b>
-    {% if not batch.not_graded %}
-        ({{ _('%(points)s/%(total)s points', points=batch.points|floatformat(0), total=batch.total|floatformat(0)) }})
-    {% else %}
-        <span class="fa fa-spinner fa-pulse"></span>
-    {% endif %}
-
-    {% if not can_view_testcase_status and not batch.not_graded %}
-        {{ make_status(batch) }}
-    {% endif %}
-{% endmacro %}
-
-{% if submission.contest_or_none %}
-    {% set prefix_length = submission.contest_or_none.problem.output_prefix_override %}
-{% else %}
-    {% set prefix_length = None %}
-{% endif %}
+{% from "ui-icons.html" import icon %}
+{% from "submission/verdict.html" import result_name, result_icon %}
+{% set contest_submission = submission.contest_or_none %}
+{% set show_cases = can_view_testcase_status or can_view_batch_status %}
+{% set show_score = show_cases and submission.has_case_score %}
 {% set is_pretest = submission.is_pretested %}
 
-{% if submission.status != 'IE' %}
-    {% if submission.status == 'QU' %}
-        <h4>{{ _('We are waiting for a suitable judge to process your submission...') }}</h4>
-    {% elif submission.status == 'P' %}
-        <h4>{{ _('Your submission is being processed...') }}</h4>
-    {% elif submission.status == 'CE' %}
-        <h3>{{ _('Compilation Error') }}</h3>
-        <pre>{{ submission.error|ansi2html }}</pre>
-    {% else %}
-        {% if submission.error %}
-            <h3>{{ _('Compilation Warnings') }}</h3>
-            <pre>{{ submission.error|ansi2html }}</pre>
-            <hr class="half-hr"><br>
+{% macro compiler_locations() %}
+    <ol class="compiler-issues" aria-labelledby="compiler-output-title">
+        {% for issue in compiler_issues %}
+            {% set line, separator, column = issue.position.partition(':') %}
+            {% set position = _('Ln %(row)s, Col %(column)s', row=line, column=column) if column else _('Line %(number)s', number=line) %}
+            <li>
+                <strong class="{{ 'issue-warning' if issue.warning else 'issue-error' }}">{{ _('Warning') if issue.warning else _('Error') }}</strong>
+                <a id="issue-{{ loop.index }}-source" data-diagnostic href="{{ url('submission_source', submission.id) }}{{ submission_query }}#line-{{ issue.position }}"
+                   aria-label="{{ _('View source') }} · {{ position }}">{{ position }}</a>
+                <span class="issue-message" dir="auto">{{ issue.message }}</span>
+                {% if can_resubmit %}
+                    <a id="issue-{{ loop.index }}-edit" class="issue-edit"
+                       href="{{ url('problem_submit', submission.problem.code, submission.id) }}#line-{{ issue.position }}"
+                       aria-label="{{ _('Edit') }} · {{ position }}">{{ _('Edit') }} {{ icon('arrow', 16) }}</a>
+                {% endif %}
+            </li>
+        {% endfor %}
+    </ol>
+{% endmacro %}
+
+{% macro diagnostic(key, title, text) %}
+    <div class="report-diagnostic">
+        <div class="diagnostic-heading">
+            <strong id="{{ key }}-title">{{ title }}</strong>
+            <button type="button" class="btn-ghost" id="copy-{{ key }}" data-copy-target="#{{ key }}"
+                    aria-describedby="{{ key }}-title" hidden>
+                {{ icon('copy', 16) }} <span class="copy-label">{{ _('Copy') }}</span>
+            </button>
+        </div>
+        {% if key == 'compiler-output' and compiler_issues %}
+            {{ compiler_locations() }}
+            <details id="compiler-log"{% if expand_log %} open{% endif %}>
+                <summary id="compiler-log-toggle">{{ _('Full compiler output') }}</summary>
         {% endif %}
-        {% if is_pretest %}
-            <h3>{{ _('Pretest Execution Results') }}</h3>
-        {% else %}
-            <h3>{{ _('Execution Results') }}</h3>
+        <pre id="{{ key }}"{% if key == 'compiler-output' %} role="region" aria-labelledby="compiler-output-title" data-scrollable tabindex="0"{% endif %}><code>{{ text }}</code></pre>
+        {% if key == 'compiler-output' and compiler_issues %}</details>{% endif %}
+    </div>
+{% endmacro %}
+
+<section class="result-summary" aria-labelledby="verdict-title" data-id="{{ submission.id }}" data-viewer="{{ request.user.pk }}"
+         data-status="{{ submission.status }}" data-graded="{{ 1 if submission.is_graded else 0 }}" data-can-abort="{{ 1 if can_abort else 0 }}"
+         data-can-rejudge="{{ 1 if can_rejudge else 0 }}" data-can-resubmit="{{ 1 if can_resubmit else 0 }}">
+    <div class="verdict sub-result {{ submission.display_outcome }}">
+        <h2 id="verdict-title" tabindex="-1">{{ result_icon(submission, 32) }} {{ result_name(submission) }}</h2>
+        {% if show_score %}
+            <div class="verdict-score">
+                <span>{{ _('Pretest score') if is_pretest else _('Test score') }}</span>
+                <strong>{{ submission.case_points|submission_points }} / {{ submission.case_total|submission_points }}</strong>
+            </div>
+        {% elif submission.has_case_score and submission.points is not none and not (contest_submission or is_pretest or request.in_contest) %}
+            <strong>{{ _('Awarded points') }} · {{ submission.points|submission_points }}</strong>
+        {% elif not submission.is_graded %}
+            <span class="skeleton skeleton--verdict" aria-hidden="true"></span>
         {% endif %}
-        <br>
-        {% if can_view_testcase_status or can_view_batch_status %}
-        {% if statuses or not submission.is_graded %}
-            {% for case in statuses %}
-                {% if case.status == "AC" %}
-                    <span class="fa fa-check case-AC"></span>
-                {% elif case.status == "SC" %}
-                    <span class="case-SC">&ndash;</span>
+    </div>
+    <ul class="result-metrics">
+        <li>{{ icon('problems', 18) }} {{ submission.language }}</li>
+        {% if show_score and can_view_testcase_status %}
+            <li>{{ icon('clock', 18) }} <span class="visually-hidden">{{ _('Time') }}</span>
+                {% if submission.result == 'TLE' %}<span>&gt;{{ time_limit|time_limit_ms }}</span>{% else %}{{ submission.time|execution_time_ms }}{% endif %}
+            </li>
+            <li>{{ icon('memory', 18) }} <span class="visually-hidden">{{ _('Memory') }}</span> {{ submission.memory|memory_mb }}</li>
+        {% endif %}
+        {% if show_score and submission.points is not none and (is_pretest or (request.in_contest and contest_submission)
+                              or submission.points != submission.case_points or submission.problem.points != submission.case_total) %}
+            <li>{{ icon('contest', 18) }}
+                {% if request.in_contest and contest_submission %}
+                    {{ _('Contest score') }} <strong>{{ contest_submission.points|submission_points }} / {{ contest_submission.problem.points|submission_points }}</strong>
                 {% else %}
-                    <a href="#{{ case.id }}">
-                        <span class="fa fa-times case-{{ case.status }} case-bad"></span>
-                    </a>
+                    {{ _('Awarded points') }} <strong>{{ submission.points|submission_points }} / {{ submission.problem.points|submission_points }}</strong>
                 {% endif %}
-                {% if case.num_combined > 1 %}
-                    <sup class="case-{{ case.status }}">&times;{{ case.num_combined }}</sup>
-                {% endif %}
-            {% endfor %}
-            {% if not submission.is_graded %}
-                <span class="fa fa-spinner fa-pulse"></span>
-            {% endif %}
-            <br><br>
+            </li>
+        {% endif %}
+        {% if first_failure %}
+            <li><a id="first-failure" href="#case-{{ first_failure.id }}">{{ _('First failed case') }} #{{ first_failure.case }} {{ icon('down', 16) }}</a></li>
+        {% endif %}
+    </ul>
+    {% if not show_cases and submission.has_case_score %}
+        <p>{{ _('Test details are hidden for this problem.') }}</p>
+    {% endif %}
+    {% if is_pretest and submission.status == 'D' and submission.result == 'AC' %}
+        <p>{{ _('Passing pretests does not guarantee a full score on system tests.') }}</p>
+    {% endif %}
+    {% if submission.status == 'IE' %}
+        {% include "submission/internal-error-message.html" %}
+    {% elif submission.error and submission.error.strip() %}
+        {% if submission.status == 'CE' %}
+            {{ diagnostic('compiler-output', _('Compiler output'), submission.error|ansi2html) }}
         {% else %}
-            <div>
-                <div class="alert alert-warning comment-lock">
-                    {{ _('Your submission is successfully stored. Currently, there are no tests available, or this is an offline task, so please consider waiting for further evaluation.') }}
-                </div>
+            {{ diagnostic('compiler-output', _('Compilation Warnings'), submission.error|ansi2html) }}
+        {% endif %}
+    {% elif submission.status == 'CE' %}
+        <p>{{ _('No compiler output is available for this submission.') }}</p>
+    {% endif %}
+</section>
+
+{% if full_report|default(false) %}{% include "submission/actions.html" %}{% endif %}
+
+<div id="case-report" data-access="{{ report_access }}{% if request.in_contest %} contest{% endif %}">
+{% if show_cases and (batches or submission.status == 'D') and submission.status not in ('IE', 'CE', 'QU', 'P') %}
+    <div class="case-tools">
+        <div class="case-overview">
+            <h2 class="case-heading" id="case-heading">
+                {% if is_pretest %}{{ _('Pretest Execution Results') }}{% else %}{{ _('Execution Results') }}{% endif %}
+            </h2>
+            {% if case_count %}
+                {% set failed_count = failed_case_ids|length %}
+                <span class="case-count" role="status"
+                      data-filtered="{{ _('Showing %(shown)d of %(total)d', shown=failed_count, total=case_count) }}">
+                    {% trans trimmed count=case_count %}{{ count }} case{% pluralize %}{{ count }} cases{% endtrans %}
+                </span>
+            {% endif %}
+        </div>
+        {% if case_count %}
+            {% if case_count > 1 %}
+                <form id="case-jump" hidden>
+                    <label for="case-number" class="visually-hidden">{{ _('Case number') }}</label>
+                    <input id="case-number" type="text" inputmode="numeric" autocomplete="off" placeholder="{{ _('Case #') }}"
+                           aria-describedby="case-error">
+                    <button type="submit" id="go-to-case" class="btn-ghost" aria-label="{{ _('Go to case') }}" title="{{ _('Go to case') }}">
+                        {{ icon('arrow', 16) }}
+                    </button>
+                </form>
+                {% if failed_count %}
+                    <div class="case-failures" role="group" aria-label="{{ _('Failed cases') }}" hidden>
+                        {% if failed_count < case_count %}
+                            <button type="button" id="failed-only" class="btn-ghost" aria-pressed="false">
+                                {{ icon('filters', 16) }} {{ _('Failed only') }}{% if failed_count == 1 %} (1){% endif %}
+                            </button>
+                        {% endif %}
+                        {% if failed_count > 1 %}
+                            <div class="case-steps">
+                                <button type="button" id="previous-failure" class="btn-ghost" aria-label="{{ _('Previous failed case') }}" title="{{ _('Previous failed case') }}">{{ icon('up') }}</button>
+                                <span id="failure-position" role="status">{{ _('%(count)d failed', count=failed_count) }}</span>
+                                <button type="button" id="next-failure" class="btn-ghost" aria-label="{{ _('Next failed case') }}" title="{{ _('Next failed case') }}">{{ icon('down') }}</button>
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+                <span id="case-error" class="field-error" role="alert" data-missing="{{ _('Enter a case number from this report.') }}"></span>
+            {% endif %}
+        {% endif %}
+    </div>
+    {% if not batches and submission.is_graded %}
+        <p>{{ _('Individual test results are unavailable for this submission.') }}</p>
+    {% endif %}
+    {% if can_view_testcase_status and batches %}
+        <template id="case-disclosure">
+            <button type="button" class="button btn-ghost" aria-expanded="false">{{ icon('down', 16) }}</button>
+        </template>
+    {% endif %}
+    {% set case_number = counter() %}
+    {% for batch in batches %}
+        {% if batch.id is not none %}
+            <h3 class="batch-heading" id="batch-{{ loop.index }}">
+                <span>{{ _('Batch #%(id)d', id=batch.id) }}</span>
+                {% if batch.not_graded %}
+                    {{ _('Grading') }}
+                {% else %}
+                    {{ _('%(points)s/%(total)s points', points=batch.points|submission_points, total=batch.total|submission_points) }}
+                    {% if not can_view_testcase_status %}{{ result_name(batch) }}{% endif %}
+                {% endif %}
+            </h3>
+        {% endif %}
+        {% if can_view_testcase_status %}
+            <div class="testcase-table-scroll h-scrollable-table">
+                <table class="table submissions-status-table" aria-labelledby="case-heading{% if batch.id is not none %} batch-{{ loop.index }}{% endif %}">
+                    <thead>
+                        <tr>
+                            <th scope="col">{{ _('Case') }}</th>
+                            <th scope="col">{{ _('Result') }}</th>
+                            <th scope="col">{{ _('Time') }}</th>
+                            <th scope="col">{{ _('Memory') }}</th>
+                            {% if batch.id is none %}<th scope="col">{{ _('Points') }}</th>{% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for case in batch.cases %}
+                            {% set number = case_number() %}
+                            {% set show_output = can_view_test and case.output %}
+                            {% set show_feedback = case.extended_feedback and (can_view_feedback or number <= feedback_limit) %}
+                            {% set data = cases_data.get(case.case) if can_view_test else none %}
+                            {% set expandable = show_output or show_feedback or data %}
+                            <tr class="case-row" id="case-{{ case.id }}" data-number="{{ case.case }}" tabindex="-1"{% if failed_case_ids and case.id in failed_case_ids %} data-failed{% endif %}>
+                                <th scope="row">#{{ case.case }}</th>
+                                <td>
+                                    <span class="case-result case-{{ case.result_class }}">{{ result_name(case) }}</span>
+                                    {% if case.feedback %}<span class="case-note">{{ case.feedback }}</span>{% endif %}
+                                </td>
+                                <td>
+                                    {% if case.status == 'SC' %}—{% elif case.status == 'TLE' %}&gt;{{ time_limit|time_limit_ms }}{% else %}{{ case.time|execution_time_ms }}{% endif %}
+                                </td>
+                                <td>{{ case.memory|memory_mb if case.status != 'SC' else '—' }}</td>
+                                {% if batch.id is none %}<td>{{ case.points|submission_points }} / {{ case.total|submission_points }}</td>{% endif %}
+                            </tr>
+                            {% if expandable %}
+                                <tr id="feedback-{{ case.id }}" class="case-feedback">
+                                    <td colspan="{{ 4 if batch.id is not none else 5 }}">
+                                        {% if data %}
+                                            {{ diagnostic('input-' ~ case.id, _('Input:'), data['input']) }}
+                                            {{ diagnostic('answer-' ~ case.id, _('Answer:'), data['answer']) }}
+                                        {% endif %}
+                                        {% if show_output %}
+                                            {% set output = case.output.encode("unicode-escape").decode("utf-8") %}
+                                            {{ diagnostic('output-' ~ case.id, _('Your output (clipped)'), output[:prefix_length] if prefix_length else output) }}
+                                        {% endif %}
+                                        {% if show_feedback %}
+                                            {{ diagnostic('note-' ~ case.id, _('Judge feedback'), case.extended_feedback) }}
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endif %}
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         {% endif %}
-        {% set test_case_id = counter() %}
-        {% set test_case_counter = counter() %}
-        {% for batch in batches %}
-            {% if batch.id %}
-                {{ make_batch_status(batch, test_case_id()) }}
-                <br>
-                <div class="batch-cases">
-            {% endif %}
-        {% if can_view_testcase_status %}
-        <div class="testcase-table-scroll h-scrollable-table">
-        <table class="submissions-status-table">{% for case in batch.cases %}
-            {% set current_test_case_count = test_case_counter() %}
-            {% set print_case_output = can_view_test and case.output %}
-            {% set print_case_ext_feedback = case.extended_feedback
-                                             and
-                                             ((not request.in_contest and current_test_case_count <= feedback_limit)
-                                              or can_view_test or can_view_feedback) %}
-            {% set curr_data = cases_data.get(case.case, None) %}
-            {% set has_extended_data = print_case_output or print_case_ext_feedback or (can_view_test and curr_data) %}
-
-            <tr id="{{ case.id }}" class="case-row{% if has_extended_data %} toggle closed{% endif %}">
-                <td>
-                    {%- if has_extended_data -%}
-                        <i class="fa fa-chevron-right fa-fw"></i>
-                    {%- endif -%}
-                    {%- if batch.id -%}
-                        <b>{{ _('Case #%(id)d:', id=loop.index) }}</b>
-                    {%- elif is_pretest -%}
-                        <b>{{ _('Pretest #%(id)d:', id=test_case_id()) }}</b>
-                    {%- else -%}
-                        <b>{{ _('Test case #%(id)d:', id=test_case_id()) }}</b>
-                    {%- endif -%}
-                </td>
-
-                <td>
-                    {{ make_status(case) }}
-                    {%- if case.feedback %}&nbsp;({{ case.feedback }}){% endif -%}
-                </td>
-
-                <td>
-                    {%- if case.status != 'SC' -%}
-                        {%- if case.status == 'TLE' -%}
-                            [&gt;<span>{{ time_limit|floatformat(3) }}s,</span>
-                        {%- else -%}
-                            [<span title="{{ case.time }}s">{{ case.time|floatformat(3) }}s,</span>
-                        {%- endif -%}
-                    {%- endif -%}
-                </td>
-
-                <td>{% if case.status != 'SC' %}{{ case.memory|kbdetailformat }}]{% endif %}</td>
-
-                {% if not batch.id %}
-                    <td>({{ case.points|floatformat(-3) }}/{{ case.total|floatformat(0) }})</td>
-                {% endif %}
-            </tr>
-
-            {% if has_extended_data %}
-                <tr id="{{ case.id }}-output" style="display:none" class="case-feedback toggled">
-                    <td colspan="{{ 4 if batch.id else 5 }}" class="case-output">
-                        <div class="case-info">
-                            {% if can_view_test and curr_data %}
-                                <strong>{{ _('Input:') }}</strong>
-                                <pre class="case-output">{{ curr_data['input']|linebreaksbr }}</pre>
-                                <strong>{{ _('Answer:') }}</strong>
-                                <pre class="case-output">{{ curr_data['answer']|linebreaksbr }}</pre>
-                            {% endif %}
-                            {% if print_case_output %}
-                                {% set escaped_output = case.output.encode("unicode-escape").decode("utf-8") %}
-                                <strong>{{ _('Your output (clipped)') }}</strong>
-                                {% if prefix_length is none or prefix_length == 0 %}
-                                    <pre class="case-output">{{ escaped_output|linebreaksbr }}</pre>
-                                {% else %}
-                                    <pre class="case-output">{{ escaped_output[:prefix_length]|linebreaksbr }}</pre>
-                                {% endif %}
-                            {% endif %}
-                            {% if print_case_ext_feedback %}
-                                <strong>{{ _('Judge feedback') }}</strong>
-                                <pre class="case-output">{{ case.extended_feedback|linebreaksbr }}</pre>
-                            {% endif %}
-                        </div>
-                    </td>
-                </tr>
-            {% endif %}
-        {% endfor %}
-        </table>
-        </div>
-        {% endif %}
-
-        {% if batch.id %}</div>{% endif %}
-            <br>
-        {% endfor %}
-        {% if statuses and submission.is_graded %}
-            <br>
-            {% if submission.result != "AB" %}
-                {% if can_view_testcase_status %}
-                    <b>{{ _('Resources:') }}</b>
-                    {% if submission.result == "TLE" %}
-                        <span>---,</span>
-                    {% else %}
-                        <span title="{{ submission.time }}s">{{ submission.time|floatformat(3) }}s,</span>
-                    {% endif %}
-                    {{ submission.memory|kbdetailformat }}
-                    <br>
-                {% endif %}
-                {% if is_pretest %}
-                    <b>{{ _('Final pretest score:') }}</b>
-                {% else %}
-                    <b>{{ _('Final score:') }}</b>
-                {% endif %}
-                {{ submission.case_points|floatformat(-3) }}/{{ submission.case_total|floatformat(0) }}
-                {% if request.in_contest and submission.contest_or_none %}
-                    {% with contest=submission.contest_or_none %}
-                        {% set points=contest.points|roundfloat(3) %}
-                        {% set total=contest.problem.points|floatformat(-1) %}
-                        ({{ _('%(points)s/%(total)s points', points=points, total=total) }})
-                    {% endwith %}
-                {% else %}
-                    {% with points=submission.points|floatformat(3), total=submission.problem.points|floatformat(3) %}
-                        ({{ _('%(points)s/%(total)s points', points=points, total=total) }})
-                    {% endwith %}
-                {% endif %}
-                {% if is_pretest and submission.result == "AC" %}
-                    <br>
-                    <i>{{ _('Passing pretests does not guarantee a full score on system tests.') }}</i>
-                {% endif %}
-            {% else %}
-                <b>{{ _('Submission aborted!') }}</b>
-            {% endif %}
-            <br>
-        {% endif %}
-        {% else %}
-        {% if not submission.is_graded %}
-            <span class="fa fa-spinner fa-pulse"></span>
-        {% endif %}
-        <div class="sub-result {{ submission.result_class }}" style="width: fit-content; padding: 10px;">
-            {{ submission.long_status }}
-        </div>
-
-        {% endif %}
-    {% endif %}
-{% else %}
-    {% include "submission/internal-error-message.html" %}
+    {% endfor %}
 {% endif %}
+</div>

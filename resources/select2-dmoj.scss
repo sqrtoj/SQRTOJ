@@ -110,3 +110,61 @@
         padding: 6px;
     }
 }
+
+:is(.form-field, .staff) .select2-container {
+    .select2-selection {
+        min-height: var(--target);
+        background-color: var(--color-surface);
+        border: 1px solid var(--color-border-strong);
+        border-radius: var(--radius-md);
+    }
+    .select2-selection--single {
+        height: auto;
+        .select2-selection__rendered { line-height: calc(var(--target) - 2px); color: var(--color-text); }
+        .select2-selection__arrow { height: calc(var(--target) - 2px); }
+    }
+    .select2-selection--multiple .select2-selection__rendered {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        padding: 0 var(--space-2);
+        gap: var(--space-1);
+        .select2-selection__choice {
+            display: flex;
+            align-items: center;
+            border: 0;
+            border-radius: var(--radius-sm);
+            padding: 0 var(--space-2) 0 0;
+            margin: 0;
+            overflow-wrap: anywhere;
+            max-width: 100%;
+            font-size: var(--text-sm);
+        }
+        .select2-selection__choice__remove {
+            background: transparent;
+            border: 0;
+            color: var(--color-text-secondary);
+            margin: 0;
+            padding: 0;
+            flex: none;
+            width: var(--target);
+            min-height: var(--target);
+            font-size: var(--text-md);
+            &:hover { background: var(--color-accent-soft); }
+            &:focus-visible { outline-offset: -3px; }
+        }
+        .select2-search--inline { flex: 1; min-width: var(--target); }
+        .select2-search__field { margin: 0; padding: 0; width: 100% !important; outline: none; }
+    }
+    .select2-selection:focus-within {
+        border-color: var(--color-accent);
+        outline: 3px solid var(--color-focus-ring);
+        outline-offset: 2px;
+        box-shadow: none;
+    }
+}
+.select2-container--dmoj .select2-results__option[role=option] {
+    min-height: var(--target);
+    padding: var(--space-3);
+    box-sizing: border-box;
+}

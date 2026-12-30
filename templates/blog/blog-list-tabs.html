@@ -1,6 +1,19 @@
 {% extends "tabs-base.html" %}
+{% from "ui-icons.html" import icon %}
 
 {% block tabs %}
-    {{ make_tab('home', 'fa-newspaper-o', newsfeed_link, _('Newsfeed')) }}
-    {{ make_tab('blog_list', 'fa-user', all_blogs_link, _('Blogs')) }}
+    {{ make_tab('home', 'fa-newspaper-o', newsfeed_link + '#blog-container', _('Newsfeed')) }}
+    {{ make_tab('blog_list', 'fa-user', all_blogs_link + '#blog-container', _('Blogs')) }}
+{% endblock %}
+
+{% block tab_actions %}
+    {% if home_feed and not request.in_contest %}
+        <time datetime="{{ today.isoformat() }}">{{ today|date(_('l, F j, Y')) }}</time>
+    {% endif %}
+    <div class="feed-jump">
+        {% if home_feed and not request.in_contest %}
+            <a href="#schedule-title">{{ icon('calendar', 18) }} <span>{{ _('Contest calendar') }}</span></a>
+        {% endif %}
+        <a href="#handle">{{ icon('user', 18) }} <span>{{ _('Find user') }}</span></a>
+    </div>
 {% endblock %}

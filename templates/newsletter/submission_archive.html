@@ -1,13 +1,21 @@
-{% extends "base.html" %}
-{% block title %}{{ object.title }} - Newsletter Archive - {{ SITE_LONG_NAME }}{% endblock %}
-{% block content_title %}Newsletter Archive: {{ object.title }}{% endblock %}
+{% extends "newsletter/common.html" %}
+{% set heading = _('Newsletter archive') %}
 
-{% block body %}
-    <ul>
-        {% for submission in latest %}
-            <li><a href="{{ submission.get_absolute_url }}">{{ submission }}</a></li>
-        {% endfor %}
-    </ul>
-    <hr>
-    <p><a href="{{ url('newsletter_list') }}">Back to list</a></p>
+{% block newsletter_body %}
+    {% if latest %}
+        <ol class="newsletter-list">
+            {% for issue in latest %}
+                <li class="newsletter-row">
+                    <a href="{{ issue.get_absolute_url() }}">{{ issue.message.title or issue }}</a>
+                    <time datetime="{{ issue.publish_date.isoformat() }}">{{ issue.publish_date|date(_('M j, Y')) }}</time>
+                </li>
+            {% endfor %}
+        </ol>
+    {% else %}
+        <p>{{ _('No issues have been published yet.') }}</p>
+    {% endif %}
+    <div class="u-cluster">
+        <a class="button btn-secondary" href="{{ url('newsletter_subscribe_request', newsletter.slug) }}">{{ _('Subscribe') }}</a>
+        <a class="button btn-ghost" href="{{ directory }}">{{ _('Newsletters') }}</a>
+    </div>
 {% endblock %}

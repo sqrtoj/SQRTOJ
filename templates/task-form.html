@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "form-fields.html" import field_row, hidden_fields with context %}
+{% from "ui-icons.html" import icon %}
+
+{% block media %}{{ form.media.css }}{% endblock %}
+{% block js_media %}{{ form.media.js }}{% endblock %}
+
+{% block title_row %}
+    <header class="task-heading{% if wide %} task-wide{% endif %}">
+        {% if source_name %}
+            <a class="back-link" href="{{ cancel_url }}">{{ icon('back', 18) }} {{ source_name }}</a>
+        {% endif %}
+        <h1>{{ content_title or title }}</h1>
+    </header>
+{% endblock %}
+
+{% block body %}
+    {% block before_form %}{% endblock %}
+    <form class="editor-form task-form{% if wide %} task-wide{% endif %}" method="post"
+          {{ 'data-guard-submit' if submit_only else 'data-guard-draft' }}
+          {% if not submit_only and form.is_bound %}data-unsaved{% endif %} {% block form_attributes %}{% endblock %}
+          {% if form.is_multipart() %}enctype="multipart/form-data"{% endif %}
+          {% if confirmation %}data-confirm="{{ confirmation }}"{% endif %}>
+        {% csrf_token %}
+        {{ hidden_fields(form) }}
+        {% block fields %}
+            {% for field in form.visible_fields() %}{{ field_row(field) }}{% endfor %}
+        {% endblock %}
+        {% block after_fields %}{% endblock %}
+        <div class="editor-actions">
+            {% if submit_label %}<button type="submit"{% if destructive %} class="btn-danger"{% endif %}>{{ submit_label }}</button>{% endif %}
+            <a class="button btn-ghost" href="{{ cancel_url }}">{{ _('Cancel') }}</a>
+            {% block other_actions %}{% endblock %}
+        </div>
+    </form>
+{% endblock %}

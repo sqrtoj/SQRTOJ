@@ -1,8 +1,9 @@
 {% load i18n static %}
-<div hidden aria-hidden="true">
-  <div class="modal-help-guide">
-    <h2><i class="question circle icon" aria-hidden="true"></i> {% trans "Markdown Guide" %}</h2>
+<dialog class="modal-help-guide" aria-label="{% trans 'Markdown Guide' %}">
+    <button type="button" class="martor-close" aria-label="{% trans 'Close' %}"><i class="fa fa-times" aria-hidden="true"></i></button>
+    <h2>{% trans "Markdown Guide" %}</h2>
     <p>{% blocktrans with doc_url='https://commonmark.org/help/' %}This site is powered by Markdown. For full documentation, <a href="{{ doc_url }}" target="_blank" rel="noopener noreferrer">click here</a>.{% endblocktrans %}</p>
+    <div tabindex="0" class="martor-shortcuts" role="region" aria-label="{% trans 'Markdown shortcuts' %}">
     <table class="table striped" aria-label="{% trans 'Markdown shortcuts' %}">
       <thead>
         <tr>
@@ -20,7 +21,7 @@
             <td>&mdash;</td>
             <td><kbd>Ctrl+M</kbd></td>
             <td><kbd>Command+M</kbd></td>
-            <td><a href="#" tabindex="-1">username</a></td>
+            <td><strong>username</strong></td>
           </tr>
         {% endif %}
 
@@ -71,7 +72,7 @@
           <td>![Image][1]<br>&#8285;<br>[1]: https://url/b.jpg</td>
           <td><kbd>Ctrl+Shift+I</kbd></td>
           <td><kbd>Command+Option+I</kbd></td>
-          <td><img src="{% static 'plugins/images/commonmark.png' %}" width="36" height="36" alt="Markdown"></td>
+          <td><img src="{% static 'plugins/images/commonmark.png' %}" width="36" height="36" loading="lazy" alt="Markdown"></td>
         </tr>
         <tr>
           <td><code>&gt; Blockquote</code></td>
@@ -123,6 +124,13 @@
           <td><pre>def fn(x):<br>    return x</pre></td>
         </tr>
         <tr>
+          <td><code>&gt;! {% trans "Hint" %}</code></td>
+          <td>&mdash;</td>
+          <td><kbd>Ctrl+Alt+S</kbd></td>
+          <td><kbd>Command+Option+Shift+S</kbd></td>
+          <td><details><summary>{% trans "Hidden content" %}</summary>{% trans "Hint" %}</details></td>
+        </tr>
+        <tr>
           <td><code>~x^2~</code></td>
           <td>&mdash;</td>
           <td><kbd>Ctrl+Alt+I</kbd></td>
@@ -131,5 +139,5 @@
         </tr>
       </tbody>
     </table>
-  </div>
-</div>
+    </div>
+</dialog>

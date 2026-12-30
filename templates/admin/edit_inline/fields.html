@@ -1,0 +1,70 @@
+{% load admin_modify i18n %}
+{% with forms=inline_admin_formset.formset %}
+<div class="js-inline-admin-formset inline-group" id="{{ forms.prefix }}-group"
+     data-inline-type="tabular" data-inline-formset="{{ inline_admin_formset.inline_formset_data }}">
+    <div class="tabular inline-related paired-fields">
+        {{ forms.management_form }}
+        <fieldset class="module {{ inline_admin_formset.classes }}">
+            <h2>{{ inline_admin_formset.opts.verbose_name_plural|capfirst }}</h2>
+            {{ forms.non_form_errors }}
+            <table>
+                <thead>
+                    <tr>
+                        <th class="original"></th>
+                        {% for field in inline_admin_formset.fields %}
+                            {% if not field.widget.is_hidden %}
+                                <th scope="col" class="column-{{ field.name }}">{{ field.label|capfirst }}</th>
+                            {% endif %}
+                        {% endfor %}
+                        {% if forms.can_delete and inline_admin_formset.has_delete_permission %}
+                            <th scope="col">{% trans "Delete?" %}</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in inline_admin_formset %}
+                        {% if row.form.non_field_errors %}
+                            <tr class="row-form-errors">
+                                <td colspan="{{ row|cell_count }}">{{ row.form.non_field_errors }}</td>
+                            </tr>
+                        {% endif %}
+                        <tr class="form-row{% if row.original %} has_original{% endif %}{% if forloop.last and inline_admin_formset.has_add_permission %} empty-form{% endif %}"
+                            id="{{ forms.prefix }}-{% if forloop.last and inline_admin_formset.has_add_permission %}empty{% else %}{{ forloop.counter0 }}{% endif %}">
+                            <td class="original">
+                                {% if row.needs_explicit_pk_field %}{{ row.pk_field.field }}{% endif %}
+                                {% if row.fk_field %}{{ row.fk_field.field }}{% endif %}
+                            </td>
+                            {% for fieldset in row %}
+                                {% for line in fieldset %}
+                                    {% for field in line %}
+                                        <td class="field-{{ field.field.name }}">
+                                            {% if field.is_readonly %}
+                                                <span class="inline-caption">{{ field.field.label|capfirst }}</span>
+                                                {{ field.contents }}
+                                            {% else %}
+                                                <label class="inline-caption" for="{{ field.field.id_for_label }}">{{ field.field.label|capfirst }}</label>
+                                                {{ field.field.errors }}
+                                                {{ field.field }}
+                                            {% endif %}
+                                        </td>
+                                    {% endfor %}
+                                {% endfor %}
+                            {% endfor %}
+                            {% if forms.can_delete and inline_admin_formset.has_delete_permission %}
+                                <td class="delete">
+                                    {% if row.original %}
+                                        <label class="inline-check">
+                                            {{ row.deletion_field.field }}
+                                            <span class="inline-caption">{% trans "Delete?" %}</span>
+                                        </label>
+                                    {% endif %}
+                                </td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </fieldset>
+    </div>
+</div>
+{% endwith %}

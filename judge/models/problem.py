@@ -25,7 +25,7 @@ from judge.user_translations import gettext as user_gettext
 from judge.utils.url import get_absolute_pdf_url
 
 __all__ = [
-    'ProblemGroup', 'ProblemType', 'Problem', 'ProblemTranslation',
+    'ProblemGroup', 'ProblemType', 'Problem', 'ProblemBookmark', 'ProblemTranslation',
     'ProblemClarification', 'ProblemClarificationTranslation', 'License',
     'Solution', 'SubmissionSourceAccess', 'TranslatedProblemQuerySet',
 ]
@@ -666,6 +666,16 @@ class Problem(models.Model):
         verbose_name_plural = _('problems')
 
 
+class ProblemBookmark(models.Model):
+    profile = models.ForeignKey(Profile, on_delete=CASCADE, related_name='+', db_index=False)
+    problem = models.ForeignKey(Problem, on_delete=CASCADE, related_name='+')
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['profile', 'problem'], name='unique_profile_problem_bookmark'),
+        ]
+
+
 class ProblemTranslation(models.Model):
     problem = models.ForeignKey(Problem, verbose_name=_('problem'), related_name='translations', on_delete=CASCADE)
     language = models.CharField(verbose_name=_('language'), max_length=7, choices=settings.LANGUAGES)
@@ -687,6 +697,12 @@ class ProblemClarification(models.Model):
     problem = models.ForeignKey(Problem, verbose_name=_('clarified problem'), on_delete=CASCADE)
     description = models.TextField(verbose_name=_('clarification body'), validators=[disallowed_characters_validator])
     date = models.DateTimeField(verbose_name=_('clarification timestamp'), auto_now_add=True)
+
+    @classmethod
+    def for_language(cls, language):
+        return cls.objects.annotate(i18n_translation=FilteredRelation(
+            'translations', condition=Q(translations__language=language),
+        )).annotate(i18n_description=Coalesce(F('i18n_translation__description'), F('description')))
 
     def get_description(self, language=None):
         if language is None:

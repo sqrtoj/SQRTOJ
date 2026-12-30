@@ -3,13 +3,29 @@ import logging
 
 import requests
 from django.conf import settings
+from django.template.loader import get_template
+from django.utils import translation
 from django.utils.translation import gettext
+
+from judge.utils.problems import statement_context
 
 logger = logging.getLogger('judge.problem.pdf')
 
 
 PDFOID_URL = settings.DMOJ_PDF_PDFOID_URL
 PDF_RENDERING_ENABLED = PDFOID_URL is not None
+
+
+def render_statement_pdf(problem, language, base_url):
+    with translation.override(language):
+        translated = problem.translations.filter(language=language).first()
+        context = statement_context(problem, translated, language)
+        if problem.pdf_url and not context['description'].strip():
+            raise RuntimeError('Use the original PDF statement')
+        context.update(problem=problem, base_url=base_url, LANGUAGE_CODE=language)
+        html = get_template('problem/raw.html').render(context)
+        html = html.replace('"//', '"https://').replace("'//", "'https://")
+        return render_pdf(title=context['problem_name'], html=html)
 
 
 def render_pdf(*, title: str, html: str, footer: bool = False) -> bytes:

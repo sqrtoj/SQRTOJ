@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set page_styles = ['status'] %}
 
 {% block title_ruler %}{% endblock %}
 
@@ -8,17 +9,19 @@
 {% endblock %}
 
 {% block body %}
-    <div class="h-scrollable-table">
+    {% if judges and languages %}
+    <div class="h-scrollable-table" role="region" aria-label="{{ _('Versions') }}" tabindex="0" data-scrollable>
     <table id="judge-versions" class="table">
-        <tr>
-            <th></th>
+        <thead><tr>
+            <th scope="col">{{ _('Language') }}</th>
             {% for judge in judges %}
-                <th>{{ judge }}</th>
+                <th scope="col">{{ judge }}</th>
             {% endfor %}
-        </tr>
+        </tr></thead>
+        <tbody>
         {% for language in languages %}
             <tr>
-                <th>{{ language.name }}</th>
+                <th scope="row">{{ language.name }}</th>
                 {% for judge in judges %}
                     {% set versions = matrix[judge][language.id] %}
                     <td class="version version-
@@ -35,10 +38,17 @@
                         {%- else -%}
                             &mdash;
                         {%- endfor -%}
+                        {% if versions and not versions.is_latest %}
+                            <small>{{ _('Older version') }}</small>
+                        {% endif %}
                     </td>
                 {% endfor %}
             </tr>
         {% endfor %}
+        </tbody>
     </table>
     </div>
+    {% else %}
+        <p>{{ _('No runtime versions are available.') }}</p>
+    {% endif %}
 {% endblock %}

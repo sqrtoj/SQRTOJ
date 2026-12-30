@@ -1,0 +1,22 @@
+{# Define once per imported module. The link or button supplies the accessible name. #}
+{% set icons = {
+    'bookmark': 'bookmark-o', 'undo': 'undo', 'wrap': 'level-down', 'copy': 'files-o', 'link': 'link',
+    'ban': 'ban', 'problems': 'code', 'submit': 'tasks', 'contest': 'trophy', 'user': 'users',
+    'about': 'info-circle', 'arrow': 'arrow-right', 'play': 'play', 'pause': 'pause', 'pin': 'thumb-tack',
+    'lock': 'lock', 'eye': 'eye', 'eye-off': 'eye-slash', 'comments': 'comment-o', 'up': 'angle-up',
+    'plus': 'plus', 'compact': 'compress', 'more': 'ellipsis-h', 'rejudge': 'refresh', 'compare': 'columns',
+    'down': 'angle-down', 'moon': 'moon-o', 'sun': 'sun-o', 'search': 'search', 'matches': 'list-ul',
+    'settings': 'cog', 'statistics': 'bar-chart', 'filters': 'sliders', 'calendar': 'calendar-o',
+    'calendar-add': 'calendar', 'clock': 'clock-o', 'globe': 'globe', 'shuffle': 'random', 'book': 'book',
+    'check': 'check-circle-o', 'back': 'arrow-left', 'send': 'paper-plane-o', 'print': 'print',
+    'file': 'file-text-o', 'expand': 'expand', 'close': 'times', 'keyboard': 'keyboard-o',
+    'failed': 'times-circle-o', 'partial': 'adjust', 'download': 'download', 'indent': 'indent',
+    'outdent': 'outdent', 'memory': 'hdd-o', 'menu': 'bars', 'refresh': 'refresh',
+} %}
+{% macro icon(name, size=20) -%}
+    {% if name in icons %}<i class="ui-icon fa fa-{{ icons[name] }}" style="--icon-size: {{ size }}px" aria-hidden="true"></i>{% endif %}
+{%- endmacro %}
+
+{% macro sort_icon(direction) -%}
+    {% if direction %} <i class="fa fa-caret-{{ 'down' if direction == 'descending' else 'up' }}" aria-hidden="true"></i>{% endif %}
+{%- endmacro %}

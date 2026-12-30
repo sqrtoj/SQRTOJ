@@ -2,7 +2,7 @@ from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import connection
-from django.template.defaultfilters import floatformat, pluralize
+from django.template.defaultfilters import floatformat
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
@@ -17,6 +17,7 @@ from judge.utils.timedelta import nice_repr
 @register_contest_format('icpc')
 class ICPCContestFormat(DefaultContestFormat):
     name = gettext_lazy('ICPC')
+    pending_icon = 'question'
     has_hidden_subtasks = True
     config_defaults = {'penalty': 20}
     config_validators = {'penalty': lambda x: x >= 0}
@@ -208,24 +209,45 @@ class ICPCContestFormat(DefaultContestFormat):
             prefix = 'frozen_' if frozen else ''
             submissions_count = format_data[prefix + 'tries']
 
-            if submissions_count == 0:
+            points = format_data[prefix + 'points']
+            pending = frozen and format_data.get('is_frozen') and points != contest_problem.points
+            if not submissions_count and not pending:
                 return mark_safe('<td></td>')
 
-            tries = format_html(
-                '{tries} {msg}',
-                tries=submissions_count,
-                msg=pluralize(submissions_count, 'try,tries'),
-            )
-
-            # The cell will have `pending` css class if there is a new score-changing submission after the frozen time
-            state = (('pending ' if frozen and format_data['is_frozen'] else '') +
-                     ('pretest-' if self.contest.run_pretests_only and contest_problem.is_pretested else '') +
-                     ('first-solve ' if first_solves.get(str(contest_problem.id), None) == participation.id else '') +
-                     self.best_solution_state(format_data[prefix + 'points'], contest_problem.points))
+            first = points == contest_problem.points and first_solves.get(str(contest_problem.id)) == participation.id
+            state = self.best_solution_state(points, contest_problem.points)
+            if self.contest.run_pretests_only and contest_problem.is_pretested:
+                state = 'pretest-' + state
             url = reverse('contest_user_submissions',
                           args=[self.contest.key, participation.user.user.username, contest_problem.problem.code])
+            if pending:
+                state = 'frozen'
+                icon, label = self.pending_icon, _('Frozen')
+            elif first:
+                state = 'first-solve ' + state
+                icon, label = 'star', _('Solved first')
+            elif points == contest_problem.points:
+                icon, label = 'check', _('Solved')
+            elif points:
+                icon, label = 'adjust', _('Partial score')
+            else:
+                icon, label = 'times', _('Tried, incorrect')
+            if not submissions_count:
+                return format_html(
+                    '<td class="{state}"><a href="{url}" title="{label}">'
+                    '<i class="fa fa-{icon}" aria-hidden="true"></i>'
+                    '<span class="visually-hidden">{label}</span></a></td>',
+                    state=state, url=url, label=label, icon=icon,
+                )
+            attempts = ngettext('%(count)d try', '%(count)d tries', submissions_count) % {'count': submissions_count}
+            tries = format_html(
+                '<span class="attempt-count" title="{0}, {1}">'
+                '<span class="visually-hidden">{0}, {1}</span>'
+                '<span aria-hidden="true"><i class="fa fa-{2}"></i> {3}</span></span>',
+                label, attempts, icon, submissions_count,
+            )
 
-            if not format_data[prefix + 'points']:
+            if not points or pending:
                 return format_html(
                     '<td class="{state}"><a href="{url}">{tries}</a></td>',
                     state=state,
@@ -236,7 +258,7 @@ class ICPCContestFormat(DefaultContestFormat):
             display_time = format_data.get('frozen_time', format_data['time']) if frozen else format_data['time']
             return format_html(
                 ('<td class="{state}">'
-                 '<a href="{url}"><div class="solving-time-minute">{minute}</div>'
+                 '<a href="{url}"><div class="solving-time-minute">{minute}′</div>'
                  '<div class="solving-time">{time}</div>{tries}</a></td>'),
                 state=state,
                 url=url,

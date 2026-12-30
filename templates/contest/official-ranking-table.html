@@ -1,32 +1,24 @@
-<table {% if table_id %}id="{{ table_id }}"{% endif %} class="users-table table striped">
+<table {% if table_id %}id="{{ table_id }}"{% endif %} class="users-table table striped"{% if contest.ended %} data-ended{% endif %}>
     <thead>
     <tr>
-        <th class="header rank">{{ rank_header or _("Rank") }}</th>
-        <th class="header username">{{ _('Username') }}</th>
-        <th class="header full-name">{{ _('Full Name') }}</th>
+        <th scope="col" class="header rank">{{ rank_header or _("Rank") }}</th>
+        <th scope="col" class="header username">{{ _('Username') }}</th>
+        <th scope="col" class="header full-name">{{ _('Full Name') }}</th>
         {% for problem in problems %}
-            <th class="points header">
+            <th scope="col" class="points header">
                 {{ problem }}
             </th>
         {% endfor %}
-        <th class="header points">{{ _('Points') }}</th>
+        <th scope="col" class="header points">{{ _('Points') }}</th>
     </tr>
     </thead>
 
     <tbody>
     {% for rank, user in users %}
         <tr id="user-{{ user.username }}">
-            <td>{{ rank }}</td>
-            <td class="user-name">
-                <div style="float:left">
-                    <span class="wrap-name">{{ user.username }}</span>
-                </div>
-            </td>
-            <td class="user-name full-name">
-                <div style="float:left">
-                    <span class="wrap-name">{{ user.full_name }}</span>
-                </div>
-            </td>
+            <td class="rank-cell">{{ rank }}</td>
+            <td class="user-name"><span class="wrap-name" tabindex="-1">{{ user.username }}</span></td>
+            <td class="user-name full-name"><span class="wrap-name">{{ user.full_name }}</span></td>
             {% for cell in user.problem_cells %}
                 {{ cell }}
             {% endfor %}

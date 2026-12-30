@@ -1,0 +1,10 @@
+{% extends "task-form.html" %}
+{% set page_styles = ['ticket'] %}
+
+{% set source_name = ticket.title %}
+{% set cancel_url = url('ticket', ticket.id) %}
+{% set submit_label = _('Save') %}
+
+{% block fields %}
+    {{ field_row(form.notes, _('Assignee notes')) }}
+{% endblock %}

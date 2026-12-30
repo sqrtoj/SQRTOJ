@@ -1,0 +1,66 @@
+{% load i18n static %}
+{% url 'admin:index' as dashboard_url %}
+<header class="staff-header">
+    <div class="staff-bar">
+        <a class="staff-brand" href="{{ dashboard_url }}"{% if request.path == dashboard_url %} aria-current="page"{% endif %}>
+            <img width="48" height="36" src="{% static 'icons/logo.svg' %}" alt="{{ SITE_NAME }}">
+            <span>{% trans "Admin" %}</span>
+        </a>
+        {% if user.is_active and user.is_staff and navigation.groups and request.path != dashboard_url %}
+            <details class="staff-menu">
+                <summary aria-label="{% trans 'All sections' %}">
+                    <i class="fa fa-search" aria-hidden="true"></i>
+                    <span>{% trans "All sections" %}</span>
+                </summary>
+                <div class="menu-panel">
+                    {% include "admin/directory.html" with directory=navigation compact=True %}
+                </div>
+            </details>
+        {% endif %}
+        <div class="staff-tools">
+            <a href="{% url 'home' %}" class="staff-site" aria-label="{% trans 'View site' %}">
+                <span>{% trans "View site" %}</span>
+                <i class="fa fa-external-link" aria-hidden="true"></i>
+            </a>
+            <button id="theme-toggle" type="button" hidden data-light="{% trans 'Switch to light mode' %}" data-dark="{% trans 'Switch to dark mode' %}">
+                <i class="moon fa fa-moon-o" aria-hidden="true"></i>
+                <i class="sun fa fa-sun-o" aria-hidden="true"></i>
+            </button>
+            {% if user.is_active and user.is_staff %}
+                <details class="staff-account">
+                    <summary aria-label="{{ user.get_username }} · {% trans 'Account' %}">
+                        <span class="initial" data-initial="{{ user.get_username|first|upper }}" aria-hidden="true"></span>
+                        <span class="staff-name">{{ user.get_username }}</span>
+                        <i class="fa fa-angle-down" aria-hidden="true"></i>
+                    </summary>
+                    <div class="menu-panel">
+                        <a href="{% url 'user_page' user.get_username %}">{{ user.get_username }}</a>
+                        <label class="density-picker" hidden>
+                            <span>{% trans "Display density" %}</span>
+                            <select id="compact-toggle" autocomplete="off">
+                                <option value="default">{% trans "Default" %}</option>
+                                <option value="compact">{% trans "Compact" %}</option>
+                                <option value="super-compact">{% trans "Super Compact" %}</option>
+                            </select>
+                        </label>
+                        <form action="{% url 'set_language' %}" method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            {% if LANGUAGE_CODE == 'vi' %}
+                                <button name="language" value="en" lang="en">English</button>
+                            {% else %}
+                                <button name="language" value="vi" lang="vi">Tiếng Việt</button>
+                            {% endif %}
+                        </form>
+                        {% if user.has_usable_password %}<a href="{% url 'password_change' %}">{% trans "Change password" %}</a>{% endif %}
+                        {% if user.is_impersonate %}
+                            <a href="{% url 'impersonate-stop' %}">{% trans "Stop impersonating" %}</a>
+                        {% else %}
+                            <form method="post" action="{% url 'auth_logout' %}">{% csrf_token %}<button>{% trans "Log out" %}</button></form>
+                        {% endif %}
+                    </div>
+                </details>
+            {% endif %}
+        </div>
+    </div>
+</header>

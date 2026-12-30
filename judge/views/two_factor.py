@@ -10,6 +10,7 @@ from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import IntegrityError
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseRedirect, JsonResponse
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.translation import gettext as _, gettext_lazy
 from django.views.generic import FormView, View
@@ -112,7 +113,7 @@ class TOTPEnableView(TOTPView):
     @classmethod
     def render_qr_code(cls, username, key):
         totp = pyotp.TOTP(key)
-        uri = totp.provisioning_uri(username, settings.SITE_NAME)
+        uri = totp.provisioning_uri(username, issuer_name=settings.SITE_NAME)
 
         qr = qrcode.QRCode(box_size=1)
         qr.add_data(uri)
@@ -151,6 +152,19 @@ class TOTPDisableView(TOTPView):
 
 
 class WebAuthnView(LoginRequiredMixin, View):
+    def updated_keys(self, request, fallback=''):
+        if request.headers.get('Accept') != 'application/json':
+            return HttpResponse(fallback)
+        profile = request.profile
+        profile.refresh_from_db(fields=['is_webauthn_enabled', 'is_totp_enabled'])
+        return JsonResponse({
+            'keys': render_to_string('user/security-keys.html', {
+                'profile': profile, 'require_staff_2fa': settings.DMOJ_REQUIRE_STAFF_2FA,
+            }, request=request),
+            'webauthn': profile.is_webauthn_enabled,
+            'totp': profile.is_totp_enabled,
+        })
+
     def dispatch(self, request, *args, **kwargs):
         if not settings.WEBAUTHN_RP_ID:
             raise Http404()
@@ -223,7 +237,7 @@ class WebAuthnAttestationView(WebAuthnView):
             request.profile.is_webauthn_enabled = True
             request.profile.save(update_fields=['is_webauthn_enabled'])
         request.session['2fa_passed'] = True
-        return HttpResponse('OK')
+        return self.updated_keys(request, 'OK')
 
 
 class WebAuthnAttestView(WebAuthnView):
@@ -251,7 +265,7 @@ class WebAuthnDeleteView(SingleObjectMixin, WebAuthnView):
             return HttpResponseBadRequest(_('Staff may not disable 2FA'))
         credential.delete()
 
-        return HttpResponse()
+        return self.updated_keys(request)
 
 
 class TwoFactorLoginView(SuccessURLAllowedHostsMixin, TOTPView, ContextMixin):

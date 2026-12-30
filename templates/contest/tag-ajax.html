@@ -1,7 +1,12 @@
 {% if not title %}
-    {% include "contest/tag-title.html" %}
-    <br><br>
-    <hr>
+    <h2>{% include "contest/tag-title.html" %}</h2>
 {% endif %}
-
-{{ tag.description|markdown('contest_tag') }}
+<div class="editor-links">
+    <a class="button btn-secondary" href="{{ list_url }}?tag={{ tag.name|urlencode }}">{{ _('View contests with this tag') }}</a>
+    {% if request.user.is_staff and perms.judge.change_contesttag %}
+        <a class="button btn-ghost" href="{{ url('admin:judge_contesttag_change', tag.id) }}">{{ _('Edit') }}</a>
+    {% endif %}
+</div>
+{% if tag.description|trim %}
+    <div class="content-description reading-column">{{ tag.description|markdown('contest_tag', first_heading=2) }}</div>
+{% endif %}

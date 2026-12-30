@@ -1,19 +1,14 @@
-<b>{{ _('Thanks for registering on the %(site_name)s! We\'re glad to have you.', site_name=site.name) }}</b>
-<br><br>
-{{ _('Please activate your %(site_name)s account in the next %(expiration_days)d days.', expiration_days=expiration_days, site_name=SITE_NAME) }}
-<br><br>
-{{ _('Please click on the following link to activate your account:') }}
-<p style="margin-left:1em">
-      <a href="http://{{ site.domain }}/accounts/activate/{{ activation_key }}/">http://{{ site.domain }}/accounts/activate/{{ activation_key }}</a>
-</p>
-
-{{ _('Alternatively, you can reply to this message to activate your account.') }}
-{{ _('Your reply must keep the following text intact for this to work:') }}
-
-<pre style="margin-left:1em">
-{{ activation_key }}
-</pre>
-
-{{ _('See you soon!') }}
-<br>
-{{ _('If you have problems activating your account, feel free to shoot us a message at: ') }}{% if misc_config.discord_invite_link and misc_config.discord_invite_shieldio %}<a href="{{ misc_config.discord_invite_link }}"><img src="{{ misc_config.discord_invite_shieldio }}"></a>{% endif %}
+{% set site_name = SITE_NAME|default(site.name, true) %}
+{% set activate_link = DMOJ_SCHEME|default('https', true) ~ '://' ~ site.domain ~ url('registration_activate', activation_key=activation_key) %}
+<div style="max-width:34em;margin:auto;padding:24px;font:16px/1.5 sans-serif;color:#252523;background:#fff">
+    <strong>{{ site_name }}</strong>
+    <h1 style="font-size:24px">{{ _('Activate your account') }}</h1>
+    <p>{{ _('Please activate your %(site_name)s account in the next %(expiration_days)d days.', expiration_days=expiration_days, site_name=site_name) }}</p>
+    <p><a href="{{ activate_link }}" style="display:inline-block;padding:12px 20px;background:#b13015;color:#fff;border-radius:4px;text-decoration:none;font-weight:bold">{{ _('Activate your account') }}</a></p>
+    <p>{{ _('Alternatively, you can reply to this message to activate your account.') }}
+        {{ _('Your reply must keep the following text intact for this to work:') }}</p>
+    <pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{ activation_key }}</pre>
+    {% if misc_config and misc_config.discord_invite_link %}
+        <a href="{{ misc_config.discord_invite_link }}">{{ _('Account support') }} · Discord</a>
+    {% endif %}
+</div>

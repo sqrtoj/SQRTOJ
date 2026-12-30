@@ -2,7 +2,17 @@ from django.contrib import admin
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import User
 from django.contrib.flatpages.models import FlatPage
+from django.contrib.redirects.admin import RedirectAdmin
+from django.contrib.redirects.models import Redirect
+from impersonate.admin import ImpersonationLogAdmin
+from impersonate.models import ImpersonationLog
+from registration.admin import RegistrationAdmin
+from registration.models import RegistrationProfile
+from social_django.admin import AssociationOption, NonceOption, UserSocialAuthOption
+from social_django.models import Association, Nonce, UserSocialAuth
 
+from judge.admin.accounts import AssociationForm, ImpersonationLogForm, NonceForm, RegistrationProfileForm, \
+    SocialAccountForm
 from judge.admin.comments import CommentAdmin
 from judge.admin.contest import CombinedContestRankingAdmin, ContestAdmin, ContestParticipationAdmin, ContestTagAdmin
 from judge.admin.interface import BlogPostAdmin, FlatPageAdmin, LicenseAdmin, LogEntryAdmin, NavigationBarAdmin
@@ -48,3 +58,13 @@ admin.site.register(TagGroup, TagGroupAdmin)
 admin.site.register(TagProblem, TagProblemAdmin)
 admin.site.unregister(User)
 admin.site.register(User, UserAdmin)
+admin.site.unregister(Redirect)
+admin.site.register(Redirect, RedirectAdmin, radio_fields={})
+
+# Retain the extensions' permissions, actions, widgets and read-only fields.
+admin.site.unregister([Association, ImpersonationLog, Nonce, RegistrationProfile, UserSocialAuth])
+admin.site.register(Association, AssociationOption, form=AssociationForm)
+admin.site.register(ImpersonationLog, ImpersonationLogAdmin, form=ImpersonationLogForm)
+admin.site.register(Nonce, NonceOption, form=NonceForm)
+admin.site.register(RegistrationProfile, RegistrationAdmin, form=RegistrationProfileForm)
+admin.site.register(UserSocialAuth, UserSocialAuthOption, form=SocialAccountForm)

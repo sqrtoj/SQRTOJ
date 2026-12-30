@@ -17,6 +17,9 @@ resources/summer
 resources/martor-description.css
 resources/select2-dmoj.css
 resources/style.css
+resources/pages/
+resources/administration.css
+resources/resolver-screen.css
 resources/vars.scss
 sass_processed/
 bridge_log.txt

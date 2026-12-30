@@ -1,0 +1,29 @@
+{% from "ui-icons.html" import icon %}
+{% set guest = not request.user.is_authenticated %}
+{% set reason = none %}
+{% if guest %}
+    {% set login = url('auth_login') ~ '?next=' ~ ((request.get_full_path() ~ '#post-' ~ post.id)|urlencode) %}
+{% elif request.profile in authors %}
+    {% set reason = _('You cannot vote your own blog') %}
+{% elif request.profile.mute %}
+    {% set reason = _('Your account cannot vote.') %}
+{% elif request.profile.is_new_user %}
+    {% set reason = vote_requirement %}
+{% endif %}
+<div class="blog-vote" role="group" aria-label="{{ post.title }}">
+    {% for delta, direction, label, route in [(1, 'up', _('Upvote'), 'blog_upvote'), (-1, 'down', _('Downvote'), 'blog_downvote')] %}
+        {% if guest %}
+            <a class="button btn-ghost" href="{{ login }}" title="{{ _('Please log in to vote') }}"
+               aria-label="{{ label }} · {{ _('Please log in to vote') }}">{{ icon(direction, 28) }}</a>
+        {% elif reason %}
+            <button class="button btn-ghost" type="button" disabled title="{{ reason }}"
+                    aria-label="{{ label }} · {{ reason }}">{{ icon(direction, 28) }}</button>
+        {% else %}
+            <button class="button btn-ghost" type="button" disabled data-vote="{{ url(route) }}" data-delta="{{ delta }}"
+                    title="{{ label }}" aria-label="{{ label }}" aria-pressed="{{ 'true' if post.vote_score == delta else 'false' }}">
+                {{ icon(direction, 28) }}
+            </button>
+        {% endif %}
+        {% if loop.first %}<span class="post-score" role="status" aria-label="{{ _('Score') }}">{{ post.score }}</span>{% endif %}
+    {% endfor %}
+</div>

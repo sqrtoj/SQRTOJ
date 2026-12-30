@@ -2,10 +2,10 @@
 
 {% block tabs %}
     {% if request.user.is_authenticated and request.user.profile.can_tag_problems %}
-        {{ make_tab('create', 'fa-plus', url('tagproblem_create'), _('Create new tag problem')) }}
+        {{ make_tab('create', 'fa-plus', url('tagproblem_create'), _('Add a problem by URL')) }}
     {% endif %}
     {{ make_tab('list', 'fa-list', url('tagproblem_list'), _('List')) }}
-    {% if request.user.is_superuser %}
+    {% if request.user.is_staff and perms.judge.change_tagproblem %}
         {{ make_tab('admin', 'fa-edit', url('admin:judge_tagproblem_changelist'), _('Admin')) }}
     {% endif %}
 {% endblock %}

@@ -58,12 +58,12 @@
 
 .django-ace-max_min {
     display: block;
-    width: 26px;
-    height: 26px;
+    width: var(--target);
+    height: var(--target);
     padding: 0;
     border-radius: var(--radius-sm);
     background: url(vars.$path_to_root + '/django_ace/img/expand.png') center / 16px 16px no-repeat;
-    @include vars.vars-img;
+    filter: var(--icon-filter);
     transition: opacity var(--motion-fast) var(--ease-standard);
 
     &:hover {
@@ -97,6 +97,22 @@
 
     .django-ace-max_min {
         background-image: url(vars.$path_to_root + '/django_ace/img/contract.png');
-        @include vars.vars-img;
+        filter: var(--icon-filter);
+    }
+}
+
+body:has(.django-ace-editor-fullscreen) { overflow: hidden; }
+
+body .django-ace-editor-fullscreen {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    z-index: var(--z-modal);
+
+    .django-ace-widget {
+        flex: 1;
+        min-height: 0;
+        width: 100% !important;
+        height: auto !important;
     }
 }

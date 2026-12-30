@@ -1,5 +1,14 @@
 @import "vars";
 
+:where(.user-link) { display: inline-block; }
+
+.user-badge {
+    height: 1em;
+    width: auto;
+    vertical-align: text-bottom;
+    margin-inline-start: var(--space-1);
+}
+
 .admin a, .admin {
     color: var(--color-text) !important;
     font-weight: bold !important;
@@ -11,98 +20,29 @@
     text-decoration: line-through !important;
 }
 
-.banned a::before {
-    content: "🚫";
-    margin-right: 0.3rem;
-}
-
-.staff a, .staff {
-    @if $is_light_theme {
-        color: #c92a2a !important;
-    } @else {
-        color: #ff888a !important;
-    }
-    font-weight: bold !important;
-}
-
-.staff a::before {
-    content: "🔥";
-    margin-right: 0.3rem;
-}
-
-.daor a, .daor {
-    color: #ff0066 !important;
-    font-weight: bold !important;
-}
-
-.daor a::before {
-    content: "🌸";
-    margin-right: 0.3rem;
-}
-
-.teacher a::before {
-    content: "🧑‍🏫";
-    margin-right: 0.3rem;
+.staff a, .staff, .teacher a {
+    color: var(--color-accent) !important;
+    font-weight: var(--weight-bold);
 }
 
 .deleted-user, .deleted-user a {
-    color: #999;
+    color: var(--color-text-muted);
     font-weight: normal;
     text-decoration: line-through var(--color-text);
 }
 
-@mixin rate-svg-color($color) {
-    circle {
-        stroke: $color;
-    }
-    path {
-        fill: $color;
-    }
-}
+.rate-box {
+    display: inline-flex;
+    align-items: flex-end;
+    overflow: hidden;
+    width: 1.1em;
+    height: 1.1em;
+    border: 2px solid currentColor;
+    border-radius: 50%;
 
-svg.rate-box {
-    width: 1.2em;
-
-    circle {
-        fill: none;
-        stroke-width: 2px;
-    }
-
-    &.rate-none {
-        visibility: hidden;
-    }
-
-    &.rate-primary0 {
-        @include rate-svg-color(var(--color-text-inverse));
-    }
-
-    &.rate-newbie {
-        @include rate-svg-color(var(--rating-newbie));
-    }
-
-    &.rate-pupil {
-        @include rate-svg-color(var(--rating-pupil));
-    }
-
-    &.rate-specialist {
-        @include rate-svg-color(var(--rating-specialist));
-    }
-
-    &.rate-expert {
-        @include rate-svg-color(var(--rating-expert));
-    }
-
-    &.rate-candidate-master {
-        @include rate-svg-color(var(--rating-candidate-master));
-    }
-
-    &.rate-master, &.rate-international-master {
-        @include rate-svg-color(var(--rating-master));
-    }
-
-    &.rate-grandmaster, &.rate-international-grandmaster, &.rate-legendary-grandmaster {
-        @include rate-svg-color(var(--rating-grandmaster));
-    }
+    > span { width: 100%; background: currentColor; }
+    &.rate-none { visibility: hidden; }
+    &.rate-primary0 { color: var(--color-text-inverse); }
 }
 
 .rating {
@@ -147,6 +87,20 @@ svg.rate-box {
 
 .rate-legendary-grandmaster a::first-letter {
     color: var(--color-text);
+}
+
+.daor, .daor > a {
+    color: var(--rating-daor) !important;
+    font-weight: var(--weight-bold);
+}
+
+// Linked handles and the plain account heading share the SQRT Team mark.
+.daor > a::before, .daor:not(:has(> a))::before {
+    content: "🌸";
+    content: "🌸" / "";
+    margin-inline-end: var(--space-1);
+    font-size: .9em;
+    line-height: 1;
 }
 
 .rate-group {

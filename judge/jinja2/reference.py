@@ -1,13 +1,17 @@
 import functools
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from urllib.parse import urljoin
 
 from ansi2html import Ansi2HTMLConverter
 from django.contrib.auth.models import AbstractUser
-from django.urls import reverse
+from django.contrib.flatpages.models import FlatPage
+from django.contrib.redirects.models import Redirect
+from django.templatetags.static import static
+from django.urls import Resolver404, resolve, reverse
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
+from lxml.etree import iterwalk
 from lxml.html import Element
 
 from judge import lxml_tree
@@ -43,12 +47,10 @@ def get_user_rating(username, data):
         rating_css = rating_class(rating)
         rate_box = Element('span', {'class': 'rate-box ' + rating_css})
         rate_box.append(Element('span', {'style': 'height: %.3fem' % rating_progress(rating)}))
-        user = Element('span', {'class': 'rating ' + rating_css})
-        user.text = username
         element.append(rate_box)
-        element.append(user)
-    else:
-        element.text = username
+    user = Element('span', {'class': Profile.get_user_css_class(*data)})
+    user.text = username
+    element.append(user)
     return element
 
 
@@ -120,8 +122,12 @@ def reference(text):
     texts = []
     tails = []
     queries = defaultdict(list)
-    for element in tree.iter():
-        if element.text:
+    walk = iterwalk(tree.tree, events=('start',))
+    for _, element in walk:
+        # A sample can literally contain [user:name]. Its following prose still supports mentions.
+        if element.tag in ('pre', 'code'):
+            walk.skip_subtree()
+        elif element.text:
             populate_list(queries, texts, element, *process_reference(element.text))
         if element.tail:
             populate_list(queries, tails, element, *process_reference(element.tail))
@@ -130,6 +136,44 @@ def reference(text):
     update_tree(texts, results, is_tail=False)
     update_tree(tails, results, is_tail=True)
     return tree
+
+
+@registry.function
+def has_guide(site, path):
+    """Only look up optional writing guides when their editor is rendered."""
+    try:
+        resolve(path)
+    except Resolver404:
+        pages = FlatPage.objects.filter(sites=site, url=path).exclude(content='').values('pk')
+        redirects = Redirect.objects.filter(site=site, old_path=path).exclude(new_path='').values('pk')
+        return pages.order_by().union(redirects.order_by()).exists()
+    return True
+
+
+@registry.filter
+def indexed_article(content):
+    """Add jump targets only for long, already-rendered reading pages."""
+    article = lxml_tree.fromstring(content)
+    headings = [(node, node.text_content().strip()) for node in article.xpath('./h2')]
+    headings = [(node, title) for node, title in headings if title]
+    if len(headings) < 4:
+        return article, []
+    ids = Counter(article.xpath('.//@id'))
+    ids['article-title'] += 1
+    sections = []
+    for index, (node, title) in enumerate(headings, start=1):
+        target = node.get('id')
+        if not target or ids[target] != 1 or any(char.isspace() for char in target):
+            if target:
+                ids[target] -= 1
+            target = 'section-%d' % index
+            while target in ids:
+                target += '-'
+            ids[target] = 1
+            node.set('id', target)
+        node.set('tabindex', '-1')
+        sections.append((target, title))
+    return article, sections
 
 
 @registry.filter
@@ -143,6 +187,14 @@ def item_title(item):
     return '<Unknown>'
 
 
+@registry.filter
+def badge_image(url):
+    # The original Admins badge predates fingerprinted assets and alternate site origins.
+    if url == 'https://sqrtoj.edu.vn/static/icons/logo.svg':
+        return static('icons/logo.svg')
+    return url
+
+
 @registry.function
 def link_user(user):
     if isinstance(user, Profile):
@@ -154,16 +206,16 @@ def link_user(user):
     else:
         raise ValueError('Expected profile or user, got %s' % (type(user),))
 
-    if isinstance(profile, Profile) and profile.display_badge:
-        display_badge_img = f'<img src="{escape(profile.display_badge.mini)}"' \
-                            f' title="{escape(profile.display_badge.name)}"' \
-                            f' style="height: 1em; width: auto; margin-left: 0.25em;" />'
+    badge = profile.display_badge if isinstance(profile, Profile) else None
+    if badge and badge.mini:
+        name = escape(badge.name)
+        display_badge_img = f'<img class="user-badge" src="{escape(badge_image(badge.mini))}" ' \
+                            f'alt="{name}" title="{name}">'
     else:
         display_badge_img = ''
 
-    return mark_safe(f'<span class="{profile.css_class}">'
-                     f'<a href="{escape(reverse("user_page", args=[user.username]))}"'
-                     f' style="display: inline-block;">'
+    return mark_safe(f'<span class="{escape(profile.css_class)}">'
+                     f'<a class="user-link" href="{escape(reverse("user_page", args=[user.username]))}">'
                      f'{escape(profile.display_name)}</a>{display_badge_img}</span>')
 
 
@@ -196,4 +248,4 @@ def join(first, second, *rest):
 
 @registry.filter(name='ansi2html')
 def ansi2html(s):
-    return mark_safe(Ansi2HTMLConverter(inline=True).convert(s, full=False))
+    return mark_safe(Ansi2HTMLConverter(inline=False).convert(s, full=False))

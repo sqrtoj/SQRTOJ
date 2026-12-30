@@ -72,6 +72,9 @@
     padding: var(--space-7) var(--space-4);
     color: var(--color-text-secondary);
 
+    > p { margin: 0; }
+    > a { display: inline-flex; align-items: center; min-height: var(--target); }
+
     .empty-state-icon {
         font-size: 2.5em;
         color: var(--color-text-muted);

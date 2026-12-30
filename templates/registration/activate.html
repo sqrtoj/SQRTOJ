@@ -1,4 +1,10 @@
-{% extends "base.html" %}
-{% block body %}
-    <p>{{ _('%(key)s is an invalid activation key.', key=activation_key) }}</p>
+{% extends "registration/account.html" %}
+{% set account_entry = true %}
+{% set account_action_url = url('registration_register') %}
+{% set account_action_label = _('Create an account') %}
+
+{% block account_heading %}{{ _('This activation link is invalid or has expired.') }}{% endblock %}
+
+{% block account_body %}
+    <p class="auth-subtitle">{{ _('Request a new activation email to continue.') }}</p>
 {% endblock %}

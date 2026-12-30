@@ -1,0 +1,5 @@
+{% for submission in submissions %}
+    {% with problem_name=show_problem and (submission.problem.i18n_name or submission.problem.name) %}
+        {% include "submission/row.html" %}
+    {% endwith %}
+{% endfor %}

@@ -1,0 +1,3 @@
+<span role="status" id="search-feedback"
+      data-offline="{{ _('You are offline. Reconnect and try again.') }}"
+      data-unavailable="{{ _('Suggestions unavailable. You can still search by username.') }}">{% if missing %}{{ _('No match. Check the handle and try again.') if handle else _('Enter a handle.') }}{% endif %}</span>

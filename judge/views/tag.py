@@ -3,13 +3,12 @@ from random import randrange
 import requests
 from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db import IntegrityError
+from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.http import Http404, HttpResponseRedirect
-from django.shortcuts import get_object_or_404
+from django.shortcuts import render
 from django.urls import reverse
-from django.utils.html import escape, format_html
-from django.utils.safestring import mark_safe
+from django.utils.http import urlencode
 from django.utils.translation import gettext as _, gettext_lazy
 from django.views.generic import FormView, ListView, View
 from reversion import revisions
@@ -21,6 +20,12 @@ from judge.tasks import on_new_tag, on_new_tag_problem
 from judge.utils.diggpaginator import DiggPaginator
 from judge.utils.judge_api import APIError, OJAPI
 from judge.utils.views import SingleObjectFormView, TitleMixin, generic_message, paginate_query_context
+
+
+def tag_groups():
+    return TagGroup.objects.filter(tags__isnull=False).distinct().order_by('name', 'code').prefetch_related(
+        Prefetch('tags', queryset=Tag.objects.order_by('name', 'code')),
+    )
 
 
 class TagAllowingMixin(object):
@@ -36,10 +41,6 @@ class TagProblemMixin(object):
     slug_url_kwarg = 'tagproblem'
     slug_field = 'code'
 
-    def get_object(self, queryset=None):
-        problem = super(TagProblemMixin, self).get_object(queryset)
-        return problem
-
     def no_such_problem(self):
         code = self.kwargs.get(self.slug_url_kwarg, None)
         return generic_message(self.request, _('No such problem'),
@@ -54,38 +55,23 @@ class TagProblemMixin(object):
 
 class TagProblemList(TitleMixin, ListView):
     model = TagProblem
-    title = gettext_lazy('Tag problem list')
+    title = gettext_lazy('Problems by tag')
     context_object_name = 'tagproblems'
     template_name = 'tag/list.html'
     paginate_by = 50
     paginator_class = DiggPaginator
 
     def get_queryset(self):
-        self.tag_id = None
-        self.search_query = None
-        self.selected_judges = []
-
+        self.tag_id = self.request.GET.get('tag_id', '')
+        self.search_query = ' '.join(self.request.GET.getlist('search')).strip()
+        self.selected_judges = list(dict.fromkeys(filter(None, self.request.GET.getlist('judge'))))
         queryset = TagProblem.objects.order_by('code').prefetch_related('tag')
-
-        if 'tag_id' in self.request.GET:
-            self.tag_id = self.request.GET.get('tag_id')
-            if self.tag_id:
-                queryset = queryset.filter(tag__code=self.tag_id)
-
-        if 'search' in self.request.GET:
-            self.search_query = ' '.join(self.request.GET.getlist('search')).strip()
-            if self.search_query:
-                queryset = queryset.filter(Q(code__icontains=self.search_query) | Q(name__icontains=self.search_query))
-
-        if 'judge' in self.request.GET:
-            try:
-                self.selected_judges = self.request.GET.getlist('judge')
-            except ValueError:
-                pass
-
-            if self.selected_judges:
-                queryset = queryset.filter(judge__in=self.selected_judges)
-
+        if self.tag_id:
+            queryset = queryset.filter(tag__code=self.tag_id)
+        if self.search_query:
+            queryset = queryset.filter(Q(code__icontains=self.search_query) | Q(name__icontains=self.search_query))
+        if self.selected_judges:
+            queryset = queryset.filter(judge__in=self.selected_judges)
         return queryset
 
     def get_tag_context(self):
@@ -100,8 +86,14 @@ class TagProblemList(TitleMixin, ListView):
         context = super(TagProblemList, self).get_context_data(**kwargs)
         context['selected_tag'] = self.tag_id
         context['search_query'] = self.search_query
-        context['groups'] = TagGroup.objects.prefetch_related('tags').all()
-        context['judges'] = settings.OJ_LIST
+        context['groups'] = groups = tag_groups()
+        context['missing_tag'] = bool(self.tag_id) and not any(
+            tag.code == self.tag_id for group in groups for tag in group.tags.all()
+        )
+        judges = dict(settings.OJ_LIST)
+        for code in self.selected_judges:
+            judges.setdefault(code, code)
+        context['judges'] = judges
         context['selected_judges'] = self.selected_judges
 
         context.update(self.get_tag_context())
@@ -122,24 +114,24 @@ class TagRandomProblem(TagProblemList):
 
 class TagFindProblem(View):
     def get(self, request, *args, **kwargs):
-        problem_url = self.request.GET.get('problem_url')
-        if not problem_url:
+        if not request.GET.get('problem_url'):
             return HttpResponseRedirect(reverse('tagproblem_list'))
 
-        try:
-            problem_data = OJAPI.get_problem_data(problem_url)
-        except APIError:
-            return HttpResponseRedirect(reverse('tagproblem_list'))
+        form = TagProblemCreateForm(request.GET)
+        if form.is_valid():
+            problem = TagProblem.objects.filter(code=form.problem_code).first()
+            if problem:
+                return HttpResponseRedirect(problem.get_absolute_url())
+            if not request.user.is_authenticated or request.profile.can_tag_problems:
+                query = urlencode({'problem_url': form.cleaned_data['problem_url']})
+                return HttpResponseRedirect('%s?%s' % (reverse('tagproblem_create'), query))
+            form.add_error('problem_url', _('Problem not found. Check the link and try again.'))
 
-        try:
-            problem = TagProblem.objects.get(code=problem_data['codename'])
-            return HttpResponseRedirect(problem.get_absolute_url())
-        except TagProblem.DoesNotExist:
-            return HttpResponseRedirect('%s?problem_url=%s' % (reverse('tagproblem_create'), problem_url))
+        return render(request, 'tag/find.html', {'form': form, 'title': _('Problem search')})
 
 
 class TagProblemCreate(LoginRequiredMixin, TagAllowingMixin, TitleMixin, FormView):
-    title = gettext_lazy('Create new tag problem')
+    title = gettext_lazy('Add a problem by URL')
     template_name = 'tag/create.html'
     form_class = TagProblemCreateForm
 
@@ -149,84 +141,75 @@ class TagProblemCreate(LoginRequiredMixin, TagAllowingMixin, TitleMixin, FormVie
         return kwargs
 
     def form_valid(self, form):
+        url = form.cleaned_data['problem_url']
+        code = form.problem_code
+        existing = TagProblem.objects.filter(code=code).first()
+        if existing:
+            return HttpResponseRedirect(existing.get_absolute_url())
+
+        lookup = getattr(OJAPI, form.judge + 'ProblemAPI', None)
         try:
-            url = form.cleaned_data.get('problem_url')
-            problem_data = OJAPI.get_problem_data(url)
+            result = lookup(code) if lookup else None
+        except (APIError, requests.RequestException, ValueError, KeyError):
+            form.add_error('problem_url', _('Could not reach the judge. Try again later.'))
+            return self.form_invalid(form)
+        title = result.get('title') if isinstance(result, dict) else None
+        if not isinstance(title, str) or not title.strip():
+            form.add_error('problem_url', _('Problem not found. Check the link and try again.'))
+            return self.form_invalid(form)
+        if len(title) > TagProblem._meta.get_field('name').max_length:
+            form.add_error('problem_url', _('The problem title is too long to import.'))
+            return self.form_invalid(form)
 
-            # Check if problem is in database or not
-            try:
-                problem = TagProblem.objects.get(code=problem_data['codename'])
-                return HttpResponseRedirect(problem.get_absolute_url())
-            except TagProblem.DoesNotExist:
-                pass
-
-            # Retrive API result from cache
-            # If cache is empty, request API then store the result
-            try:
-                API = OJAPI()
-                api_method = getattr(API, problem_data['judge'] + 'ProblemAPI')  # Get method based on judge
-                api_problem_data = api_method(problem_data['codename'])
-            except requests.Timeout:
-                raise APIError('Connection timeout')
-            except (requests.RequestException, ValueError, KeyError) as e:
-                raise APIError('Failed to fetch problem data: %s' % e)
-
-            # No problem found
-            if api_problem_data is None:
-                raise APIError('Problem not found in problemset')
-
-            # Initialize model
-            with revisions.create_revision(atomic=True):
-                problem = TagProblem(code=problem_data['codename'], name=api_problem_data['title'], link=url,
-                                     judge=problem_data['judge'])
-                problem.save()
-
+        with revisions.create_revision(atomic=True):
+            problem, created = TagProblem.objects.get_or_create(
+                code=code, defaults={'name': title, 'link': url, 'judge': form.judge},
+            )
+            if created:
                 revisions.set_comment(_('Created on site'))
                 revisions.set_user(self.request.user)
-
-            on_new_tag_problem.delay(problem_data['codename'])
-            return HttpResponseRedirect(problem.get_absolute_url())
-        except (APIError, IntegrityError) as e:
-            form.add_error('problem_url', e)
-            return self.form_invalid(form)
+                transaction.on_commit(lambda: on_new_tag_problem.delay(code))
+        return HttpResponseRedirect(problem.get_absolute_url())
 
 
 class TagProblemAssign(LoginRequiredMixin, TagAllowingMixin, TagProblemMixin, TitleMixin, SingleObjectFormView):
     template_name = 'tag/assign.html'
     form_class = TagProblemAssignForm
 
-    def get_content_title(self):
-        return mark_safe(
-            escape(_('Assign new tags for %s')) % format_html(
-                '<a href="{0}">{1}</a>',
-                self.object.get_absolute_url(),
-                self.object.name,
-            ),
-        )
-
     def get_title(self):
-        return _('Assign new tags for %s') % self.object.name
+        return _('Add tags to %s') % self.object.name
 
     def get_context_data(self, **kwargs):
         context = super(TagProblemAssign, self).get_context_data(**kwargs)
-        context['groups'] = TagGroup.objects.prefetch_related('tags').all()
+        groups = tag_groups()
+        assigned = set(self.object.tag.values_list('code', flat=True))
+        context['groups'] = groups
+        context['assigned'] = assigned
+        context['can_assign'] = any(tag.code not in assigned for group in groups for tag in group.tags.all())
         return context
 
-    def form_valid(self, form):
-        tags = form.cleaned_data['tags']
-        for tag in tags:
-            tag = get_object_or_404(Tag, code=tag)
-            try:
-                with revisions.create_revision(atomic=True):
-                    tag_data = TagData(assigner=self.request.profile, problem=self.object, tag=tag)
-                    tag_data.save()
+    @transaction.atomic
+    def post(self, request, *args, **kwargs):
+        # Lock the problem and validate selected tags in the same transaction as assignment.
+        self.object = self.get_object(self.get_queryset().select_for_update())
+        form = self.get_form()
+        field = form.fields['tags']
+        field.queryset = field.queryset.select_for_update()
+        return self.form_valid(form) if form.is_valid() else self.form_invalid(form)
 
+    def form_valid(self, form):
+        added = []
+        for tag in form.cleaned_data['tags']:
+            with revisions.create_revision(atomic=False):
+                assignment, created = TagData.objects.get_or_create(
+                    problem=self.object, tag=tag, defaults={'assigner': self.request.profile},
+                )
+                if created:
                     revisions.set_comment(_('Assigned new tag %s from site') % tag.name)
                     revisions.set_user(self.request.user)
-            except IntegrityError:
-                pass
-        on_new_tag.delay(self.object.code, tags)
-
+                    added.append(assignment.tag.code)
+        if added:
+            transaction.on_commit(lambda: on_new_tag.delay(self.object.code, added))
         return HttpResponseRedirect(self.object.get_absolute_url())
 
 
@@ -237,8 +220,12 @@ class TagProblemDetail(TagProblemMixin, TitleMixin, CommentedDetailView):
     def get_title(self):
         return self.object.name
 
-    def get_content_title(self):
-        return mark_safe(format_html('<a href="{0}">{1}</a>', self.object.link, self.object.name))
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['judges'] = dict(settings.OJ_LIST)
+        context['can_assign'] = self.request.user.is_authenticated and self.request.profile.can_tag_problems and \
+            Tag.objects.exclude(tags=self.object).exists()
+        return context
 
     def get_comment_page(self):
         return 't:%s' % self.object.code

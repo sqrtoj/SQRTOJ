@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% set page_styles = ['blog'] %}
+{% from "ui-icons.html" import icon %}
 {% block title_row %}
 {% endblock %}
 {% block title_ruler %}{% endblock %}
@@ -14,199 +16,62 @@
 
 {% block js_media %}
     {% include "blog/media-js.html" %}
-
-    <script type="text/javascript">
-        $(document).ready(function () {
-            var collapseAllLabel = {{ _('Collapse all')|htmltojs }};
-            var expandAllLabel = {{ _('Expand all')|htmltojs }};
-
-            $('.time-remaining').each(function () {
-                count_down($(this));
-            });
-
-            // Per-post collapsing lives in blog/media-js.html (shared with the
-            // user blog tab). Here we only wire the newsfeed "collapse/expand all"
-            // toolbar button and keep its label in sync.
-            function refreshCollapseAllButton() {
-                var anyOpen = $('.post').not('.collapsed').length > 0;
-                var $btn = $('#collapse-all-posts');
-                var $icon = $btn.find('i');
-                var $label = $btn.find('.newsfeed-toolbar__label');
-                if (anyOpen) {
-                    $label.text(collapseAllLabel);
-                    $icon.removeClass('fa-expand').addClass('fa-compress');
-                    $btn.attr('aria-pressed', 'false');
-                } else {
-                    $label.text(expandAllLabel);
-                    $icon.removeClass('fa-compress').addClass('fa-expand');
-                    $btn.attr('aria-pressed', 'true');
-                }
-            }
-
-            $('#collapse-all-posts').on('click', function (e) {
-                e.preventDefault();
-                var collapseThemAll = $('.post').not('.collapsed').length > 0;
-                if (window.blogCollapse) window.blogCollapse.setAll(collapseThemAll);
-                refreshCollapseAllButton();
-            });
-
-            $(document).on('blog:collapse-changed', refreshCollapseAllButton);
-
-            refreshCollapseAllButton();
-
-            $('.blog-sidebar').hide();
-            $('#blog-tab').find('a').click(function (e) {
-                e.preventDefault();
-                $('#blog-tab').addClass('active');
-                $('#event-tab').removeClass('active');
-                $('.blog-content').show();
-                $('.blog-sidebar').hide();
-            });
-            $('#event-tab').find('a').click(function (e) {
-                e.preventDefault();
-                $('#event-tab').addClass('active');
-                $('#blog-tab').removeClass('active');
-                $('.blog-content').hide();
-                $('.blog-sidebar').show();
-            });
-        });
-    </script>
+    <script src="{{ static('home.js') }}" defer></script>
+    <script src="{{ static('user-search.js') }}" defer></script>
 {% endblock %}
 
 {% block body %}
-    {% block before_posts %}{% endblock %}
-    <div id="mobile" class="tabs">
-        <ul>
-            <li id="blog-tab" class="tab active"><a href="#">
-                <i class="tab-icon fa fa-info-circle"></i> {{ _('Blog') }}
-            </a></li>
-            <li id="event-tab" class="tab"><a href="#"><i class="tab-icon fa fa-rss"></i> {{ _('Events') }}</a></li>
-        </ul>
-    </div>
-    <div id="blog-container">
-        <div class="blog-content sidebox">
+    {% block before_posts %}<h1 class="page-title">{{ title }}</h1>{% endblock %}
+    <div id="blog-container" tabindex="-1"{% if home_feed %} class="home-front"{% endif %}>
+        <section class="blog-content home-panel" aria-labelledby="feed-title">
+            <h2 class="visually-hidden" id="feed-title">{{ _('Blogs') if show_all_blogs else _('News') }}</h2>
             {% include "blog/blog-list-tabs.html" %}
-            {% if posts %}
-                <div class="newsfeed-toolbar">
-                    <button type="button" id="collapse-all-posts" class="newsfeed-toolbar__btn">
-                        <i class="fa fa-compress" aria-hidden="true"></i>
-                        <span class="newsfeed-toolbar__label">{{ _('Collapse all') }}</span>
-                    </button>
-                </div>
-            {% endif %}
-            <div class="sidebox-content" style="border: unset;">
-                {% for post in posts %}
+            {% for post in posts %}
+                {% with expanded=true, featured=loop.first and home_feed and not show_all_blogs and page_obj.number == 1 %}
                     {% include "blog/blog-post.html" %}
-                {% else %}
-                    <div class="empty-state">
-                        <i class="empty-state-icon fa fa-newspaper-o" aria-hidden="true"></i>
-                        <div class="empty-state-message">{{ _('No posts here yet.') }}</div>
-                    </div>
-                {% endfor %}
-            </div>
+                {% endwith %}
+            {% else %}
+                <p class="feed-empty">
+                    {{ _('No posts here yet.') }}
+                    {% if show_all_blogs %}
+                        <a href="{{ newsfeed_link }}#blog-container">{{ _('Newsfeed') }}</a>
+                    {% else %}
+                        <a href="{{ all_blogs_link }}#blog-container">{{ _('Blogs') }}</a>
+                    {% endif %}
+                </p>
+            {% endfor %}
             {% if page_obj.has_other_pages() %}
                 <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>
             {% endif %}
-        </div>
-
-        <div class="blog-sidebar">
-            {% if own_open_tickets %}
-                <div class="blog-sidebox sidebox">
-                    <h3>{{ _('My open tickets') }} <i class="fa fa-question-circle"></i></h3>
-                    <div class="sidebox-content">
-                        <ul class="own-open-tickets">
-                            {% for ticket in own_open_tickets %}
-                                <li>
-                                    <div class="title">
-                                        <a href="{{ url('ticket', ticket.id) }}">{{ ticket.title }}</a>
-                                    </div>
-                                    <div class="object">
-                                        <a href="{{ ticket.linked_item.get_absolute_url() }}">
-                                            {{ ticket.linked_item|item_title|truncatechars_html(30) }}</a>
-                                    </div>
-                                </li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                </div>
-            {% endif %}
-
-            {% if open_tickets %}
-                <div class="blog-sidebox sidebox">
-                    <h3>{{ _('New tickets') }} <i class="fa fa-exclamation-circle"></i></h3>
-                    <div class="sidebox-content">
-                        <ul class="open-tickets">
-                            {% for ticket in open_tickets %}
-                                <li>
-                                    <div class="title">
-                                        <a href="{{ url('ticket', ticket.id) }}">{{ ticket.title }}</a>
-                                    </div>
-                                    <div class="object">
-                                        <a href="{{ ticket.linked_item.get_absolute_url() }}">
-                                            {{ ticket.linked_item|item_title|truncatechars_html(30) }}</a>
-                                    </div>
-                                    <div class="author">{{ link_user(ticket.user) }}</div>
-                                </li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                </div>
-            {% endif %}
-            {# Ongoing / Upcoming contests intentionally omitted here: they are
-               surfaced in the contest spotlight strip on the homepage (home.html,
-               docs/design-system/19-homepage-dashboard.md) to avoid duplication. #}
-            <div class="blog-sidebox sidebox">
-                <h3 class="sidebox-head">
-                    <span><i class="fa fa-search" aria-hidden="true"></i> {{ _('Find user') }}</span>
-                </h3>
-                <div class="sidebox-content">
-                    <form class="handle-search" action="{{ url('user_ranking_redirect') }}" method="get" role="search">
-                        <input class="handle-search__input" type="text" name="handle"
-                               placeholder="{{ _('Enter a handle...') }}" aria-label="{{ _('Find a user by handle') }}"
-                               autocomplete="off" required>
-                        <button class="handle-search__btn" type="submit" aria-label="{{ _('Find') }}"><i class="fa fa-arrow-right" aria-hidden="true"></i></button>
-                    </form>
-                </div>
-            </div>
-            {% if top_rated_users %}
-                {% include "blog/top-rating.html" %}
-            {% endif %}
-            {% if top_contrib %}
-                {% include "blog/top-contrib.html" %}
-            {% endif %}
-            <div class="blog-sidebox sidebox">
-                <h3 class="sidebox-head">
-                    <span><i class="fa fa-comments" aria-hidden="true"></i> {{ _('Comment stream') }}</span>
-                    {% if misc_config.discord_invite_link and misc_config.discord_invite_shieldio %}
-                        <a class="sidebox-head__badge" href="{{ misc_config.discord_invite_link }}">
-                            <img src="{{ misc_config.discord_invite_shieldio }}" alt="Discord">
-                        </a>
-                    {% endif %}
-                </h3>
-                <div class="sidebox-content">
+            {% if comments %}
+                <details class="recent-discussions">
+                    <summary>{{ _('Recent discussions') }}</summary>
                     <ul class="comment-stream">
-                        {% for comment in comments %}
+                        {% for comment in comments if comment.link and comment.page_title %}
                             <li>
-                                <span class="poster">{{ link_user(comment.author) }}</span>
-                                <a class="comment-stream__page" href="{{ comment.link }}#comment-{{ comment.id }}">{{ comment.page_title }}</a>
+                                {{ link_user(comment.author) }}
+                                <a href="{{ comment.link }}#comment-{{ comment.id }}">{{ comment.page_title }}</a>
+                                <time datetime="{{ comment.time.isoformat() }}">{{ comment.time|date(_('M j, Y')) }}</time>
                             </li>
                         {% endfor %}
                     </ul>
-                    <span class="rssatom">
-                        <a href="{{ url('comment_rss') }}"><span><i class="fa fa-rss"></i></span> RSS</a>
-                        /
-                        <a href="{{ url('comment_atom') }}">Atom</a>
-                    </span>
-                </div>
-            </div>
-        </div>
+                    <a href="{{ url('comment_rss') }}">RSS</a> · <a href="{{ url('comment_atom') }}">Atom</a>
+                </details>
+            {% endif %}
+        </section>
+        {% block sidebar %}
+            <aside class="blog-sidebar">
+                {% include "blog/open-tickets.html" %}
+                {% include "blog/leaderboard.html" %}
+            </aside>
+        {% endblock %}
+        <a class="feed-return" href="#blog-container">
+            {{ icon('up', 18) }} {{ _('Back to feed') }}
+        </a>
     </div>
-    {% block after_posts %}{% endblock %}
 {% endblock %}
 
 {% block bodyend %}
     {{ super() }}
-    {% if REQUIRE_JAX %}
-        {% include "mathjax-load.html" %}
-    {% endif %}
+    {% if REQUIRE_JAX %}{% include "mathjax-load.html" %}{% endif %}
 {% endblock %}

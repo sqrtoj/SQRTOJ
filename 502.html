@@ -1,74 +1,48 @@
-<!DOCTYPE html>
-<html lang="en">
-
+<!doctype html>
+<html lang="vi">
 <head>
-    <title>502 Bad Gateway - SQRTOJ</title>
-    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <style type="text/css">
-        hr {
-            max-width: 640px;
-            width: 90%;
-            margin: 0 auto;
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <meta name="color-scheme" content="light dark">
+    <title>Tạm thời không thể kết nối · SQRTOJ</title>
+    <style>
+        :root { --paper: #faf9f5; --ink: #242421; --link: #b72c14; }
+        @media (prefers-color-scheme: dark) {
+            :root { --paper: #171715; --ink: #f5f2e9; --link: #ff916f; }
         }
-
-        body {
-            background: #f5f5f5;
-            margin: 0;
-            padding-top: 3em;
-        }
-
-        .popup {
-            width: 90%;
-            max-width: 480px;
-            padding: 1em 1.5em;
-            box-sizing: border-box;
-            text-align: center;
-            margin: 0 auto;
-            border: 3px solid rgb(41, 128, 185);
-            border-radius: 30px;
-            box-shadow: 5px 5px 10px rgb(85, 85, 85);
-        }
-
-        .display {
-            position: fixed;
-            left: 0;
-            right: 0;
-            padding: 0 1em;
-            box-sizing: border-box;
-            text-align: center;
-            width: 100%;
-        }
-
-        .logo {
-            top: 25%;
-            width: 115px;
-            text-align: center;
-            padding-top: 1em;
-        }
-
-        .msg {
-            font-size: 1.2em;
-            color: rgb(85, 85, 85);
-        }
+        body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; color: var(--ink); background: var(--paper); }
+        main { max-width: 38rem; margin: 48px auto; padding: 0 16px; overflow-wrap: anywhere; }
+        code { font-size: .875rem; }
+        h1 { margin: 8px 0 16px; font-size: clamp(1.75rem, 5vw, 2.25rem); line-height: 1.2; }
+        p { margin: 0 0 16px; }
+        nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+        a, summary { align-content: center; min-height: 44px; font-weight: 600; color: var(--link); cursor: pointer; }
+        a { display: inline-flex; align-items: center; text-underline-offset: .2em; }
+        summary { margin: 16px 0 8px; }
+        a:hover, summary:hover { text-decoration: underline 2px; }
+        a:active, summary:active { color: var(--ink); }
+        :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     </style>
 </head>
-
 <body>
-    <div class="display">
-        <hr>
-        <br>
-        <div class="popup">
-            <div>
-                <img class="logo" src="/logo.png" alt="SQRTOJ">
-            </div>
-            <h1 style="width: 100%;">Oops, SQRTOJ is down.</h1>
-        </div>
-        <br>
-        <hr>
-        <br>
-        <h2 class="msg">But don't worry, we'll be back soon.</h2>
-    </div>
+    <main>
+        <code>SQRTOJ · HTTP 502</code>
+        <h1>Tạm thời không thể kết nối</h1>
+        <p>Vui lòng thử lại sau. Nếu bạn vừa gửi bài, hãy kiểm tra danh sách bài nộp khi kết nối trở lại để tránh nộp trùng.</p>
+        <nav aria-label="Điều hướng">
+            <a href="/submissions/">Kiểm tra bài nộp</a>
+            <a href="/">Trang chủ</a>
+        </nav>
+        <details lang="en">
+            <summary>English</summary>
+            <p>SQRTOJ is temporarily unavailable. If you just submitted a solution, check your submissions when the site returns before sending it again.</p>
+            <nav aria-label="Navigation">
+                <a href="/submissions/">Check submissions</a>
+                <a href="/">Home</a>
+            </nav>
+        </details>
+    </main>
 </body>
-
 </html>

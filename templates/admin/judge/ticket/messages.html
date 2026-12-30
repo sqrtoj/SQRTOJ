@@ -1,0 +1,43 @@
+{% load i18n %}
+{% with group=inline_admin_formset formset=inline_admin_formset.formset %}
+<div class="js-inline-admin-formset inline-group" id="{{ formset.prefix }}-group"
+     data-inline-type="stacked" data-inline-formset="{{ group.inline_formset_data }}">
+    <fieldset class="module">
+        <h2>{{ group.opts.verbose_name_plural }}</h2>
+        {{ formset.management_form }}
+        {{ formset.non_form_errors }}
+        {% if original and group.has_view_permission and not formset.initial_form_count %}
+            <p class="description">{% trans "No messages yet." %}</p>
+        {% endif %}
+        {# Match submitted forms by instance. A fresh queryset can have fewer messages or a different order. #}
+        {% for form in formset.initial_forms %}
+            <div class="inline-related has_original" id="{{ form.prefix }}">
+                {% if form.instance.pk %}
+                    <h3>{{ form.author }} <time datetime="{{ form.instance.time|date:'c' }}">{{ form.instance.time|date:"SHORT_DATETIME_FORMAT" }}</time></h3>
+                    <div class="message-source">{{ form.initial.body }}</div>
+                {% endif %}
+                {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+                {% if group.has_change_permission or group.has_delete_permission %}
+                    <details class="message-edit"{% if form.errors or form.is_bound and form.has_changed or form.DELETE.value %} open{% endif %}>
+                        <summary>
+                            {% if group.has_change_permission %}{% trans "Edit message" %}{% else %}{% trans "Delete message" %}{% endif %}
+                            {% if form.instance.pk %}<span class="staff-sr-only">{{ form.instance }} · {{ form.author }}</span>{% endif %}
+                            {% if group.has_delete_permission %}<span class="pending-delete">{% trans "Will be deleted on save" %}</span>{% endif %}
+                        </summary>
+                        {% if group.has_change_permission %}{% include "admin/judge/ticket/record.html" %}{% endif %}
+                        {% if formset.can_delete and group.has_delete_permission %}
+                            <span class="delete">{{ form.DELETE }} {{ form.DELETE.label_tag }}</span>
+                        {% endif %}
+                    </details>
+                {% endif %}
+            </div>
+        {% endfor %}
+        {% if group.has_add_permission %}
+            {% for form in formset.extra_forms %}
+                {% include "admin/judge/ticket/new_message.html" %}
+            {% endfor %}
+            {% include "admin/judge/ticket/new_message.html" with form=formset.empty_form prototype=True %}
+        {% endif %}
+    </fieldset>
+</div>
+{% endwith %}

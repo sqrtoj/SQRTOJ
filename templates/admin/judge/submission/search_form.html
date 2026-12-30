@@ -1,0 +1,33 @@
+{% load i18n %}
+<form id="changelist-search" method="get" role="search">
+    <label for="searchbar">{% trans "Problem or username" %}
+        <input type="search" name="{{ search_var }}" value="{{ cl.query }}" id="searchbar">
+    </label>
+    {% if cl.filter_specs %}
+    <button type="button" id="toggle-filters" aria-controls="submission-filters" aria-expanded="true" hidden>
+        {% trans "Filter" %}
+    </button>
+    <div id="submission-filters"{% if cl.has_active_filters %} data-active{% endif %}>
+    {% for spec in cl.filter_specs %}
+        <label>
+            {% if spec.lookup_kwarg %}{% trans "Language" %}{% else %}{{ spec.title }}{% endif %}
+            <select name="{% firstof spec.parameter_name spec.lookup_kwarg %}">
+                <option value="">{% trans "All" %}</option>
+                {% for key, name in spec.lookup_choices %}
+                    <option value="{{ key }}"{% if spec.value == key or spec.lookup_val == key|stringformat:"s" %} selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    {% endfor %}
+    </div>
+    {% endif %}
+    {% for key, value in cl.params.items %}
+        {% if key != search_var and key != 'language__id__exact' and key != 'status' and key != 'result' %}
+            <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endif %}
+    {% endfor %}
+    <button type="submit">{% trans "Search" %}</button>
+    {% if cl.query or cl.has_active_filters or show_result_count %}
+        <a href="?{% if cl.is_popup %}_popup=1{% endif %}">{% trans "Clear filters" %}</a>
+    {% endif %}
+</form>

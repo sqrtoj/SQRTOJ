@@ -1,0 +1,29 @@
+.density-picker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    width: 100%;
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--color-text-secondary);
+    box-sizing: border-box;
+    > i { display: none; }
+    #compact-toggle {
+        flex: 1 1 auto;
+        min-width: 0;
+        max-width: 100%;
+        width: auto;
+        min-height: var(--target);
+        padding: var(--space-1);
+        font: inherit;
+        color: var(--color-text);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border-strong);
+        border-radius: var(--radius-sm);
+        cursor: pointer;
+        &:hover { border-color: var(--color-accent); }
+    }
+}

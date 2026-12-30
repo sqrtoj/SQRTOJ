@@ -1,31 +1,18 @@
-{% extends "base.html" %}
+{% extends "task-form.html" %}
+{% set uses_select2 = true %}
+{% set wide = true %}
+{% set cancel_url = object.get_absolute_url() if object else url('organization_list') %}
+{% set submit_label = _('Update') if object else _('Create') %}
 
-{% block js_media %}{{ form.media.js }}{% endblock %}
-
-{% block media %}
-    {{ form.media.css }}
-    <style>
-        #id_name, #id_slug, #id_about, #id_logo_override_image {
-            width: 100%;
-        }
-        .django-as-table th {
-            width: 10em;
-        }
-    </style>
+{% block js_media %}
+    {{ super() }}
+    {% include "editor-scripts.html" %}
 {% endblock %}
 
-{% block body %}
-    <form action="" method="post" class="form-area" style="display: flex; justify-content: center; flex-direction: column;">
-        {% csrf_token %}
-        <table border="0" class="django-as-table">{{ form.as_table() }}</table>
-        <div style="display: flex; justify-content: flex-end;">
-            <button class="submit-bar" type="submit">
-                {% if request.resolver_match.url_name == 'organization_create' %}
-                    {{ _('Create') }}
-                {% else %}
-                    {{ _('Update') }}
-                {% endif %}
-            </button>
-        </div>
-    </form>
+{% block fields %}
+    <div class="editor-fields">
+        {% for field in form.visible_fields() %}
+            {{ field_row(field, wide=field.name not in ('name', 'slug')) }}
+        {% endfor %}
+    </div>
 {% endblock %}

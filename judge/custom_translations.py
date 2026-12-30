@@ -18,17 +18,22 @@ ngettext(
     1,
 )
 _('The password is too similar to the %(verbose_name)s.')
-_("Your password can't be too similar to your other personal information.")
+_('Your password can’t be too similar to your other personal information.')
 _('This password is entirely numeric.')
-_("Your password can't be entirely numeric.")
+_('Your password can’t be entirely numeric.')
 
 # NavBar
 _('Problems')
 _('posted {time}')
+
+# Numeric fields
+_('Enter a whole number.')
+_('Ensure this value is greater than or equal to %(limit_value)s.')
+_('Ensure this value is less than or equal to %(limit_value)s.')
 
 # Comment
 _('commented {time}')
 
 # Contest duration
 _('%(duration)s long')
-_('%(time_limit)s window')
+_('%(time_limit)s to solve after joining')

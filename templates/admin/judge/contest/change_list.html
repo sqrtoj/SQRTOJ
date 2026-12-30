@@ -1,13 +1,14 @@
 {% extends "reversion/change_list.html" %}
 {% load i18n %}
-
+{% block staff_actions %}
+    {% if perms.judge.contest_rating %}{% include "admin/action_form.html" %}{% endif %}
+{% endblock %}
 {% block object-tools-items %}
     {{ block.super }}
     {% if not is_popup and perms.judge.contest_rating %}
         <li>
-            <a href="{% url 'admin:judge_contest_rate_all' %}" class="ratealllink action-link">
-                <i class="fa fa-signal"></i> {% trans "Rate all ratable contests" %}
-            </a>
+            <button form="empty-action-form" formaction="{% url 'admin:judge_contest_rate_all' %}"
+                    data-confirm="{% trans 'Recalculate all ratings for completed rated contests?' %}">{% trans "Rate all ratable contests" %}</button>
         </li>
     {% endif %}
 {% endblock %}

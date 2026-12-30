@@ -1,90 +1,69 @@
-{% extends "common-content.html" %}
-
-{% block title_ruler %}{% endblock %}
+{% extends "base.html" %}
+{% set page_styles = ['contest'] %}
 
 {% block title_row %}
     {% set tab = 'moss' %}
     {% include "contest/contest-tabs.html" %}
 {% endblock %}
 
-{% block content_media %}
-    <style>
-        .panes {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-        }
-        .pane {
-            padding: 20px;
-        }
-    </style>
-{% endblock %}
+{% block js_media %}{% include "contest/media-js.html" %}{% endblock %}
 
-{% block content_js_media %}
-    <script type="text/javascript">
-        $(function () {
-            $('.contest-moss').click(function () {
-                return confirm({{ _('Are you sure you want to MOSS the contest?')|htmltojs }});
-            });
-            $('.contest-moss-delete').click(function () {
-                return confirm({{ _('Are you sure you want to delete the MOSS results?')|htmltojs }});
-            });
-        });
-    </script>
-{% endblock %}
 {% block body %}
     {% if has_results %}
-        <div class="h-scrollable-table">
-        <table class="table striped">
-            <thead>
-            <tr>
-                <th class="header">{{ _('Problem') }}</th>
-                {% for lang in languages %}
-                    <th class="header">{{ lang }}</th>
-                {% endfor %}
-            </tr>
-            </thead>
-            <tbody>
-                {% for problem, results in moss_results %}
-                    <tr id="problem-{{ problem.code }}">
-                        <td>
-                            <a href="{{ url('problem_detail', problem.code) }}">{{ problem.name }}</a>
-                        </td>
-                        {% for result in results %}
-                            <td>
-                                {% if result.submission_count %}
-                                    <a href="{{ result.url }}">{% trans trimmed count=result.submission_count %}
-                                        {{ count }} submission
-                                    {% pluralize %}
-                                        {{ count }} submissions
-                                    {% endtrans %}</a>
-                                {% else %}
-                                    {{ _('No submissions') }}
-                                {% endif %}
-                            </td>
-                        {% endfor %}
+        <div class="h-scrollable-table" data-scrollable role="region" aria-label="{{ title }}">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th scope="col">{{ _('Problem') }}</th>
+                        {% for lang in languages %}<th scope="col">{{ lang }}</th>{% endfor %}
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for problem, results in moss_results %}
+                        <tr>
+                            <th scope="row"><a href="{{ url('problem_detail', problem.code) }}">{{ problem.name }}</a></th>
+                            {% for result in results %}
+                                <td>
+                                    {% if result and result.submission_count and result.url %}
+                                        <a href="{{ result.url }}">
+                                            <span class="visually-hidden">{{ problem.name }} · {{ languages[loop.index0] }}</span>
+                                            {% trans trimmed count=result.submission_count %}
+                                                {{ count }} submission
+                                            {% pluralize %}
+                                                {{ count }} submissions
+                                            {% endtrans %}
+                                        </a>
+                                    {% elif result and not result.submission_count %}
+                                        {{ _('No submissions') }}
+                                    {% else %}
+                                        {{ _('Unavailable') }}
+                                    {% endif %}
+                                </td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
+    {% else %}
+        <p>{{ _('No MOSS results yet.') }}</p>
     {% endif %}
-    <div class="panes">
-        <div class="pane">
-            <form method="post" action="{{ url('contest_moss', contest.key) }}">
-                {% csrf_token %}
-                <input type="submit" class="unselectable button full contest-moss" style="padding: 10px;"
-                       value="{% if has_results %} {{ _('Re-MOSS contest') }} {% else %} {{ _('MOSS contest') }} {% endif %}">
-            </form>
-        </div>
+    <div class="u-cluster">
+        <form method="post" data-guard-submit action="{{ url('contest_moss', contest.key) }}"
+              data-confirm="{{ _('Are you sure you want to MOSS the contest?') }}">
+            {% csrf_token %}
+            <button type="submit">{{ _('Re-MOSS contest') if has_results else _('MOSS contest') }}</button>
+        </form>
         {% if has_results %}
-            <div class="pane">
-                <form method="post" action="{{ url('contest_moss_delete', contest.key) }}">
+            <details>
+                <summary>{{ _('Delete MOSS results') }}</summary>
+                <form method="post" data-guard-submit action="{{ url('contest_moss_delete', contest.key) }}">
                     {% csrf_token %}
-                    <input type="submit" class="unselectable button full contest-moss-delete btn-danger" style="padding: 10px;"
-                           value="{{ _('Delete MOSS results') }}">
+                    <p>{{ _('Are you sure you want to delete the MOSS results?') }}</p>
+                    <button type="submit" class="btn-danger">{{ _('Delete MOSS results') }}</button>
                 </form>
-            </div>
+            </details>
         {% endif %}
+        <a class="button btn-ghost" href="{{ url('contest_view', contest.key) }}">{{ _('Back to contest') }}</a>
     </div>
 {% endblock %}

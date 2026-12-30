@@ -131,3 +131,19 @@ msgstr[0] "%(cnt)d bài nộp trong năm %(year)d"
 msgid "%(cnt)d submission on %(date)s"
 msgid_plural "%(cnt)d submissions on %(date)s"
 msgstr[0] "%(cnt)d bài nộp vào %(date)s"
+
+#: resources/user_profile.js
+#, javascript-format
+msgid "%(cnt)d submission"
+msgid_plural "%(cnt)d submissions"
+msgstr[0] "%(cnt)d bài nộp"
+
+#. Django admin date and time shortcuts
+msgid "Choose a Date"
+msgstr "Chọn ngày"
+
+msgid "Choose a Time"
+msgstr "Chọn giờ"
+
+msgid "6 p.m."
+msgstr "6 giờ chiều"

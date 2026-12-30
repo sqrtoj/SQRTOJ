@@ -1,26 +1,27 @@
-<script type="text/javascript">
+<script>
     $(function () {
-        $('.leaving-forever').click(function () {
-            return confirm({{ _('Are you sure you want to leave?')|htmltojs }} + '\n' +
-                {{ _('You cannot come back to a virtual participation. You will have to start a new one.')|htmltojs }});
-        });
-
-        {% if not request.official_contest_mode %}
-            $('.first-join').click(function () {
-                return confirm({{ _('Are you sure you want to join?')|htmltojs }} + '\n' +
-                    {{ _('Joining a contest starts your timer, after which it becomes unstoppable.')|htmltojs }});
-            });
-        {% endif %}
-
-        {% if request.in_contest %}
-            $('.contest-join').click(function () {
-                return confirm({{ _('Are you sure you want to join?')|htmltojs }} + '\n' +
-                    {{ _('Joining this contest will leave %(contest)s.', contest=request.participation.contest.name)|htmltojs }});
-            });
-        {% endif %}
-
-        $('.register-warning').click(function () {
-            return confirm({{ _('Are you sure you want to register?')|htmltojs }});
+        $('.time-remaining').each(function () { count_down($(this)); });
+        $('.contest-join-pseudotab, .contest-action form').on('submit', function (event) {
+            var action = this.querySelector('[type=submit]');
+            var warnings = [];
+            if (action.matches('.register-warning')) {
+                warnings.push({{ _('Are you sure you want to register?')|htmltojs }});
+            }
+            {% if not request.official_contest_mode %}
+                if (action.matches('.first-join, .join-warning')) {
+                    warnings.push({{ _('Are you sure you want to join?')|htmltojs }},
+                        {{ _('Joining a contest starts your timer, after which it becomes unstoppable.')|htmltojs }});
+                }
+            {% endif %}
+            {% if request.in_contest %}
+                if (action.matches('.contest-join, .join-warning, .spectate-warning')) {
+                    warnings.push({{ _('Joining this contest will leave %(contest)s.', contest=request.participation.contest.name)|htmltojs }});
+                }
+            {% endif %}
+            if (warnings.length && !window.confirm(warnings.join('\n'))) {
+                event.preventDefault();
+                return;
+            }
         });
     });
 </script>

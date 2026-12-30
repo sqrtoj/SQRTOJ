@@ -1,42 +1,9 @@
-{% extends "base.html" %}
+{% extends "task-form.html" %}
 
-{% block media %}
-    <style>
-        #contest-clone-panel {
-            max-width: 20em;
-            width: 100%;
-            margin: 3em auto;
-            box-sizing: border-box;
-        }
+{% set source_name = contest.name %}
+{% set cancel_url = url('contest_view', contest.key) %}
+{% set submit_label = _('Clone contest') %}
 
-        #contest-key-container {
-            margin: 0.5em 0;
-        }
-
-        #id_key {
-            width: 100%;
-        }
-
-        ul.errorlist {
-            list-style-type: none;
-            padding-left: 0;
-            text-align: center;
-        }
-    </style>
-{% endblock %}
-
-{% block body %}
-    <form id="contest-clone-panel" action="" method="post" class="form-area">
-        {% csrf_token %}
-        {% if form.errors %}
-            <div id="form-errors">
-                {{ form.key.errors }}
-            </div>
-        {% endif %}
-
-        <div><label for="{{ form.key.id_for_label }}" class="inline-header grayed">{{ _('Enter a new key for the cloned contest:') }}</label></div>
-        <div id="contest-key-container"><span class="fullwidth">{{ form.key }}</span></div>
-        <hr>
-        <button style="float: right;" type="submit">{{ _('Clone!') }}</button>
-    </form>
+{% block after_fields %}
+    <p class="field-help">{{ _('The copy will be private. You can edit it before publishing.') }}</p>
 {% endblock %}

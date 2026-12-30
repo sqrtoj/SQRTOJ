@@ -1,238 +1,102 @@
 {% extends "base.html" %}
-{% block media %}
-    <style>
-        @media (max-width: 599px) {
-            #ticket-list-container > .ticket-list-main {
-                order: 1;
-            }
-        }
-        @media (min-width: 600px) {
-            #ticket-list-container > .ticket-list-main {
-                flex: 1;
-            }
-        }
-    </style>
-{% endblock %}
+{% set page_styles = ['ticket'] %}
+
+{% from "ui-icons.html" import icon %}
 
 {% block js_media %}
-    <script type="text/javascript">
-        window.filter_user_ids = {{filter_status.user_id}};
-        window.filter_own_id = {{filter_status.own_id}};
-        window.filter_assignee_ids = {{filter_status.assignee_id}};
-    </script>
-    <script type="text/javascript">
-        $(function () {
-            $('input#open, input#own').click(function () {
-                ($('<form>').attr('action', window.location.pathname + '?' + $('form#filter-form').serialize())
-                    .append($('<input>').attr('type', 'hidden').attr('name', 'csrfmiddlewaretoken')
-                        .attr('value', $.cookie('csrftoken')))
-                    .attr('method', 'POST').appendTo($('body')).submit());
-            });
+    <script src="{{ static('select-fields.js') }}"></script>
+    {% if EVENT_LAST_MSG %}<script defer src="{{ static('ticket-alerts.js') }}"></script>{% endif %}
+    <script defer src="{{ static('ticket-list.js') }}"></script>
+{% endblock %}
 
-            register_notify('ticket', {
-                $checkbox: $('#notification'),
-                change: function (enabled) {
-                    if (!enabled)
-                        for (var key in localStorage)
-                            if (key.startsWith('ticket:open:'))
-                                delete localStorage[key];
-                }
-            });
-
-            function main_list_notify(id) {
-                var key = 'ticket:open:' + id;
-                return !(key in localStorage) || localStorage[key] == '0';
-            }
-
-            var $tbody = $('#ticket-list').find('tbody');
-
-            function new_ticket(ticket) {
-                console.log('Fetching data for: ' + ticket.id);
-                $.ajax({
-                    url: '{{ url('ticket_ajax') }}',
-                    data: {id: ticket.id},
-                    success: function (data) {
-                        console.log('Got data for: ' + ticket.id);
-                        console.log(data);
-                        $tbody.prepend($(data.row));
-                        notify('ticket', data.notification.title, {
-                            body: data.notification.body
-                        });
-                    },
-                    error: function (data) {
-                        if (data.status === 403)
-                            console.log('No right to see: ' + ticket.id);
-                        else {
-                            console.log('Could not load ticket:');
-                            console.log(data.responseText);
-                        }
-                    }
-                });
-            }
-
-            function ticket_status(ticket) {
-                if (!main_list_notify(ticket.id)) return;
-
-                var $row = $('#ticket-' + ticket.id);
-                console.log('Ticket status change: ' + ticket.id);
-                if ($row.length) {
-                    var $status = $row.find('td').first().find('i.ticket-status-icon, i').first();
-                    if (ticket.open) {
-                        $status.removeClass('fa-check-circle-o').addClass('fa-exclamation-circle');
-                        notify('ticket', {{ _('Reopened: ')|htmltojs }} + ticket.title);
-                    } else {
-                        $status.removeClass('fa-exclamation-circle').addClass('fa-check-circle-o');
-                        notify('ticket', {{ _('Closed: ')|htmltojs }} + ticket.title);
-                    }
-                }
-            }
-
-            window.load_dynamic_update = function () {
-                var $assignees = $(filter_assignee_ids);
-
-                event_dispatcher.auto_reconnect = true;
-                event_dispatcher.on('tickets', function (message) {
-                        console.log(message);
-                        if (filter_own_id != null && message.user != filter_own_id &&
-                            !~message.assignees.indexOf(filter_own_id))
-                            return;
-                        if (filter_user_ids.length && !~filter_user_ids.indexOf(message.user))
-                            return;
-                        if ($assignees.length && !$assignees.filter(message.assignees).length)
-                            return;
-                        switch (message.type) {
-                            case 'new-ticket':
-                                new_ticket(message);
-                                break;
-                            case 'ticket-status':
-                                ticket_status(message);
-                                break;
-                        }
-                    }
-                );
-            };
-
-            var user_select2 = {
-                theme: '{{ DMOJ_SELECT2_THEME }}',
-                templateResult: function (data, container) {
-                    return $('<span>')
-                        .append($('<img>', {
-                            'class': 'user-search-image', src: data.gravatar_url,
-                            width: 24, height: 24
-                        }))
-                        .append($('<span>', {'class': data.display_rank + ' user-search-name'}).text(data.text));
-                },
-                ajax: {
-                    data: function (params) {
-                        return {
-                            term: params.term || '',
-                            page: params.page || 1
-                        }
-                    },
-                    processResults: function (data) {
-                        return {
-                            results: data.results,
-                            pagination: {
-                                more: data.more
-                            }
-                        };
-                    },
-                },
-            };
-
-            $('#filter-user').select2($.extend(true, {}, user_select2,
-                {ajax: {url: '{{ url('ticket_user_select2_ajax') }}', delay: 300}}));
-            $('#filter-assignee').select2($.extend(true, {}, user_select2,
-                {ajax: {url: '{{ url('ticket_assignee_select2_ajax') }}', delay: 300}}));
-        });
-    </script>
-
-    {% if EVENT_LAST_MSG %}
-        <script type="text/javascript">
-            $(function () {
-                load_dynamic_update();
-            });
-        </script>
+{% block title_row %}
+    {% if problem %}
+        <a class="back-link" href="{{ url('problem_detail', problem.code) }}">{{ icon('back', 18) }} {{ problem.translated_name(request.LANGUAGE_CODE) }}</a>
     {% endif %}
+    <div class="ticket-heading">
+        <h1>{{ title }}</h1>
+        {% if not request.profile.mute %}
+            <a class="button" href="{{ url('new_problem_ticket', problem.code) if problem else url('new_issue_ticket') }}">{{ _('Create ticket') }}</a>
+        {% endif %}
+    </div>
 {% endblock %}
 
 {% block body %}
-    {% if page_obj.has_other_pages() %}
-        <div class="top-pagination-bar">{% include "list-pages.html" %}</div>
-    {% endif %}
-    <div id="ticket-list-container">
-        <aside>
-            <div>
-                <div id="notification-box">
-                    <input id="notification" type="checkbox">
-                    <label for="notification">{{ _('Use desktop notification') }}</label>
+    {% set filtered = filter_status.open or filter_status.own or filter_status.user or filter_status.assignee %}
+    <div class="ticket-toolbar">
+        <details class="ticket-filter-panel"{% if filtered %} open{% endif %}>
+            <summary>{{ icon('filters', 18) }} {{ _('Filter') }} {{ icon('down', 16) }}</summary>
+            <form id="ticket-filters" method="post" data-remove="{{ _('Remove') }}" data-page="{{ page_obj.number }}"
+                  data-select-theme="{{ DMOJ_SELECT2_THEME }}" data-url="{{ url('ticket_ajax') }}"
+                  data-users="{{ filter_status.user_id if filter_status.user else '' }}"
+                  data-assignees="{{ filter_status.assignee_id if filter_status.assignee else '' }}"
+                  data-own="{{ filter_status.own_id }}" data-only-open="{{ 1 if filter_status.open else 0 }}"
+                  data-open="{{ _('Open') }}" data-closed="{{ _('Closed') }}"
+                  data-reopened="{{ _('Reopened: ') }}" data-resolved="{{ _('Closed: ') }}"
+                  data-problem="{{ problem.code if problem else '' }}">
+                {% csrf_token %}
+                {% for key, label, endpoint in [('user', _('Filing user'), 'ticket_user_select2_ajax'), ('assignee', _('Assignee'), 'ticket_assignee_select2_ajax')] %}
+                    <div class="form-field">
+                        <label for="filter-{{ key }}">{{ label }}</label>
+                        <select id="filter-{{ key }}" name="{{ key }}" multiple data-url="{{ url(endpoint) }}">
+                            {% for username in filter_status[key] %}<option value="{{ username }}" selected>{{ username }}</option>{% endfor %}
+                        </select>
+                    </div>
+                {% endfor %}
+                <div class="ticket-options">
+                    <label class="check-field"><input type="checkbox" name="open" value="1"{% if filter_status.open %} checked{% endif %}>{{ _('Hide closed tickets') }}</label>
+                    <label class="check-field"><input type="checkbox" name="own" value="1"{% if filter_status.own %} checked{% endif %}>{{ _('Show my tickets only') }}</label>
                 </div>
-
-                <form id="filter-form" name="form" action="" method="get">
-                    <div id="open-box" class="filter-check">
-                        <input id="open" type="checkbox" name="open"{% if filter_status.open %} checked{% endif %} value="1">
-                        <label for="open">{{ _('Hide closed tickets') }}</label>
-                    </div>
-
-                    <div id="own-box" class="filter-check">
-                        <input id="own" type="checkbox" name="own"{% if filter_status.own %} checked{% endif %} value="1">
-                        <label for="own">{{ _('Show my tickets only') }}</label>
-                    </div>
-
-                    <div id="user-box" class="filter-select2">
-                        <label for="filter-user">{{ _('Filing user') }}</label>
-                        <select id="filter-user" style="width: 100%" multiple name="user">
-                            {% for username in filter_status.user %}
-                                <option value="{{ username }}" selected>{{ username }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <div id="assignee-box" class="filter-select2">
-                        <label for="filter-assignee">{{ _('Assignee') }}</label>
-                        <select id="filter-assignee" style="width: 100%" multiple name="assignee">
-                            {% for username in filter_status.assignee %}
-                                <option value="{{ username }}" selected>{{ username }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <button type="submit" style="margin-left: auto" class="submit">{{ _('Go') }}</button>
-                </form>
-            </div>
-        </aside>
-
-        <div class="ticket-list-main">
-            <div class="h-scrollable-table">
-                <table id="ticket-list" class="table striped">
-                    <thead>
-                    <tr>
-                        <th></th>
-                        <th>{{ _('ID') }}</th>
-                        <th>{{ _('Title') }}</th>
-                        <th class="ticket-user">{{ _('User') }}</th>
-                        <th class="ticket-assignees">{{ _('Assignees') }}</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {% for ticket in tickets %}
-                        {% include "ticket/row.html" %}
-                    {% else %}
-                        <tr>
-                            <td colspan="5">
-                                <div class="empty-state">
-                                    <i class="empty-state-icon fa fa-ticket" aria-hidden="true"></i>
-                                    <div class="empty-state-message">{{ _('There are no tickets to display.') }}</div>
-                                </div>
-                            </td>
-                        </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+                <div class="editor-actions">
+                    <button type="submit" class="btn-secondary" name="apply" value="1">{{ _('Apply') }}</button>
+                    <button type="submit" class="btn-ghost" name="reset" value="1">{{ _('Clear filters') }}</button>
+                </div>
+            </form>
+        </details>
+        {% if EVENT_LAST_MSG %}
+            <label class="check-field" hidden>
+                <input id="notification" type="checkbox" aria-describedby="notification-status">{{ _('Desktop notifications') }}
+            </label>
+            <span id="notification-status" class="field-help" role="status"
+                  data-denied="{{ _('Notifications are blocked in your browser settings.') }}"
+                  data-cancelled="{{ _('Notifications remain off.') }}"
+                  data-unavailable="{{ _('Desktop notifications are unavailable. Tickets still update here.') }}"
+                  data-enabled="{{ _('Desktop notifications enabled.') }}"></span>
+        {% endif %}
     </div>
-    {% if page_obj.has_other_pages() %}
-        <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>
+    {% if EVENT_LAST_MSG %}
+        <p class="ticket-disconnected field-help" role="status" hidden>{{ _('Connection lost. Retrying…') }}</p>
+        <div id="ticket-retry" hidden>
+            <span role="alert">{{ _('Some tickets could not be loaded.') }}</span>
+            <button type="button" class="btn-secondary">{{ _('Try again') }}</button>
+        </div>
     {% endif %}
+    {% if page_obj.has_other_pages() %}<div class="top-pagination-bar">{% include "list-pages.html" %}</div>{% endif %}
+    <div class="h-scrollable-table" role="region" aria-label="{{ _('Tickets') }}" tabindex="0" data-scrollable>
+        <table id="ticket-list" class="table" aria-label="{{ _('Tickets') }}">
+            <thead>
+                <tr>
+                    <th scope="col">{{ _('Status') }}</th>
+                    <th scope="col">{{ _('ID') }}</th>
+                    <th scope="col">{{ _('Title') }}</th>
+                    <th scope="col">{{ _('User') }}</th>
+                    <th scope="col">{{ _('Assignees') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ticket in tickets %}
+                    {% include "ticket/row.html" %}
+                {% endfor %}
+                <tr class="ticket-empty"{% if tickets %} hidden{% endif %}>
+                    <td colspan="5">
+                        <div class="empty-state">
+                            <p>{{ _('There are no tickets to display.') }}</p>
+                            {% if filtered %}<button type="submit" class="btn-secondary" form="ticket-filters" name="reset" value="1">{{ _('Clear filters') }}</button>{% endif %}
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    {% if page_obj.has_other_pages() %}<div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>{% endif %}
 {% endblock %}

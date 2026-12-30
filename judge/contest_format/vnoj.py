@@ -210,7 +210,7 @@ class VNOJContestFormat(DefaultContestFormat):
             if not frozen:
                 # Fast path for non-frozen contests
                 penalty = format_html(
-                    '<small style="color:red"> ({penalty})</small>',
+                    '<small class="attempt-penalty"> ({penalty})</small>',
                     penalty=floatformat(format_data['penalty']),
                 ) if format_data['penalty'] else ''
 
@@ -241,18 +241,18 @@ class VNOJContestFormat(DefaultContestFormat):
                 prefix = ''
 
             penalty = format_html(
-                '<small style="color:red"> ({penalty})</small>',
+                '<small class="attempt-penalty"> ({penalty})</small>',
                 penalty=floatformat(format_data[prefix + 'penalty']),
             ) if format_data[prefix + 'penalty'] else ''
 
-            state = (('pending ' if has_pending else '') +
+            state = (('frozen ' if has_pending else '') +
                      ('pretest-' if self.contest.run_pretests_only and contest_problem.is_pretested else '') +
                      ('first-solve ' if first_solved else '') +
                      self.best_solution_state(format_data[prefix + 'points'], contest_problem.points))
 
             points = floatformat(format_data[prefix + 'points'], -self.contest.points_precision)
             time = nice_repr(timedelta(seconds=format_data[prefix + 'time']), 'noday')
-            pending = format_html(' <small style="color:black;">[{pending}]</small>',
+            pending = format_html(' <small class="pending-count">[{pending}]</small>',
                                   pending=floatformat(format_data['pending'])) if has_pending else ''
 
             if has_pending:
@@ -268,10 +268,13 @@ class VNOJContestFormat(DefaultContestFormat):
                     points = points + '?'
 
             return format_html(
-                '<td class="{state}"><a href="{url}"><div>{points}{penalty}{pending}</div>'
+                '<td class="{state}"><a href="{url}" title="{frozen_label}">'
+                '<span class="visually-hidden">{frozen_label}</span>'
+                '<div>{points}{penalty}{pending}</div>'
                 '<div class="solving-time">{time}</div></a></td>',
                 state=state,
                 url=url,
+                frozen_label=_('Frozen') if has_pending else '',
                 points=points,
                 penalty=penalty,
                 time=time,

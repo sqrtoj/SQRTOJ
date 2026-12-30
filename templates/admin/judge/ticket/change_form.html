@@ -1,0 +1,36 @@
+{% extends "admin/change_form.html" %}
+{% load i18n static %}
+{% block extrahead %}
+    {{ block.super }}
+    {% if ticket_editor %}
+        <template id="markdown-media">{{ ticket_editor.media }}</template>
+        <template id="markdown-tools">
+            {% include "martor/tools.html" with field_name="__field__" defer_editor=True mentions_enabled=ticket_editor.mentions_enabled uploads_enabled=ticket_editor.UPLOADS_ENABLED only %}
+        </template>
+        <script src="{% static 'markdown-on-demand.js' %}" defer></script>
+    {% endif %}
+{% endblock %}
+{% block object-tools-items %}
+    <li class="ticket-status">{% if original.is_open %}{% trans "Open" %}{% else %}{% trans "Closed" %}{% endif %}</li>
+    {% if has_change_permission %}
+        <li>
+            {% if request.profile.mute %}
+                <a href="{% url 'ticket' original.pk %}">{% trans "View conversation" %}</a>
+            {% else %}
+                <a class="ticket-reply" href="{% url 'ticket' original.pk %}#ticket-reply">{% trans "Reply on ticket" %}</a>
+            {% endif %}
+        </li>
+    {% endif %}
+    {{ block.super }}
+{% endblock %}
+{% block field_sets %}
+    {% if original %}
+        {% for inline_admin_formset in inline_admin_formsets %}
+            {% include inline_admin_formset.opts.template %}
+        {% endfor %}
+    {% endif %}
+    {{ block.super }}
+{% endblock %}
+{% block inline_field_sets %}
+    {% if not original %}{{ block.super }}{% endif %}
+{% endblock %}

@@ -1,13 +1,11 @@
 {% extends "base.html" %}
-{% block media %}
-    {% compress css %}
-        {{ form.media.css }}
-    {% endcompress %}
+
+{% block title_row %}
+    <header class="task-heading task-wide"><h1>{{ content_title or title }}</h1></header>
 {% endblock %}
 
+{% block media %}{{ form.media.css }}{% endblock %}
 {% block js_media %}
     {{ form.media.js }}
 {% endblock %}
-{% block body %}
-    <div class="form-area">{% include "comments/edit-ajax.html" %}</div>
-{% endblock %}
+{% block body %}{% include "comments/edit-ajax.html" %}{% endblock %}

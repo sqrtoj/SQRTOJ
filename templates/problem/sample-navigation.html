@@ -1,0 +1,19 @@
+{% from "ui-icons.html" import icon %}
+<div class="sample-navigation">
+    {% if editor %}
+        <a href="#problem_submit" data-return-solution>{{ icon('problems', 16) }} {{ _('Back to solution') }}</a>
+    {% endif %}
+    {% if total > 1 %}
+        {% if previous %}
+            <a href="#{{ previous|urlencode }}" aria-label="{{ _('Previous example') }}" title="{{ _('Previous example') }}">
+                {{ icon('up', 16) }}
+            </a>
+        {% endif %}
+        <span><span class="visually-hidden">{{ _('Examples') }} </span>{{ position }} / {{ total }}</span>
+        {% if following %}
+            <a href="#{{ following|urlencode }}" aria-label="{{ _('Next example') }}" title="{{ _('Next example') }}">
+                {{ icon('down', 16) }}
+            </a>
+        {% endif %}
+    {% endif %}
+</div>

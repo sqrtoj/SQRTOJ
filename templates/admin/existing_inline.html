@@ -1,0 +1,10 @@
+{% if inline_admin_formset.formset.total_form_count %}
+    {% include "admin/edit_inline/tabular.html" %}
+{% else %}
+    <div class="inline-group" id="{{ inline_admin_formset.formset.prefix }}-group">
+        {{ inline_admin_formset.formset.management_form }}
+        <h2>{{ inline_admin_formset.opts.verbose_name_plural|capfirst }}</h2>
+        {{ inline_admin_formset.formset.non_form_errors }}
+        <p>{{ inline_admin_formset.opts.empty_message }}</p>
+    </div>
+{% endif %}

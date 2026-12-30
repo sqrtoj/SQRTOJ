@@ -65,7 +65,8 @@ class Select2Mixin(object):
         """Add select2 data attributes."""
         attrs = super(Select2Mixin, self).build_attrs(base_attrs, extra_attrs)
         attrs.setdefault('data-theme', settings.DMOJ_SELECT2_THEME)
-        if self.is_required:
+        # Select2 4.0 clears every item on Backspace when allowClear is enabled.
+        if self.is_required or self.allow_multiple_selected:
             attrs.setdefault('data-allow-clear', 'false')
         else:
             attrs.setdefault('data-allow-clear', 'true')
@@ -102,7 +103,7 @@ class AdminSelect2Mixin(Select2Mixin):
     @property
     def media(self):
         return forms.Media(
-            js=['admin/js/jquery.init.js', settings.SELECT2_JS_URL, 'django_select2.js'],
+            js=['admin/js/jquery.init.js', settings.SELECT2_JS_URL, 'django_select2.js', 'select-fields.js'],
             css={'screen': [settings.SELECT2_CSS_URL, 'select2-dmoj.css']},
         )
 

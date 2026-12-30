@@ -1,0 +1,5 @@
+{% from "ui-icons.html" import icon %}
+<a href="{{ request.get_full_path() if saved else saved_filter_url }}" class="saved-link"
+   {% if saved %}aria-current="page"{% endif %} title="{{ _('Saved problems') }}">
+    {{ icon('bookmark', 18) }} {{ _('Saved') }}
+</a>

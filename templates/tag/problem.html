@@ -1,68 +1,37 @@
-{% extends "base.html" %}
+{% extends "common-content.html" %}
+{% set page_styles = ['problem'] %}
+{% from "ui-icons.html" import icon %}
 
-{% macro make_tag_url(tag) -%}
-<a href="{{ url('tagproblem_list') }}?tag_id={{ tag.code }}" tag_id="{{ tag.code }}">{{ tag.name }}</a>
-{%- endmacro -%}
-
-{% block media %}
-    {% include "comments/media-css.html" %}
-{% endblock %}
-
-{% block js_media %}
-    {% include "comments/media-js.html" %}
-{% endblock %}
-
-{% block title_ruler %}{% endblock %}
+{% block content_js_media %}{% include "comments/media-js.html" %}{% endblock %}
 
 {% block title_row %}
-    <div class="problem-title">
-        <div class="tabs">
-            <h2>{{ content_title }}</h2>
-            <span class="spacer"></span>
-            <ul>
-                {% if request.user.is_authenticated and request.profile.can_tag_problems %}
-                    <li class="tab">
-                        <a href="{{ url('tagproblem_assign', problem.code) }}"><i class="tab-icon fa fa-plus"></i>{{ _('Assign new tag') }}</a>
-                    </li>
-                {% endif %}
-                {% if request.user.is_superuser %}
-                    <li class="tab">
-                        <a href="{{ url('admin:judge_tagproblem_change', problem.id) }}"><i class="tab-icon fa fa-edit"></i>{{ _('Admin') }}</a>
-                    </li>
-                {% endif %}
-            </ul>
-        </div>
+    <a class="back-link" href="{{ url('tagproblem_list') }}">{{ icon('back', 18) }} {{ _('Problems by tag') }}</a>
+    <h1 class="page-title">{{ problem.name }}</h1>
+    <div class="editor-links">
+        {% include "tag/source.html" %}
+        {% if can_assign %}
+            <a class="button btn-secondary" href="{{ url('tagproblem_assign', problem.code) }}">{{ _('Add tags') }}</a>
+        {% endif %}
+        {% if request.user.is_staff and perms.judge.change_tagproblem %}
+            <a class="button btn-ghost" href="{{ url('admin:judge_tagproblem_change', problem.id) }}">{{ _('Admin') }}</a>
+        {% endif %}
     </div>
 {% endblock %}
 
 {% block body %}
-    <div class="alert alert-warning alert-dismissable">
-        {{_("The problem tag might not be correct. Please feel free to leave a comment or use the report button at the top right of the navigation bar.")}}
-    </div>
-    <div class="h-scrollable-table">
-        <table id="tag-table" class="table striped">
-            <thead>
+    <table class="table tag-assignees" aria-label="{{ _('Tags') }}">
+        <thead><tr><th scope="col">{{ _('Tag') }}</th><th scope="col">{{ _('Added by') }}</th></tr></thead>
+        <tbody>
+            {% for entry in problem.tagdata_set.all() %}
                 <tr>
-                    <th>{{ _('Tag') }}</th>
-                    <th>{{ _('Assigner') }}</th>
+                    <td><a href="{{ url('tagproblem_list') }}?tag_id={{ entry.tag.code|urlencode }}">{{ entry.tag.name }}</a></td>
+                    <td>{{ link_user(entry.assigner) }}</td>
                 </tr>
-            </thead>
-            <tbody>
-                {% for tag in problem.tagdata_set.all() %}
-                    <tr>
-                        <td>{{ make_tag_url(tag.tag) }}</td>
-                        <td>{{ link_user(tag.assigner) }}</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+            {% else %}
+                <tr><td colspan="2">{{ _('No tags') }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <a class="button btn-ghost" href="{{ url('new_issue_ticket') }}">{{ _('Report an issue') }}</a>
     {% include "comments/list.html" %}
-{% endblock %}
-
-{% block bodyend %}
-    {{ super() }}
-    {% if REQUIRE_JAX %}
-        {% include "mathjax-load.html" %}
-    {% endif %}
 {% endblock %}

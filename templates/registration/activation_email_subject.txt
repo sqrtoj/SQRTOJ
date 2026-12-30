@@ -1,1 +1,1 @@
-{% trans %}Activate your {{ SITE_NAME }} account{% endtrans %}
+{% set SITE_NAME = SITE_NAME|default(site.name, true) %}{% trans %}Activate your {{ SITE_NAME }} account{% endtrans %}

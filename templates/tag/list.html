@@ -1,128 +1,63 @@
-{% extends "common-content.html" %}
-
-{% macro make_tag_url(tag) -%}
-<a href="{{ url('tagproblem_list') }}?tag_id={{ tag.code }}{% if tag_prefix %}&{{ tag_prefix }}{% endif %}" tag_id="{{ tag.code }}">{{ tag.name }}</a>
-{%- endmacro -%}
-
-{% block media %}
-    <style>
-        .row-selected {
-            background: var(--color-surface-hover, #dff0d8);
-            color: var(--color-accent) !important;
-        }
-
-        #judges {
-            width: 100%;
-        }
-
-        label[for="judges"] {
-            padding-bottom: 0.25em;
-            display: block;
-        }
-    </style>
-{% endblock %}
-
-{% block js_media %}
-    <script type="text/javascript" src="{{ static('accordion.js') }}"></script>
-
-    {% if selected_tag %}
-        <script>
-            $(function () {
-                var selectedTag = {{ selected_tag|tojson }};
-                var el = $('.accordion .card-body a').filter(function () {
-                    return $(this).attr('tag_id') === selectedTag;
-                })[0];
-                if (el) {
-                    el = $(el);
-                    el.parent().addClass('row-selected');
-                    el.parent().parent().addClass('show');
-                    el.parent().parent().slideDown(0);
-                }
-            });
-        </script>
-    {% else %}
-        <script>
-            $(function () {
-                var el = $('.accordion .card-toggle')[0];
-                if (el) {
-                    el = $(el);
-                    el.next().addClass('show');
-                    el.next().slideDown(0);
-                }
-            });
-        </script>
-    {% endif %}
-{% endblock %}
-
-{% block title_ruler %}{% endblock %}
+{% extends "base.html" %}
+{% set page_styles = ['problem'] %}
+{% from "ui-icons.html" import icon %}
 
 {% block title_row %}
-    {% set tab = 'list' %}
-    {% include "tag/tag-list-tabs.html" %}
+    {% if request.user.is_authenticated and (request.profile.can_tag_problems or
+                                            (request.user.is_staff and perms.judge.change_tagproblem)) %}
+        {% set tab = 'list' %}
+        {% include "tag/tag-list-tabs.html" %}
+    {% else %}
+        <h1 class="page-title">{{ title }}</h1>
+    {% endif %}
 {% endblock %}
 
 {% block body %}
+    {% set filtering = selected_tag or selected_judges or search_query %}
+    {% include "tag/search-form.html" %}
     {% if page_obj.has_other_pages() %}
         <div class="top-pagination-bar">{% include "list-pages.html" %}</div>
     {% endif %}
-
-    <div id="common-content">
-        {% block before_table %}{% endblock %}
-        <div id="content-right" class="problems">
-            <div class="info-float">
-                {% include "tag/search-form.html" %}
-                <div class="accordion">
-                    {% for group in groups %}
-                        <div class="card">
-                            <a class="card-toggle" href="#">{{ group.name }}</a>
-                            <div class="card-body">
-                                {% for tag in group.tags.all() %}
-                                    <div>
-                                        {{ make_tag_url(tag) }}<br>
-                                    </div>
-                                {% endfor %}
-                            </div>
-                        </div>
-                    {% endfor %}
-                </div>
-            </div>
-        </div>
-        <div id="content-left" class="problems h-scrollable-table">
-            <table id="tagproblem-table" class="table striped">
-                <thead>
+    {% if tagproblems %}
+        <table class="table tag-results" aria-label="{{ title }}">
+            <thead>
                 <tr>
-                    <th class="problem-code">{{ _('Problem code') }}</th>
-                    <th class="problem-name">{{ _('Problem name') }}</th>
-                    <th class="judge">{{ _('OJ') }}</th>
+                    <th scope="col">{{ _('Problem') }}</th>
+                    <th scope="col">{{ _('Tags') }}</th>
+                    <th scope="col">{{ _('OJ') }}</th>
                 </tr>
-                </thead>
-                <tbody>
+            </thead>
+            <tbody>
                 {% for problem in tagproblems %}
-                {% set detail_link = url('tagproblem_detail', problem.code) %}
                     <tr>
-                        <td class="problem-code">
-                            <a href="{{ detail_link }}">{{ problem.code }}</a>
-                        </td>
-                        <td class="problem-name">
-                            <div style="float: left">
-                                <a href="{{ detail_link }}">{{ problem.name }}</a>
-                            </div>
-                            <div style="float: right" class="row-tag-list">
+                        <th scope="row">
+                            <a href="{{ problem.get_absolute_url() }}">{{ problem.name }} <code>{{ problem.code }}</code></a>
+                        </th>
+                        <td>
+                            <div class="u-cluster">
                                 {% for tag in problem.tag.all() %}
-                                    <em>{{ make_tag_url(tag) }}</em>{% if not loop.last %}, {% endif %}
-                                {% endfor %}
+                                    <a href="{{ url('tagproblem_list') }}?tag_id={{ tag.code|urlencode }}{% if tag_prefix %}&amp;{{ tag_prefix }}{% endif %}"
+                                       {% if tag.code == selected_tag %}aria-current="true"{% endif %}>{{ tag.name }}</a>
+                                {% else %}<span>{{ _('No tags') }}</span>{% endfor %}
                             </div>
                         </td>
-                        <td class="judge">
-                            <a href="{{ problem.link }}">{{ problem.judge }}</a>
-                        </td>
+                        <td>{% include "tag/source.html" %}</td>
                     </tr>
                 {% endfor %}
-                </tbody>
-            </table>
-            {% if page_obj.has_other_pages() %}
-                <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>
+            </tbody>
+        </table>
+        {% if page_obj.has_other_pages() %}
+            <div class="bottom-pagination-bar">{% include "list-pages.html" %}</div>
+        {% endif %}
+    {% else %}
+        <div class="empty-state problem-empty">
+            {% if filtering %}
+                <p>{{ _('No matches') }}</p>
+                <a href="{{ url('tagproblem_list') }}">{{ _('Clear filters') }}</a>
+            {% else %}
+                <p>{{ _('No problems available.') }}</p>
+                <a href="{{ url('problem_list') }}">{{ _('Problems') }}</a>
             {% endif %}
         </div>
-    </div>
+    {% endif %}
 {% endblock %}

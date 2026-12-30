@@ -1,157 +1,58 @@
-{% extends "base.html" %}
+{% extends "task-form.html" %}
+
+{% set updating = form.code.field.disabled %}
+{% set source_name = object.name if updating else _('Problems') %}
+{% set cancel_url = url('problem_detail', object.code) if updating else url('problem_list') %}
+{% set submit_label = _('Update') if updating else _('Import') %}
+{% if updating %}{% set confirmation = _('Update %(problem)s from this package?', problem=object.name) %}{% endif %}
 
 {% block js_media %}
-    {{ form.media.js }}
-    <script type="text/javascript" src="{{ static('vnoj/jszip/jszip.min.js') }}"></script>
-    <script type="text/javascript">
-        $(function () {
-            window.site_languages = {{site_languages_json}};
-            window.default_polygon_to_site_language_map = {
-                'english': 'en',
-                'vietnamese': 'vi',
-            };
-
-            $('#statements-table').hide();
-            $('#id_main_tutorial_language').parent().parent().hide();
-
-            $("#id_package").change(function (event) {
-                if (!this.files || !this.files.length) {
-                    return;
-                }
-                let fileInput = this.files[0];
-                var reader = new FileReader();
-                reader.onload = function (ev) {
-                    JSZip.loadAsync(ev.target.result).then(async function (zip) {
-                        const text = await zip.file('problem.xml').async('text');
-                        const parser = new DOMParser();
-                        const xmlDoc = parser.parseFromString(text, 'text/xml');
-                        window.xmlDoc = xmlDoc;
-
-                        const statement_languages = [];
-                        const tutorial_languages = [];
-                        for (const statement of xmlDoc.querySelectorAll('statement[type="application/x-tex"]')) {
-                            const language = statement.getAttribute('language');
-                            const problem_properties_path = statement.getAttribute('path').replace('problem.tex', 'problem-properties.json');
-                            const problem_properties = JSON.parse(await zip.file(problem_properties_path).async('text'));
-                            const tutorial = problem_properties['tutorial'];
-                            if (typeof tutorial === 'string' && tutorial != '') {
-                                tutorial_languages.push(language);
-                            }
-                            statement_languages.push(language);
-                        }
-
-                        $('#statements-table').toggle(statement_languages.length > 1);
-                        $('#id_main_tutorial_language').parent().parent().toggle(tutorial_languages.length > 1);
-
-                        if (statement_languages.length > 1) {
-                            const $total = $('#id_statements-TOTAL_FORMS');
-                            const $table = $('#statements-table');
-                            const $body = $table.find('tbody:first');
-                            $body.empty();
-                            for (let i = 0; i < statement_languages.length; ++i) {
-                                const $tr = $($table.find('.extra-row-body').html().replace(/__prefix__/g, i));
-                                $body.append($tr);
-
-                                const $polygon_language = $tr.find('#id_statements-' + i + '-polygon_language');
-                                $polygon_language.attr('type', 'hidden');
-                                $polygon_language.attr('value', statement_languages[i]);
-                                $polygon_language.parent().append($('<span>').text(statement_languages[i]));
-
-                                let $site_language = $tr.find('#id_statements-' + i + '-site_language');
-                                $site_language.replaceWith($site_language = $('<select>').attr({
-                                    id: $site_language.attr('id'),
-                                    name: $site_language.attr('name'),
-                                    style: 'width: 100%',
-                                }));
-                                for (const [code, name] of Object.entries(site_languages)) {
-                                    $site_language.append($('<option>').attr({
-                                        value: code,
-                                    }).text(name));
-                                }
-                                $site_language.select2({
-                                    theme: '{{ DMOJ_SELECT2_THEME }}',
-                                });
-
-                                if (statement_languages[i] in default_polygon_to_site_language_map) {
-                                    $site_language.val(default_polygon_to_site_language_map[statement_languages[i]]).trigger('change');
-                                }
-                            }
-                            $total.val(statement_languages.length);
-                        }
-
-                        if (tutorial_languages.length > 1) {
-                            var $mainTutorial = $('#id_main_tutorial_language');
-                            if ($mainTutorial.hasClass('select2-hidden-accessible')) {
-                                $mainTutorial.select2('destroy');
-                            }
-                            $mainTutorial.replaceWith($('<select>').attr({
-                                id: 'id_main_tutorial_language',
-                                name: 'main_tutorial_language',
-                            }));
-                            for (const language of tutorial_languages) {
-                                $('#id_main_tutorial_language').append($('<option>').attr({
-                                    value: language,
-                                }).text(language));
-                            }
-                            $('#id_main_tutorial_language').select2({
-                                theme: '{{ DMOJ_SELECT2_THEME }}',
-                            });
-                        }
-                    }).catch(function(err) {
-                        console.log(err);
-                        alert({{ _('Not valid Polygon package')|htmltojs }});
-                        event.target.value = "";
-                    })
-                };
-                reader.readAsArrayBuffer(fileInput);
-            });
-        })
-    </script>
+    <script src="{{ static('archive-preview.js') }}" data-library="{{ static('vnoj/jszip/jszip.min.js') }}" defer></script>
+    <script src="{{ static('polygon-import.js') }}" defer></script>
 {% endblock %}
 
-{% block media %}
-    {{ form.media.css }}
-    <link rel="stylesheet" type="text/css" href="{{ static('ui_form.css') }}">
-{% endblock %}
+{% macro statement(row) %}
+    <div class="editor-fields">
+        {{ field_row(row.polygon_language) }}
+        {{ field_row(row.site_language) }}
+    </div>
+{% endmacro %}
 
-{% macro form_as_row(form) -%}
-    <tr>
-        <td>{{ form.polygon_language.errors }}{{ form.polygon_language }}</td>
-        <td>{{ form.site_language.errors }}{{ form.site_language }}</td>
-    </tr>
-{%- endmacro %}
-
-{% block body %}
-    <form action="" method="post" class="form-area centered-form" enctype="multipart/form-data" style="display: flex; justify-content: center; flex-direction: column;">
-        {% if form.errors %}
-            <div id="form-errors">
-                {{ form.code.errors }}
+{% block fields %}
+    {{ formset.management_form }}
+    {{ field_row(form.code) }}
+    <div>
+        {{ field_row(form.package, _('ZIP archive')) }}
+        {% if form.is_bound %}<p class="field-help">{{ _('Changes were not saved. Choose any new files again before saving.') }}</p>{% endif %}
+        <p class="field-help" id="polygon-status" role="status" hidden></p>
+        <p class="field-error" id="polygon-error" role="alert" hidden></p>
+    </div>
+    <details class="polygon-languages" data-default="{{ default_language_code }}" data-slots="{{ language_count }}"
+             {% if form.is_bound %}open{% endif %}>
+        <summary>{{ _('Languages') }}</summary>
+        <div class="u-stack">
+            <p class="field-help">{{ _('For multilingual packages, choose one statement for %(language)s and map the others to their site languages.', language=default_language) }}</p>
+            {% if formset.non_form_errors() %}<div role="alert" id="mapping-error">{{ formset.non_form_errors() }}</div>{% endif %}
+            <div class="u-stack" id="statement-languages">
+                {% for row in formset %}{{ statement(row) }}{% endfor %}
             </div>
-        {% endif %}
-        {% csrf_token %}
-        {{ formset.management_form }}
-        <table class="django-as-table">{{ form.as_table() }}</table>
-        <div class="h-scrollable-table">
-        <table class="table" id="statements-table">
-            <thead>
-                <tr>
-                    <th>{{ _('Statement language') }}</th>
-                    <th>{{ _('Corresponding site language') }}</th>
-                </tr>
-            </thead>
-            <tbody id="form_set">
-                {% for form in formset %}
-                    {{ form_as_row(form) }}
-                {% endfor %}
-            </tbody>
-            <tbody class="extra-row-body" style="display: none">
-                {{ form_as_row(formset.empty_form) }}
-            </tbody>
-        </table>
+            <template id="language-template">{{ statement(formset.empty_form) }}</template>
+            <p id="language-error" role="alert" class="field-error" hidden></p>
+            {{ field_row(form.main_tutorial_language) }}
         </div>
-        <table>
-            <tr><td style="float: left;"></td>
-            <td style="float: right;"><input type="submit" value="{{ _('Import') }}" class="button"></td></tr>
-        </table>
-    </form>
+    </details>
+    <div>
+        {{ field_row(form.ignore_zero_point_batches) }}
+        {{ field_row(form.ignore_zero_point_cases) }}
+        {{ field_row(form.append_main_solution_to_tutorial) }}
+    </div>
+    <template id="polygon-messages">
+        <span data-message="loading">{{ _('Reading package…') }}</span>
+        <span data-message="ready">{{ _('Package read. Check your settings before importing.') }}</span>
+        <span data-message="manual">{{ _('Automatic preview unavailable. Set languages manually for multilingual packages.') }}</span>
+        <span data-message="invalid">{{ _('Not valid Polygon package') }}</span>
+        <span data-message="duplicate">{{ _('Choose each language only once.') }}</span>
+        <span data-message="main">{{ _('Choose a statement for the default site language.') }}</span>
+        <span data-message="unsupported">{{ _('The package contains more statements than the site has languages. Keep one statement per site language and try again.') }}</span>
+    </template>
 {% endblock %}

@@ -1,8 +1,10 @@
 <tr id="ticket-{{ ticket.id }}">
-    <td style="width: 2.5em;"><i class="fa ticket-status-icon {% if ticket.is_open %}fa-exclamation-circle{% else %}fa-check-circle-o{% endif %}"></i>
-        <i class="fa {% if ticket.is_contributive%}fa-arrow-up{% else %}fa-minus{% endif %}"></i></td>
+    <td>
+        <span class="ticket-state" role="status">{{ _('Open') if ticket.is_open else _('Closed') }}</span>
+        {% if ticket.is_contributive %}<span class="ticket-contribution">{{ _('Contributive') }}</span>{% endif %}
+    </td>
     <td>{{ ticket.id }}</td>
-    <td><a href="{{ url('ticket', ticket.id) }}">{{ ticket.title }}</a></td>
-    <td class="ticket-user">{{ link_user(ticket.user) }}</td>
-    <td class="ticket-assignees">{{ link_users(ticket.assignees.all()) }}</td>
+    <th scope="row"><a href="{{ url('ticket', ticket.id) }}">{{ ticket.title }}</a></th>
+    <td data-label="{{ _('User') }}">{{ link_user(ticket.user) }}</td>
+    <td data-label="{{ _('Assignees') }}">{{ link_users(ticket.assignees.all()) or '—' }}</td>
 </tr>

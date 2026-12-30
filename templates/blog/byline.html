@@ -1,0 +1,18 @@
+{% from "ui-icons.html" import icon %}
+<div class="post-byline">
+    <time datetime="{{ post.publish_on.isoformat() }}" title="{{ post.publish_on|date(_('N j, Y, g:i a')) }}">
+        {{ post.publish_on|date(_('M j, Y')) }}
+    </time>
+    {% if authors %}<span>{{ link_users(authors) }}</span>{% endif %}
+    <div class="post-actions">
+        {% if not request.official_contest_mode or request.user.is_superuser %}
+            {% if comment_count is not defined %}{% set comment_count = comment_list|length if has_comments else 0 %}{% endif %}
+            <a class="post-comments" href="{{ comments_url }}">
+                {{ icon('comments', 18) }}
+                <span class="comment-label">{{ _('Comments') }}</span> <span data-count>{{ comment_count }}</span>
+            </a>
+        {% endif %}
+        {% include "blog/vote.html" %}
+    </div>
+</div>
+<span class="vote-error" role="alert"></span>

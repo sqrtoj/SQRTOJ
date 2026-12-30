@@ -1,8 +1,9 @@
 import os
+from copy import copy
 
 from django.http import FileResponse, HttpResponse, StreamingHttpResponse
 from django.shortcuts import render
-from django.views.generic import FormView
+from django.views.generic import FormView, UpdateView
 from django.views.generic.detail import SingleObjectMixin
 
 from judge.utils.diggpaginator import DiggPaginator
@@ -14,10 +15,12 @@ class _StreamingFileResponse(StreamingHttpResponse):
     block_size = _FILE_STREAM_CHUNK_SIZE
 
 
-def generic_message(request, title, message, status=None):
+def generic_message(request, title, message, status=None, *, recovery_link=None):
     return render(request, 'generic-message.html', {
         'message': message,
         'title': title,
+        'code': status,
+        'recovery_link': recovery_link,
     }, status=status)
 
 
@@ -62,9 +65,10 @@ def add_file_response(request, response, url_path, file_path, file_object=None):
     return response
 
 
-def paginate_query_context(request):
-    query = request.GET.copy()
-    query.setlist('page', [])
+def paginate_query_context(request, *, exclude=(), query=None):
+    query = (request.GET if query is None else query).copy()
+    for key in ('page', *exclude):
+        query.pop(key, None)
     query = query.urlencode()
     if query:
         return {'page_prefix': '%s?%s&page=' % (request.path, query),
@@ -112,6 +116,7 @@ class QueryStringSortMixin(object):
     all_sorts = None
     default_sort = None
     default_desc = ()
+    transient_params = ()
 
     def get_default_sort_order(self, request):
         return self.default_sort
@@ -125,9 +130,10 @@ class QueryStringSortMixin(object):
         self.order = self.get_sort_order(request)
         return super(QueryStringSortMixin, self).get(request, *args, **kwargs)
 
-    def get_sort_context(self):
-        query = self.request.GET.copy()
-        query.setlist('order', [])
+    def get_sort_context(self, *, query=None):
+        query = (self.request.GET if query is None else query).copy()
+        for key in ('order', *self.transient_params):
+            query.pop(key, None)
         query = query.urlencode()
         sort_prefix = '%s?%s&order=' % (self.request.path, query) if query else '%s?order=' % self.request.path
         current = self.order.lstrip('-')
@@ -136,16 +142,27 @@ class QueryStringSortMixin(object):
         links[current] = sort_prefix + ('' if self.order.startswith('-') else '-') + current
 
         order = {key: '' for key in self.all_sorts}
-        order[current] = ' \u25BE' if self.order.startswith('-') else ' \u25B4'
+        order[current] = 'descending' if self.order.startswith('-') else 'ascending'
         return {'sort_links': links, 'sort_order': order}
 
-    def get_sort_paginate_context(self):
-        return paginate_query_context(self.request)
+    def get_sort_paginate_context(self, *, query=None):
+        return paginate_query_context(self.request, exclude=self.transient_params, query=query)
 
 
 def short_circuit_middleware(view):
     view.short_circuit_middleware = True
     return view
+
+
+class DraftUpdateView(UpdateView):
+    """Keep links and headings on the saved object until a rename succeeds."""
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        # ModelForm validation writes to its instance even if a later field or inline is invalid.
+        if 'data' in kwargs:
+            kwargs['instance'] = copy(self.object)
+        return kwargs
 
 
 class SingleObjectFormView(SingleObjectMixin, FormView):

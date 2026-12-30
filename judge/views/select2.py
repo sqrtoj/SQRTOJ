@@ -47,41 +47,31 @@ class UserSelect2View(Select2View):
             return super().get(request, *args, **kwargs)
 
         terms = request.GET.getlist('multiple_terms[]')
-        qs = Profile.objects.filter(user__username__in=terms).annotate(username=F('user__username')).only('id')
-
         return JsonResponse({
             'results': [
                 {
                     'text': smart_str(self.get_name(obj)),
+                    'username': obj.username,
                     'id': obj.pk,
-                } for obj in qs],
+                } for obj in self.get_matches(terms)],
         })
 
+    def get_matches(self, terms):
+        return Profile.objects.filter(user__username__in=terms).annotate(username=F('user__username')).only('id')
+
     def get_queryset(self):
-        return _get_user_queryset(self.term).annotate(username=F('user__username')).only('id')
+        return _get_user_queryset(self.term).annotate(username=F('user__username')).only('id').order_by('username')
 
     def get_name(self, obj):
         return obj.username
 
 
-class OrganizationUserSelect2View(LoginRequiredMixin, Select2View):
-    def get(self, request, *args, **kwargs):
-        if 'multiple_terms[]' not in request.GET:
-            return super().get(request, *args, **kwargs)
-
-        terms = request.GET.getlist('multiple_terms[]')
-        qs = self.organization.members \
+class OrganizationUserSelect2View(LoginRequiredMixin, UserSelect2View):
+    def get_matches(self, terms):
+        return self.organization.members \
             .filter(user__username__in=terms) \
             .annotate(username=F('user__username'), name=F('user__first_name')) \
             .only('id')
-
-        return JsonResponse({
-            'results': [
-                {
-                    'text': smart_str(self.get_name(obj)),
-                    'id': obj.pk,
-                } for obj in qs],
-        })
 
     def dispatch(self, request, *args, **kwargs):
         if not request.user.is_authenticated:
@@ -90,11 +80,7 @@ class OrganizationUserSelect2View(LoginRequiredMixin, Select2View):
             raise ImproperlyConfigured('Must pass a pk')
         self.org_pk = kwargs['pk']
         self.organization = get_object_or_404(Organization, pk=self.org_pk)
-        if not (
-            request.user.has_perm('judge.edit_all_organization') or
-            self.organization.is_admin(request.profile) or
-            request.profile in self.organization
-        ):
+        if not self.organization.can_search_members(request.user):
             raise PermissionDenied()
         return super(OrganizationUserSelect2View, self).dispatch(request, *args, **kwargs)
 
@@ -104,7 +90,7 @@ class OrganizationUserSelect2View(LoginRequiredMixin, Select2View):
         ).annotate(
             username=F('user__username'),
             name=F('user__first_name'),
-        ).only('id')
+        ).only('id').order_by('username')
 
     def get_name(self, obj):
         return obj.username + (f' | {obj.name}' if obj.name else '')
@@ -162,7 +148,7 @@ class UserSearchSelect2View(BaseListView):
     paginate_by = 20
 
     def get_queryset(self):
-        return _get_user_queryset(self.term).filter(is_unlisted=False)
+        return _get_user_queryset(self.term).filter(is_unlisted=False).order_by('user__username')
 
     def get(self, request, *args, **kwargs):
         self.request = request

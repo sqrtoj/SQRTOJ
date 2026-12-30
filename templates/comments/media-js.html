@@ -1,4 +1,4 @@
-{% compress js %}
-    {{ comment_form.media.js }}
-    {% include "comments/base-media-js.html" %}
-{% endcompress %}
+{% if request.user.is_authenticated and not request.profile.mute and not is_new_user and not comment_lock and comment_form and (not request.official_contest_mode or request.user.is_superuser) %}
+    {% with media=comment_form.media %}{% include "markdown-media.html" %}{% endwith %}
+{% endif %}
+{% include "comments/base-media-js.html" %}

@@ -9,6 +9,7 @@ from django.utils.functional import SimpleLazyObject, new_method_proxy
 
 from judge import event_poster as event
 from judge.utils.caniuse import CanIUse, SUPPORT
+from judge.utils.organization import organization_access
 from .models import NavigationBar, Profile
 
 
@@ -51,7 +52,8 @@ def comet_location(request):
         poll = settings.EVENT_DAEMON_POLL
     return {'EVENT_DAEMON_LOCATION': websocket,
             'EVENT_DAEMON_POLL_LOCATION': poll,
-            'EVENT_LAST_MSG': event.last()}
+            # Row and pagination fragments do not open a new event stream.
+            'EVENT_LAST_MSG': SimpleLazyObject(event.last)}
 
 
 @functools.lru_cache(maxsize=512)
@@ -79,6 +81,7 @@ def general_info(request):
     return {
         'nav_tab': FixedSimpleLazyObject(partial(__nav_tab, request.path)),
         'nav_bar': FixedSimpleLazyObject(_get_cached_nav_bar),
+        'organization_access': partial(organization_access, request.user),
         'LOGIN_RETURN_PATH': '' if path.startswith('/accounts/') else path,
         'perms': PermWrapper(request.user),
         'HAS_WEBAUTHN': bool(settings.WEBAUTHN_RP_ID),
@@ -115,11 +118,14 @@ def site_theme(request):
     if palette not in settings.DMOJ_THEME_PALETTE_CSS:
         palette = settings.DMOJ_DEFAULT_SITE_PALETTE
     theme_css = settings.DMOJ_THEME_PALETTE_CSS.get(palette, settings.DMOJ_THEME_CSS)
-    preferred_css = theme_css.get(profile.site_theme) if profile is not None else None
+    mode = getattr(profile, 'site_theme', 'auto')
+    if mode not in ('light', 'dark'):
+        mode = 'auto'
     return {
         'DARK_STYLE_CSS': theme_css['dark'],
         'LIGHT_STYLE_CSS': theme_css['light'],
-        'PREFERRED_STYLE_CSS': preferred_css,
+        'PREFERRED_STYLE_CSS': theme_css.get(mode),
+        'SITE_THEME': mode,
         'SITE_PALETTE': palette,
     }
 

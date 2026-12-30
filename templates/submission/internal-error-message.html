@@ -1,4 +1,4 @@
-<h3 style="color: var(--color-danger, #e7796e); font-weight: bold;">
+<p class="field-error">
     {% if request.user == submission.user.user %}
         {{ _('An internal error occurred while grading, and the %(site_name)s administrators have been notified.', site_name=SITE_NAME) }}
         <br>
@@ -6,12 +6,11 @@
     {% else %}
         {{ _('An internal error occurred while grading.') }}
     {% endif %}
-</h3>
+</p>
 
 {% if submission.error and request.user.is_authenticated %}
     {% if submission.problem.is_editable_by(request.user) %}
-        <hr style="float:left;width:30%"><br>
-        <h4>{{ _('Error information') }}</h4>
+        <h3>{{ _('Error information') }}</h3>
         <pre><code>{{ submission.error|highlight('pytb') }}</code></pre>
     {% endif %}
 {% endif %}

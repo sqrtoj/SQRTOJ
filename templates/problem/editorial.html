@@ -1,49 +1,57 @@
 {% extends "common-content.html" %}
+{% from "ui-icons.html" import icon %}
 
 {% block content_js_media %}
     {% include "comments/media-js.html" %}
 {% endblock %}
 
-{% block content_media %}
-    {% include "comments/media-css.html" %}
-{% endblock %}
-
-{% block header %}
-    <div style="float:right">
-        {% if problem.is_editable_by(request.user) %}
-            [<a href="{{ url('admin:judge_problem_change', problem.id) }}">{{ _('Edit') }}</a>]
-        {% endif %}
-    </div>
-{% endblock %}
-
 {% block body %}
-    <div class="content-description">
-        {% if not has_solved_problem %}
-            <div class="alert alert-danger">
-                {{ _('Remember to use this editorial **only** when stuck, and **not to copy-paste code from it**. Please be respectful to the problem author and editorialist.')|markdown('default', strip_paragraphs=True) }}<br>
-                <b>{{ _('Submitting an official solution before solving the problem yourself is a bannable offence.') }}</b>
-            </div>
+    <article class="reading-column editorial">
+        {% set authors = solution.authors.all() %}
+        {% set can_edit = problem.is_editable_by(request.user) and (not problem.is_full_markup or perms.judge.problem_full_markup) %}
+        {% if authors or can_edit %}
+            <header class="editor-links">
+                {% if authors %}
+                    <span>
+                        {% trans trimmed count=authors|length %}Author:{% pluralize %}Authors:{% endtrans %}
+                        {{ link_users(authors) }}
+                    </span>
+                {% endif %}
+                {% if can_edit %}
+                    <a href="{{ url('problem_edit', problem.code) }}#editorial">{{ _('Edit') }}</a>
+                    {% if request.user.is_staff and perms.judge.change_problem %}
+                        <a href="{{ url('admin:judge_problem_change', problem.id) }}">{{ _('Admin') }}</a>
+                    {% endif %}
+                {% endif %}
+            </header>
         {% endif %}
-        {% with authors=solution.authors.all() %}
-            {% if authors %}
-                <p>
-                    {% trans trimmed count=authors|length %}
-                        Author: 
-                    {% pluralize %}
-                        Authors: 
-                    {% endtrans %}
-                    {{ link_users(authors) }}
-                </p>
+        {% if not has_solved_problem %}
+            <aside class="alert alert-warning">
+                {{ _('Remember to use this editorial **only** when stuck, and **not to copy-paste code from it**. Please be respectful to the problem author and editorialist.')|markdown('default', strip_paragraphs=True) }}
+                <strong>{{ _('Submitting an official solution before solving the problem yourself is a bannable offence.') }}</strong>
+            </aside>
+        {% endif %}
+        <div class="content-description">
+            {{ solution.content|markdown('solution', MATH_ENGINE, first_heading=2)|reference|str|safe }}
+        </div>
+        <footer class="editorial-actions u-cluster">
+            {% if problem.usable_languages.exists() %}
+                {% set submit = url('problem_submit', problem.code) %}
+                {% if request.user.is_authenticated %}
+                    <a class="button" href="{{ submit }}">{{ icon('send', 16) }} {{ _('Submit solution') }}</a>
+                {% else %}
+                    <a class="button" href="{{ url('auth_login') }}?next={{ submit|urlencode }}">{{ _('Log in to submit') }}</a>
+                {% endif %}
+            {% else %}
+                <span>{{ _('No judge is available for this problem.') }}</span>
+                <a class="button btn-secondary" href="{{ url('status_all') }}">{{ _('Judge status') }}</a>
             {% endif %}
-        {% endwith %}
-        {{ solution.content|markdown('solution', MATH_ENGINE)|reference|str|safe }}
-    </div>
-    <hr>
+            {% if has_submissions %}
+                <a class="button btn-ghost" href="{{ url('user_submissions', problem.code, request.user.username) }}">
+                    {{ _('My submissions') }} {{ icon('arrow', 16) }}
+                </a>
+            {% endif %}
+        </footer>
+    </article>
     {% include "comments/list.html" %}
-{% endblock %}
-
-{% block bodyend %}
-    {% if REQUIRE_JAX %}
-        {% include "mathjax-load.html" %}
-    {% endif %}
 {% endblock %}

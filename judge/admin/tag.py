@@ -26,7 +26,7 @@ class TagGroupForm(ModelForm):
 
 
 class TagProblemForm(ModelForm):
-    change_message = forms.CharField(max_length=256, label='Edit reason', required=False)
+    change_message = forms.CharField(max_length=256, label=_('Edit reason'), required=False)
 
 
 class TagDataInlineForm(ModelForm):
@@ -78,6 +78,7 @@ class TagGroupAdmin(NoBatchDeleteMixin, VersionAdmin):
 
 
 class TagDataInline(admin.TabularInline):
+    template = 'admin/edit_inline/fields.html'
     model = TagProblem.tag.through
     verbose_name = _('Tag Data')
     verbose_name_plural = _('Tag Data')

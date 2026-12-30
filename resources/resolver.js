@@ -1,940 +1,560 @@
-async function sha512Hash(string) {
-   return crypto.subtle.digest("SHA-512", new TextEncoder("utf-8").encode(string)).then(buf => {
-       return Array.prototype.map.call(new Uint8Array(buf), x => (('00' + x.toString(16)).slice(-2))).join('');
-   });
-}
+(function () {
+    'use strict';
 
-function uniqueByKey(array, key) {
-   const seen = new Set();
-   return array.filter(item => {
-       if (seen.has(item[key])) return false;
-       seen.add(item[key]);
-       return true;
-   });
-}
+    const main = document.getElementById('resolver');
+    const labels = main.dataset;
+    const board = main.querySelector('.scores');
+    const table = board.querySelector('table');
+    const header = table.tHead.rows[0];
+    const body = table.tBodies[0];
+    const presentation = main.querySelector('.presentation');
+    const stage = document.getElementById('stage');
+    const initialStage = stage.textContent;
+    const status = document.getElementById('status');
+    const counter = document.getElementById('counter');
+    const cue = document.getElementById('up-next');
+    const announcement = document.getElementById('last-result');
+    const progress = main.querySelector('progress');
+    const next = document.getElementById('next');
+    const previous = document.getElementById('previous');
+    const restart = document.getElementById('restart');
+    const auto = document.getElementById('auto');
+    const speed = document.getElementById('speed');
+    const freeze = document.getElementById('freeze');
+    const remaining = document.getElementById('remaining');
+    const retry = document.getElementById('retry');
+    const reload = document.getElementById('reload');
+    const finalRankings = document.getElementById('final-rankings');
+    const legend = main.querySelector('.legend');
+    const frozenLegend = document.getElementById('frozen-legend');
+    const revealed = [];
+    const leaders = [];
+    let data;
+    let points;
+    let results;
+    let entries;
+    let current;
+    let opened = 0;
+    let playing = false;
+    let timer;
+    let request;
 
-let resolverConfig = {
-   scoreDecimals: 0,
-   timeDecimals: 0,
-   animDurationPerRow: 700,
-   autoDelay: 900,
-};
+    const element = (tag, className, content) => {
+        const node = document.createElement(tag);
+        if (tag === 'td') node.setAttribute('role', 'cell');
+        if (tag === 'tr') node.setAttribute('role', 'row');
+        if (className) node.className = className;
+        if (content !== undefined) node.textContent = content;
+        return node;
+    };
 
-function loadConfig() {
-   resolverConfig.scoreDecimals = Math.max(0, parseInt(document.getElementById("config-score-decimals").value) || 0);
-   resolverConfig.timeDecimals = Math.max(0, parseInt(document.getElementById("config-time-decimals").value) || 0);
-   resolverConfig.animDurationPerRow = Math.max(200, parseInt(document.getElementById("config-anim-per-row").value) || 700);
-   resolverConfig.autoDelay = Math.max(0, parseInt(document.getElementById("config-auto-delay").value) || 900);
-}
+    function setMessage(text, recovery) {
+        status.textContent = text;
+        status.parentNode.classList.toggle('error', recovery === 'reload' || recovery === 'retry');
+        retry.hidden = recovery !== 'retry';
+        reload.hidden = recovery !== 'reload' && recovery !== 'refresh';
+        if (document.activeElement.closest('.controls')) {
+            if (recovery === 'retry') retry.focus();
+            if (recovery === 'reload') reload.focus();
+        }
+        if (recovery === 'reload') {
+            next.disabled = auto.disabled = speed.disabled = true;
+        }
+    }
 
-function formatScore(score) {
-   return resolverConfig.scoreDecimals > 0 ? Number(score).toFixed(resolverConfig.scoreDecimals) : Math.round(score);
-}
+    function setScrollable() {
+        if (!board.hidden && !board.hasAttribute('aria-hidden') &&
+            (board.scrollWidth > board.clientWidth || board.scrollHeight > board.clientHeight)) board.tabIndex = 0;
+        else board.removeAttribute('tabindex');
+    }
 
-function formatTime(time) {
-   return resolverConfig.timeDecimals > 0 ? Number(time).toFixed(resolverConfig.timeDecimals) : Math.round(time);
-}
+    function placeholder() {
+        board.hidden = false;
+        board.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < 5; i++) {
+            const row = body.insertRow();
+            for (const column of header.cells) row.insertCell().className = column.className + ' skeleton';
+        }
+    }
 
-class Animator {
-   constructor(x, acceleration, maxSpeed) {
-       this.acceleration = acceleration;
-       this.maxSpeed = maxSpeed;
-       this.xInitial = x;
-       this.xTarget = x;
-       this.accSign = 1;
-       this.t1 = 0;
-       this.tCoast = 0;
-       this.t = 0;
-   }
+    function validCell(cell, final) {
+        if (cell === null) return true;
+        if (!cell || !Number.isFinite(cell.points)) return false;
+        if (cell.pending) {
+            return !final && cell.pending === true &&
+                [cell.first, cell.time, cell.tries, cell.penalty].every(value => value === undefined);
+        }
+        return typeof cell.first === 'boolean' && (!cell.points || Number.isInteger(cell.time)) &&
+            [cell.time, cell.tries, cell.penalty].every(value => value === undefined || Number.isInteger(value));
+    }
 
-   incrementTimeMs(dt) { this.t += dt; }
+    function validTotals(standing) {
+        return standing && [standing.points, standing.penalty, standing.tie].every(Number.isFinite);
+    }
 
-   getValue() {
-       const tt = this.t / 1000;
-       if (tt <= 0) return this.xInitial;
-       const { xInitial, xTarget, t1, tCoast, acceleration, maxSpeed, accSign } = this;
-       const sa = accSign * acceleration;
-       const sv = accSign * maxSpeed;
-       if (tt < t1) {
-           return xInitial + sa * tt * tt / 2;
-       } else if (tt < t1 + tCoast) {
-           return xInitial + sa * t1 * t1 / 2 + (tt - t1) * sv;
-       } else if (tt < t1 * 2 + tCoast) {
-           const r = (t1 * 2 + tCoast) - tt;
-           return xTarget - sa * r * r / 2;
-       }
-       return xTarget;
-   }
+    function validStanding(standing, count, final) {
+        return validTotals(standing) && Array.isArray(standing.cells) && standing.cells.length === count &&
+            standing.cells.every(cell => validCell(cell, final));
+    }
 
-   setTarget(x) {
-       if (Math.abs(x - this.xTarget) < 0.001) return;
-       this.xInitial = this.getValue();
-       this.xTarget = x;
-       this.t = 0;
-       const dist = Math.abs(x - this.xInitial);
-       if (dist < 0.001) { this.t1 = 0; this.tCoast = 0; return; }
-       this.accSign = x > this.xInitial ? 1 : -1;
-       this.t1 = Math.sqrt(dist / this.acceleration);
-       const mt = this.maxSpeed / this.acceleration;
-       if (this.t1 > mt) {
-           this.tCoast = (dist - this.acceleration * mt * mt) / this.maxSpeed;
-           this.t1 = mt;
-       } else {
-           this.tCoast = 0;
-       }
-   }
+    function validSteps(row) {
+        const pending = new Set(row.standing.cells.flatMap((cell, i) => cell?.pending ? [i] : []));
+        return Array.isArray(row.steps) && row.steps.every(step =>
+            Array.isArray(step) && step.length && step.every(index => pending.delete(index))) && !pending.size;
+    }
 
-   resetToTarget() { this.xInitial = this.xTarget; this.t1 = 0; this.tCoast = 0; this.t = 0; }
-   getDurationMs() { return (this.t1 * 2 + this.tCoast) * 1000; }
-}
+    function validStandings(value) {
+        return value && ['icpc', 'vnoj'].includes(value.format) && Number.isInteger(value.precision) &&
+            Number.isInteger(value.freezeMinutes) && value.freezeMinutes >= 0 &&
+            value.precision >= 0 && value.precision <= 10 && Array.isArray(value.problems) &&
+            value.problems.every(problem => problem && typeof problem.label === 'string' && Number.isFinite(problem.points)) &&
+            Array.isArray(value.rows) && value.rows.every(row => row && typeof row.name === 'string' &&
+                typeof row.rating === 'string' && validStanding(row.standing, value.problems.length, false) && validSteps(row));
+    }
 
-const teamAnimators = new Map();
-const teamBoxMap = new Map();
-const standingsRowHeight = 60;
-const defaultUserLogo = new URL("icons/default-user.png", document.currentScript?.src || window.location.href).href;
+    function validResults(final) {
+        if (!Array.isArray(final) || final.length !== entries.length) return false;
+        const positions = new Set();
+        return final.every((row, index) => {
+            if (!validStanding(row, data.problems.length, true) || !Number.isInteger(row.order) ||
+                row.order < 0 || row.order >= entries.length || positions.has(row.order)) return false;
+            const steps = data.rows[index].steps;
+            if (steps.length > 1 && (!Array.isArray(row.intermediate) ||
+                row.intermediate.length !== steps.length - 1 || !row.intermediate.every(validTotals))) return false;
+            positions.add(row.order);
+            return true;
+        });
+    }
 
-let animFrameId = null;
-let lastFrameTime = null;
+    function elapsed(seconds) {
+        const hours = Math.floor(seconds / 3600);
+        const minutes = String(Math.floor(seconds / 60) % 60).padStart(2, '0');
+        return hours + ':' + minutes + ':' + String(seconds % 60).padStart(2, '0');
+    }
 
-function startAnimationLoop() {
-   if (animFrameId !== null) return;
-   lastFrameTime = performance.now();
-   animFrameId = requestAnimationFrame(animTick);
-}
+    function cellState(record, index, first) {
+        if (!record) return 'untried';
+        if (record.pending) return 'pending';
+        if (first) return 'first';
+        if (record.points === data.problems[index].points) return 'solved';
+        return record.points ? 'partial' : 'failed';
+    }
 
-function stopAnimationLoop() {
-   if (animFrameId !== null) { cancelAnimationFrame(animFrameId); animFrameId = null; }
-}
+    function cellLabel(state) {
+        return state === 'failed' ? labels.failedCell : labels[state];
+    }
 
-function animTick(ts) {
-   const dt = ts - lastFrameTime;
-   lastFrameTime = ts;
-   const total = teamAnimators.size;
-   teamAnimators.forEach((anim, name) => {
-       anim.incrementTimeMs(dt);
-       const box = teamBoxMap.get(name);
-       if (box) {
-           box.style.top = anim.getValue() * standingsRowHeight + "px";
-           box.style.zIndex = total - anim.xTarget;
-       }
-   });
-   animFrameId = requestAnimationFrame(animTick);
-}
+    const icons = {pending: 'question', first: 'star', solved: 'check', partial: 'adjust', failed: 'times'};
 
-function getColorForScore(score, maxScore) {
-   score = Math.max(0, Math.min(maxScore, score));
-   const startColor = { r: 167, g: 11, b: 11 };
-   const midColor = { r: 167, g: 167, b: 11 };
-   const endColor = { r: 11, g: 167, b: 11 };
-   let r, g, b;
-   const midPoint = maxScore / 2;
-   if (score <= midPoint) {
-       const ratio = score / midPoint;
-       r = Math.round(startColor.r + (midColor.r - startColor.r) * ratio);
-       g = Math.round(startColor.g + (midColor.g - startColor.g) * ratio);
-       b = Math.round(startColor.b + (midColor.b - startColor.b) * ratio);
-   } else {
-       const ratio = (score - midPoint) / midPoint;
-       r = Math.round(midColor.r + (endColor.r - midColor.r) * ratio);
-       g = Math.round(midColor.g + (endColor.g - midColor.g) * ratio);
-       b = Math.round(midColor.b + (endColor.b - midColor.b) * ratio);
-   }
-   const toHex = (c) => c.toString(16).padStart(2, '0');
-   return "#" + toHex(r) + toHex(g) + toHex(b);
-}
+    function problemCell(record, index, first) {
+        const state = cellState(record, index, first);
+        const cell = element('td', 'problem ' + state);
+        let value = '';
+        if (record?.pending) {
+            if (record.points) value = points.format(record.points);
+        } else if (record) {
+            if (data.format === 'vnoj' || state === 'partial') value = points.format(record.points);
+            else if (record.time !== undefined) value = Math.floor(record.time / 60) + '′';
+        }
+        const problem = element('span', 'label', data.problems[index].label);
+        problem.setAttribute('aria-hidden', 'true');
+        cell.append(problem);
+        if (icons[state]) {
+            const marker = element('i', 'fa fa-' + icons[state]);
+            marker.setAttribute('aria-hidden', 'true');
+            cell.append(marker);
+        }
+        cell.append(element('span', 'sr-only', cellLabel(state)), value ? ' ' + value : '');
+        if (record?.tries) {
+            const tries = element('small', 'attempts');
+            tries.title = labels.attempts + ' · ' + record.tries;
+            tries.append(element('span', 'sr-only', labels.attempts + ' '), '×' + record.tries);
+            cell.append(tries);
+        }
+        if (data.format === 'vnoj' && record && !record.pending) {
+            const time = record.time !== undefined ? elapsed(record.time) : '';
+            const penalty = record.penalty ? '(' + record.penalty + ')' : '';
+            if (time || penalty) cell.append(element('small', '', [time, penalty].filter(Boolean).join(' ')));
+        }
+        return cell;
+    }
 
-function changeOption() {
-   const form = document.getElementById("form");
-   for (let i = 0; i < form.children.length; i++) {
-       const child = form.children[i];
-       if (child.id.startsWith("input-")) {
-           child.style.display = "none";
-       }
-   }
-   const option = document.getElementById("option").value;
-   document.getElementById("input-" + option).style.display = "flex";
-}
+    function visibleStanding(entry) {
+        const {source, step, index} = entry;
+        if (!step) return source.standing;
+        const result = results[index];
+        if (step === source.steps.length) return result;
+        const cells = source.standing.cells.slice();
+        for (const group of source.steps.slice(0, step)) {
+            for (const column of group) cells[column] = result.cells[column];
+        }
+        return {...result.intermediate[step - 1], cells};
+    }
 
-function readJSON() {
-   const file = document.getElementById("file").files[0];
-   if (!file) {
-       alert("Please select a file");
-       return;
-   }
-   const jsonText = document.getElementById("json-data");
-   const reader = new FileReader();
-   reader.onload = function (e) {
-       jsonText.value = e.target.result;
-   };
-   reader.readAsText(file);
-}
+    function showRow(entry) {
+        entry.value = visibleStanding(entry);
+        const {row, source, value} = entry;
+        const name = element('th', 'participant');
+        name.scope = 'row';
+        name.setAttribute('role', 'rowheader');
+        name.title = source.name;
+        name.append(element('span', source.rating, source.name));
+        const penalty = data.format === 'icpc' ? value.penalty : elapsed(value.penalty);
+        row.replaceChildren(element('td', 'place'), name, element('td', 'points', points.format(value.points)),
+            element('td', 'penalty', penalty),
+            ...value.cells.map((cell, index) => problemCell(cell, index, leaders[index] === entry)));
+    }
 
-async function fetchAPI(method, params, apiKey, apiSecret) {
-   let url = "https://codeforces.com/api/" + method + "?" + (new URLSearchParams(params).toString());
-   if (apiKey && apiSecret) {
-       const time = Math.floor(Date.now() / 1000);
-       const rand = Math.floor(Math.random() * (10 ** 6 - 10 ** 5 - 1)) + 10 ** 5;
-       params.apiKey = apiKey;
-       params.time = time;
-       params = Object.fromEntries(Object.entries(params).sort(([a], [b]) => a.localeCompare(b)));
-       const hash = await sha512Hash(rand + "/" + method + "?" + (new URLSearchParams(params).toString()) + "#" + apiSecret);
-       url += "&apiKey=" + apiKey + "&time=" + time + "&apiSig=" + rand + hash;
-   }
-   const response = await fetch(url);
-   let { status, result, comment } = await response.json();
-   if (comment) {
-       comment = comment.split(";");
-   }
-   return { status, result, comment };
-}
+    // While revealing, only compare visible solves. Use the saved tie decisions at both endpoints.
+    function updateFirstSolves(finished) {
+        data.problems.forEach((problem, index) => {
+            let leader;
+            for (const entry of entries) {
+                if (finished || !revealed.length) {
+                    const saved = finished ? results[entry.index] : entry.source.standing;
+                    if (!saved.cells[index]?.first) continue;
+                    leader = entry;
+                    break;
+                }
+                const cell = entry.value.cells[index];
+                if (!cell || cell.pending || cell.points !== problem.points) continue;
+                const best = leader?.value.cells[index];
+                const tiedFirst = cell.time === best?.time && entry.source.standing.cells[index]?.first;
+                if (!best || cell.time < best.time || tiedFirst) {
+                    leader = entry;
+                }
+            }
+            const earlier = leaders[index];
+            if (leader === earlier) return;
+            leaders[index] = leader;
+            for (const entry of [earlier, leader]) {
+                if (!entry) continue;
+                const cell = problemCell(entry.value.cells[index], index, entry === leader);
+                entry.row.cells[index + 4].replaceWith(cell);
+            }
+        });
+    }
 
-async function fetchContest() {
-   const contestId = document.getElementById("contestId").value.trim();
-   const apiKey = document.getElementById("apiKey").value.trim();
-   const apiSecret = document.getElementById("apiSecret").value.trim();
-   if (!contestId || !apiKey || !apiSecret) {
-       return;
-   }
-   const jsonText = document.getElementById("json-data");
-   jsonText.value = "Fetching contest info and problems...";
-   let { status, result, comment } = await fetchAPI("contest.standings", { contestId, participantTypes: "CONTESTANT", asManager: true }, apiKey, apiSecret);
-   let contest, problems;
-   if (status != "OK") {
-       jsonText.value = comment.join("\n");
-       return;
-   } else {
-       jsonText.value += " done\n";
-       ({ contest, problems } = result);
-   }
-   jsonText.value += "Waiting between requests...";
-   await new Promise(resolve => setTimeout(resolve, 2500));
-   jsonText.value += " done\n";
-   jsonText.value += "Fetching contest submissions...";
-   ({ status, result, comment } = await fetchAPI("contest.status", { contestId, asManager: true }, apiKey, apiSecret));
-   let submissions;
-   if (status != "OK") {
-       jsonText.value = comment.join("\n");
-       return;
-   } else {
-       jsonText.value += " done\n";
-       submissions = result;
-   }
-   submissions = submissions.filter(submission => submission.author.participantType == "CONTESTANT");
-   const verdicts = ["OK", "PARTIAL", "RUNTIME_ERROR", "WRONG_ANSWER", "PRESENTATION_ERROR", "TIME_LIMIT_EXCEEDED", "MEMORY_LIMIT_EXCEEDED", "IDLENESS_LIMIT_EXCEEDED"];
-   submissions = submissions.filter(submission => verdicts.includes(submission.verdict));
-   submissions = submissions.reverse();
-   const contestants = uniqueByKey([...new Set(submissions.map(submission => submission.author.members[0]))], "handle");
-   for (let i = 0; i < contestants.length; i++) {
-       contestants[i].index = i;
-   }
-   const realContestants = contestants.filter(contestant => !contestant.handle.includes("="));
-   if (realContestants.length != 0) {
-       jsonText.value += "Waiting between requests...";
-       await new Promise(resolve => setTimeout(resolve, 2500));
-       jsonText.value += " done\n";
-       jsonText.value += "Fetching contestant info...";
-       ({ status, result, comment } = await fetchAPI("user.info", { handles: realContestants.map(contestant => contestant.handle).join(";"), checkHistoricHandles: false }));
-       let users;
-       if (status != "OK") {
-           jsonText.value = comment.join("\n");
-           return;
-       } else {
-           jsonText.value += " done\n";
-           users = result;
-       }
-       for (let i = 0; i < realContestants.length; i++) {
-           contestants[realContestants[i].index].logo = users[i].titlePhoto || users[i].avatar;
-           contestants[realContestants[i].index].rank = users[i].rank;
-       }
-   }
-   const data = {};
-   data.contest = {};
-   data.contest.name = contest.name;
-   data.contest.durationMinutes = Math.floor(contest.durationSeconds / 60);
-   data.contest.freezeDurationMinutes = Math.floor(contest.freezeDurationSeconds / 60);
-   data.contest.penaltyMinutes = 20;
-   data.problems = problems.map(problem => {
-       return {
-           index: problem.index,
-           points: problem.points || (contest.type == "IOI" ? 100 : 1),
-       };
-   });
-   data.contestants = contestants.map(contestant => {
-       return {
-           name: contestant.name || contestant.handle,
-           logo: contestant.logo,
-           rank: contestant.rank,
-       };
-   });
-   data.submissions = submissions.map(submission => {
-       return {
-           name: submission.author.members[0].name || submission.author.members[0].handle,
-           problemIndex: submission.problem.index,
-           submitMinutes: Math.floor(submission.relativeTimeSeconds / 60),
-           points: submission.points || (submission.verdict == "OK" ? 1 : 0),
-       };
-   });
-   jsonText.value = JSON.stringify(data, null, 2);
-}
+    function showParticipant(entry, columns) {
+        if (!entry) {
+            board.scrollTo(0, 0);
+            return;
+        }
+        const bounds = board.getBoundingClientRect();
+        const top = bounds.top + header.getBoundingClientRect().height;
+        const bottom = bounds.top + board.clientHeight;
+        const row = entry.row.getBoundingClientRect();
+        const first = entry.row.cells[columns[0] + 4].getBoundingClientRect();
+        const last = entry.row.cells[columns[columns.length - 1] + 4].getBoundingClientRect();
+        // Stacked problems can be taller than the viewport. Keep the reveal itself visible.
+        const target = row.height <= bottom - top ? row : first;
+        if (target.top < top || target.bottom > bottom) {
+            board.scrollTop += target.top - top - Math.max(0, (bottom - top - target.height) / 2);
+        }
+        if (board.scrollWidth <= board.clientWidth) return;
+        const left = entry.row.cells[1].getBoundingClientRect().width;
+        const right = bounds.left + board.clientWidth;
+        if (first.left < bounds.left + left || last.right > right) {
+            board.scrollLeft += Math.min(first.left - bounds.left - left, last.right - right);
+        }
+    }
 
-function validateJSONFormat(jsonString, schema) {
-   try {
-       const obj = JSON.parse(jsonString);
-       return validateObject(obj, schema);
-   } catch (e) {
-       return "Invalid JSON: " + e.message;
-   }
-}
+    function compare(a, b) {
+        return b.value.points - a.value.points || a.value.penalty - b.value.penalty || a.value.tie - b.value.tie;
+    }
 
-function validateObject(obj, schema, path = "") {
-   if (obj === null || typeof obj !== "object" || Array.isArray(obj)) {
-       return "Expected an object at: " + (path || "root");
-   }
-   for (const [key, type] of Object.entries(schema)) {
-       const currentPath = path ? path + "." + key : key;
-       if (!(key in obj)) {
-           return "Missing key: " + currentPath;
-       }
-       if (Array.isArray(type)) {
-           if (!Array.isArray(obj[key])) {
-               return "Expected an array at: " + currentPath;
-           }
-           for (let i = 0; i < obj[key].length; i++) {
-               const error = validateObject(obj[key][i], type[0], currentPath + "[" + i + "]");
-               if (error) {
-                   return error;
-               }
-           }
-       } else if (typeof type === "object") {
-           if (obj[key] === null || typeof obj[key] !== "object" || Array.isArray(obj[key])) {
-               return "Expected an object at: " + currentPath;
-           }
-           const error = validateObject(obj[key], type, currentPath);
-           if (error) {
-               return error;
-           }
-       } else if (typeof obj[key] !== type) {
-           return "Type mismatch at: " + currentPath + " (Expected " + type + ", got " + typeof obj[key] + ")";
-       }
-   }
-   return null;
-}
+    function stop() {
+        clearTimeout(timer);
+        playing = false;
+        auto.classList.remove('playing');
+        auto.querySelector('span').textContent = labels.play;
+        auto.title = labels.play + ' (A)';
+    }
 
-function validateJSON() {
-   const text = document.getElementById("json-data").value;
-   const schema = {
-       contest: {
-           name: "string",
-           durationMinutes: "number",
-           freezeDurationMinutes: "number",
-           penaltyMinutes: "number",
-       },
-       problems: [
-           {
-               index: "string",
-               points: "number",
-           },
-       ],
-       contestants: [
-           {
-               name: "string",
-           },
-       ],
-       submissions: [
-           {
-               name: "string",
-               problemIndex: "string",
-               submitMinutes: "number",
-               points: "number",
-           },
-       ]
-   };
-   const error = validateJSONFormat(text, schema);
-   if (error) {
-       alert(error);
-       return false;
-   }
-   const { contest, problems, contestants, submissions } = JSON.parse(text);
-   if (contest.durationMinutes <= 0) {
-       alert("Invalid contest duration");
-       return false;
-   }
-   if (contest.freezeDurationMinutes < 0 || contest.freezeDurationMinutes > contest.durationMinutes) {
-       alert("Invalid freeze duration");
-       return false;
-   }
-   if (contest.penaltyMinutes < 0) {
-       alert("Invalid penalty duration");
-       return false;
-   }
-   const problemIndexes = new Set();
-   for (const problem of problems) {
-       if (problemIndexes.has(problem.index)) {
-           alert("Duplicate problem index: " + problem.index);
-           return false;
-       }
-       problemIndexes.add(problem.index);
-       if (problem.points <= 0) {
-           alert("Invalid points for problem " + problem.index);
-           return false;
-       }
-   }
-   const contestantNames = new Set();
-   for (const contestant of contestants) {
-       if (contestantNames.has(contestant.name)) {
-           alert("Duplicate contestant name: " + contestant.name);
-           return false;
-       }
-       contestantNames.add(contestant.name);
-   }
-   for (const submission of submissions) {
-       if (!problemIndexes.has(submission.problemIndex)) {
-           alert("Invalid problem index: " + submission.problemIndex);
-           return false;
-       }
-       if (!contestantNames.has(submission.name)) {
-           alert("Invalid contestant name: " + submission.name);
-           return false;
-       }
-       if (submission.submitMinutes < 0 || submission.submitMinutes >= contest.durationMinutes) {
-           alert("Invalid submit time for " + submission.name + " at " + submission.problemIndex + ": " + submission.submitMinutes);
-           return false;
-       }
-       if (submission.points < 0 || submission.points > problems.find(problem => problem.index == submission.problemIndex).points) {
-           alert("Invalid points for " + submission.name + " at " + submission.problemIndex + ": " + submission.points);
-           return false;
-       }
-   }
-   return true;
-}
+    function teamAndTasks(entry, columns) {
+        const name = element('span', 'team-name', entry.source.name);
+        name.title = entry.source.name;
+        const tasks = columns.map(index => data.problems[index].label).join(', ');
+        return [name, ' · ' + tasks];
+    }
 
-let currentScreen = 0;
+    function showLastResult(last) {
+        announcement.replaceChildren();
+        body.querySelector('.changed')?.classList.remove('changed');
+        if (!last) return;
+        const {entry, columns, rank} = last;
+        entry.row.classList.add('changed');
+        const place = rank === entry.rank ? '#' + rank : '#' + rank + ' → #' + entry.rank;
+        const team = element('b');
+        team.append(...teamAndTasks(entry, columns));
+        announcement.append(labels.last + ' ', team, ' · ');
+        if (columns.length === 1) {
+            const [index] = columns;
+            const state = cellState(entry.value.cells[index], index, leaders[index] === entry);
+            announcement.append(element('span', state, cellLabel(state)), ' · ');
+        }
+        announcement.append(element('span', 'sr-only', labels.rank + ' '), element('b', 'movement', place));
+    }
 
-function startContest() {
-   if (!validateJSON()) {
-       return;
-   }
-   loadConfig();
-   document.getElementById("input-screen").classList.add("hidden");
-   document.getElementById("splash-screen").classList.remove("hidden");
-   currentScreen = 1;
-   let pendingSubmissions = 0;
-   const { contest, submissions } = JSON.parse(document.getElementById("json-data").value);
-   submissions.forEach(submission => {
-       if (submission.submitMinutes >= contest.durationMinutes - contest.freezeDurationMinutes) {
-           pendingSubmissions++;
-       }
-   });
-   document.getElementById("contest-name").textContent = contest.name;
-   document.getElementById("pending-count").textContent = pendingSubmissions + " pending submission" + (pendingSubmissions == 1 ? "" : "s");
-}
+    function updateBoard() {
+        const finished = opened === progress.max;
+        entries.sort((a, b) => compare(a, b) ||
+            (finished ? results[a.index].order - results[b.index].order : a.index - b.index));
+        updateFirstSolves(finished);
+        if (current) {
+            current.row.classList.remove('current');
+            current.row.querySelectorAll('.next-cell').forEach(cell => cell.classList.remove('next-cell'));
+        }
+        current = null;
+        let rank;
+        let cursor = body.firstElementChild;
+        entries.forEach((entry, index) => {
+            if (!index || compare(entry, entries[index - 1])) rank = index + 1;
+            if (entry.rank !== rank || !entry.row.cells[0].textContent) entry.row.cells[0].textContent = rank;
+            entry.rank = rank;
+            if (entry.row !== cursor) body.insertBefore(entry.row, cursor);
+            else cursor = cursor.nextElementSibling;
+            if (entry.step < entry.source.steps.length) current = entry;
+        });
+        if (!current) stop();
+        previous.disabled = restart.disabled = !revealed.length;
+        speed.disabled = auto.disabled = next.disabled = !current;
+        progress.value = opened;
+        counter.textContent = opened + ' / ' + progress.max;
+        remaining.textContent = current ? progress.max - opened : 0;
+        freeze.hidden = !data.freezeMinutes || finished;
+        frozenLegend.hidden = !current;
+        if (finalRankings) finalRankings.hidden = !finished || !results;
+        stage.textContent = current ? initialStage : labels.final;
+        cue.hidden = !current;
+        if (current) {
+            current.row.classList.add('current');
+            const upcoming = current.source.steps[current.step];
+            for (const index of upcoming) current.row.cells[index + 4].classList.add('next-cell');
+            cue.querySelector('strong').replaceChildren(...teamAndTasks(current, upcoming));
+        }
+        const last = revealed[revealed.length - 1];
+        showLastResult(last);
+        // A solve can move the last team to the top. Keep the operator's next target in view.
+        showParticipant(current || last?.entry, current ? current.source.steps[current.step] : last?.columns);
+        setScrollable();
+    }
 
-const pendingSubmissionColor = "rgb(16, 16, 160)";
-const firstSolvedColor = "#105010";
-const solvedColor = "rgb(16, 160, 16)";
-const wrongSubmissionColor = "rgb(160, 16, 16)";
-const activeTeamColor = "rgb(87, 130, 87)";
+    function start(value) {
+        data = value;
+        points = new Intl.NumberFormat(document.documentElement.lang, {maximumFractionDigits: data.precision});
+        body.replaceChildren();
+        board.removeAttribute('aria-hidden');
+        document.getElementById('freeze-time').textContent = data.freezeMinutes;
+        freeze.hidden = !data.freezeMinutes;
+        if (!data.rows.length) {
+            board.hidden = true;
+            setMessage(labels.empty, 'refresh');
+            return;
+        }
+        data.problems.forEach(problem => {
+            const title = element('th', '', problem.label);
+            title.scope = 'col';
+            title.setAttribute('role', 'columnheader');
+            header.append(title);
+        });
+        // Balance the last line on phones instead of stretching one problem to the entire width.
+        const total = data.problems.length;
+        if (total) {
+            table.style.setProperty('--columns', Math.ceil(total / Math.ceil(total / 5)));
+            table.style.setProperty('--wide-columns', Math.ceil(total / Math.ceil(total / 12)));
+        }
+        const fragment = document.createDocumentFragment();
+        let count = 0;
+        entries = data.rows.map((source, index) => {
+            for (const group of source.steps) count += group.length;
+            const entry = {index, source, row: element('tr'), step: 0};
+            showRow(entry);
+            fragment.append(entry.row);
+            return entry;
+        });
+        body.append(fragment);
+        progress.max = count || 1;
+        presentation.hidden = !count;
+        legend.hidden = !data.problems.length;
+        if (count) setMessage('');
+        else setMessage(data.freezeMinutes ? labels.resolved : labels.unfrozen, 'refresh');
+        updateBoard();
+    }
 
-function isAcceptedScore(score, problemIndex) {
-   return score >= problemScore[problemIndex] - 1e-9;
-}
+    function finishRequest() {
+        request = null;
+        board.removeAttribute('aria-busy');
+        next.removeAttribute('aria-disabled');
+        auto.removeAttribute('aria-disabled');
+    }
 
-function createProblemStats() {
-   return {
-       score: 0,
-       accepted: false,
-       acceptMinutes: null,
-       submissionsToAccept: 0,
-       totalSubmissions: 0,
-       lastSubmitMinutes: null,
-   };
-}
+    async function fetchStandings(reveal) {
+        const url = new URL(labels.url, location.href);
+        url.searchParams.set('view', 'standings');
+        if (reveal) url.searchParams.set('reveal', '1');
+        const controller = new AbortController();
+        request = controller;
+        const timeout = setTimeout(() => controller.abort(), 15000);
+        setMessage(reveal ? labels.loadingResults : labels.loading);
+        board.setAttribute('aria-busy', 'true');
+        next.setAttribute('aria-disabled', 'true');
+        if (!playing) auto.setAttribute('aria-disabled', 'true');
+        try {
+            if (!navigator.onLine) throw new Error();
+            const response = await fetch(url, {signal: controller.signal, cache: 'no-store'});
+            if (request !== controller) return false;
+            if (controller.signal.aborted) throw new Error();
+            if ([401, 403].includes(response.status) || response.redirected) {
+                setMessage(labels.denied, 'reload');
+                return false;
+            }
+            if (response.status === 409) {
+                setMessage(labels.incomplete, 'retry');
+                return false;
+            }
+            if (!response.ok) throw new Error();
+            const value = await response.json();
+            if (request !== controller) return false;
+            if (controller.signal.aborted) throw new Error();
+            if (!validStandings(value) || (!reveal && value.results !== undefined)) {
+                setMessage(labels.incomplete, 'retry');
+                return false;
+            }
+            if (reveal) {
+                const {results: final, ...initial} = value;
+                if (JSON.stringify(initial) !== JSON.stringify(data)) {
+                    setMessage(labels.changed, 'reload');
+                    return false;
+                }
+                if (!validResults(final)) {
+                    setMessage(labels.incomplete, 'retry');
+                    return false;
+                }
+                results = final;
+                setMessage('');
+            } else start(value);
+            return true;
+        } catch (error) {
+            if (request === controller) setMessage(navigator.onLine ? labels.failed : labels.offline, 'retry');
+            return false;
+        } finally {
+            clearTimeout(timeout);
+            if (request === controller) {
+                finishRequest();
+                if (reveal && !results) stop();
+                if (!data) {
+                    body.replaceChildren();
+                    board.hidden = true;
+                }
+            }
+        }
+    }
 
-function applySubmissionToStats(stats, submission, maxScore) {
-   stats.totalSubmissions++;
-   stats.lastSubmitMinutes = submission.submitMinutes;
-   if (!stats.accepted && submission.points >= maxScore - 1e-9) {
-       stats.accepted = true;
-       stats.score = maxScore;
-       stats.acceptMinutes = submission.submitMinutes;
-       stats.submissionsToAccept = stats.totalSubmissions;
-   } else if (!stats.accepted && submission.points > stats.score) {
-       stats.score = submission.points;
-   }
-}
+    async function advance() {
+        if (request || !current || next.disabled) return;
+        if (!results && !await fetchStandings(true)) return;
+        const entry = current;
+        const columns = entry.source.steps[entry.step++];
+        opened += columns.length;
+        revealed.push({entry, columns, rank: entry.rank});
+        showRow(entry);
+        const hadFocus = [next, auto, speed].includes(document.activeElement);
+        updateBoard();
+        if (!current && hadFocus) previous.focus({preventScroll: true});
+        if (playing) timer = setTimeout(advance, Number(speed.value));
+    }
 
-function formatProblemStats(stats) {
-   if (!stats || stats.totalSubmissions == 0) return "";
-   if (stats.accepted) {
-       return stats.submissionsToAccept + " - " + formatTime(stats.acceptMinutes);
-   }
-   return stats.totalSubmissions + " - " + formatTime(stats.lastSubmitMinutes);
-}
+    function pause() {
+        stop();
+        if (request && data) {
+            request.abort();
+            finishRequest();
+            setMessage('');
+        }
+    }
 
-function getProblemBoxColor(problem, stats) {
-   if (!stats || stats.totalSubmissions == 0) return "#282828";
-   if (stats.accepted) {
-       return firstSolvedProblems[problem.index] == stats.acceptMinutes ? firstSolvedColor : solvedColor;
-   }
-   return wrongSubmissionColor;
-}
+    function rewind(all) {
+        pause();
+        if (all) {
+            for (const entry of new Set(revealed.map(step => step.entry))) {
+                entry.step = 0;
+                showRow(entry);
+            }
+            revealed.length = opened = 0;
+        } else {
+            const {entry, columns} = revealed.pop();
+            entry.step--;
+            opened -= columns.length;
+            showRow(entry);
+        }
+        updateBoard();
+        if (!revealed.length) next.focus({preventScroll: true});
+    }
 
-let penaltyPerSubmission = 20;
-
-function getTotalPenalty(stats) {
-   if (!stats || !stats.accepted) return 0;
-   return stats.acceptMinutes + Math.max(stats.submissionsToAccept - 1, 0) * penaltyPerSubmission;
-}
-
-let isStarting = false;
-let standings = [];
-const problemIndex = {};
-const problemScore = {};
-const firstSolvedProblems = {};
-let currentIndex = 0;
-let currentAction = 0;
-
-function isAnimating() {
-   for (let anim of teamAnimators.values()) {
-       if (anim.t < Math.min(anim.getDurationMs(), 500)) return true;
-   }
-   return false;
-}
-
-function getHeaderHeight() {
-   return document.getElementById("header")?.offsetHeight || 0;
-}
-
-function getStandingsTop() {
-   return document.getElementById("standings")?.offsetTop || getHeaderHeight();
-}
-
-function scrollToStandingRow(rowIndex, behavior = "smooth", align = "nearest") {
-   if (rowIndex < 0 || rowIndex >= standings.length) return;
-   const headerH = getHeaderHeight();
-   const rowTop = getStandingsTop() + rowIndex * standingsRowHeight;
-   const rowBottom = rowTop + standingsRowHeight;
-   const visibleTop = window.scrollY + headerH;
-   const visibleBottom = window.scrollY + window.innerHeight;
-   let top = null;
-  
-   if (align == "start") {
-       top = rowTop - headerH;
-   } else if (align == "bottom") {
-       top = rowBottom - window.innerHeight;
-   } else if (align == "center") {
-       top = rowTop - Math.max(headerH, Math.floor((window.innerHeight - standingsRowHeight) / 2));
-   } else if (rowTop < visibleTop) {
-       top = rowTop - headerH;
-   } else if (rowBottom > visibleBottom) {
-       top = rowBottom - window.innerHeight;
-   }
-  
-   if (top !== null) {
-       window.scrollTo({ top: Math.max(0, top), behavior });
-   }
-}
-
-function processContest() {
-   stopAnimationLoop();
-   teamAnimators.clear();
-   teamBoxMap.clear();
-   isStarting = false;
-   if (currentScreen == 1) {
-       document.getElementById("splash-screen").classList.add("hidden");
-       document.getElementById("output-screen").classList.remove("hidden");
-       currentScreen = 2;
-   }
-   const { contest, problems, contestants, submissions } = JSON.parse(document.getElementById("json-data").value);
-   penaltyPerSubmission = contest.penaltyMinutes;
-   const animAcc = Math.pow(2000 / resolverConfig.animDurationPerRow, 2);
-   const animMaxSpeed = animAcc * 1.75;
-   const headerProblemsEl = document.getElementById("header-problems");
-   if (headerProblemsEl) {
-       headerProblemsEl.remove();
-   }
-   Object.keys(problemIndex).forEach(key => delete problemIndex[key]);
-   Object.keys(problemScore).forEach(key => delete problemScore[key]);
-   Object.keys(firstSolvedProblems).forEach(key => delete firstSolvedProblems[key]);
-   problems.forEach((problem, index) => {
-       problemIndex[problem.index] = index;
-       problemScore[problem.index] = problem.points;
-   });
-   submissions.forEach(submission => {
-       if (!isAcceptedScore(submission.points, submission.problemIndex)) return;
-       if (!(submission.problemIndex in firstSolvedProblems) ||
-               submission.submitMinutes < firstSolvedProblems[submission.problemIndex]) {
-           firstSolvedProblems[submission.problemIndex] = submission.submitMinutes;
-       }
-   });
-   const standingsContainer = document.getElementById("standings");
-   standingsContainer.innerHTML = "";
-
-   standings = contestants.map(contestant => {
-       const userSubmissions = submissions.filter(submission => submission.name == contestant.name);
-       const userProblems = problems.map(problem => {
-           const userProblemSubmissions = userSubmissions.filter(submission => submission.problemIndex == problem.index);
-           const beforeFreeze = createProblemStats();
-           const afterFreeze = createProblemStats();
-           const data = {
-               index: problem.index,
-               beforeFreeze: null,
-               afterFreeze: null,
-               submitAfterFreeze: false,
-               totalSubmissionsAll: userProblemSubmissions.length,
-               lastSubmitMinutesAll: userProblemSubmissions.length > 0 ? userProblemSubmissions[userProblemSubmissions.length - 1].submitMinutes : 0
-           }
-
-           const freezeStart = contest.durationMinutes - contest.freezeDurationMinutes;
-
-           for (const submission of userProblemSubmissions) {
-               if (submission.submitMinutes < freezeStart) {
-                   if (!beforeFreeze.accepted) {
-                       applySubmissionToStats(beforeFreeze, submission, problem.points);
-                   }
-               }
-           }
-
-           if (beforeFreeze.accepted) {
-               data.submitAfterFreeze = false;
-               data.beforeFreeze = beforeFreeze;
-               data.afterFreeze = beforeFreeze;
-           } else {
-               const hasAfterFreeze = userProblemSubmissions.some(submission => submission.submitMinutes >= freezeStart);
-               if (hasAfterFreeze) {
-                   data.submitAfterFreeze = true;
-                   for (const submission of userProblemSubmissions) {
-                       if (!afterFreeze.accepted) {
-                           applySubmissionToStats(afterFreeze, submission, problem.points);
-                       }
-                   }
-               } else {
-                   data.submitAfterFreeze = false;
-                   for (const submission of userProblemSubmissions) {
-                       if (!afterFreeze.accepted) {
-                           applySubmissionToStats(afterFreeze, submission, problem.points);
-                       }
-                   }
-               }
-               data.beforeFreeze = beforeFreeze.totalSubmissions ? beforeFreeze : null;
-               data.afterFreeze = afterFreeze.totalSubmissions ? afterFreeze : null;
-           }
-
-           return data;
-       });
-
-       const totalScore = userProblems.reduce((acc, problem) => {
-           return acc + (problem.beforeFreeze && problem.beforeFreeze.accepted ? 1 : 0);
-       }, 0);
-       const totalTime = userProblems.reduce((acc, problem) => {
-           return acc + getTotalPenalty(problem.beforeFreeze);
-       }, 0);
-       return {
-           rank: 0,
-           name: contestant.name,
-           logo: contestant.logo,
-           rankCF: contestant.rank,
-           problems: userProblems,
-           totalScore,
-           totalTime,
-       };
-   });
-
-   standings.sort((a, b) => {
-       if (a.totalScore != b.totalScore) {
-           return b.totalScore - a.totalScore;
-       }
-       return a.totalTime - b.totalTime;
-   });
-   if (standings.length) standings[0].rank = 1;
-   for (let i = 1; i < standings.length; i++) {
-       if (standings[i].totalScore == standings[i - 1].totalScore && standings[i].totalTime == standings[i - 1].totalTime) {
-           standings[i].rank = standings[i - 1].rank;
-       } else {
-           standings[i].rank = i + 1;
-       }
-   }
-   currentIndex = standings.length - 1;
-   currentAction = 0;
-   const rankToColor = {
-       "none": "#aaa",
-       "newbie": "#988f81",
-       "pupil": "#72ff72",
-       "specialist": "#57fcf2",
-       "expert": "#337dff",
-       "candidate-master": "#ff55ff",
-       "master": "#ff981a",
-       "international-master": "#ff981a",
-       "grandmaster": "#ff1a1a",
-       "international-grandmaster": "#ff1a1a",
-       "legendary-grandmaster": "#ff1a1a",
-   }
-
-   standings.forEach((user, rowIndex) => {
-       const rankBox = document.createElement("div");
-       rankBox.classList.add("rank-box");
-       rankBox.style.top = rowIndex * standingsRowHeight + "px";
-       teamBoxMap.set(user.name, rankBox);
-       teamAnimators.set(user.name, new Animator(rowIndex, animAcc, animMaxSpeed));
-       const rankDiv = document.createElement("div");
-       rankDiv.classList.add("rank");
-       rankDiv.textContent = user.rank;
-       const logoDiv = document.createElement("img");
-       logoDiv.classList.add("logo");
-       logoDiv.src = user.logo || defaultUserLogo;
-       logoDiv.loading = "lazy";
-       logoDiv.onerror = function() { this.onerror=null; this.src=defaultUserLogo; };
-       const userInfoDiv = document.createElement("div");
-       userInfoDiv.classList.add("user-info");
-       const nameDiv = document.createElement("div");
-       nameDiv.classList.add("name");
-       nameDiv.textContent = user.name;
-       if (user.rankCF) {
-           let rKey = user.rankCF.toLowerCase().replace(" ", "-");
-           if (rKey.startsWith("rate-")) rKey = rKey.substring(5);
-           const color = rankToColor[rKey];
-           if (color) {
-               nameDiv.style.color = color;
-               nameDiv.style.fontWeight = "bold";
-           }
-       }
-       const problemPointsDiv = document.createElement("div");
-       problemPointsDiv.classList.add("problem-points");
-       user.problems.forEach(problem => {
-           const pointBox = document.createElement("div");
-           pointBox.classList.add("point-box");
-           if (problem.submitAfterFreeze) {
-               pointBox.textContent = problem.totalSubmissionsAll + " - " + formatTime(problem.lastSubmitMinutesAll);
-               pointBox.style.background = pendingSubmissionColor;
-               pointBox.style.color = "#ffffff";
-           } else if (problem.beforeFreeze) {
-               pointBox.textContent = formatProblemStats(problem.beforeFreeze);
-               pointBox.style.background = getProblemBoxColor(problem, problem.beforeFreeze);
-               pointBox.style.color = "#ffffff";
-           } else {
-               pointBox.textContent = problem.index;
-               pointBox.style.background = "#282828";
-               pointBox.style.color = "#646464";
-           }
-           problemPointsDiv.appendChild(pointBox);
-       });
-       userInfoDiv.appendChild(nameDiv);
-       userInfoDiv.appendChild(problemPointsDiv);
-       const totalScoreDiv = document.createElement("div");
-       totalScoreDiv.classList.add("total-score");
-       totalScoreDiv.textContent = user.totalScore;
-       const totalTimeDiv = document.createElement("div");
-       totalTimeDiv.classList.add("total-time");
-       totalTimeDiv.textContent = formatTime(user.totalTime);
-       rankBox.appendChild(rankDiv);
-       rankBox.appendChild(logoDiv);
-       rankBox.appendChild(userInfoDiv);
-       rankBox.appendChild(totalScoreDiv);
-       rankBox.appendChild(totalTimeDiv);
-       standingsContainer.appendChild(rankBox);
-   });
-   standingsContainer.style.height = standings.length * standingsRowHeight + "px";
-   startAnimationLoop();
-   isStarting = true;
-}
-
-function getBoxByName(name) {
-   return teamBoxMap.get(name) || null;
-}
-
-function getPendingProblemIndex(user) {
-   return user.problems.findIndex(p => p.submitAfterFreeze);
-}
-
-function clearTeamHighlight(box) {
-   if (box) box.style.background = "";
-}
-
-function run(auto = false) {
-   return new Promise(resolve => {
-       if (currentAction == -1) {
-           resolve();
-           return;
-       }
-       if (currentAction == 0) {
-           if (currentIndex < standings.length - 1 && currentIndex >= -1) {
-               const prevUser = standings[currentIndex + 1];
-               if (prevUser) {
-                   const prevBox = teamBoxMap.get(prevUser.name);
-                   clearTeamHighlight(prevBox);
-               }
-           }
-           scrollToStandingRow(currentIndex);
-           if (currentIndex == -1) {
-               currentAction = -1;
-               resolve();
-               return;
-           }
-           const unfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
-           const currentBox = teamBoxMap.get(standings[currentIndex].name);
-           currentBox.style.background = activeTeamColor;
-           if (unfrozenIndex == -1) {
-               currentIndex--;
-               currentAction = 0;
-               scrollToStandingRow(currentIndex + 1, "smooth", "bottom");
-               setTimeout(resolve, auto ? resolverConfig.autoDelay : 0);
-               return;
-           }
-           currentAction = 1;
-           setTimeout(resolve, auto ? resolverConfig.autoDelay : 0);
-       } else if (currentAction == 1) {
-           const unfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
-           if (unfrozenIndex == -1) {
-               currentAction = 0;
-               currentIndex--;
-               setTimeout(resolve, 0);
-           } else {
-               const currentProblem = standings[currentIndex].problems[unfrozenIndex];
-               const currentBox = teamBoxMap.get(standings[currentIndex].name);
-               currentBox.querySelector(".problem-points").children[problemIndex[currentProblem.index]].style.borderColor = "lightgray";
-               currentAction = 2;
-               setTimeout(resolve, auto ? resolverConfig.autoDelay : 0);
-           }
-       } else if (currentAction == 2) {
-           const unfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
-           const currentProblem = standings[currentIndex].problems[unfrozenIndex];
-           const currentBox = teamBoxMap.get(standings[currentIndex].name);
-           const problemBox = currentBox.querySelector(".problem-points").children[problemIndex[currentProblem.index]];
-           const totalScoreDiv = currentBox.querySelector(".total-score");
-           const totalTimeDiv = currentBox.querySelector(".total-time");
-           problemBox.textContent = formatProblemStats(currentProblem.afterFreeze);
-           problemBox.style.background = getProblemBoxColor(currentProblem, currentProblem.afterFreeze);
-           problemBox.style.color = "#ffffff";
-           problemBox.style.borderColor = "transparent";
-           const previousSolved = currentProblem.beforeFreeze && currentProblem.beforeFreeze.accepted ? 1 : 0;
-           const nextSolved = currentProblem.afterFreeze && currentProblem.afterFreeze.accepted ? 1 : 0;
-           totalScoreDiv.textContent = standings[currentIndex].totalScore += nextSolved - previousSolved;
-           totalTimeDiv.textContent = formatTime(standings[currentIndex].totalTime += getTotalPenalty(currentProblem.afterFreeze) - getTotalPenalty(currentProblem.beforeFreeze));
-           currentProblem.submitAfterFreeze = false;
-           let newIndex = currentIndex;
-           for (let i = currentIndex; i >= 0; i--) {
-               if (standings[currentIndex].totalScore > standings[i].totalScore ||
-                   (standings[currentIndex].totalScore == standings[i].totalScore && standings[currentIndex].totalTime < standings[i].totalTime)) {
-                   newIndex = i;
-               }
-           }
-           const user = standings.splice(currentIndex, 1)[0];
-           standings.splice(newIndex, 0, user);
-           for (let i = newIndex; i < standings.length; i++) {
-               standings[i].rank = (i == 0 || !(standings[i].totalScore == standings[i - 1].totalScore && standings[i].totalTime == standings[i - 1].totalTime))
-                   ? i + 1 : standings[i - 1].rank;
-               teamBoxMap.get(standings[i].name).querySelector(".rank").textContent = standings[i].rank;
-           }
-           if (newIndex != currentIndex) {
-               const savedCurrentIndex = currentIndex;
-               for (let i = newIndex; i <= savedCurrentIndex; i++) {
-                   teamAnimators.get(standings[i].name)?.setTarget(i);
-               }
-               clearTeamHighlight(teamBoxMap.get(standings[newIndex].name));
-               teamBoxMap.get(standings[savedCurrentIndex].name).style.background = activeTeamColor;
-               const nextUnfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
-               if (nextUnfrozenIndex == -1) { currentIndex--; currentAction = 0; }
-               else { currentAction = 1; }
-               setTimeout(resolve, auto ? resolverConfig.autoDelay : 0);
-           } else {
-               const nextUnfrozenIndex = getPendingProblemIndex(standings[currentIndex]);
-               if (nextUnfrozenIndex == -1) { currentIndex--; currentAction = 0; }
-               else { currentAction = 1; }
-               setTimeout(resolve, auto ? resolverConfig.autoDelay : 0);
-           }
-       }
-   });
-}
-
-let isRunning = false;
-let isAuto = false;
-let autoSessionId = 0;
-async function runAutoLoop(sessionId) {
-   while (isAuto && sessionId === autoSessionId && (currentIndex >= 0 || currentAction == 0)) {
-       isRunning = true;
-       await run(true);
-       if (sessionId !== autoSessionId) return;
-       isRunning = false;
-   }
-   if (sessionId === autoSessionId) {
-       isAuto = false;
-       isRunning = false;
-   }
-}
-
-document.addEventListener("keydown", async function (event) {
-   if (currentScreen == 1) {
-       if (event.key == "Enter") {
-           processContest();
-       }
-       return;
-   }
-   if (!isStarting) return;
-   const key = event.key;
-   if (key == "r" || key == "R") {
-       isAuto = false;
-       autoSessionId++;
-       isRunning = false;
-       processContest();
-       return;
-   }
-   if (key == "a" || key == "A") {
-       if (event.repeat) return;
-       if (isAuto) {
-           isAuto = false;
-           autoSessionId++;
-       } else {
-           isAuto = true;
-           const sessionId = ++autoSessionId;
-           runAutoLoop(sessionId);
-       }
-       return;
-   }
-   if ((key == "n" || key == "N") && !isAuto && !isRunning) {
-       if (isAnimating()) return;
-       isRunning = true;
-       await run();
-       isRunning = false;
-   }
-});
-
-window.addEventListener("DOMContentLoaded", () => {
-   if (window.resolverConfig && window.resolverConfig.loadFromSession) {
-       const data = sessionStorage.getItem("resolver_data");
-       const config = sessionStorage.getItem("resolver_config");
-       if (config) {
-           resolverConfig = JSON.parse(config);
-       }
-       if (data) {
-           let jsonDataElement = document.getElementById("json-data");
-           if (!jsonDataElement) {
-               jsonDataElement = document.createElement("textarea");
-               jsonDataElement.id = "json-data";
-               jsonDataElement.style.display = "none";
-               document.body.appendChild(jsonDataElement);
-           }
-           jsonDataElement.value = data;
-           const contestData = JSON.parse(data);
-           const { contest, submissions } = contestData;
-           let pendingSubmissions = 0;
-           submissions.forEach(submission => {
-               if (submission.submitMinutes >= contest.durationMinutes - contest.freezeDurationMinutes) {
-                   pendingSubmissions++;
-               }
-           });
-           const contestNameEl = document.getElementById("contest-name");
-           if (contestNameEl) contestNameEl.textContent = contest.name;
-           const splashPendingEl = document.getElementById("splash-pending");
-           if (splashPendingEl) {
-               const pendingLabel = (window.resolverConfig.labels && window.resolverConfig.labels.pendingSubmissions) || "pending submissions";
-               splashPendingEl.textContent = pendingSubmissions + " " + pendingLabel;
-           }
-           const splashInstructionEl = document.getElementById("splash-instruction");
-           if (splashInstructionEl) {
-               const instructionLabel = (window.resolverConfig.labels && window.resolverConfig.labels.pressEnter) || "Press ENTER to start";
-               splashInstructionEl.textContent = instructionLabel;
-           }
-           currentScreen = 1;
-       }
-   }
-});
+    auto.addEventListener('click', () => {
+        if (playing) return pause();
+        if (request) return;
+        playing = true;
+        auto.classList.add('playing');
+        auto.querySelector('span').textContent = labels.playing;
+        auto.title = labels.playing + ' (A)';
+        timer = setTimeout(advance, Math.min(1500, Number(speed.value)));
+    });
+    speed.addEventListener('change', () => {
+        if (!playing || request) return;
+        clearTimeout(timer);
+        timer = setTimeout(advance, Number(speed.value));
+    });
+    next.addEventListener('click', () => {
+        if (request) return;
+        stop();
+        advance();
+    });
+    previous.addEventListener('click', () => rewind(false));
+    restart.addEventListener('click', () => rewind(true));
+    retry.addEventListener('click', async () => {
+        if (data) {
+            next.focus();
+            await advance();
+        } else {
+            placeholder();
+            await fetchStandings(false);
+            if (document.activeElement !== document.body) return;
+            if (current) next.focus();
+            else if (!retry.hidden) retry.focus();
+            else if (!reload.hidden) reload.focus();
+            else status.focus();
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === 'Escape') return pause();
+        if (presentation.hidden || event.repeat) return;
+        if (event.target === document.body && event.key === 'Enter' && !next.disabled) {
+            event.preventDefault();
+            next.focus();
+            return;
+        }
+        // Letter shortcuts apply only while a playback button has focus.
+        if (!event.target.closest('.controls button')) return;
+        const action = {n: next, arrowright: next, arrowleft: previous, a: auto, r: restart}[event.key.toLowerCase()];
+        if (action && !action.disabled) {
+            event.preventDefault();
+            action.click();
+        }
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+    window.addEventListener('pagehide', pause);
+    if (window.ResizeObserver) {
+        const resize = new ResizeObserver(() => {
+            setScrollable();
+            if (current) showParticipant(current, current.source.steps[current.step]);
+        });
+        resize.observe(board);
+        resize.observe(table);
+    }
+    stop();
+    placeholder();
+    fetchStandings(false);
+}());

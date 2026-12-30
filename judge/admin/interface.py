@@ -23,6 +23,15 @@ class NavigationBarAdmin(DraggableMPTTAdmin):
     sortable = 'order'
     actions = ('rebuild_tree',)
 
+    @admin.display(description=_('Order'))
+    def tree_actions(self, item):
+        # MPTT attaches mouse dragging to div.drag-handle. Expansion is a separate keyboard action.
+        return format_html(
+            '<div class="drag-handle" aria-hidden="true"></div>'
+            '<button type="button" class="tree-node" data-pk="{}" data-level="{}" aria-label="{}"></button>',
+            item.pk, item.level, _('Submenu') + ' · ' + item.label,
+        )
+
     @admin.action(description=_('Rebuild navigation tree (fix missing child items)'))
     def rebuild_tree(self, request, queryset):
         # Child nav items can vanish from the admin list when the MPTT tree

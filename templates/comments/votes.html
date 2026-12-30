@@ -1,10 +1,9 @@
-<h2 style="text-align: center">{{ _('Votes') }}</h2>
-<div class="h-scrollable-table">
-<table class="table striped">
+<div class="h-scrollable-table" data-scrollable>
+<table class="table striped" aria-label="{{ _('Votes') }}">
     <thead>
     <tr>
-        <th>{{ _('Voter') }}</th>
-        <th>{{ _('Score') }}</th>
+        <th scope="col">{{ _('Voter') }}</th>
+        <th scope="col">{{ _('Score') }}</th>
     </tr>
     </thead>
     <tbody>

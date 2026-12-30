@@ -1,0 +1,10 @@
+{% load i18n %}
+<div class="inline-related{% if prototype %} empty-form last-related{% endif %}"
+     id="{% if prototype %}{{ formset.prefix }}-empty{% else %}{{ form.prefix }}{% endif %}">
+    <details class="message-new"{% if not original or prototype or form.is_bound %} open{% endif %}>
+        <summary>{% trans "Add a message manually" %}</summary>
+        <p class="description">{% trans "Saving a message here does not send a notification." %}</p>
+        {% include "admin/judge/ticket/record.html" %}
+    </details>
+    {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+</div>

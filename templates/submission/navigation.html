@@ -1,0 +1,16 @@
+{% if submission_return %}
+    <nav class="submission-path" aria-label="{{ _('Submissions') }}">
+        <a class="back-link" href="{{ submission_return }}">
+            {{ icon('back', 18) }} {{ _('Back to submissions') }}
+            {% if return_id != current_id %}#{{ return_id }}{% endif %}
+        </a>
+        <a class="submission-parent" href="{{ parent_url }}">{{ parent_label }}</a>
+        <button type="button" class="btn-ghost submission-share" data-copy-link="{{ share_url }}" hidden
+                data-copy-status="submission-copy-status" title="{{ _('Copy link') }}" aria-label="{{ _('Copy link') }}">
+            {{ icon('link', 18) }}
+        </button>
+        <span class="link-copy-status" id="submission-copy-status" role="status"></span>
+    </nav>
+{% else %}
+    <a class="back-link" href="{{ parent_url }}">{{ icon('back', 18) }} {{ parent_label }}</a>
+{% endif %}

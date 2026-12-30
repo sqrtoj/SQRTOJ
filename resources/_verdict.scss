@@ -1,0 +1,24 @@
+// An unknown or skipped result stays neutral. Keep these rules local to judge results.
+.sub-result, .case-result, .submission-row {
+    --verdict-ink: var(--color-text-secondary);
+    --verdict-tint: var(--color-border);
+}
+.sub-result, .case-result { color: var(--verdict-ink); }
+.sub-result { background-color: var(--verdict-tint); }
+
+@each $code, $name in (AC: ac, _AC: partial, WA: wa, TLE: tle, MLE: mle, OLE: ole, RTE: rte, IR: ir,
+        CE: ce, IE: ie, QU: progress, P: progress, G: progress) {
+    .sub-result.#{$code}, .case-#{$code}, .submission-row[data-outcome="#{$code}"] {
+        --verdict-ink: var(--verdict-#{$name});
+        --verdict-tint: var(--verdict-#{$name}-bg);
+    }
+}
+.sub-result:is(.SC, .D), .submission-row:is([data-outcome=SC], [data-outcome=D]) {
+    --verdict-tint: var(--color-surface-alt);
+}
+
+.submission-row {
+    // A score explains the outcome. It never changes the outcome's color.
+    --result-fill: var(--verdict-tint);
+    --result-text: var(--verdict-ink);
+}

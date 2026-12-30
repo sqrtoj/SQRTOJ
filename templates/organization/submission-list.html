@@ -4,3 +4,9 @@
     {% set tab = 'submission-list' %}
     {% include "organization/tabs.html" %}
 {% endblock %}
+
+{% block header %}
+    {% if rejudge_url %}
+        <a class="button btn-secondary rejudge-all" href="{{ rejudge_url }}">{{ icon('rejudge', 16) }} {{ _('Rejudge all') }}</a>
+    {% endif %}
+{% endblock %}

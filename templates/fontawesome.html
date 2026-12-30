@@ -1,0 +1,5 @@
+{% if INLINE_FONTAWESOME or not FONTAWESOME_CSS %}
+    <link rel="stylesheet" href="{{ static('libs/fontawesome/font-awesome.css') }}">
+{% else %}
+    <link rel="stylesheet" href="{{ FONTAWESOME_CSS }}">
+{% endif %}

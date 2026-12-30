@@ -1,9 +1,17 @@
-{% extends "base.html" %}
+{% extends "task-form.html" %}
+{% set cancel_url = object.get_absolute_url() %}
+{% set destructive = 'ban_reason' in form.fields %}
+{% set submit_label = _('Ban user') if destructive else _('Unban user') %}
+{% set confirmation = _('Ban %(user)s?', user=object.username) if destructive else _('Unban %(user)s?', user=object.username) %}
 
-{% block body %}
-    <form action="" method="post">
-        {% csrf_token %}
-        {{ form }}
-        <input type="submit" class="button btn-danger" value="{% if object.is_banned %}{{ _('Unban user') }}{% else %}{{ _('Ban user') }}{% endif %}">
-    </form>
+{% block fields %}
+    {% if destructive %}
+        <p>{{ _('This disables sign-in, hides the profile from rankings and revokes the API token.') }}</p>
+        {{ field_row(form.ban_reason) }}
+    {% else %}
+        <p>{{ _('This restores sign-in and lists the profile again. The previous API token stays revoked.') }}</p>
+        {% if object.ban_reason %}
+            <div><strong>{{ _('Ban reason') }}</strong><p>{{ object.ban_reason }}</p></div>
+        {% endif %}
+    {% endif %}
 {% endblock %}

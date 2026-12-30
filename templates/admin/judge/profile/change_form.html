@@ -1,20 +1,8 @@
 {% extends "admin/change_form.html" %}
 {% load i18n %}
-
-{% block extrahead %}{{ block.super }}
-    <script>
-        django.jQuery(function ($) {
-            $('.userlink').appendTo('div#bottombar').show();
-        });
-    </script>
-{% endblock extrahead %}
-
-{% block after_field_sets %}{{ block.super }}
-    {% if original %}
-        <a style="display: none" title="{% trans "Edit user" %}" href="{% url 'admin:auth_user_change' original.user.pk %}"
-           class="button userlink">
-            <i class="fa fa-lg fa-user"></i>
-            <span class="text">{% trans "Edit user" %}</span>
-        </a>
+{% block object-tools-items %}
+    {{ block.super }}
+    {% if original and perms.auth.change_user %}
+        <li><a href="{% url 'admin:auth_user_change' original.user.pk %}">{% trans "Edit user" %}</a></li>
     {% endif %}
 {% endblock %}

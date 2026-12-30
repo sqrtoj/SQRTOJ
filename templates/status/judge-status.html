@@ -1,12 +1,8 @@
 {% extends "base.html" %}
+{% set page_styles = ['status'] %}
 
 {% block js_media %}
-    {% include "status/media-js.html" %}
-{% endblock %}
-
-{% block media %}
-    {% include "status/media-css.html" %}
-    {% block content_media %}{% endblock %}
+    <script src="{{ static('judge-status.js') }}" defer></script>
 {% endblock %}
 
 {% block title_ruler %}{% endblock %}
@@ -17,7 +13,14 @@
 {% endblock %}
 
 {% block body %}
-    <div id="judge-status" class="judge-card-grid u-grid-auto">
+    <div id="judge-refresh" hidden>
+        <span id="judge-checked">{{ _('Last checked') }} <time></time></span>
+        <span role="status"></span>
+        <button type="button" class="btn-secondary" aria-controls="judge-status">{{ _('Refresh') }}</button>
+    </div>
+    <div id="judge-status" data-url="{{ url('status_table') }}"
+         data-stale="{{ _('Updates paused. Showing the last known judge status.') }}"
+         data-loading="{{ _('Loading…') }}">
         {% include "status/judge-status-table.html" %}
     </div>
 {% endblock %}

@@ -1,34 +1,12 @@
-{% extends "base.html" %}
-{% block title %}{{ _(flatpage.title) }} - {{ SITE_LONG_NAME }}{% endblock %}
-{% block og_title %}
-    <meta property="og:title" content="{{ _(flatpage.title) }} - {{ SITE_LONG_NAME }}">
-{% endblock %}
+{% extends "reading-page.html" %}
+{% set reading_title = _(flatpage.title) %}
+{% set article_class = 'flatpage-' + flatpage.url.strip('/')|replace('/', '-') %}
+{% set use_math = use_math|default(true) %}
 
-{% block content_title %}{{ _(flatpage.title) }}{% endblock %}
+{% block actions %}{% include "flatpages/admin_link.html" %}{% endblock %}
 
-{% block title_row %}{% endblock %}
-{% block title_ruler %}{% endblock %}
-
-{% block header %}
-    {% include "flatpages/admin_link.html" %}
-{% endblock %}
-{% block body %}
-    {# Flatpage URL becomes a class hook (e.g. flatpage-shop, flatpage-about) so
-       page-specific CSS can enhance the stored markdown without editing content. #}
-    <div class="flatpage-shell flatpage-{{ flatpage.url.strip('/')|replace('/', '-') }}">
-        <div class="flatpage-hero">
-            <h1 class="flatpage-title">{{ _(flatpage.title) }}</h1>
-        </div>
-        <div class="body content-description flatpage-body">
-            {% cache 86400 'flatpage' flatpage.url %}
-                {{ flatpage.content|markdown('flatpage', jax)|reference|str|safe}}
-            {% endcache %}
-        </div>
-    </div>
-{% endblock %}
-
-{% block bodyend %}
-    {% if REQUIRE_JAX %}
-        {% include "mathjax-load.html" %}
-    {% endif %}
+{% block article %}
+    {% cache 86400 'flatpage' flatpage.url LANGUAGE_CODE %}
+        {{ article_body(flatpage.content, 'flatpage', MATH_ENGINE if use_math else none) }}
+    {% endcache %}
 {% endblock %}

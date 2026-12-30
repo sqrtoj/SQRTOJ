@@ -314,14 +314,15 @@ def _verify_zip_members(
 
 
 def get_zip_names(upload):
-    _rewind(upload)
     try:
-        with ZipFile(upload) as archive:
-            return archive.namelist()
+        _rewind(upload)
+        try:
+            with ZipFile(upload) as archive:
+                return archive.namelist()
+        finally:
+            _rewind(upload)
     except (BadZipFile, EOFError, OSError, OverflowError, RuntimeError, ValueError):
         return []
-    finally:
-        _rewind(upload)
 
 
 def validate_zip_upload(upload, scan=True, user_id=None):

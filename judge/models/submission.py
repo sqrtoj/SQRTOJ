@@ -50,6 +50,8 @@ SUBMISSION_SEARCHABLE_STATUS = \
 class Submission(models.Model):
     RESULT = SUBMISSION_RESULT
     STATUS = SUBMISSION_STATUS
+    RESULT_CODES = tuple(dict(RESULT))
+    STATUS_CODES = tuple(dict(STATUS))
     SEARCHABLE_STATUS = SUBMISSION_SEARCHABLE_STATUS
     IN_PROGRESS_GRADING_STATUS = ('QU', 'P', 'G')
     USER_DISPLAY_CODES = {
@@ -111,8 +113,26 @@ class Submission(models.Model):
         return Submission.result_class_from_code(self.result, self.case_points, self.case_total)
 
     @property
+    def display_outcome(self):
+        # A rejudge can still carry the previous verdict while it is in progress.
+        if self.status == 'D':
+            return self.result_class if self.result in self.RESULT_CODES else 'D'
+        return self.status if self.status in self.STATUS_CODES else 'D'
+
+    @property
+    def has_case_score(self):
+        return (self.status == 'D' and self.display_outcome not in ('D', 'AB', 'CE', 'IE') and
+                self.case_total > 0)
+
+    @property
     def memory_bytes(self):
         return self.memory * 1024 if self.memory is not None else 0
+
+    @property
+    def score_percentage(self):
+        if self.case_total <= 0:
+            return 0
+        return round(min(100, max(0, 100 * self.case_points / self.case_total)), 2)
 
     @property
     def short_status(self):
@@ -126,6 +146,12 @@ class Submission(models.Model):
     def is_locked(self):
         return self.locked_after is not None and self.locked_after < timezone.now()
 
+    @staticmethod
+    def can_rejudge_all(user):
+        return user.is_staff and user.has_perms((
+            'judge.edit_own_problem', 'judge.rejudge_submission', 'judge.rejudge_submission_lot',
+        ))
+
     def judge(self, *args, rejudge=False, force_judge=False, rejudge_user=None, **kwargs):
         if force_judge or not self.is_locked:
             if rejudge:
@@ -134,7 +160,8 @@ class Submission(models.Model):
                         revisions.set_user(rejudge_user)
                     revisions.set_comment('Rejudged')
                     revisions.add_to_revision(self)
-            judge_submission(self, *args, rejudge=rejudge, **kwargs)
+            return judge_submission(self, *args, rejudge=rejudge, **kwargs)
+        return False
 
     judge.alters_data = True
 
@@ -233,7 +260,7 @@ class Submission(models.Model):
 
     @property
     def is_graded(self):
-        return self.status not in ('QU', 'P', 'G')
+        return self.status not in self.IN_PROGRESS_GRADING_STATUS
 
     @cached_property
     def contest_key(self):

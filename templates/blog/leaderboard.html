@@ -1,0 +1,47 @@
+{% from "ui-icons.html" import icon %}
+{% macro leaders(name, users, ranking_url) %}
+    <div class="home-leaders" id="{{ name }}" aria-labelledby="{{ name }}-tab">
+        <ol>
+            {% for profile in users %}
+                <li>
+                    {{ link_user(profile) }}
+                    {% if name == 'contributors' %}
+                        <strong>{{ profile.contribution_points }}</strong>
+                    {% else %}
+                        <strong class="{{ rating_class(profile) }}">{{ profile.rating }}</strong>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ol>
+        <a href="{{ ranking_url }}">{{ _('View all') }} {{ icon('arrow', 16) }}</a>
+    </div>
+{% endmacro %}
+<section class="home-panel community" aria-labelledby="community-title">
+    <header class="panel-heading">
+        <h2 tabindex="-1" id="community-title">{{ _('Community') }}</h2>
+        <a href="{{ url('user_list') }}">{{ _('Members') }} {{ icon('arrow', 16) }}</a>
+    </header>
+    <form class="inline-search" id="user-search" action="{{ url('user_ranking_redirect') }}"
+          role="search" aria-label="{{ _('Find user') }}" data-url="{{ url('user_search_select2_ajax') }}">
+        <input type="hidden" name="return_page" value="1">
+        <label class="search-input">
+            {{ icon('search', 18) }}<span class="visually-hidden">{{ _('Find user') }}</span>
+            <input id="handle" type="search" name="handle" list="user-suggestions" autocomplete="off"
+                   aria-describedby="search-feedback" autocapitalize="none" spellcheck="false"
+                   placeholder="{{ _('Username') }}" required>
+        </label>
+        <button class="btn-secondary" type="submit">{{ _('Find') }}</button>
+    </form>
+    <datalist id="user-suggestions"></datalist>
+    {% include "user/search-feedback.html" %}
+    {% if top_rated_users or top_contrib %}
+        <div class="home-options" data-tabs aria-label="{{ _('Leaderboard') }}">
+            {% if top_rated_users %}<a id="rated-tab" href="#rated">{{ _('Rating') }}</a>{% endif %}
+            {% if top_contrib %}<a id="contributors-tab" href="#contributors">{{ _('Contribution') }}</a>{% endif %}
+        </div>
+        {% if top_rated_users %}{{ leaders('rated', top_rated_users, url('user_list')) }}{% endif %}
+        {% if top_contrib %}{{ leaders('contributors', top_contrib, url('contributors_list')) }}{% endif %}
+    {% elif user_count is not defined %}
+        <a href="{{ url('user_list') }}">{{ _('Users') }} {{ icon('arrow', 16) }}</a>
+    {% endif %}
+</section>

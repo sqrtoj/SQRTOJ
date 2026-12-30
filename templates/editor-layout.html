@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% set uses_select2 = true %}
+{% set page_styles = ['authoring'] %}
+{% from "form-fields.html" import field_row, hidden_fields, repeated_fields with context %}
+
+{% block js_media %}
+    {{ form.media.js }}
+    {% include "editor-scripts.html" %}
+{% endblock %}
+
+{% block media %}{{ form.media.css }}{% endblock %}
+
+{% block body %}
+    <div class="editor-workspace">
+        <details class="editor-index" data-open-when="(min-width: 1000px)">
+            <summary>{{ _('Go to section') }}</summary>
+            <script>setupResponsiveDisclosure(document.currentScript.parentElement, {pinned: true});</script>
+            <nav aria-label="{{ _('Go to section') }}">
+                <a href="#editor-general">{{ _('General') }}</a>
+                {% for name, label in sections.items() if name in form.fields %}
+                    <a href="#editor-{{ name }}">{{ label }}</a>
+                {% endfor %}
+                {% block extra_sections %}{% endblock %}
+                <a href="#editor-save">{{ _('Save') }}</a>
+            </nav>
+            {% block editor_links %}{% endblock %}
+        </details>
+        <form data-guard-draft{% if form.is_bound %} data-unsaved{% endif %}
+              method="post" class="editor-form" data-remove="{{ _('Remove') }}"
+              {% if form.is_multipart() %}enctype="multipart/form-data"{% endif %}>
+            {% csrf_token %}
+            {{ hidden_fields(form) }}
+            <div class="editor-fields">
+                <h2 class="form-field-wide" id="editor-general" tabindex="-1">{{ _('General') }}</h2>
+                {% for field in form.visible_fields() if field.name != 'additional_usernames' %}
+                    {% if field.name in sections %}
+                        <h2 class="form-field-wide" id="editor-{{ field.name }}" tabindex="-1">{{ sections[field.name] }}</h2>
+                    {% endif %}
+                    {{ field_row(field, wide=field.name in ('description', form.user_list_field, 'is_public')) }}
+                {% endfor %}
+            </div>
+            {% block extra_fields %}{% endblock %}
+            <div class="editor-actions">
+                <button type="submit" id="editor-save">{{ submit_label }}</button>
+                <a href="{{ cancel_url }}" class="button btn-ghost">{{ _('Cancel') }}</a>
+            </div>
+        </form>
+    </div>
+{% endblock %}
