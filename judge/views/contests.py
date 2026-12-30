@@ -1,6 +1,6 @@
 import json
 import os
-from calendar import Calendar, SUNDAY
+from calendar import Calendar, SUNDAY, monthrange
 from collections import defaultdict, namedtuple
 from datetime import date, datetime, time, timedelta
 from functools import partial
@@ -826,7 +826,8 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
         else:
             context['title'] = _('Contests in %(month)s') % {'month': date_filter(month, _('F Y'))}
 
-        dates = Contest.objects.aggregate(min=Min('start_time'), max=Max('end_time'))
+        visible_contests = self.get_queryset()
+        dates = visible_contests.aggregate(min=Min('start_time'), max=Max('end_time'))
         min_month = (self.today.year, self.today.month)
         if dates['min'] is not None:
             min_date = timezone.localtime(dates['min'])
@@ -841,9 +842,17 @@ class ContestCalendar(TitleMixin, ContestListMixin, TemplateView):
             # 404 is valid because it merely declares the lack of existence, without any reason
             raise Http404()
 
-        context['now'] = timezone.now()
-        context['calendar'] = self.get_table()
-        context['curr_month'] = date(self.year, self.month, 1)
+        context['now'] = self.today
+        first_day = context['curr_month'] = date(self.year, self.month, 1)
+        context['grid_view'] = self.request.GET.get('view') == 'grid'
+        if context['grid_view']:
+            context['calendar'] = self.get_table()
+        else:
+            start = make_aware(datetime.combine(first_day, time.min))
+            last_day = first_day.replace(day=monthrange(self.year, self.month)[1])
+            end = make_aware(datetime.combine(last_day + timedelta(days=1), time.min))
+            context['agenda'] = visible_contests.filter(start_time__lt=end, end_time__gt=start) \
+                .order_by('start_time', 'key').values('key', 'name', 'start_time', 'end_time')
 
         if month > min_month:
             context['prev_month'] = date(self.year - (self.month == 1), 12 if self.month == 1 else self.month - 1, 1)
