@@ -17,9 +17,19 @@
                 <h1 class="home-hero__title">
                     {{ _('Welcome back, %(name)s', name=request.user.username) }}
                 </h1>
-                <p class="home-hero__pitch">{{ _('Ready to solve something today?') }}</p>
+                <p class="home-hero__pitch">
+                    {% if request.participation %}{{ request.participation.contest.name }}
+                    {% elif resume_problem %}{{ resume_problem.i18n_name }}
+                    {% else %}{{ _('Ready to solve something today?') }}{% endif %}
+                </p>
                 <div class="home-hero__actions">
-                    <a class="button" href="{{ url('problem_list') }}"><i class="fa fa-code" aria-hidden="true"></i> {{ _('Solve problems') }}</a>
+                    {% if request.participation %}
+                        <a class="button" href="{{ url('contest_view', request.participation.contest.key) }}">{{ _('Return to contest') }}</a>
+                    {% elif resume_problem %}
+                        <a class="button" href="{{ url('problem_detail', resume_problem.code) }}">{{ _('Continue solving') }}</a>
+                    {% else %}
+                        <a class="button" href="{{ url('problem_list') }}"><i class="fa fa-code" aria-hidden="true"></i> {{ _('Solve problems') }}</a>
+                    {% endif %}
                     <a class="button btn-secondary" href="{{ url('contest_list') }}"><i class="fa fa-trophy" aria-hidden="true"></i> {{ _('Contests') }}</a>
                 </div>
             {% else %}
