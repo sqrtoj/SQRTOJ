@@ -6225,6 +6225,22 @@ msgstr "Chưa có kỳ thi được lên lịch trong tương lai."
 msgid "Past contests"
 msgstr "Các kỳ thi đã qua"
 
+#: templates/contest/list.html
+msgid "Contest name or key"
+msgstr "Tên hoặc mã kỳ thi"
+
+#: templates/contest/list.html
+msgid "Allows virtual participation"
+msgstr "Cho phép thi ảo"
+
+#: templates/contest/list.html
+msgid "Clear archive filters"
+msgstr "Xóa bộ lọc kỳ thi đã qua"
+
+#: templates/contest/list.html
+msgid "No past contests match these filters."
+msgstr "Không có kỳ thi đã qua nào khớp với bộ lọc."
+
 #: templates/contest/list.html:382
 msgid "Search contest..."
 msgstr "Tìm kỳ thi..."
